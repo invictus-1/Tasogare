@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
-import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, TAG_COUNT, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import { storyOrder } from '@shared/order'
 import { THIS_PC } from '@shared/localModels'
@@ -98,7 +98,8 @@ export function setConfig(cfg: AiConfig): AiState {
   const chunkUnit = cfg.chunkUnit === 'tokens' || cfg.chunkUnit === 'words' ? cfg.chunkUnit : (was.chunkUnit ?? 'words')
   const size = typeof cfg.chunkSize === 'number' ? cfg.chunkSize : was.chunkSize
   const chunkSize = size ? clampChunk(size, chunkUnit) : CHUNK_DEFAULT_WORDS
-  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
+  const tagCount = clampTags(typeof cfg.tagCount === 'number' ? cfg.tagCount : was.tagCount)
+  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, tagCount, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
   // The page follows a change from anywhere, not only the one it made itself.
   publish()
   return state()
@@ -522,8 +523,7 @@ export async function estimate(mode: 'quick' | 'deep', files: string[] | null = 
 const asRecord = (v: unknown): Record<string, number> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === 'number' && n >= 0)) : {}
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && !!s.trim()).map((s) => s.trim()) : [])
-/** How many tags a deep scan keeps, and subtags under each: the page shows the first few and the rest on request. */
-const TAGS_KEPT = 40
+/** How many subtags a tag keeps (and a category of it): the page shows the first few and the rest on request. */
 const SUBTAGS_KEPT = 30
 type Tally = { n: number; names: Map<string, number> }
 const tagKey = (name: string): string => name.trim().toLowerCase()
@@ -543,11 +543,14 @@ function tally<T extends Tally>(into: Map<string, T>, name: string, seen: Set<st
 type ChunkTags = { name: string; sub: string[] }[]
 type TagTree = Map<string, Tally & { sub: Map<string, Tally> }>
 
-/** Every chunk's tags as one list: tags and subtags counted by the chunks that have them, whatever their case, most common first. */
-export function mergeTags(perChunk: ChunkTags[]): StoryAnalysis['tags'] {
+/**
+ * Every chunk's tags as one list, the `kept` most common: tags and subtags counted by the chunks
+ * that have them, whatever their case, most common first.
+ */
+export function mergeTags(perChunk: ChunkTags[], kept: number = TAG_COUNT.default): StoryAnalysis['tags'] {
   return [...tallyTags(perChunk).values()]
     .sort((a, b) => b.n - a.n)
-    .slice(0, TAGS_KEPT)
+    .slice(0, clampTags(kept))
     .map((t) => ({ name: spelling(t), chunks: t.n, subtags: [...t.sub.values()].sort((a, b) => b.n - a.n).slice(0, SUBTAGS_KEPT).map(spelling) }))
 }
 
@@ -556,40 +559,55 @@ const GROUP_FROM = 6
 /** The most subtags of one tag sent to be sorted, most common first; the rarest are left out when the model has little room. */
 const GROUP_SUBTAGS = [60, 40, 25]
 
-const GROUP_RULES = `You sort the content tags found across a long work of fiction into a tree for the author's statistics. ${PRIVATE_FICTION}
+const GROUP_RULES = `You sort the subtags found under one broad content tag across a long work of fiction into categories, for the author's statistics. ${PRIVATE_FICTION}
 
-Each broad tag comes with the specific subtags found under it and how many passages had each. For every broad tag, sort its subtags into categories, each named for what its subtags have in common: under Character, say, Family dynamics, Friendship and Rivalry; under Drama, Betrayal and Grief. Put every subtag in exactly one category, spelled exactly as given. Use 3 to 10 categories for a tag, fewer when it has few subtags; a category may hold a single subtag when nothing else is like it.
+You are given the broad tag, then the specific subtags found under it and how many passages had each. Sort the subtags into categories, each named for what its subtags have in common: under Character, say, Family dynamics, Friendship and Rivalry; under Drama, Betrayal and Grief. Put every subtag in exactly one category, spelled exactly as given. Use 3 to 10 categories, fewer when there are few subtags; a category may hold a single subtag when nothing else is like it. Don't name a category after the broad tag itself.
 
 Answer with only a JSON object, no other text:
-{"tags": [{"name": "<broad tag, as given>", "groups": [{"name": "<category>", "types": ["<subtag, as given>", ...]}]}]}`
+{"groups": [{"name": "<category>", "types": ["<subtag, as given>", ...]}]}`
+
+/** Tags sorted into categories, and the ones that could not be, with the first reason. */
+export interface SortedTags {
+  tags: StoryAnalysis['tags']
+  unsorted: string[]
+  reason: string | null
+}
+
+interface SortOptions {
+  /** How many tags to keep. */
+  kept?: number
+  /** Tags sorted at once. */
+  parallel?: number
+  signal?: AbortSignal
+  onProgress?: (done: number, total: number) => void
+}
 
 /**
- * Sorts each tag's subtags into categories with one call (`ask`), so a tag opens onto its kinds
- * (Character › Family dynamics › estranged siblings). Only subtags that were found are kept, each
- * in one category, and a category counts the chunks that had any of its subtags. A tag the
- * answer leaves out, or an answer that cannot be used, leaves the tags as they were.
+ * Sorts each tag's subtags into categories, a call (`ask`) for each tag, so a tag opens onto its
+ * kinds (Character › Family dynamics › estranged siblings). One call per tag keeps each answer
+ * short enough for a small model on this PC; asking for every tag at once, it ran out of room.
+ * Only subtags that were found are kept, each in one category, and a category counts the chunks
+ * that had any of its subtags. A tag whose answer can't be used stays one level deep, and is named
+ * in `unsorted` so it can be sorted again.
  */
-export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTokens: number) => Promise<unknown>, room: number): Promise<StoryAnalysis['tags']> {
+export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTokens: number) => Promise<unknown>, room: number, opts: SortOptions = {}): Promise<SortedTags> {
   const tree = tallyTags(perChunk)
-  const tags = mergeTags(perChunk)
+  const tags = mergeTags(perChunk, opts.kept)
   const sortable = tags.map((t) => tree.get(tagKey(t.name))!).filter((t) => t.sub.size >= GROUP_FROM)
-  if (!sortable.length) return tags
-  const listingOf = (most: number): string =>
-    sortable
-      .map((t) => `${spelling(t)} (${t.n} passages): ${[...t.sub.values()].sort((a, b) => b.n - a.n).slice(0, most).map((s) => `${spelling(s)} (${s.n})`).join('; ')}`)
-      .join('\n')
-  const listing = GROUP_SUBTAGS.map(listingOf).find((l) => l.length <= room) ?? listingOf(GROUP_SUBTAGS.at(-1)!)
-  // The answer repeats every subtag once, with a little structure around it.
-  const answer = (await ask(listing, Math.min(16_000, Math.ceil(listing.length / 3) + 1_000))) as { tags?: unknown }
-  if (!Array.isArray(answer?.tags)) throw new Error('The tags could not be sorted.')
-
   // Which category each subtag went to, by tag; the first category to claim a subtag keeps it.
   const placed = new Map<string, Map<string, string>>()
-  for (const t of answer.tags as { name?: unknown; groups?: unknown }[]) {
-    const tag = tree.get(tagKey(String(t?.name ?? '')))
-    if (!tag || tag.sub.size < GROUP_FROM || !Array.isArray(t.groups)) continue
+  const unsorted: string[] = []
+  let reason: string | null = null
+  const sortOne = async (tag: Tally & { sub: Map<string, Tally> }): Promise<void> => {
+    const subs = [...tag.sub.values()].sort((a, b) => b.n - a.n)
+    const listingOf = (most: number): string => `${spelling(tag)} (${tag.n} passages): ${subs.slice(0, most).map((s) => `${spelling(s)} (${s.n})`).join('; ')}`
+    const listing = GROUP_SUBTAGS.map(listingOf).find((l) => l.length <= room) ?? listingOf(GROUP_SUBTAGS.at(-1)!)
+    // The answer repeats every subtag once, with a little structure around it.
+    const answer = (await ask(listing, Math.min(6_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; tags?: { groups?: unknown }[] }
+    const groups = Array.isArray(answer?.groups) ? answer.groups : Array.isArray(answer?.tags) ? answer.tags[0]?.groups : null
+    if (!Array.isArray(groups)) throw new Error("The model's answer had no categories in it.")
     const into = new Map<string, string>()
-    for (const g of t.groups as { name?: unknown; types?: unknown }[]) {
+    for (const g of groups as { name?: unknown; types?: unknown }[]) {
       const name = String(g?.name ?? '').trim()
       if (!name || !Array.isArray(g.types)) continue
       for (const s of g.types) {
@@ -597,8 +615,27 @@ export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTo
         if (tag.sub.has(key) && !into.has(key)) into.set(key, name)
       }
     }
-    if (into.size) placed.set(tagKey(String(t.name)), into)
+    if (!into.size) throw new Error("The model's categories held none of the subtags found.")
+    placed.set(tagKey(spelling(tag)), into)
   }
+  let next = 0
+  let done = 0
+  opts.onProgress?.(0, sortable.length)
+  const worker = async (): Promise<void> => {
+    while (next < sortable.length && !opts.signal?.aborted) {
+      const tag = sortable[next++]
+      try {
+        await sortOne(tag)
+      } catch (err) {
+        if (opts.signal?.aborted) break
+        unsorted.push(spelling(tag))
+        reason ??= reasonOf(err)
+      }
+      opts.onProgress?.(++done, sortable.length)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(10, opts.parallel ?? 1)) }, worker))
+  if (opts.signal?.aborted) throw new Error('Stopped.')
   // Subtags that were sent but not placed, and the rarer ones that were not sent, go under Other.
   const groupOf = (tag: string, sub: string): string => placed.get(tag)?.get(tagKey(sub)) ?? 'Other'
   const counts = new Map<string, Map<string, number>>()
@@ -616,6 +653,12 @@ export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTo
       counts.set(key, of)
     }
   }
+  return { tags: sortedTags(tags, tree, placed, counts), unsorted, reason }
+}
+
+/** The tags with each sorted one's categories, largest first and Other last. */
+function sortedTags(tags: StoryAnalysis['tags'], tree: TagTree, placed: Map<string, Map<string, string>>, counts: Map<string, Map<string, number>>): StoryAnalysis['tags'] {
+  const groupOf = (tag: string, sub: string): string => placed.get(tag)?.get(tagKey(sub)) ?? 'Other'
   return tags.map((t) => {
     const key = tagKey(t.name)
     const tag = tree.get(key)
@@ -813,29 +856,25 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       calls++
       addCost(fin.costUsd)
       const j = fin.json as Record<string, unknown>
-      // Then the tags are sorted into categories; if that fails, they are kept as merged.
-      const perChunk = read.map((x) => x.r.tags)
-      let tags = mergeTags(perChunk)
-      try {
-        tags = await groupTags(
-          perChunk,
-          async (list, answer) => {
-            const out = await call(GROUP_RULES, list, answer, signal)
-            calls++
-            addCost(out.costUsd)
-            return out.json
-          },
-          room / 2
-        )
-      } catch {
-        // The call's answer is in the log like every other; the tags stay one level deep.
-        if (signal.aborted) throw new Error('Stopped.')
-      }
+      // Then each tag is sorted into categories; one that can't be stays one level deep.
+      const sorted = await groupTags(
+        read.map((x) => x.r.tags),
+        async (list, answer) => {
+          const out = await call(GROUP_RULES, list, answer, signal)
+          calls++
+          addCost(out.costUsd)
+          return out.json
+        },
+        room / 2,
+        { kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(total + d, total + t) }
+      )
+      const tags = sorted.tags
       result = {
         mode, scope, model: fin.model, at: Date.now(), words: readWords, calls, costUsd: cost,
         breakdown: normalise(breakdown),
         genres: [...genreWords].map(([name, w]) => ({ name, percent: (w / readWords) * 100 })).sort((a, b) => b.percent - a.percent).slice(0, 12),
         tags,
+        ...(sorted.unsorted.length ? { tagsUnsorted: { tags: sorted.unsorted, reason: sorted.reason ?? '' } } : {}),
         themes: Array.isArray(j.themes) ? j.themes.filter((t) => t?.name).map((t) => ({ name: String(t.name), description: String(t.description ?? '') })) : [],
         tone: String(j.tone ?? ''),
         summary: String(j.summary ?? ''),
@@ -860,6 +899,48 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
     const all = db.kvGet<Record<string, StoryAnalysis>>('insights.ai.story') ?? {}
     db.kvSet('insights.ai.story', { ...all, [scope]: result })
     remember('story', result)
+  })
+}
+
+/**
+ * Counts a deep scan's tags again from what it read, as many as are set to be kept, and sorts
+ * each into categories with the chosen model: nothing is read again. The result keeps its time,
+ * so it stays the one shown, and adds the calls and cost.
+ */
+export function redoTags(at: number): Promise<AiState> {
+  return job('story', undefined, async (signal) => {
+    const cfg = config()
+    const h = history()
+    const old = h.story.find((r) => r.at === at)
+    if (!old || old.mode !== 'deep') throw new Error('Only a deep scan has tags to count again.')
+    const { texts } = await sources(old.files ? old.files.map((f) => f.path) : null)
+    const size = old.chunk ? chunkWordsOf({ chunkSize: old.chunk.size, chunkUnit: old.chunk.unit }) : chunkWordsOf(cfg)
+    const have = readers()
+    const perChunk = partsOf(texts, size).flatMap((p) => {
+      const got = readOf(p.hash, cfg.modelId, false, have)
+      return got ? [got.r.tags] : []
+    })
+    if (!perChunk.length) throw new Error("What this scan read isn't kept for these files any more. Run the deep scan again.")
+    let calls = 0
+    let cost: number | null = 0
+    const sorted = await groupTags(
+      perChunk,
+      async (list, answer) => {
+        const out = await call(GROUP_RULES, list, answer, signal)
+        calls++
+        cost = cost === null || out.costUsd === null ? null : cost + out.costUsd
+        return out.json
+      },
+      summaryRoom(await contextFor(cfg)) / 2,
+      { kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(d, Math.max(1, t)) }
+    )
+    const next: StoryAnalysis = { ...old, tags: sorted.tags, calls: old.calls + calls, costUsd: old.costUsd === null || cost === null ? null : old.costUsd + cost }
+    delete next.tagsUnsorted
+    if (sorted.unsorted.length) next.tagsUnsorted = { tags: sorted.unsorted, reason: sorted.reason ?? '' }
+    const now = history()
+    db.kvSet('insights.ai.history', { ...now, story: now.story.map((r) => (r.at === at ? next : r)) })
+    const latest = db.kvGet<Record<string, StoryAnalysis>>('insights.ai.story') ?? {}
+    if (latest[old.scope]?.at === at) db.kvSet('insights.ai.story', { ...latest, [old.scope]: next })
   })
 }
 

@@ -469,6 +469,7 @@ function registerIpc(): void {
     runNotes: () => insightsAi.runNotes(),
     stopAi: () => insightsAi.stop(),
     forgetAiResult: (_e, kind: 'story' | 'focus' | 'notes', at: number) => insightsAi.forget(kind, at),
+    redoTags: (_e, at: number) => insightsAi.redoTags(Number(at)),
     exportReport: async (_e, kind: reports.ReportKind, includeAi: boolean, open: boolean) => {
       const file = await reports.exportReport(kind, includeAi)
       if (open) await reports.openReport(file)

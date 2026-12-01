@@ -220,6 +220,7 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'runNotes',
   'stopAi',
   'forgetAiResult',
+  'redoTags',
   'exportReport',
   'openReportsFolder'
 ]

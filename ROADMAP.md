@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.0.2 · December 2026
+- [x] **Redo tags** · Insights — a deep scan's tags counted again from what it read and sorted into categories a tag at a time, as many kept as you choose
+
 ### 2.0.1 · December 2026
 - [x] **Parts cut short read again** · Insights — a deep scan reads a part again by itself when its answer ran out of room beside others, and warns when calls at once won't fit the model's context
 

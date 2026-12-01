@@ -275,7 +275,14 @@ export interface AiConfig {
   /** How much text each call of a deep scan reads, in `chunkUnit`s (15,000 words when unset). */
   chunkSize?: number
   chunkUnit?: ChunkUnit
+  /** How many tags a deep scan keeps (40 when unset). */
+  tagCount?: number
 }
+
+/** How many tags a deep scan can be set to keep. */
+export const TAG_COUNT = { min: 5, max: 100, default: 40 }
+export const clampTags = (n: unknown): number =>
+  typeof n === 'number' && Number.isFinite(n) ? Math.min(TAG_COUNT.max, Math.max(TAG_COUNT.min, Math.round(n))) : TAG_COUNT.default
 
 export type ChunkUnit = 'words' | 'tokens'
 
@@ -366,6 +373,8 @@ export interface StoryAnalysis {
   genres: { name: string; percent: number }[]
   /** Most common first. A deep scan says how many chunks had each (results from before 1.9.8 keep 12 tags of 8). */
   tags: StoryTag[]
+  /** Tags of a deep scan that could not be sorted into categories, and why; they show one level deep. */
+  tagsUnsorted?: { tags: string[]; reason: string }
   themes: { name: string; description: string }[]
   tone: string
   summary: string

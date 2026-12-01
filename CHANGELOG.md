@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.0.2
+
+- **Tags sorted one at a time:** a tag's kinds are now sorted into categories (Character › Family dynamics › estranged siblings) by a call for each tag, rather than one call for all of them, which was too long an answer for a model on this PC and could come back empty, leaving every tag in one flat list. A tag that can't be sorted stays as it was, and the page says which and why.
+- **Redo tags, and how many to keep:** a deep scan's tags can be counted again from what it read and sorted again, with Redo tags under them; nothing is read again. Tags kept sets how many a scan keeps, from 5 to 100 (40 until changed).
+
 ## 2.0.1
 
 - **Parts cut short are read again:** on this PC, the calls of a deep scan made at once share the model's context, and a part read beside others could run out of room, its answer stopping partway (shown as an answer that wasn't the JSON asked for) or its text not fitting at all. Those parts are now read once more at the end of the scan, one at a time, with the whole context to themselves. A part the model declines isn't asked for again.

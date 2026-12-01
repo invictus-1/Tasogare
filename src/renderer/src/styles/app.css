@@ -1142,6 +1142,8 @@ body.resizing .resize-handle { pointer-events: auto; }
 .tag-category { height: 28px; font-size: 13px; color: var(--ink-muted); border-color: var(--line-strong); background: var(--surface); }
 .tag-category:hover, .tag-category[aria-expanded="true"] { color: var(--dusk); border-color: color-mix(in srgb, var(--dusk) 35%, var(--line)); }
 .tag-more { align-self: flex-start; margin-top: var(--space-1); }
+.tag-tools { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.tags-unsorted { margin: 0 0 var(--space-2); }
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-3); }
 .theme-card, .focus-card { position: relative; padding: var(--space-4) var(--space-5, 20px); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }
 .theme-card h4, .focus-card h4 { margin: 0; font-size: 16px; font-weight: 600; color: var(--dusk); }

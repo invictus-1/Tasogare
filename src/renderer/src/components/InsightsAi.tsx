@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, crowdedAt, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
@@ -397,6 +397,50 @@ function Tags({ tags }: { tags: StoryAnalysis['tags'] }) {
   )
 }
 
+/** How many tags a deep scan keeps, and counting a scan's tags again from what it read. */
+function TagTools({ at }: { at: number }) {
+  const ai = useInsights((s) => s.ai)
+  const busy = !!ai?.running
+  const kept = clampTags(ai?.config.tagCount)
+  const [count, setCount] = useState(String(kept))
+  useEffect(() => setCount(String(kept)), [kept])
+  const save = async (): Promise<void> => {
+    const n = clampTags(Number(count) || kept)
+    setCount(String(n))
+    if (ai && n !== kept) useInsights.setState({ ai: await window.twilight.setAiConfig({ ...ai.config, tagCount: n }) })
+  }
+  const redo = (): void =>
+    void save()
+      .then(() => window.twilight.redoTags(at))
+      .then((state) => useInsights.setState({ ai: state }))
+      .catch((err) => useStore.getState().setError(errText(err)))
+  return (
+    <div className="tag-tools">
+      <label className="ai-parallel tag-count-set" title={`How many tags a deep scan keeps, most common first, from ${TAG_COUNT.min} to ${TAG_COUNT.max}. Redo tags uses it too.`}>
+        <span>Tags kept</span>
+        <input
+          type="number"
+          min={TAG_COUNT.min}
+          max={TAG_COUNT.max}
+          value={count}
+          disabled={busy}
+          onChange={(e) => setCount(e.target.value)}
+          onBlur={() => void save()}
+          onKeyDown={(e) => e.key === 'Enter' && void save()}
+        />
+      </label>
+      <button
+        className="tw-btn tw-btn-sm tw-btn-ghost tag-redo"
+        disabled={busy}
+        title="Counts this scan's tags again from what it read, as many as are kept, and sorts each into categories with the model chosen above. Nothing is read again."
+        onClick={redo}
+      >
+        Redo tags
+      </button>
+    </div>
+  )
+}
+
 const docName = (path: string): string => path.replace(/\.md$/i, '')
 const listed = (names: string[], max = 6): string => (names.length > max ? `${names.slice(0, max).join(', ')} and ${names.length - max} more` : names.join(', '))
 
@@ -477,8 +521,15 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
           {r.tags.length > 0 && (
             <>
               <h3 className="ins-card-title">Tags</h3>
-              <p className="ins-card-note">Click one for its subcategories.</p>
+              <p className="ins-card-note">Click one for its categories, and a category for its kinds.</p>
+              {r.tagsUnsorted && (
+                <p className="form-error tags-unsorted">
+                  {r.tagsUnsorted.tags.length === 1 ? `${r.tagsUnsorted.tags[0]} couldn't` : `${r.tagsUnsorted.tags.length} tags couldn't`} be sorted into categories, so{' '}
+                  {r.tagsUnsorted.tags.length === 1 ? 'it shows' : 'they show'} their kinds in one list. {r.tagsUnsorted.reason} Redo tags tries again.
+                </p>
+              )}
               <Tags tags={r.tags} />
+              {r.mode === 'deep' && <TagTools at={r.at} />}
             </>
           )}
         </section>
