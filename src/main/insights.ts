@@ -9,6 +9,7 @@
 // Scans run at launch, when the folder changes on disk (debounced), and on Rescan.
 
 import type { WebContents } from 'electron'
+import { storyOrder } from '@shared/order'
 import { createHash } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
@@ -376,7 +377,7 @@ export function summary(): InsightsSummary {
         topMentions: top?.[1] ?? 0
       }
     })
-    .sort((x, y) => x.path.localeCompare(y.path, undefined, { numeric: true }))
+    .sort((x, y) => storyOrder(x.path, y.path))
 
   const style = {
     avgSentence: sentences ? sentenceWords / sentences : 0,

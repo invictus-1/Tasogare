@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 1.9.7 · November 2026
+- [x] **Story order for Chinese and Japanese numerals** · Core — 第二章 before 第三章 and 第十章 after 第九章, everywhere files are ordered
+- [x] **Japanese and Chinese chunked by size** · Insights — a word per character, so chunks keep the size you set
+
 ### 1.9.6 · November 2026
 - [x] **Model settings for the AI pages** · Insights — temperature, answer length, samplers and extra parameters for Story analysis, Focus and Insights, kept per model
 - [x] **Chunks fitted to the model** · Insights — Story analysis warns when a chunk won't fit the model's context, and the closing analysis reads summaries from the whole story

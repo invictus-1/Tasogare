@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 1.9.7
+
+- **Chapters numbered in Chinese or Japanese numerals stay in order:** files were sorted with digits read as numbers, but 第三章 came before 第二章 (三 sits before 二 in Unicode), and 第十章 before 第四章. Numerals are now read as numbers, Chinese and Japanese alike (十一 is 11, 二十 is 20, 弐拾, 廿一 and the rest), and full-width digits as digits. This puts Story analysis, its closing analysis, the Insights file list, the document library's story order and the Writing sidebar in story order.
+- **Japanese and Chinese text is chunked at the size you set:** Story analysis counted words by spaces, so a paragraph in a language without spaces counted as one word and a chunk could grow far past its size. Those scripts now count a word per character, as the Insights tracker always has. Text in other languages counts exactly as before, so nothing already read is read again.
+
 ## 1.9.6
 
 - **Model settings for Story analysis, Focus and Insights:** a Settings button beside the model sets how it is asked on these pages: temperature, max output tokens, samplers for a local model (top-k, min-p and the rest), and extra request parameters. Each model keeps its own, so a cloud model and a local one can be set differently, and your chats are not changed. A dot on the button says something is changed. Max output tokens also counts toward whether a chunk fits the model, which matters for a thinking model that needs room to think.

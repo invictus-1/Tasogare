@@ -63,6 +63,7 @@ import * as insightsAi from './insightsAi'
 import * as reports from './reports'
 import { joinTurns, passageOf, sideCut, sideWriting, tallyBattle, type BattleSetup, type BattleView } from '@shared/battle'
 import { ACHIEVEMENTS, analyzeText, overallStory } from '@shared/insights'
+import { chineseNumber, storyOrder } from '@shared/order'
 import type { Usage, UsageRange, UsageTotals } from '@shared/types'
 import { usageStats } from './usage'
 import { createHash } from 'node:crypto'
@@ -2818,10 +2819,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3071,6 +3072,21 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       insightsAi.setConfig(cfg34)
       check('a chunk size is kept within its limits, and kept when not given', clamped === 1000 && insightsAi.state().config.chunkSize === 15000 && insightsAi.state().config.chunkUnit === 'words', { clamped, now: insightsAi.state().config })
       check('going back to the old size reads nothing again', (await insightsAi.estimate('deep')).calls === 1)
+      // Story order reads chapter numbers in Chinese or Japanese numerals, and full-width digits.
+      const story34 = ['一', '二', '三', '十', '十一', '二十'].flatMap((n) => [1, 2, 10].map((i) => `EotV 第${n}章/EotV 第${n}章 ${i}`))
+      const shuffled34 = [...story34].reverse().sort((a, b) => (a.length * 7 + a.charCodeAt(6)) % 5 - (b.length * 7 + b.charCodeAt(6)) % 5)
+      const sorted34 = [...shuffled34].sort(storyOrder)
+      const numerals34 = ['十一', '二十', '一百零五', '弐拾', '廿一', '二〇二六', '参', '一万二千'].map(chineseNumber)
+      check(
+        'files numbered in Chinese or Japanese numerals, or full-width digits, are put in story order',
+        sorted34.join() === story34.join() && numerals34.join() === '11,20,105,20,21,2026,3,12000' && ['第１２章', '第3話', '第十話', '第二話'].sort(storyOrder).join() === '第二話,第3話,第十話,第１２章',
+        { sorted: sorted34.slice(0, 8), numerals: numerals34 }
+      )
+      check(
+        'Japanese and Chinese count a word per character for chunks, and English counts as it always has',
+        insightsAi.countWords('灯台の光が海を照らした。') === 11 && insightsAi.countWords('Wren は笑った') === 5 && insightsAi.countWords('The lamps came on — one at a time.') === 9,
+        [insightsAi.countWords('灯台の光が海を照らした。'), insightsAi.countWords('Wren は笑った'), insightsAi.countWords('The lamps came on — one at a time.')]
+      )
       // Whether a chunk fits the model: mock-a lists 8,000 tokens of context.
       insightsAi.setConfig({ ...cfg34, chunkSize: 4000, chunkUnit: 'words' })
       const fitBig = (await insightsAi.plan()).fit

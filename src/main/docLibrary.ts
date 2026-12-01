@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { storyOrder } from '@shared/order'
 import { promises as fs } from 'node:fs'
 import { basename, extname, join, relative } from 'node:path'
 import Database from 'better-sqlite3'
@@ -365,8 +366,6 @@ export async function searchLibrary(text: string, count = librarySettings().pass
   return best.map((id) => get.get(id) as LibraryHit | undefined).filter((hit): hit is LibraryHit => !!hit)
 }
 
-/** Files in the order a reader meets them: by folder and name, with numbers counted (Chapter 2 before Chapter 10). */
-const storyOrder = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 
 /**
  * Chosen passages as whole stretches of story: each grows to take in the passages just before and

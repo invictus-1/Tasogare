@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
 import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
+import { storyOrder } from '@shared/order'
 import { THIS_PC } from '@shared/localModels'
 import type { ModelInfo } from '@shared/types'
 import type { AiConfig, AiModelSettings, AiState, FocusResult, StoryAnalysis, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
@@ -267,7 +268,24 @@ function progress(done: number, total: number): void {
 
 // ——— Text ———
 
-const countWords = (s: string): number => s.split(/\s+/).filter(Boolean).length
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu
+const LETTER = /[\p{L}\p{N}]/u
+
+/**
+ * Words as the tracker counts them: by spaces, and in Japanese, Chinese or Korean a word per
+ * character, since those scripts don't put spaces between words (a paragraph would otherwise be one
+ * word, and a chunk grow far past its size). Text without those scripts counts exactly as it did,
+ * so chunks read before keep their text and are not read again.
+ */
+export function countWords(s: string): number {
+  let n = 0
+  for (const w of s.split(/\s+/)) {
+    if (!w) continue
+    const cjk = w.match(CJK)?.length ?? 0
+    n += cjk ? cjk + (LETTER.test(w.replace(CJK, '')) ? 1 : 0) : 1
+  }
+  return n
+}
 
 /** A quick 32-bit hash of a paragraph (FNV-1a), for choosing where chunks end. */
 function fnv(text: string): number {
@@ -305,7 +323,7 @@ function chunk(text: string, size: number): string[] {
 /** The documents to read, in reading order, and the ones in the folder that were not asked for. */
 async function sources(files: string[] | null): Promise<{ texts: { path: string; text: string }[]; leftOut: string[] }> {
   const folder = docs.writingFolder()
-  const all = (await docs.listDocs()).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
+  const all = (await docs.listDocs()).sort((a, b) => storyOrder(a.path, b.path))
   // Only documents the folder lists are read, so a path from the page can never reach outside it.
   const wanted = files ? new Set(files) : null
   const texts: { path: string; text: string }[] = []

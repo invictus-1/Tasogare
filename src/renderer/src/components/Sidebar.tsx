@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { storyOrder } from '@shared/order'
 import type { ChatFolder, ConversationSummary, DocEntry } from '@shared/types'
 import { modelName, useStore } from '../store'
 import { useBlind } from './Arena'
@@ -486,7 +487,7 @@ function DocFolder({ path, depth }: { path: string; depth: number }) {
   const w = useWriting.getState()
   const drop = useDrop(DOC_MIME, (doc) => void w.moveDoc(doc, path))
   const subfolders = folders.filter((f) => parentOf(f) === path)
-  const inHere = docs.filter((d) => parentOf(d.path) === path).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  const inHere = docs.filter((d) => parentOf(d.path) === path).sort((a, b) => storyOrder(a.name, b.name))
   const count = docs.filter((d) => d.path.startsWith(`${path}/`)).length
   const [renaming, setRenaming] = useState(false)
   const name = path.split('/').pop() ?? path
