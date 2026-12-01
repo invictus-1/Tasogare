@@ -341,6 +341,16 @@ export interface StoryFileState {
   error?: string
 }
 
+/** A broad tag, its subtags most common first, and (from 1.9.8, for a tag with many) its subtags sorted into categories. */
+export interface StoryTag {
+  name: string
+  subtags: string[]
+  /** How many chunks had it (a deep scan). */
+  chunks?: number
+  /** Categories of its subtags, each with the chunks that had any of them: Character › Family dynamics › estranged siblings. */
+  groups?: { name: string; chunks: number; types: string[] }[]
+}
+
 export interface StoryAnalysis {
   mode: 'quick' | 'deep'
   /** '' for the whole writing folder, one document's path, or 'selection' for some of them. */
@@ -354,7 +364,8 @@ export interface StoryAnalysis {
   breakdown: { name: string; percent: number }[]
   /** How strongly each genre is present, 0–100. */
   genres: { name: string; percent: number }[]
-  tags: { name: string; subtags: string[] }[]
+  /** Most common first. A deep scan says how many chunks had each (results from before 1.9.8 keep 12 tags of 8). */
+  tags: StoryTag[]
   themes: { name: string; description: string }[]
   tone: string
   summary: string

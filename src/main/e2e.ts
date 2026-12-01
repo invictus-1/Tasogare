@@ -20,7 +20,7 @@ import { askContinuity, checkContinuity } from './writing'
 import { sentLabel } from '@shared/time'
 import * as voice from './voice'
 import { cleanTranscript, encodeWav, speakable } from '@shared/voice'
-import { bestStarter, fitFor, moeOf, quantOf, type Hardware } from '@shared/localModels'
+import { bestStarter, fitFor, moeOf, parseExtra, quantOf, suggestFor, type Hardware, type LocalModel } from '@shared/localModels'
 
 // A PC for the fit checks: 32 GB of memory and an 8 GB graphics card.
 const HW49: Hardware = { memory: 32 * 1024 ** 3, gpu: { name: 'Test card', memory: 8 * 1024 ** 3 }, cpus: 8 }
@@ -63,6 +63,7 @@ import * as insightsAi from './insightsAi'
 import * as reports from './reports'
 import { joinTurns, passageOf, sideCut, sideWriting, tallyBattle, type BattleSetup, type BattleView } from '@shared/battle'
 import { ACHIEVEMENTS, analyzeText, overallStory } from '@shared/insights'
+import type { StoryAnalysis } from '@shared/insights'
 import { chineseNumber, storyOrder } from '@shared/order'
 import type { Usage, UsageRange, UsageTotals } from '@shared/types'
 import { usageStats } from './usage'
@@ -143,9 +144,16 @@ function mockHub(url: string, headers: import('node:http').IncomingHttpHeaders, 
  * model lists (the router's own with what's loaded, its context from the presets file, and the
  * memory it took), unload, and chat, which loads the model it names.
  */
+/** llama-server's --help, as the stand-in prints it: in the real one's format, with the settings the tests use. */
+const FAKE_HELP = "-h,    --help, --usage                  print usage and exit\n-t,    --threads N                      number of CPU threads to use during generation (default: -1)\n-c,    --ctx-size N                     size of the prompt context (default: 0)\n-b,    --batch-size N                   logical maximum batch size (default: 2048)\n-ub,   --ubatch-size N                  physical maximum batch size (default: 512)\n-fa,   --flash-attn [on|off|auto]       set Flash Attention use ('on', 'off', or 'auto', default: 'auto')\n-ctk,  --cache-type-k TYPE              KV cache data type for K\n-ctv,  --cache-type-v TYPE              KV cache data type for V\n-kvo,  --kv-offload, -nkvo, --no-kv-offload\n                                        whether to enable KV cache offloading (default: enabled)\n-lm,   --load-mode MODE                 model loading mode (default: auto)\n                                        - mmap: memory-map model\n-lzm,  --lazy-mode MODE                 on-demand reading of certain tensors\n-cmoe, --cpu-moe                        keep all Mixture of Experts (MoE) weights in the CPU\n-ncmoe, --n-cpu-moe N                   keep the MoE weights of the first N layers in the CPU\n-ngl,  --gpu-layers, --n-gpu-layers N   max. number of layers to store in VRAM\n-np,   --parallel N                     number of server slots (default: -1, -1 = auto)\n-ctxcp, --ctx-checkpoints, --swa-checkpoints N\n                                        max number of context checkpoints to create per slot\n--spec-draft-model, -md, --model-draft FNAME\n                                        draft model for speculative decoding\n--spec-type none,draft-simple,ngram-simple\n                                        comma-separated list of types of speculative decoding to use\n--spec-draft-n-max N                    number of tokens to draft for speculative decoding (default: 3)\n--rope-freq-base N                      RoPE base frequency\n--host HOST                             ip address to listen\n--port PORT                             port to listen (default: 8080)\n-m,    --model FNAME                    model path\n--models-dir PATH                       directory containing models for the router server\n--models-preset PATH                    path to INI file containing model presets\n--models-max N                          for router server, maximum number of models to load"
+
 const FAKE_LLAMA = `
 const http = require('http'), fs = require('fs')
 const arg = (n) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : null)
+if (process.argv.includes('--help')) {
+  process.stdout.write(${JSON.stringify(FAKE_HELP)})
+  process.exit(0)
+}
 const dir = arg('--models-dir')
 const presets = arg('--models-preset') ? fs.readFileSync(arg('--models-preset'), 'utf8') : ''
 const ctxOf = (id) => Number(new RegExp('\\\\[' + id + '\\\\][^\\\\[]*?\\\\bc = (\\\\d+)').exec(presets)?.[1] ?? 8192)
@@ -2819,10 +2827,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3108,6 +3116,45 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         spread34.text.length <= 20_000 && spread34.kept > 150 && nums34[0] === 1 && nums34.at(-1)! > 990 && insightsAi.spreadSummaries(lines34.slice(0, 10), 20_000).kept === 10,
         { kept: spread34.kept, first: nums34[0], last: nums34.at(-1), length: spread34.text.length }
       )
+      // Tags across many chunks: more than 12 kept, each with more than 8 subtags, counted whatever their case.
+      const chunkTags35 = Array.from({ length: 300 }, (_, i) => [
+        { name: i % 3 ? 'Weather' : 'weather', sub: Array.from({ length: 6 }, (_, k) => `Rain ${(i + k) % 20}`) },
+        { name: `Place ${i % 25}`, sub: ['Harbour'] },
+        { name: 'Weather', sub: ['rain 0'] }
+      ])
+      const tags35 = insightsAi.mergeTags(chunkTags35)
+      const weather35 = tags35[0]
+      check(
+        'tags merged across chunks keep more than 12, with more than 8 subtags, case folded',
+        tags35.length === 26 && weather35?.name === 'Weather' && weather35.chunks === 300 && weather35.subtags.length === 20 &&
+          tags35.filter((t) => /^weather$/i.test(t.name)).length === 1 && tags35[1]?.chunks === 12 && insightsAi.mergeTags(Array(50).fill(Array.from({ length: 60 }, (_, k) => ({ name: `T${k}`, sub: [] })))).length === 40,
+        { count: tags35.length, weather: weather35 && { ...weather35, subtags: weather35.subtags.length }, second: tags35[1] }
+      )
+      // Sorting a tag's subtags into categories: only subtags that were found, each once, the rest under Other.
+      const rains = (from: number, to: number, spell = 'Rain'): string[] => Array.from({ length: to - from }, (_, k) => `${spell} ${from + k}`)
+      let asked35 = ''
+      const grouped35 = await insightsAi.groupTags(
+        chunkTags35,
+        async (list) => {
+          asked35 = list
+          return { tags: [{ name: 'weather', groups: [{ name: 'Light', types: [...rains(0, 10), 'Invented'] }, { name: 'Heavy', types: [...rains(10, 15, 'RAIN'), 'Rain 0'] }] }, { name: 'Nowhere', groups: [] }] }
+        },
+        50_000
+      )
+      const sorted35 = grouped35.find((t) => t.name === 'Weather')?.groups ?? []
+      const light35 = sorted35.find((g) => g.name === 'Light')
+      const heavy35 = sorted35.find((g) => g.name === 'Heavy')
+      let askedSmall = false
+      const plain35 = await insightsAi.groupTags([[{ name: 'Sea', sub: ['Tides', 'Gulls'] }]], async () => ((askedSmall = true), {}), 50_000)
+      const bad35 = await insightsAi.groupTags(chunkTags35, async () => ({ answer: 'no' }), 50_000).then(() => 'kept', () => 'threw')
+      check(
+        "a tag's subtags are sorted into categories with their kinds, counted by chunk",
+        sorted35.map((g) => g.name).join() === 'Light,Heavy,Other' && light35?.types.length === 10 && !light35.types.includes('Invented') && light35.chunks === 300 &&
+          heavy35?.types.length === 5 && !heavy35.types.some((t) => /^rain 0$/i.test(t)) && heavy35.chunks > 0 && heavy35.chunks < 300 && sorted35[2]?.types.length === 5 &&
+          asked35.startsWith('Weather (300 passages): ') && !asked35.includes('Place') && grouped35.filter((t) => t.groups).length === 1 && grouped35.length === 26 &&
+          !askedSmall && !plain35[0]?.groups && bad35 === 'threw',
+        { sorted: sorted35.map((g) => ({ ...g, types: g.types.length })), asked: asked35.slice(0, 80), askedSmall, bad35 }
+      )
       const beforeQuick = log.length
       aiState = await insightsAi.runStory('quick')
       check('quick sample is one call', log.length - beforeQuick === 1 && aiState.story['']?.mode === 'quick' && aiState.story['']?.genres[0]?.name === 'Fantasy', aiState.story[''])
@@ -3236,6 +3283,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       insightsAi.setConfig({ ...aiCfg, modelSettings: {} })
 
+      // The page is given many tags for a moment, to see the first 12 shown and the rest on request.
+      const historyKept = db.kvGet<{ story: StoryAnalysis[] }>('insights.ai.history')
+      if (historyKept) db.kvSet('insights.ai.history', { ...historyKept, story: historyKept.story.map((r, i) => (i ? r : { ...r, tags: grouped35 })) })
       await reloadUi()
       const aiUi = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -3244,8 +3294,22 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const page = (label) => [...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith(label))?.click()
         page('Story analysis'); await wait(600)
         const out = { donut: document.querySelectorAll('.donut circle').length, themes: document.querySelectorAll('.theme-card').length, estimate: document.querySelector('.ai-run .field-note')?.textContent ?? '' }
+        const heads = () => document.querySelectorAll('.tag-head:not(.tag-category)').length
+        out.tagsShown = heads()
         document.querySelector('.tag-head')?.click(); await wait(100)
-        out.subtags = document.querySelectorAll('.tag-subs .word-chip').length
+        out.tagTitle = document.querySelector('.tag-head')?.title ?? ''
+        out.tagBadge = document.querySelector('.tag-head .tag-count')?.textContent ?? ''
+        out.categories = [...document.querySelectorAll('.tag-category')].map((c) => c.textContent).join()
+        document.querySelector('.tag-category')?.click(); await wait(100)
+        out.subtags = document.querySelectorAll('.tag-subs span.word-chip').length
+        out.categoryTitle = document.querySelector('.tag-category')?.title ?? ''
+        document.querySelector('.tag-subs-more')?.click(); await wait(100)
+        out.subtagsAll = document.querySelectorAll('.tag-subs span.word-chip').length
+        document.querySelector('.tag-more')?.click(); await wait(100)
+        out.tagsAll = heads()
+        // A tag with no categories opens straight onto its subtags.
+        ;[...document.querySelectorAll('.tag-head')].find((h) => h.textContent.startsWith('Place'))?.click(); await wait(100)
+        out.plainSubs = document.querySelectorAll('.tag-groups > .tag-group.open > .tag-subs span.word-chip').length
         page('Focus'); await wait(300)
         out.focus = document.querySelectorAll('.focus-card').length
         page('Insights'); await wait(300)
@@ -3259,7 +3323,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         out.night = getComputedStyle(document.documentElement).getPropertyValue('--night').trim()
         return out
       })()`)
+      if (historyKept) db.kvSet('insights.ai.history', historyKept)
       check('story page shows the latest run: donut, themes and tags', aiUi.donut === 2 && aiUi.themes === 1 && aiUi.subtags > 0 && /parts already read/.test(aiUi.estimate), aiUi)
+      check(
+        'tags show the first 12, open onto their categories and kinds, and show all on request',
+        aiUi.tagsShown === 12 && aiUi.tagBadge === '3' && aiUi.categories === 'Light10,Heavy5,Other5' && aiUi.subtags === 8 && aiUi.subtagsAll === 10 &&
+          aiUi.categoryTitle === 'In 300 chunks' && aiUi.tagsAll === 26 && aiUi.tagTitle === 'In 300 chunks' && aiUi.plainSubs === 1,
+        aiUi
+      )
       check('focus, insights and reports pages render', aiUi.focus === 2 && aiUi.notes === 2 && aiUi.reports === 4, aiUi)
       check('Ultraviolet theme applies', aiUi.theme === 'ultraviolet' && aiUi.night === '#0c0614', aiUi)
       await shot('e2e-ultraviolet.png')
@@ -6815,12 +6886,66 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         moePresets49.includes('[tiny-Q4_K_M]\nn-gpu-layers = all\ncpu-moe = true\ncache-type-k = q8_0\ncache-type-v = q8_0'),
         moePresets49
       )
+      // The finer settings for speed, as llama.cpp's own: the user's extra settings win over the same
+      // setting under any of its names, and one llama.cpp doesn't know is refused before it can stop it starting.
+      await local.setModelOptions('tiny-Q4_K_M.gguf', {
+        ctx: 50000, gpu: 'layers', layers: 12, threads: 9999, batch: 2048, ubatch: 1024, flash: 'on', parallel: 2, kvOffload: false,
+        load: 'mmap+mlock', checkpoints: 8, draft: 'tiny-Q8_0.gguf', draftMax: 6, extra: '--ubatch-size 512\nlazy-mode = on\n# a note'
+      })
+      const fine49 = await readFile(join(app.getPath('userData'), 'llama.cpp', 'presets.ini'), 'utf8').catch(() => '')
+      const fineOpts49 = (await local.localState()).models.find((m) => m.name === 'tiny-Q4_K_M.gguf')?.options
+      check(
+        'the finer llama.cpp settings go to it as presets, extra settings winning over the same setting',
+        fine49.includes(
+          '[tiny-Q4_K_M]\nc = 50000\nn-gpu-layers = 12\nflash-attn = on\nthreads = 512\nbatch-size = 2048\nparallel = 2\nno-kv-offload = true\nload-mode = mmap+mlock\nctx-checkpoints = 8\nspec-type = draft-simple\nmodel-draft = ' +
+            join(after49.folder, 'tiny-Q8_0.gguf') + '\nspec-draft-n-max = 6\nubatch-size = 512\nlazy-mode = on\n'
+        ) && fineOpts49?.threads === 512 && fineOpts49.draft === 'tiny-Q8_0.gguf',
+        { fine49, fineOpts49 }
+      )
+      const refused49 = await Promise.all(
+        ['not-a-flag = 1', 'port = 9', 'model = elsewhere.gguf'].map((extra) => local.setModelOptions('tiny-Q4_K_M.gguf', { ctx: 4096, gpu: 'auto', extra }).then(() => 'saved', (e: Error) => e.message))
+      )
+      await local.setModelOptions('tiny-Q4_K_M.gguf', { ctx: null, gpu: 'auto', draft: 'elsewhere.gguf', moeLayers: 4 })
+      const strayDraft49 = (await local.localState()).models.find((m) => m.name === 'tiny-Q4_K_M.gguf')?.options
+      check(
+        "settings llama.cpp doesn't know, or that Tasogare sets itself, are refused; a draft model must be in the folder",
+        /no setting called not-a-flag/.test(refused49[0]) && /set by Tasogare itself/.test(refused49[1]) && /set by Tasogare itself/.test(refused49[2]) &&
+          (await local.localState()).engine.running && strayDraft49 === null,
+        { refused49, strayDraft49 }
+      )
+      const known49 = await local.knownOptions()
+      const parsed49 = parseExtra('--flash-attn on\nnope = 1\nthreads=4\n[bad]', known49)
+      check(
+        "llama.cpp's help is read for the names each setting goes by",
+        known49?.get('c') === 'ctx-size' && known49.get('no-kv-offload') === 'kv-offload' && known49.get('swa-checkpoints') === 'ctx-checkpoints' && known49.get('model-draft') === 'spec-draft-model' &&
+          !known49.has('mmap') && JSON.stringify(parsed49.settings) === '[["flash-attn","on"],["threads","4"]]' && parsed49.problems.length === 2,
+        { groups: known49 && [...known49].slice(0, 12), parsed49 }
+      )
+      // Suggestions for this PC: common advice for llama.cpp, fitted to the card, memory and processor.
+      const gb49 = 1024 ** 3
+      const hwPc49 = { memory: 32 * gb49, gpu: { name: 'Card', memory: 12 * gb49 }, cpus: 16 }
+      const model49 = (name: string, size: number, fit: LocalModel['fit'], moe = false): LocalModel => ({ name, size, repo: null, fit, options: null, moe })
+      const big49 = model49('gemma-4-27b-Q4_K_M.gguf', 16 * gb49, 'split')
+      const small49 = model49('gemma-4-1b-Q8_0.gguf', 1 * gb49, 'gpu')
+      const other49 = model49('qwen3-0.6b-Q8_0.gguf', 0.6 * gb49, 'gpu')
+      const tipsBig49 = suggestFor(big49, hwPc49, [big49, small49, other49])
+      const tipsSmall49 = suggestFor(small49, { ...hwPc49, gpu: { name: 'Card', memory: 8 * gb49 } }, [big49, small49])
+      const tipsMoe49 = suggestFor(model49('qwen3-30b-a3b-Q4_K_M.gguf', 18 * gb49, 'experts', true), hwPc49, [other49])
+      const tipsCpu49 = suggestFor(small49, { ...hwPc49, gpu: null }, [small49])
+      check(
+        'suggestions fit this PC: all on the card when it fits, experts in memory, batches by card memory, threads by cores, a draft of the same family',
+        !tipsBig49.gpu && tipsBig49.threads?.patch.threads === 8 && tipsBig49.batch?.patch.ubatch === 2048 && tipsBig49.kv?.patch.kv === 'q8_0' && tipsBig49.flash?.patch.flash === 'on' &&
+          tipsBig49.draft?.patch.draft === 'gemma-4-1b-Q8_0.gguf' &&
+          tipsSmall49.gpu?.patch.gpu === 'all' && tipsSmall49.batch?.patch.ubatch === 1024 && !tipsSmall49.threads && !tipsSmall49.kv && !tipsSmall49.draft &&
+          tipsMoe49.gpu?.patch.gpu === 'experts' && !tipsMoe49.draft && !tipsCpu49.flash && !tipsCpu49.batch && tipsCpu49.threads?.patch.threads === 8,
+        { tipsBig49, tipsSmall49, tipsMoe49, tipsCpu49 }
+      )
       await local.setModelOptions('tiny-Q4_K_M.gguf', { ctx: 16384, gpu: 'all' })
       chat.send(contents, c49, 'Once more?')
       await idle(c49)
       check('starters: the largest that fits the graphics card is suggested, or a small one without a card', bestStarter(HW49)?.label === 'Qwen3.5 9B' && bestStarter({ ...HW49, gpu: null })?.label === 'Qwen3.5 9B' && bestStarter({ ...HW49, gpu: { name: 'Big card', memory: 24 * 1024 ** 3 } })?.label === 'Gemma 4 26B A4B', [bestStarter(HW49)?.label, bestStarter({ ...HW49, gpu: null })?.label])
       await key(',', ['control'])
-      const page49 = await js<{ hardware: string; models: string[]; fits: string[]; running: string; loaded: string; starters: number; best: string; options: number; kv: string; experts: boolean }>(`(async () => {
+      const page49 = await js<{ hardware: string; models: string[]; fits: string[]; running: string; loaded: string; starters: number; best: string; options: number; kv: string; experts: boolean; infos: number; suggests: string[]; suggestAll: string }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         ;[...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === 'Models on this PC')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.local-hardware'); ) await wait(50)
@@ -6843,9 +6968,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           loaded: document.querySelector('.local-loaded-model')?.textContent ?? '',
           starters: document.querySelectorAll('.local-starter').length,
           best: document.querySelector('.local-best')?.parentElement?.textContent ?? '',
-          options: document.querySelectorAll('.local-options select').length,
-          kv: [...document.querySelectorAll('.local-options .local-kv option')].map((o) => o.value).join(),
-          experts: !!document.querySelector('.local-options option[value="experts"]')
+          options: document.querySelectorAll('.local-settings select').length,
+          kv: [...document.querySelectorAll('.local-settings .local-kv option')].map((o) => o.value).join(),
+          experts: !!document.querySelector('.local-settings option[value="experts"]'),
+          infos: document.querySelectorAll('.local-settings .local-info').length,
+          suggests: [...document.querySelectorAll('.local-settings .local-suggest b')].map((b) => b.textContent),
+          suggestAll: document.querySelector('.local-suggest-all')?.textContent ?? ''
         }
       })()`)
       check(
@@ -6855,10 +6983,43 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check(
         'the page shows the loaded model, good first models with the best for this PC, and a model’s settings',
-        page49.loaded.includes('tiny-Q4_K_M') && page49.loaded.includes('16,384 tokens of context') && page49.starters === 6 && page49.best.startsWith('Qwen3.5 9B') && page49.options === 3 && page49.kv === 'f16,q8_0,q4_0' && !page49.experts,
+        page49.loaded.includes('tiny-Q4_K_M') && page49.loaded.includes('16,384 tokens of context') && page49.starters === 6 && page49.best.startsWith('Qwen3.5 9B') && page49.options === 6 && page49.kv === 'f16,q8_0,q4_0' && !page49.experts,
+        page49
+      )
+      check(
+        "a model's settings window says what each does, and what would suit this PC",
+        page49.infos === 11 && page49.suggests.join('|') === 'For your PC: On.|For your PC: 2,048 and 1,024 tokens.' && page49.suggestAll.startsWith('2 settings could make it faster'),
         page49
       )
       await shot('e2e-local-models.png')
+      // In the window: an ⓘ opens its line, Use takes a suggestion, an unknown extra setting is
+      // refused with why, and Apply keeps the rest and closes it.
+      const win49 = await js<{ tip: string; flash: string; refused: string; open: boolean; closed: boolean }>(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        const box = document.querySelector('.local-settings')
+        box.querySelector('.local-info').click(); await wait(80)
+        const tip = box.querySelector('.local-setting-tip')?.textContent ?? ''
+        ;[...box.querySelectorAll('.local-suggest')].find((p) => p.textContent.includes('On.'))?.querySelector('.local-suggest-use')?.click(); await wait(80)
+        const flash = box.querySelector('.local-flash').value
+        const area = box.querySelector('.local-extra')
+        const setText = (v) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(area, v); area.dispatchEvent(new Event('input', { bubbles: true })) }
+        setText('not-a-flag = 1'); await wait(80)
+        box.querySelector('.local-settings-apply').click()
+        for (let end = Date.now() + 4000; Date.now() < end && !box.querySelector('.local-settings-error'); ) await wait(50)
+        const refused = box.querySelector('.local-settings-error')?.textContent ?? ''
+        const open = !!document.querySelector('.local-settings')
+        setText(''); await wait(80)
+        box.querySelector('.local-settings-apply').click()
+        for (let end = Date.now() + 6000; Date.now() < end && document.querySelector('.local-settings'); ) await wait(50)
+        return { tip, flash, refused, open, closed: !document.querySelector('.local-settings') }
+      })()`)
+      const winOpts49 = (await local.localState()).models.find((m) => m.name === 'tiny-Q4_K_M.gguf')?.options
+      check(
+        'in the window, an ⓘ explains, Use takes a suggestion, an unknown setting is refused, and Apply keeps the rest',
+        win49.tip.startsWith('How much of the chat') && win49.flash === 'on' && /no setting called not-a-flag/.test(win49.refused) && win49.open && win49.closed &&
+          winOpts49?.flash === 'on' && winOpts49.ctx === 16384 && winOpts49.gpu === 'all' && !winOpts49.extra,
+        { win49, winOpts49 }
+      )
       await key('Escape')
       await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
       const find49 = await js<boolean>(`(async () => {

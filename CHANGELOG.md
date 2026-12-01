@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.0.0
+
+- **Every llama.cpp setting for speed, per model:** a model in Models on this PC now opens a settings window of its own, with what LM Studio offers and llama.cpp can take: context of any size, how many layers go on the graphics card, how many layers keep a mixture of experts' experts in system memory, flash attention, the prompt batch sizes, processor threads, replies at once, whether the chat's memory stays on the card, how the file is loaded (mapped, locked in memory, or both), checkpoints, and speculative decoding with a smaller model of the same family drafting for it. Any other llama.cpp setting can be added as name = value; each is checked against your copy of llama.cpp, as one it doesn't know would stop it from starting.
+- **What each setting does, and what suits your PC:** every setting has an ⓘ that says what it does in a line. Where one would make the model faster on this PC, the window says so with the reason, worked out from your graphics card, memory and processor (all of it on the card when it fits, bigger prompt batches on a card with room, a thread per core when some of it runs on the processor, a smaller model of the same family to draft), and Use takes it, one at a time or all at once. Nothing changes until Apply, which restarts llama.cpp once.
+- **Tags in three levels, and more of them:** a deep scan kept only the 12 most common tags, each with its 8 most common subtags, however many chunks it read. It now keeps 40 tags with up to 30 subtags each, and sorts a tag's subtags into categories with one more call at the end, so a tag opens onto its kinds: Character › Family dynamics › estranged siblings, overbearing parent. Each category counts the chunks that had any of its kinds, and pointing at a tag or category says how many. The page shows the first 12 tags and 8 kinds, with the rest on request. Tags that differ only in case (Weather and weather) count as one.
+- **Nothing is read again for it:** every chunk's read already holds its tags. Run the same deep scan again, with the same model and chunk size, and only the closing calls are made.
+
 ## 1.9.7
 
 - **Chapters numbered in Chinese or Japanese numerals stay in order:** files were sorted with digits read as numbers, but 第三章 came before 第二章 (三 sits before 二 in Unicode), and 第十章 before 第四章. Numerals are now read as numbers, Chinese and Japanese alike (十一 is 11, 二十 is 20, 弐拾, 廿一 and the rest), and full-width digits as digits. This puts Story analysis, its closing analysis, the Insights file list, the document library's story order and the Writing sidebar in story order.

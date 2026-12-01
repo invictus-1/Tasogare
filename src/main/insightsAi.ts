@@ -509,6 +509,132 @@ export async function estimate(mode: 'quick' | 'deep', files: string[] | null = 
 const asRecord = (v: unknown): Record<string, number> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === 'number' && n >= 0)) : {}
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && !!s.trim()).map((s) => s.trim()) : [])
+/** How many tags a deep scan keeps, and subtags under each: the page shows the first few and the rest on request. */
+const TAGS_KEPT = 40
+const SUBTAGS_KEPT = 30
+type Tally = { n: number; names: Map<string, number> }
+const tagKey = (name: string): string => name.trim().toLowerCase()
+/** The spelling most chunks used. */
+const spelling = (t: Tally): string => [...t.names].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+/** Counts a name once per chunk (`seen` holds what this chunk has already counted), keeping how it was spelled. */
+function tally<T extends Tally>(into: Map<string, T>, name: string, seen: Set<string>, fresh: () => T): T {
+  const key = tagKey(name)
+  const t = into.get(key) ?? fresh()
+  t.names.set(name.trim(), (t.names.get(name.trim()) ?? 0) + 1)
+  if (!seen.has(key)) t.n++
+  seen.add(key)
+  into.set(key, t)
+  return t
+}
+
+type ChunkTags = { name: string; sub: string[] }[]
+type TagTree = Map<string, Tally & { sub: Map<string, Tally> }>
+
+/** Every chunk's tags as one list: tags and subtags counted by the chunks that have them, whatever their case, most common first. */
+export function mergeTags(perChunk: ChunkTags[]): StoryAnalysis['tags'] {
+  return [...tallyTags(perChunk).values()]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, TAGS_KEPT)
+    .map((t) => ({ name: spelling(t), chunks: t.n, subtags: [...t.sub.values()].sort((a, b) => b.n - a.n).slice(0, SUBTAGS_KEPT).map(spelling) }))
+}
+
+/** A tag is sorted into categories once it has this many subtags; fewer read fine as they are. */
+const GROUP_FROM = 6
+/** The most subtags of one tag sent to be sorted, most common first; the rarest are left out when the model has little room. */
+const GROUP_SUBTAGS = [60, 40, 25]
+
+const GROUP_RULES = `You sort the content tags found across a long work of fiction into a tree for the author's statistics. ${PRIVATE_FICTION}
+
+Each broad tag comes with the specific subtags found under it and how many passages had each. For every broad tag, sort its subtags into categories, each named for what its subtags have in common: under Character, say, Family dynamics, Friendship and Rivalry; under Drama, Betrayal and Grief. Put every subtag in exactly one category, spelled exactly as given. Use 3 to 10 categories for a tag, fewer when it has few subtags; a category may hold a single subtag when nothing else is like it.
+
+Answer with only a JSON object, no other text:
+{"tags": [{"name": "<broad tag, as given>", "groups": [{"name": "<category>", "types": ["<subtag, as given>", ...]}]}]}`
+
+/**
+ * Sorts each tag's subtags into categories with one call (`ask`), so a tag opens onto its kinds
+ * (Character › Family dynamics › estranged siblings). Only subtags that were found are kept, each
+ * in one category, and a category counts the chunks that had any of its subtags. A tag the
+ * answer leaves out, or an answer that cannot be used, leaves the tags as they were.
+ */
+export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTokens: number) => Promise<unknown>, room: number): Promise<StoryAnalysis['tags']> {
+  const tree = tallyTags(perChunk)
+  const tags = mergeTags(perChunk)
+  const sortable = tags.map((t) => tree.get(tagKey(t.name))!).filter((t) => t.sub.size >= GROUP_FROM)
+  if (!sortable.length) return tags
+  const listingOf = (most: number): string =>
+    sortable
+      .map((t) => `${spelling(t)} (${t.n} passages): ${[...t.sub.values()].sort((a, b) => b.n - a.n).slice(0, most).map((s) => `${spelling(s)} (${s.n})`).join('; ')}`)
+      .join('\n')
+  const listing = GROUP_SUBTAGS.map(listingOf).find((l) => l.length <= room) ?? listingOf(GROUP_SUBTAGS.at(-1)!)
+  // The answer repeats every subtag once, with a little structure around it.
+  const answer = (await ask(listing, Math.min(16_000, Math.ceil(listing.length / 3) + 1_000))) as { tags?: unknown }
+  if (!Array.isArray(answer?.tags)) throw new Error('The tags could not be sorted.')
+
+  // Which category each subtag went to, by tag; the first category to claim a subtag keeps it.
+  const placed = new Map<string, Map<string, string>>()
+  for (const t of answer.tags as { name?: unknown; groups?: unknown }[]) {
+    const tag = tree.get(tagKey(String(t?.name ?? '')))
+    if (!tag || tag.sub.size < GROUP_FROM || !Array.isArray(t.groups)) continue
+    const into = new Map<string, string>()
+    for (const g of t.groups as { name?: unknown; types?: unknown }[]) {
+      const name = String(g?.name ?? '').trim()
+      if (!name || !Array.isArray(g.types)) continue
+      for (const s of g.types) {
+        const key = tagKey(String(s))
+        if (tag.sub.has(key) && !into.has(key)) into.set(key, name)
+      }
+    }
+    if (into.size) placed.set(tagKey(String(t.name)), into)
+  }
+  // Subtags that were sent but not placed, and the rarer ones that were not sent, go under Other.
+  const groupOf = (tag: string, sub: string): string => placed.get(tag)?.get(tagKey(sub)) ?? 'Other'
+  const counts = new Map<string, Map<string, number>>()
+  for (const chunkTags of perChunk) {
+    const hit = new Set<string>()
+    for (const t of chunkTags) {
+      const key = tagKey(t.name)
+      if (!placed.has(key)) continue
+      for (const s of t.sub) if (tagKey(s)) hit.add(`${key}\u0000${groupOf(key, s)}`)
+    }
+    for (const h of hit) {
+      const [key, group] = h.split('\u0000')
+      const of = counts.get(key) ?? new Map<string, number>()
+      of.set(group, (of.get(group) ?? 0) + 1)
+      counts.set(key, of)
+    }
+  }
+  return tags.map((t) => {
+    const key = tagKey(t.name)
+    const tag = tree.get(key)
+    if (!placed.has(key) || !tag) return t
+    const types = new Map<string, Tally[]>()
+    for (const [subKey, s] of tag.sub) {
+      const group = groupOf(key, subKey)
+      types.set(group, [...(types.get(group) ?? []), s])
+    }
+    const groups = [...types]
+      .map(([name, subs]) => ({ name, chunks: counts.get(key)?.get(name) ?? 0, types: subs.sort((a, b) => b.n - a.n).slice(0, SUBTAGS_KEPT).map(spelling) }))
+      .sort((a, b) => Number(a.name === 'Other') - Number(b.name === 'Other') || b.chunks - a.chunks)
+    return { ...t, groups }
+  })
+}
+
+function tallyTags(perChunk: ChunkTags[]): TagTree {
+  const tags: TagTree = new Map()
+  for (const chunkTags of perChunk) {
+    const seen = new Set<string>()
+    const subSeen = new Map<string, Set<string>>()
+    for (const t of chunkTags) {
+      if (!tagKey(t.name)) continue
+      const tag = tally(tags, t.name, seen, () => ({ n: 0, names: new Map(), sub: new Map() }))
+      const mine = subSeen.get(tagKey(t.name)) ?? new Set()
+      subSeen.set(tagKey(t.name), mine)
+      for (const s of t.sub) if (tagKey(s)) tally(tag.sub, s, mine, () => ({ n: 0, names: new Map() }))
+    }
+  }
+  return tags
+}
+
 const asTags = (v: unknown): { name: string; sub: string[] }[] =>
   Array.isArray(v) ? v.filter((t) => t && typeof t.name === 'string').map((t) => ({ name: String(t.name).trim(), sub: asStrings(t.sub ?? t.subtags) })) : []
 
@@ -628,7 +754,6 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       // Merge: categories weighted by words; genres by the share of words they appear in.
       const breakdown = new Map<string, number>()
       const genreWords = new Map<string, number>()
-      const tagCount = new Map<string, { n: number; sub: Map<string, number> }>()
       const themeCount = new Map<string, number>()
       const notes = new Map<string, Set<string>>()
       for (const { p, r } of read) {
@@ -636,19 +761,14 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         const sum = Object.values(r.breakdown).reduce((a, b) => a + b, 0) || 1
         for (const [k, v] of Object.entries(r.breakdown)) breakdown.set(k, (breakdown.get(k) ?? 0) + (v / sum) * w)
         for (const g of new Set(r.genres)) genreWords.set(g, (genreWords.get(g) ?? 0) + w)
-        for (const t of r.tags) {
-          const e = tagCount.get(t.name) ?? { n: 0, sub: new Map() }
-          e.n++
-          for (const s of t.sub) e.sub.set(s, (e.sub.get(s) ?? 0) + 1)
-          tagCount.set(t.name, e)
-        }
         for (const th of r.themes) themeCount.set(th, (themeCount.get(th) ?? 0) + 1)
         if (r.note) notes.set(r.note, (notes.get(r.note) ?? new Set()).add(texts[p.file].path))
       }
       const topThemes = [...themeCount].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([t, n]) => `${t} (${n} chunks)`)
       // The closing call reads every chunk's summary, in order, trimmed to a sane length, and what
       // the author said about the files: the notes kept with their reads, and this run's own.
-      const spread = spreadSummaries(read.map((x, i) => `${i + 1}. ${x.r.summary}`), summaryRoom(await contextFor(cfg)))
+      const room = summaryRoom(await contextFor(cfg))
+      const spread = spreadSummaries(read.map((x, i) => `${i + 1}. ${x.r.summary}`), room)
       const noteLines = [...notes].map(([text, paths]) => `- On ${[...paths].join(', ')}: ${text}`)
       if (note && !notes.has(note)) noteLines.push(`- ${note}`)
       const user =
@@ -659,14 +779,29 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       calls++
       addCost(fin.costUsd)
       const j = fin.json as Record<string, unknown>
+      // Then the tags are sorted into categories; if that fails, they are kept as merged.
+      const perChunk = read.map((x) => x.r.tags)
+      let tags = mergeTags(perChunk)
+      try {
+        tags = await groupTags(
+          perChunk,
+          async (list, answer) => {
+            const out = await call(GROUP_RULES, list, answer, signal)
+            calls++
+            addCost(out.costUsd)
+            return out.json
+          },
+          room / 2
+        )
+      } catch {
+        // The call's answer is in the log like every other; the tags stay one level deep.
+        if (signal.aborted) throw new Error('Stopped.')
+      }
       result = {
         mode, scope, model: fin.model, at: Date.now(), words: readWords, calls, costUsd: cost,
         breakdown: normalise(breakdown),
         genres: [...genreWords].map(([name, w]) => ({ name, percent: (w / readWords) * 100 })).sort((a, b) => b.percent - a.percent).slice(0, 12),
-        tags: [...tagCount]
-          .sort((a, b) => b[1].n - a[1].n)
-          .slice(0, 12)
-          .map(([name, e]) => ({ name, subtags: [...e.sub].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([s]) => s) })),
+        tags,
         themes: Array.isArray(j.themes) ? j.themes.filter((t) => t?.name).map((t) => ({ name: String(t.name), description: String(t.description ?? '') })) : [],
         tone: String(j.tone ?? ''),
         summary: String(j.summary ?? ''),

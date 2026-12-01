@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
-import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan } from '@shared/insights'
+import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { modelName, optionsFor, useStore } from '../store'
@@ -328,28 +328,71 @@ function Donut({ parts }: { parts: { name: string; percent: number }[] }) {
   )
 }
 
-function Tags({ tags }: { tags: StoryAnalysis['tags'] }) {
+/** Tags and subtags shown before "Show all". */
+const TAGS_SHOWN = 12
+const SUBTAGS_SHOWN = 8
+
+const inChunks = (n?: number): string | undefined => (n ? `In ${n.toLocaleString()} ${n === 1 ? 'chunk' : 'chunks'}` : undefined)
+
+/** Subtags as chips, the first few and the rest on request. */
+function TagChips({ names }: { names: string[] }) {
+  const [all, setAll] = useState(false)
+  return (
+    <div className="word-chips tag-subs">
+      {(all ? names : names.slice(0, SUBTAGS_SHOWN)).map((s) => (
+        <span key={s} className="word-chip">
+          {s}
+        </span>
+      ))}
+      {names.length > SUBTAGS_SHOWN && (
+        <button className="word-chip word-chip-add tag-subs-more" onClick={() => setAll(!all)}>
+          {all ? 'Fewer' : `${names.length - SUBTAGS_SHOWN} more`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** A tag sorted into categories: each category opens onto its kinds. */
+function TagCategories({ groups }: { groups: NonNullable<StoryTag['groups']> }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <div className="tag-groups">
-      {tags.map((t) => (
-        <div key={t.name} className={`tag-group ${open === t.name ? 'open' : ''}`}>
-          <button className="tag-head" aria-expanded={open === t.name} onClick={() => setOpen(open === t.name ? null : t.name)}>
-            {open === t.name ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            {t.name}
-            <span className="tag-count">{t.subtags.length}</span>
+    <div className="tag-groups tag-categories">
+      {groups.map((g) => (
+        <div key={g.name} className={`tag-group ${open === g.name ? 'open' : ''}`}>
+          <button className="tag-head tag-category" aria-expanded={open === g.name} title={inChunks(g.chunks)} onClick={() => setOpen(open === g.name ? null : g.name)}>
+            {open === g.name ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            {g.name}
+            <span className="tag-count">{g.types.length}</span>
           </button>
-          {open === t.name && (
-            <div className="word-chips tag-subs">
-              {t.subtags.map((s) => (
-                <span key={s} className="word-chip">
-                  {s}
-                </span>
-              ))}
-            </div>
-          )}
+          {open === g.name && <TagChips names={g.types} />}
         </div>
       ))}
+    </div>
+  )
+}
+
+function Tags({ tags }: { tags: StoryAnalysis['tags'] }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [allTags, setAllTags] = useState(false)
+  const shown = allTags ? tags : tags.slice(0, TAGS_SHOWN)
+  return (
+    <div className="tag-groups">
+      {shown.map((t) => (
+        <div key={t.name} className={`tag-group ${open === t.name ? 'open' : ''}`}>
+          <button className="tag-head" aria-expanded={open === t.name} title={inChunks(t.chunks)} onClick={() => setOpen(open === t.name ? null : t.name)}>
+            {open === t.name ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {t.name}
+            <span className="tag-count">{t.groups?.length ?? t.subtags.length}</span>
+          </button>
+          {open === t.name && (t.groups?.length ? <TagCategories groups={t.groups} /> : <TagChips names={t.subtags} />)}
+        </div>
+      ))}
+      {tags.length > TAGS_SHOWN && (
+        <button className="link-btn tag-more" onClick={() => setAllTags(!allTags)}>
+          {allTags ? `Show the first ${TAGS_SHOWN}` : `Show all ${tags.length} tags`}
+        </button>
+      )}
     </div>
   )
 }

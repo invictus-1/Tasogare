@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { bestStarter, CONTEXT_CHOICES, FIT_LABEL, fitFor, moeOf, paramsLabel, serverId, sizeLabel, STARTERS, type HubModel, type HubVariant, type LocalModel, type LocalState, type ModelFit, type LocalModelOptions, type StarterModel } from '@shared/localModels'
+import { bestStarter, FIT_LABEL, fitFor, moeOf, paramsLabel, serverId, sizeLabel, STARTERS, type HubModel, type HubVariant, type LocalState, type ModelFit, type StarterModel } from '@shared/localModels'
 import { useStore } from '../store'
+import { LocalModelSettings } from './LocalModelSettings'
 import { ChevronDown, ChevronRight, ChipIcon, FolderIcon, SearchIcon, SlidersIcon, TrashIcon } from './Icons'
 
 // Settings → Models on this PC: what this computer can run, llama.cpp fetched and started for
@@ -20,50 +21,6 @@ function Progress({ done, total }: { done: number; total: number }) {
   return (
     <div className="library-progress" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <span style={{ width: `${pct}%` }} />
-    </div>
-  )
-}
-
-/** A downloaded model's own settings: how much context, how much of it on the graphics card, and how the chat's memory is kept. */
-function ModelSettings({ model, gpu }: { model: LocalModel; gpu: boolean }) {
-  const o: LocalModelOptions = model.options ?? { ctx: null, gpu: 'auto' }
-  const set = (patch: Partial<LocalModelOptions>): void => void api.setLocalModelOptions(model.name, { ...o, ...patch })
-  return (
-    <div className="local-options">
-      <label className="field-inline">
-        <span className="field-note">Context</span>
-        <select value={o.ctx ?? ''} onChange={(e) => set({ ctx: e.target.value ? Number(e.target.value) : null })}>
-          <option value="">The most that fits</option>
-          {CONTEXT_CHOICES.map((n) => (
-            <option key={n} value={n}>
-              {n.toLocaleString()} tokens
-            </option>
-          ))}
-        </select>
-      </label>
-      {gpu && (
-        <label className="field-inline">
-          <span className="field-note">Graphics card</span>
-          <select value={o.gpu} onChange={(e) => set({ gpu: e.target.value as LocalModelOptions['gpu'] })}>
-            <option value="auto">As much as fits</option>
-            <option value="all">All of it</option>
-            {model.moe && <option value="experts">All but its experts: they go in memory</option>}
-            <option value="none">None: the processor only</option>
-          </select>
-        </label>
-      )}
-      <label className="field-inline">
-        <span className="field-note">Chat memory</span>
-        <select className="local-kv" value={o.kv ?? 'f16'} onChange={(e) => set({ kv: e.target.value as LocalModelOptions['kv'] })}>
-          <option value="f16">Full: the most exact</option>
-          <option value="q8_0">Compressed: half the memory</option>
-          <option value="q4_0">Compressed more: a quarter, a little less exact</option>
-        </select>
-      </label>
-      <p className="field-note">
-        A longer context remembers more of the chat and needs more memory; compressing the chat's memory fits a longer one in the same space, with almost no difference at half.
-        {model.moe && ' This model is a mixture of experts: only a few of its experts work on each word, so with them in system memory it stays quick and leaves the card free for a longer chat.'} Changing these restarts llama.cpp.
-      </p>
     </div>
   )
 }
@@ -253,7 +210,7 @@ export function LocalModelsSection() {
                 className={`tw-btn tw-btn-ghost tw-btn-icon local-tune ${m.options ? 'is-set' : ''}`}
                 aria-label={`Settings for ${m.name}`}
                 aria-expanded={tuning === m.name}
-                title="Context and graphics card"
+                title="Settings: context, graphics card and speed"
                 onClick={() => setTuning((t) => (t === m.name ? null : m.name))}
               >
                 <SlidersIcon size={14} />
@@ -262,7 +219,7 @@ export function LocalModelsSection() {
                 <TrashIcon size={14} />
               </button>
             </div>
-            {tuning === m.name && <ModelSettings model={m} gpu={!!hw.gpu} />}
+            {tuning === m.name && <LocalModelSettings model={m} models={state.models} hw={hw} onClose={() => setTuning(null)} />}
           </div>
         ))}
         {!state.models.length && !state.downloads.length && <p className="sidebar-empty">No models yet. Pick a first one below, or search for one.</p>}

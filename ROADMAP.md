@@ -4,6 +4,11 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.0.0 · December 2026
+- [x] **llama.cpp settings for speed** · Models — a settings window per model with every load setting llama.cpp has for speed, speculative decoding with a draft model, and settings of your own, checked against your llama.cpp
+- [x] **Suggestions for this PC** · Models — an ⓘ on each setting, and what would make it faster here, from your card, memory and processor
+- [x] **Tags in three levels** · Insights — a tag opens onto categories and their kinds (Character › Family dynamics › estranged siblings); 40 tags kept, the first 12 shown
+
 ### 1.9.7 · November 2026
 - [x] **Story order for Chinese and Japanese numerals** · Core — 第二章 before 第三章 and 第十章 after 第九章, everywhere files are ordered
 - [x] **Japanese and Chinese chunked by size** · Insights — a word per character, so chunks keep the size you set

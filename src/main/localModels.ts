@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import { cpus, totalmem } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { REG, TAR } from './winTools'
-import { fitFor, hasOptions, isSidecar, moeOf, quantOf, serverId, shardBase, THIS_PC, type Hardware, type HubModel, type HubVariant, type LoadedModel, type LocalDownload, type LocalModel, type LocalState, type LocalModelOptions } from '@shared/localModels'
+import { fitFor, hasOptions, helpOptions, isSidecar, parseExtra, moeOf, quantOf, serverId, shardBase, THIS_PC, type Hardware, type HubModel, type HubVariant, type LoadedModel, type LocalDownload, type LocalModel, type LocalState, type LocalModelOptions } from '@shared/localModels'
 import { kvGet, kvSet } from './db'
 import { getProviders, saveProvider } from './providers'
 
@@ -466,14 +466,112 @@ export async function removeModel(name: string): Promise<void> {
   announce()
 }
 
-/** One model's own settings; llama.cpp restarts to take them (unloading what it had loaded). */
+/**
+ * One model's own settings, each kept only when it is one llama.cpp can take; llama.cpp restarts
+ * to take them (unloading what it had loaded). Extra settings it does not know are refused here,
+ * as one in the presets file would stop it from starting at all.
+ */
 export async function setModelOptions(name: string, options: LocalModelOptions | null): Promise<void> {
   const all = { ...settings().options }
-  if (options && hasOptions(options)) all[name] = options
+  const clean = options && (await cleanOptions(name, options))
+  if (clean && hasOptions(clean)) all[name] = clean
   else delete all[name]
   save({ options: all })
   if (engine) await restartEngine()
   announce()
+}
+
+const whole = (v: unknown, min: number, max: number): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined
+
+async function cleanOptions(name: string, o: LocalModelOptions): Promise<LocalModelOptions> {
+  const gpu = (['auto', 'all', 'none', 'experts', 'layers'] as const).includes(o.gpu) ? o.gpu : 'auto'
+  const extra = (o.extra ?? '').trim()
+  if (extra) {
+    const { problems } = parseExtra(extra, await knownOptions())
+    if (problems.length) throw new Error(problems.join(' '))
+  }
+  const others = (await localModels()).map((m) => m.name).filter((n) => n !== name)
+  const out: LocalModelOptions = {
+    ctx: whole(o.ctx, 512, 1_048_576) ?? null,
+    gpu,
+    ...(gpu === 'layers' ? { layers: whole(o.layers, 0, 999) ?? 0 } : {}),
+    ...(gpu === 'experts' && whole(o.moeLayers, 1, 999) ? { moeLayers: whole(o.moeLayers, 1, 999) } : {}),
+    ...(o.kv === 'q8_0' || o.kv === 'q4_0' ? { kv: o.kv } : {}),
+    ...(whole(o.threads, 1, 512) ? { threads: whole(o.threads, 1, 512) } : {}),
+    ...(whole(o.batch, 32, 65_536) ? { batch: whole(o.batch, 32, 65_536) } : {}),
+    ...(whole(o.ubatch, 32, 65_536) ? { ubatch: whole(o.ubatch, 32, 65_536) } : {}),
+    ...(o.flash === 'on' || o.flash === 'off' ? { flash: o.flash } : {}),
+    ...(whole(o.parallel, 1, 64) ? { parallel: whole(o.parallel, 1, 64) } : {}),
+    ...(o.kvOffload === false ? { kvOffload: false } : {}),
+    ...(o.load && ['mmap', 'mlock', 'mmap+mlock', 'none'].includes(o.load) ? { load: o.load } : {}),
+    ...(whole(o.checkpoints, 0, 1024) !== undefined ? { checkpoints: whole(o.checkpoints, 0, 1024) } : {}),
+    ...(o.draft && others.includes(o.draft) ? { draft: o.draft, ...(whole(o.draftMax, 1, 64) ? { draftMax: whole(o.draftMax, 1, 64) } : {}) } : {}),
+    ...(extra ? { extra } : {})
+  }
+  return out
+}
+
+/** The settings the installed llama.cpp lists in its help, by every name each goes by; read once for each copy of it. */
+const helpCache = new Map<string, Promise<Map<string, string> | null>>()
+export function knownOptions(): Promise<Map<string, string> | null> {
+  const command = engineOverride?.command ?? settings().engine?.exe
+  if (!command) return Promise.resolve(null)
+  const args = [...(engineOverride?.args ?? []), '--help']
+  const key = [command, ...args].join('\u0000')
+  let got = helpCache.get(key)
+  if (!got) {
+    got = new Promise((resolve) =>
+      execFile(command, args, { windowsHide: true, cwd: dirname(command), timeout: 15_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...engineOverride?.env } }, (err, stdout, stderr) => {
+        const groups = helpOptions(`${stdout}\n${stderr}`)
+        resolve(groups.size > 20 ? groups : null)
+      })
+    )
+    helpCache.set(key, got)
+    // A failed read is tried again next time, in case llama.cpp was being updated.
+    void got.then((g) => g || helpCache.delete(key))
+  }
+  return got
+}
+
+/** A model in the folder as one file llama.cpp can open: the file itself, or the first part of a model in parts. */
+async function modelFile(name: string): Promise<string | null> {
+  const full = join(modelsFolder(), name)
+  const st = await fs.stat(full).catch(() => null)
+  if (!st) return null
+  if (st.isFile()) return full
+  const parts = (await fs.readdir(full).catch(() => [] as string[])).filter((f) => /\.gguf$/i.test(f) && !isSidecar(f)).sort()
+  return parts.length ? join(full, parts[0]) : null
+}
+
+/** A model's settings as llama.cpp's own names and values, in the order they are written. */
+export async function presetLines(o: LocalModelOptions, known: Map<string, string> | null): Promise<[string, string][]> {
+  const out: [string, string][] = []
+  if (o.ctx) out.push(['c', String(o.ctx)])
+  if (o.gpu === 'all' || o.gpu === 'none') out.push(['n-gpu-layers', o.gpu === 'all' ? 'all' : '0'])
+  if (o.gpu === 'layers') out.push(['n-gpu-layers', String(o.layers ?? 0)])
+  // Everything on the card but the experts, which go in system memory: llama.cpp's own recipe.
+  if (o.gpu === 'experts') out.push(['n-gpu-layers', 'all'], o.moeLayers ? ['n-cpu-moe', String(o.moeLayers)] : ['cpu-moe', 'true'])
+  if (o.kv && o.kv !== 'f16') out.push(['cache-type-k', o.kv], ['cache-type-v', o.kv])
+  if (o.flash) out.push(['flash-attn', o.flash])
+  if (o.threads) out.push(['threads', String(o.threads)])
+  if (o.batch) out.push(['batch-size', String(o.batch)])
+  if (o.ubatch) out.push(['ubatch-size', String(o.ubatch)])
+  if (o.parallel) out.push(['parallel', String(o.parallel)])
+  if (o.kvOffload === false) out.push(['no-kv-offload', 'true'])
+  if (o.load) out.push(['load-mode', o.load])
+  if (o.checkpoints !== undefined) out.push(['ctx-checkpoints', String(o.checkpoints)])
+  const draft = o.draft ? await modelFile(o.draft) : null
+  if (draft) {
+    out.push(['spec-type', 'draft-simple'], ['model-draft', draft])
+    if (o.draftMax) out.push(['spec-draft-n-max', String(o.draftMax)])
+  }
+  // The user's own come last and win over the same setting above, under whichever name; one the
+  // installed llama.cpp does not know (after an update, say) is left out rather than stop it starting.
+  const extra = o.extra ? parseExtra(o.extra, known).settings : []
+  const groupOf = (k: string): string => known?.get(k) ?? k
+  const theirs = new Set(extra.map(([k]) => groupOf(k)))
+  return [...out.filter(([k]) => !theirs.has(groupOf(k)) && (!known || known.has(k))), ...(known ? extra : [])]
 }
 
 const presetsFile = (): string => join(app.getPath('userData'), 'llama.cpp', 'presets.ini')
@@ -485,14 +583,11 @@ const presetsFile = (): string => join(app.getPath('userData'), 'llama.cpp', 'pr
 export async function writePresets(): Promise<string | null> {
   const entries = Object.entries(settings().options)
   if (!entries.length) return null
+  const known = await knownOptions()
   const lines = ['version = 1', '']
   for (const [name, o] of entries) {
     lines.push(`[${serverId(name)}]`)
-    if (o.ctx) lines.push(`c = ${o.ctx}`)
-    if (o.gpu === 'all' || o.gpu === 'none') lines.push(`n-gpu-layers = ${o.gpu === 'all' ? 'all' : 0}`)
-    // Everything on the card but the experts, which go in system memory: llama.cpp's own recipe.
-    if (o.gpu === 'experts') lines.push('n-gpu-layers = all', 'cpu-moe = true')
-    if (o.kv && o.kv !== 'f16') lines.push(`cache-type-k = ${o.kv}`, `cache-type-v = ${o.kv}`)
+    for (const [k, v] of await presetLines(o, known)) lines.push(`${k} = ${v}`)
     lines.push('')
   }
   await fs.mkdir(dirname(presetsFile()), { recursive: true })

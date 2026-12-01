@@ -85,20 +85,134 @@ export interface HubVariant {
   fit: ModelFit
 }
 
-/** How llama.cpp runs one model: its context, how much of it goes on the graphics card, and how its memory of the chat is kept. */
+/**
+ * How llama.cpp runs one model: its context, how much of it goes on the graphics card, how its
+ * memory of the chat is kept, and the finer settings for speed. Anything unset is llama.cpp's own choice.
+ */
 export interface LocalModelOptions {
   /** Tokens of context; null lets llama.cpp take the most that fits. */
   ctx: number | null
-  /** 'experts': everything on the card but a mixture of experts' experts, which go in system memory. */
-  gpu: 'auto' | 'all' | 'none' | 'experts'
+  /** 'experts': everything on the card but a mixture of experts' experts, which go in system memory. 'layers': a set number of layers on the card. */
+  gpu: 'auto' | 'all' | 'none' | 'experts' | 'layers'
+  /** With gpu 'layers': how many of the model's layers go on the card. */
+  layers?: number
+  /** With gpu 'experts': only the first this many layers keep their experts in system memory (all of them when unset). */
+  moeLayers?: number
   /** The chat's memory (the KV cache) as is, or compressed to half or a quarter, for longer chats in the same memory. */
   kv?: KvCache
+  /** Processor threads for the parts that run there. */
+  threads?: number
+  /** How many tokens of a prompt are read in one go (logical, then physical): larger reads long prompts faster, with more memory. */
+  batch?: number
+  ubatch?: number
+  flash?: 'on' | 'off'
+  /** Replies it can write at once; the context is shared between them. */
+  parallel?: number
+  /** false keeps the chat's memory in system memory rather than on the card. */
+  kvOffload?: boolean
+  /** How the file is read: mapped from disk, held in memory so it is never swapped out, or both. */
+  load?: LoadMode
+  /** Saved points in the chat's memory, so an edited or shorter prompt can start again from one. */
+  checkpoints?: number
+  /** Another model in the folder that drafts words for this one to check (speculative decoding), and how many it drafts at a time. */
+  draft?: string
+  draftMax?: number
+  /** More llama.cpp settings of the user's own, a "name = value" per line, checked against what the installed llama.cpp knows. */
+  extra?: string
 }
 
 export type KvCache = 'f16' | 'q8_0' | 'q4_0'
+export type LoadMode = 'mmap' | 'mlock' | 'mmap+mlock' | 'none'
+
+const OPTION_KEYS: (keyof LocalModelOptions)[] = ['layers', 'moeLayers', 'threads', 'batch', 'ubatch', 'flash', 'parallel', 'kvOffload', 'load', 'checkpoints', 'draft', 'draftMax']
 
 /** Whether a model's options differ from llama.cpp's own choices at all. */
-export const hasOptions = (o: LocalModelOptions): boolean => !!o.ctx || o.gpu !== 'auto' || (!!o.kv && o.kv !== 'f16')
+export const hasOptions = (o: LocalModelOptions): boolean =>
+  !!o.ctx || o.gpu !== 'auto' || (!!o.kv && o.kv !== 'f16') || OPTION_KEYS.some((k) => o[k] !== undefined && o[k] !== '') || !!o.extra?.trim()
+
+/** Settings the router itself owns, or that would point a model at another file: never given per model. */
+const RESERVED = new Set(['host', 'port', 'models-dir', 'models-preset', 'models-max', 'models-autoload', 'model', 'm', 'alias', 'a', 'api-key', 'api-key-file', 'ssl-key-file', 'ssl-cert-file', 'path', 'help', 'h', 'version', 'log-file'])
+
+/**
+ * The extra settings, a "name = value" per line (a leading -- and a bare flag are fine), checked
+ * against the names the installed llama.cpp lists in its help: an unknown name in the presets file
+ * would stop llama.cpp from starting at all. Blank lines and lines starting with # or ; are skipped.
+ */
+export function parseExtra(text: string, known: { has(name: string): boolean } | null): { settings: [string, string][]; problems: string[] } {
+  const settings: [string, string][] = []
+  const problems: string[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#') || line.startsWith(';')) continue
+    const m = /^-{0,2}([A-Za-z0-9][\w.-]*)\s*(?:[=\s]\s*(.*))?$/.exec(line)
+    if (!m) {
+      problems.push(`"${line}" isn't a setting: write it as name = value.`)
+      continue
+    }
+    const name = m[1].toLowerCase()
+    const value = (m[2] ?? 'true').trim()
+    if (RESERVED.has(name)) problems.push(`${name} is set by Tasogare itself.`)
+    else if (known && !known.has(name)) problems.push(`llama.cpp has no setting called ${name}.`)
+    else if (/[\r\n[\]]/.test(value)) problems.push(`${name} has a value llama.cpp can't read.`)
+    else settings.push([name, value])
+  }
+  return { settings, problems }
+}
+
+/** A setting worth changing on this PC for speed, with why in a few words. */
+export interface Suggestion {
+  patch: Partial<LocalModelOptions>
+  why: string
+}
+
+/** The family a model belongs to by its name (gemma, qwen3, llama), to find a smaller one of the same family to draft for it. */
+const familyOf = (name: string): string => /^[a-z]+\d*(?:\.\d+)?/i.exec(name.replace(/^.*[\\/]/, ''))?.[0].toLowerCase().replace(/\.\d+$/, '') ?? ''
+
+/**
+ * What would make a model faster on this PC, setting by setting: common advice for llama.cpp,
+ * fitted to the graphics card, memory and processor. Settings with nothing to suggest are left out.
+ */
+export function suggestFor(model: LocalModel, hw: Hardware, models: LocalModel[]): Partial<Record<keyof LocalModelOptions, Suggestion>> {
+  const out: Partial<Record<keyof LocalModelOptions, Suggestion>> = {}
+  const vram = hw.gpu?.memory ?? 0
+  const gb = 1024 ** 3
+  if (model.fit === 'gpu') out.gpu = { patch: { gpu: 'all' }, why: 'It fits on your card, and all of it there is fastest.' }
+  else if (model.fit === 'experts' && model.moe) out.gpu = { patch: { gpu: 'experts' }, why: 'Its experts in memory leave the rest of it on your card, which keeps it quick.' }
+  if (vram) {
+    out.flash = { patch: { flash: 'on' }, why: 'Faster on a graphics card, and it lets the chat memory be compressed.' }
+    out.batch = vram >= 12 * gb
+      ? { patch: { batch: 2048, ubatch: 2048 }, why: 'Your card has room to read long prompts, like Story analysis chunks, in bigger steps.' }
+      : vram >= 6 * gb ? { patch: { batch: 2048, ubatch: 1024 }, why: 'Reads long prompts, like Story analysis chunks, faster for a little more card memory.' } : undefined
+    if (!out.batch) delete out.batch
+    if (model.size > vram * 0.6) out.kv = { patch: { kv: 'q8_0' }, why: 'Half the memory for the chat, so more of it fits on your card, with almost no difference.' }
+  }
+  // When any of it runs on the processor, a thread per core is quickest (more than that slows it).
+  if ((model.fit !== 'gpu' || !vram) && hw.cpus > 2) out.threads = { patch: { threads: Math.max(1, Math.floor(hw.cpus / 2)) }, why: `One for each of your processor's ${Math.floor(hw.cpus / 2)} cores, for the parts in system memory.` }
+  // A much smaller model of the same family drafts words this one only has to check.
+  const family = familyOf(model.name)
+  const draft = !model.moe && family
+    ? models.filter((m) => m.name !== model.name && familyOf(m.name) === family && m.size <= model.size / 4).sort((a, b) => b.size - a.size)[0]
+    : undefined
+  if (draft) out.draft = { patch: { draft: draft.name }, why: `${draft.name.replace(/\.gguf$/i, '')} is a smaller model of the same family: it guesses ahead and this one checks, often making replies faster.` }
+  return out
+}
+
+/**
+ * The settings llama-server lists in its --help, each name with the names it goes by (-c,
+ * --ctx-size): a group per setting, so one given twice under two names counts once.
+ */
+export function helpOptions(help: string): Map<string, string> {
+  const groups = new Map<string, string>()
+  for (const line of help.split(/\r?\n/)) {
+    if (!line.startsWith('-')) continue
+    const head = /^(.*?[^,\s])\s{2,}\S/.exec(line)?.[1] ?? line
+    const found = [...head.matchAll(/(?:^|[\s,])(-{1,2})([A-Za-z0-9][\w.-]*)/g)].map((m) => ({ long: m[1] === '--', name: m[2].toLowerCase() }))
+    // Named for its first long name: --ctx-size for -c, --kv-offload for -nkvo and --no-kv-offload.
+    const group = (found.find((f) => f.long) ?? found[0])?.name
+    for (const { name } of found) if (group && !groups.has(name)) groups.set(name, group)
+  }
+  return groups
+}
 
 export const CONTEXT_CHOICES = [4096, 8192, 16384, 32768, 65536, 131072]
 
