@@ -12,12 +12,12 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
-import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, TAG_COUNT, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, TAG_COUNT, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import { storyOrder } from '@shared/order'
 import { THIS_PC } from '@shared/localModels'
 import type { ModelInfo } from '@shared/types'
-import type { AiConfig, AiModelSettings, AiState, FocusResult, StoryAnalysis, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
+import type { AiConfig, AiModelSettings, AiState, FocusResult, StoryAnalysis, TagStyle, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
 import type { ChatSettings } from '@shared/types'
 import { getDefaults } from './chat'
 import * as db from './db'
@@ -49,8 +49,29 @@ Answer with only a JSON object, no other text:
 
 - breakdown: how this passage's words divide between these categories, as whole percents summing to 100: ${CATEGORIES.join(', ')}. Use another category only when none fits.
 - genres: every genre the passage belongs to (standard names: Drama, Romance, Action, Fantasy, Sci-Fi, Slice of Life, Adventure, Mystery, Horror, Comedy, War/Conflict, Adult Content, …).
-- tags: up to 8 broad content tags, each with up to 6 specific subtags.
+- tags: up to 8 broad content tags, each with up to 6 specific subtags. Every subtag is a specific kind of its broad tag (under Violence: sword fights, gore; under Family: estranged siblings, a strict father), never a different subject; give a different subject its own broad tag.
 - themes: up to 5 short theme names.`
+
+/** How the tags are worded in each tag style; the rest of a chunk's reading is the same. */
+const STYLE_RULES: Record<TagStyle, string> = {
+  standard: '',
+  explicit:
+    '\n\nTag style: explicit. Name adult, sexual and violent content frankly and specifically, in the plain terms readers search for (the acts, kinks, body types, dynamics and intensity shown), never softened or euphemised. Other content is tagged as usual.',
+  doujin:
+    '\n\nTag style: anime and doujin. Word the tags as anime, manga and doujinshi sites do: broad tags like their tag namespaces (Female, Male, Relationship, Character type, Setting, Genre, Act), and subtags in the site-style terms their readers search for (tsundere, childhood friend, isekai, harem, slice of life, vanilla, and the explicit tags those sites use where the passage is explicit).'
+}
+
+const chunkRules = (style: TagStyle): string => CHUNK_RULES + STYLE_RULES[style]
+
+/**
+ * Who made a read: the model, and the tag style when it isn't the standard one. Reads in standard
+ * style keep the model's name alone, as they always have, so reads from before styles still count.
+ */
+const readerOf = (model: string, style: TagStyle): string => (style === 'standard' ? model : `${model}#tags-${style}`)
+function splitReader(id: string): { model: string; style: TagStyle } {
+  const m = /^(.*)#tags-(explicit|doujin)$/.exec(id)
+  return m ? { model: m[1], style: m[2] as TagStyle } : { model: id, style: 'standard' }
+}
 
 const QUICK_RULES = `You analyse a long work of fiction from excerpts sampled across it. ${PRIVATE_FICTION} ${NOTE_RULE}
 
@@ -99,7 +120,8 @@ export function setConfig(cfg: AiConfig): AiState {
   const size = typeof cfg.chunkSize === 'number' ? cfg.chunkSize : was.chunkSize
   const chunkSize = size ? clampChunk(size, chunkUnit) : CHUNK_DEFAULT_WORDS
   const tagCount = clampTags(typeof cfg.tagCount === 'number' ? cfg.tagCount : was.tagCount)
-  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, tagCount, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
+  const tagStyle = tagStyleOf(cfg.tagStyle ?? was.tagStyle)
+  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, tagCount, tagStyle, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
   // The page follows a change from anywhere, not only the one it made itself.
   publish()
   return state()
@@ -402,20 +424,24 @@ function readers(): Map<string, string[]> {
   return out
 }
 
-/** The read of a part to use: the chosen model's own, else (unless only its own count) the newest by another. */
-function readOf(hash: string, model: string, own: boolean, have: Map<string, string[]>): { model: string; r: ChunkResult } | null {
-  const models = have.get(hash)
-  if (!models) return null
-  if (models.includes(model)) {
-    const r = db.kvGet<ChunkResult>(chunkKey(hash, model))
+/**
+ * The read of a part to use, in the tag style asked for: the chosen model's own, else (unless only
+ * its own count) the newest by another. A read in another style never counts.
+ */
+function readOf(hash: string, model: string, own: boolean, have: Map<string, string[]>, style: TagStyle = 'standard'): { model: string; r: ChunkResult } | null {
+  const ids = (have.get(hash) ?? []).filter((id) => splitReader(id).style === style)
+  if (!ids.length) return null
+  const mine = readerOf(model, style)
+  if (ids.includes(mine)) {
+    const r = db.kvGet<ChunkResult>(chunkKey(hash, mine))
     if (r) return { model, r }
   }
   if (own) return null
   let best: { model: string; r: ChunkResult } | null = null
-  for (const m of models) {
-    if (m === model) continue
-    const r = db.kvGet<ChunkResult>(chunkKey(hash, m))
-    if (r && (!best || (r.at ?? 0) > (best.r.at ?? 0))) best = { model: m, r }
+  for (const id of ids) {
+    if (id === mine) continue
+    const r = db.kvGet<ChunkResult>(chunkKey(hash, id))
+    if (r && (!best || (r.at ?? 0) > (best.r.at ?? 0))) best = { model: splitReader(id).model, r }
   }
   return best
 }
@@ -488,7 +514,7 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
     const counted = !wanted || wanted.has(t.path)
     for (const p of partsOf([t], chunkWordsOf(cfg))) {
       st.parts++
-      const got = readOf(p.hash, cfg.modelId, !!opts.own, have)
+      const got = readOf(p.hash, cfg.modelId, !!opts.own, have, tagStyleOf(cfg.tagStyle))
       if (got) {
         st.read++
         if (!st.models.includes(got.model)) st.models.push(got.model)
@@ -524,9 +550,30 @@ const asRecord = (v: unknown): Record<string, number> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === 'number' && n >= 0)) : {}
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && !!s.trim()).map((s) => s.trim()) : [])
 /** How many subtags a tag keeps (and a category of it): the page shows the first few and the rest on request. */
-const SUBTAGS_KEPT = 30
+const SUBTAGS_KEPT = 60
 type Tally = { n: number; names: Map<string, number> }
-const tagKey = (name: string): string => name.trim().toLowerCase()
+
+/** A word's singular, roughly: enough that Bonds and Bond, Stories and Story, Witches and Witch are one. */
+function singular(word: string): string {
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`
+  if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2)
+  if (word.length > 3 && word.endsWith('s') && !/(ss|us|is)$/.test(word)) return word.slice(0, -1)
+  return word
+}
+
+/**
+ * What a tag or subtag is counted by, so that ways of writing the same one are one: case, plurals,
+ * and the marks between words (Husband and Wife, Husband/Wife, Husband-Wife; Sibling Bond and
+ * Sibling Bonds).
+ */
+export const tagKey = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[/\\\-–—&+_,.:;|]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && w !== 'and' && w !== 'the')
+    .map(singular)
+    .join(' ')
 /** The spelling most chunks used. */
 const spelling = (t: Tally): string => [...t.names].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
 /** Counts a name once per chunk (`seen` holds what this chunk has already counted), keeping how it was spelled. */
@@ -557,20 +604,36 @@ export function mergeTags(perChunk: ChunkTags[], kept: number = TAG_COUNT.defaul
 /** A tag is sorted into categories once it has this many subtags; fewer read fine as they are. */
 const GROUP_FROM = 6
 /** The most subtags of one tag sent to be sorted, most common first; the rarest are left out when the model has little room. */
-const GROUP_SUBTAGS = [60, 40, 25]
+const GROUP_SUBTAGS = [120, 80, 40]
+/** Tags are combined once there are this many; the most common are sent, and rarer ones stay as they are. */
+const COMBINE_FROM = 8
+const COMBINE_LISTED = 250
+
+const COMBINE_RULES = `You tidy the content tags found across a long work of fiction, for the author's statistics. ${PRIVATE_FICTION}
+
+You are given every tag found, each with how many passages had it. Many say the same thing in other words (Character and Characters, Sensual and Sensuality, Humor and Comedy), or are a narrower part of a broader tag in the list (Character Dynamics, Family Dynamics and Character Study belong under Character). Combine those into broad tags: for each broad tag, list every tag it takes in, spelled exactly as given, itself included. Name a broad tag with the plainest of the tags it takes in. Keep tags that mean different things apart (Romance and Adult Content stay separate). Every tag goes in exactly one broad tag; a tag nothing else is like stands alone.
+
+Answer with only a JSON object, no other text:
+{"tags": [{"name": "<broad tag>", "includes": ["<tag, as given>", ...]}]}`
 
 const GROUP_RULES = `You sort the subtags found under one broad content tag across a long work of fiction into categories, for the author's statistics. ${PRIVATE_FICTION}
 
 You are given the broad tag, then the specific subtags found under it and how many passages had each. Sort the subtags into categories, each named for what its subtags have in common: under Character, say, Family dynamics, Friendship and Rivalry; under Drama, Betrayal and Grief. Put every subtag in exactly one category, spelled exactly as given. Use 3 to 10 categories, fewer when there are few subtags; a category may hold a single subtag when nothing else is like it. Don't name a category after the broad tag itself.
 
+Every subtag in a category should be a specific kind of it, and of the broad tag. A subtag that isn't a kind of this broad tag at all (Dialogue under Romance, say) goes under "elsewhere" instead of in a category.
+
+Where subtags mean the same thing in other words (Stoic and Stoicism, Divine and Divinity), list them together under "same".
+
 Answer with only a JSON object, no other text:
-{"groups": [{"name": "<category>", "types": ["<subtag, as given>", ...]}]}`
+{"groups": [{"name": "<category>", "types": ["<subtag, as given>", ...]}], "elsewhere": ["<subtag, as given>", ...], "same": [["<subtag, as given>", "<subtag, as given>"]]}`
 
 /** Tags sorted into categories, and the ones that could not be, with the first reason. */
 export interface SortedTags {
   tags: StoryAnalysis['tags']
   unsorted: string[]
   reason: string | null
+  /** Why similar tags could not be combined, when they couldn't. */
+  combineError: string | null
 }
 
 interface SortOptions {
@@ -582,20 +645,76 @@ interface SortOptions {
   onProgress?: (done: number, total: number) => void
 }
 
+/** Asks the model: the rules, what to work on, and room for the answer. */
+type Ask = (system: string, user: string, maxTokens: number) => Promise<unknown>
+
+/** Every chunk's tags with their names (and their subtags' names) changed as `rename` says. */
+const renamed = (perChunk: ChunkTags[], tag: (name: string) => string, sub: (tag: string, name: string) => string = (_, s) => s): ChunkTags[] =>
+  perChunk.map((chunkTags) =>
+    chunkTags.map((t) => {
+      const name = tag(t.name)
+      return { name, sub: t.sub.map((s) => sub(name, s)) }
+    })
+  )
+
 /**
- * Sorts each tag's subtags into categories, a call (`ask`) for each tag, so a tag opens onto its
- * kinds (Character › Family dynamics › estranged siblings). One call per tag keeps each answer
- * short enough for a small model on this PC; asking for every tag at once, it ran out of room.
- * Only subtags that were found are kept, each in one category, and a category counts the chunks
- * that had any of its subtags. A tag whose answer can't be used stays one level deep, and is named
- * in `unsorted` so it can be sorted again.
+ * Combines tags that say the same thing, or that are a narrower part of another, into broad ones,
+ * with one call: each broad tag takes the subtags of all it takes in, and counts the chunks that
+ * had any of them. Spellings of the same tag are already one by `tagKey`.
  */
-export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTokens: number) => Promise<unknown>, room: number, opts: SortOptions = {}): Promise<SortedTags> {
+async function combineTags(perChunk: ChunkTags[], ask: Ask): Promise<ChunkTags[]> {
   const tree = tallyTags(perChunk)
-  const tags = mergeTags(perChunk, opts.kept)
-  const sortable = tags.map((t) => tree.get(tagKey(t.name))!).filter((t) => t.sub.size >= GROUP_FROM)
+  if (tree.size < COMBINE_FROM) return perChunk
+  const listed = [...tree.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_LISTED)
+  const listing = listed.map((t) => `${spelling(t)} (${t.n})`).join('\n')
+  const answer = (await ask(COMBINE_RULES, listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { tags?: unknown }
+  if (!Array.isArray(answer?.tags)) throw new Error("The model's answer had no tags in it.")
+  // Which broad tag each tag went to; the first broad tag to take one in keeps it, and a tag
+  // nothing took in stays as it is.
+  const into = new Map<string, string>()
+  for (const b of answer.tags as { name?: unknown; includes?: unknown }[]) {
+    const name = String(b?.name ?? '').trim()
+    if (!name || !Array.isArray(b.includes)) continue
+    for (const t of b.includes) {
+      const key = tagKey(String(t))
+      if (tree.has(key) && !into.has(key)) into.set(key, name)
+    }
+  }
+  return renamed(perChunk, (name) => into.get(tagKey(name)) ?? name)
+}
+
+/**
+ * Tidies a deep scan's tags and sorts each one's subtags into categories, so a tag opens onto its
+ * kinds (Character › Family dynamics › estranged siblings):
+ *   - Ways of writing the same tag or subtag count as one (`tagKey`).
+ *   - One call combines tags that mean the same, or that belong under a broader one, into broad
+ *     tags. If it fails, the tags are kept as they are and `combineError` says why.
+ *   - A call for each tag sorts its subtags into categories, and says which of them mean the same,
+ *     which become one. One call per tag keeps each answer short enough for a small model on this
+ *     PC; asking for every tag at once, it ran out of room. A tag whose answer can't be used stays
+ *     one level deep, and is named in `unsorted` so it can be sorted again.
+ * Only subtags that were found are kept, each in one category, and a category counts the chunks
+ * that had any of its subtags.
+ */
+export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts: SortOptions = {}): Promise<SortedTags> {
+  let combineError: string | null = null
+  let perChunk = found
+  try {
+    perChunk = await combineTags(found, ask)
+  } catch (err) {
+    if (opts.signal?.aborted) throw new Error('Stopped.')
+    combineError = reasonOf(err)
+  }
+  const tree = tallyTags(perChunk)
+  const sortable = mergeTags(perChunk, opts.kept)
+    .map((t) => tree.get(tagKey(t.name))!)
+    .filter((t) => t.sub.size >= GROUP_FROM)
   // Which category each subtag went to, by tag; the first category to claim a subtag keeps it.
   const placed = new Map<string, Map<string, string>>()
+  // Subtags that mean the same as a more common one, by tag: the one they become.
+  const same = new Map<string, Map<string, string>>()
+  // Subtags that aren't a kind of their tag at all, by tag: they are left out of it.
+  const loose = new Map<string, Set<string>>()
   const unsorted: string[] = []
   let reason: string | null = null
   const sortOne = async (tag: Tally & { sub: Map<string, Tally> }): Promise<void> => {
@@ -603,7 +722,7 @@ export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTo
     const listingOf = (most: number): string => `${spelling(tag)} (${tag.n} passages): ${subs.slice(0, most).map((s) => `${spelling(s)} (${s.n})`).join('; ')}`
     const listing = GROUP_SUBTAGS.map(listingOf).find((l) => l.length <= room) ?? listingOf(GROUP_SUBTAGS.at(-1)!)
     // The answer repeats every subtag once, with a little structure around it.
-    const answer = (await ask(listing, Math.min(6_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; tags?: { groups?: unknown }[] }
+    const answer = (await ask(GROUP_RULES, listing, Math.min(8_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; same?: unknown; elsewhere?: unknown; tags?: { groups?: unknown }[] }
     const groups = Array.isArray(answer?.groups) ? answer.groups : Array.isArray(answer?.tags) ? answer.tags[0]?.groups : null
     if (!Array.isArray(groups)) throw new Error("The model's answer had no categories in it.")
     const into = new Map<string, string>()
@@ -616,7 +735,21 @@ export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTo
       }
     }
     if (!into.size) throw new Error("The model's categories held none of the subtags found.")
-    placed.set(tagKey(spelling(tag)), into)
+    const key = tagKey(spelling(tag))
+    placed.set(key, into)
+    // A subtag put in a category stays, even if it is also called elsewhere.
+    const out = new Set((Array.isArray(answer.elsewhere) ? answer.elsewhere : []).map((s) => tagKey(String(s))).filter((k) => tag.sub.has(k) && !into.has(k)))
+    if (out.size) loose.set(key, out)
+    // Each set of subtags that mean the same becomes its most common one.
+    const alias = new Map<string, string>()
+    for (const set of Array.isArray(answer.same) ? answer.same : []) {
+      if (!Array.isArray(set)) continue
+      const found = [...new Set(set.map((s) => tagKey(String(s))))].map((k) => tag.sub.get(k)).filter((s): s is Tally => !!s)
+      if (found.length < 2) continue
+      const keep = found.sort((a, b) => b.n - a.n)[0]
+      for (const s of found) if (s !== keep && !alias.has(tagKey(spelling(s)))) alias.set(tagKey(spelling(s)), spelling(keep))
+    }
+    if (alias.size) same.set(key, alias)
   }
   let next = 0
   let done = 0
@@ -636,15 +769,19 @@ export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTo
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(10, opts.parallel ?? 1)) }, worker))
   if (opts.signal?.aborted) throw new Error('Stopped.')
+  // The subtags that mean the same become one, and everything is counted again from the chunks.
+  const final = same.size ? renamed(perChunk, (name) => name, (tag, s) => same.get(tagKey(tag))?.get(tagKey(s)) ?? s) : perChunk
+  const finalTree = same.size ? tallyTags(final) : tree
+  const tags = mergeTags(final, opts.kept)
   // Subtags that were sent but not placed, and the rarer ones that were not sent, go under Other.
   const groupOf = (tag: string, sub: string): string => placed.get(tag)?.get(tagKey(sub)) ?? 'Other'
   const counts = new Map<string, Map<string, number>>()
-  for (const chunkTags of perChunk) {
+  for (const chunkTags of final) {
     const hit = new Set<string>()
     for (const t of chunkTags) {
       const key = tagKey(t.name)
       if (!placed.has(key)) continue
-      for (const s of t.sub) if (tagKey(s)) hit.add(`${key}\u0000${groupOf(key, s)}`)
+      for (const s of t.sub) if (tagKey(s) && !loose.get(key)?.has(tagKey(s))) hit.add(`${key}\u0000${groupOf(key, s)}`)
     }
     for (const h of hit) {
       const [key, group] = h.split('\u0000')
@@ -653,11 +790,11 @@ export async function groupTags(perChunk: ChunkTags[], ask: (user: string, maxTo
       counts.set(key, of)
     }
   }
-  return { tags: sortedTags(tags, tree, placed, counts), unsorted, reason }
+  return { tags: sortedTags(tags, finalTree, placed, counts, loose), unsorted, reason, combineError }
 }
 
 /** The tags with each sorted one's categories, largest first and Other last. */
-function sortedTags(tags: StoryAnalysis['tags'], tree: TagTree, placed: Map<string, Map<string, string>>, counts: Map<string, Map<string, number>>): StoryAnalysis['tags'] {
+function sortedTags(tags: StoryAnalysis['tags'], tree: TagTree, placed: Map<string, Map<string, string>>, counts: Map<string, Map<string, number>>, loose: Map<string, Set<string>>): StoryAnalysis['tags'] {
   const groupOf = (tag: string, sub: string): string => placed.get(tag)?.get(tagKey(sub)) ?? 'Other'
   return tags.map((t) => {
     const key = tagKey(t.name)
@@ -665,13 +802,14 @@ function sortedTags(tags: StoryAnalysis['tags'], tree: TagTree, placed: Map<stri
     if (!placed.has(key) || !tag) return t
     const types = new Map<string, Tally[]>()
     for (const [subKey, s] of tag.sub) {
+      if (loose.get(key)?.has(subKey)) continue
       const group = groupOf(key, subKey)
       types.set(group, [...(types.get(group) ?? []), s])
     }
     const groups = [...types]
       .map(([name, subs]) => ({ name, chunks: counts.get(key)?.get(name) ?? 0, types: subs.sort((a, b) => b.n - a.n).slice(0, SUBTAGS_KEPT).map(spelling) }))
       .sort((a, b) => Number(a.name === 'Other') - Number(b.name === 'Other') || b.chunks - a.chunks)
-    return { ...t, groups }
+    return { ...t, subtags: t.subtags.filter((s) => !loose.get(key)?.has(tagKey(s))), groups }
   })
 }
 
@@ -754,7 +892,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
     } else {
       const parts = partsOf(texts, chunkWordsOf(cfg))
       const have = readers()
-      const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have))
+      const style = tagStyleOf(cfg.tagStyle)
+      const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have, style))
       const todo = parts.map((_, i) => i).filter((i) => !results[i])
       const failed = new Map<number, string>()
       const why = new Map<number, unknown>()
@@ -765,7 +904,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       progress(done, total)
       const readPart = async (i: number): Promise<void> => {
         const p = parts[i]
-        const out = await call(CHUNK_RULES, withNote(note, p.text), CHUNK_ANSWER, signal)
+        const out = await call(chunkRules(style), withNote(note, p.text), CHUNK_ANSWER, signal)
         calls++
         addCost(out.costUsd)
         const j = out.json as Record<string, unknown>
@@ -773,7 +912,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           breakdown: asRecord(j.breakdown), genres: asStrings(j.genres), tags: asTags(j.tags), themes: asStrings(j.themes), summary: String(j.summary ?? ''),
           at: Date.now(), ...(note ? { note } : {})
         }
-        db.kvSet(chunkKey(p.hash, cfg.modelId), r)
+        db.kvSet(chunkKey(p.hash, readerOf(cfg.modelId, style)), r)
         results[i] = { model: cfg.modelId, r }
         failed.delete(i)
       }
@@ -859,8 +998,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       // Then each tag is sorted into categories; one that can't be stays one level deep.
       const sorted = await groupTags(
         read.map((x) => x.r.tags),
-        async (list, answer) => {
-          const out = await call(GROUP_RULES, list, answer, signal)
+        async (rules, list, answer) => {
+          const out = await call(rules, list, answer, signal)
           calls++
           addCost(out.costUsd)
           return out.json
@@ -875,6 +1014,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         genres: [...genreWords].map(([name, w]) => ({ name, percent: (w / readWords) * 100 })).sort((a, b) => b.percent - a.percent).slice(0, 12),
         tags,
         ...(sorted.unsorted.length ? { tagsUnsorted: { tags: sorted.unsorted, reason: sorted.reason ?? '' } } : {}),
+        ...(sorted.combineError ? { tagsUncombined: sorted.combineError } : {}),
         themes: Array.isArray(j.themes) ? j.themes.filter((t) => t?.name).map((t) => ({ name: String(t.name), description: String(t.description ?? '') })) : [],
         tone: String(j.tone ?? ''),
         summary: String(j.summary ?? ''),
@@ -892,7 +1032,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         }),
         leftOut,
         ...(note ? { note } : {}),
-        chunk: { size: cfg.chunkSize ?? CHUNK_DEFAULT_WORDS, unit: cfg.chunkUnit ?? 'words' }
+        chunk: { size: cfg.chunkSize ?? CHUNK_DEFAULT_WORDS, unit: cfg.chunkUnit ?? 'words' },
+        ...(style !== 'standard' ? { tagStyle: style } : {})
       }
       progress(parts.length + 1, parts.length + 1)
     }
@@ -917,7 +1058,7 @@ export function redoTags(at: number): Promise<AiState> {
     const size = old.chunk ? chunkWordsOf({ chunkSize: old.chunk.size, chunkUnit: old.chunk.unit }) : chunkWordsOf(cfg)
     const have = readers()
     const perChunk = partsOf(texts, size).flatMap((p) => {
-      const got = readOf(p.hash, cfg.modelId, false, have)
+      const got = readOf(p.hash, cfg.modelId, false, have, tagStyleOf(old.tagStyle))
       return got ? [got.r.tags] : []
     })
     if (!perChunk.length) throw new Error("What this scan read isn't kept for these files any more. Run the deep scan again.")
@@ -925,8 +1066,8 @@ export function redoTags(at: number): Promise<AiState> {
     let cost: number | null = 0
     const sorted = await groupTags(
       perChunk,
-      async (list, answer) => {
-        const out = await call(GROUP_RULES, list, answer, signal)
+      async (rules, list, answer) => {
+        const out = await call(rules, list, answer, signal)
         calls++
         cost = cost === null || out.costUsd === null ? null : cost + out.costUsd
         return out.json
@@ -936,6 +1077,8 @@ export function redoTags(at: number): Promise<AiState> {
     )
     const next: StoryAnalysis = { ...old, tags: sorted.tags, calls: old.calls + calls, costUsd: old.costUsd === null || cost === null ? null : old.costUsd + cost }
     delete next.tagsUnsorted
+    delete next.tagsUncombined
+    if (sorted.combineError) next.tagsUncombined = sorted.combineError
     if (sorted.unsorted.length) next.tagsUnsorted = { tags: sorted.unsorted, reason: sorted.reason ?? '' }
     const now = history()
     db.kvSet('insights.ai.history', { ...now, story: now.story.map((r) => (r.at === at ? next : r)) })

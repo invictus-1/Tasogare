@@ -277,7 +277,21 @@ export interface AiConfig {
   chunkUnit?: ChunkUnit
   /** How many tags a deep scan keeps (40 when unset). */
   tagCount?: number
+  /** How a deep scan words its tags (plainly when unset); reads are kept per style. */
+  tagStyle?: TagStyle
 }
+
+/**
+ * How a deep scan words its tags: plainly, frankly for adult content, or in the tag vocabulary of
+ * anime, manga and doujinshi sites. Each is a reading of its own, so a new style reads the files again.
+ */
+export type TagStyle = 'standard' | 'explicit' | 'doujin'
+export const TAG_STYLES: { id: TagStyle; label: string }[] = [
+  { id: 'standard', label: 'Standard' },
+  { id: 'explicit', label: 'Explicit' },
+  { id: 'doujin', label: 'Anime and doujin' }
+]
+export const tagStyleOf = (style: unknown): TagStyle => (style === 'explicit' || style === 'doujin' ? style : 'standard')
 
 /** How many tags a deep scan can be set to keep. */
 export const TAG_COUNT = { min: 5, max: 100, default: 40 }
@@ -375,6 +389,10 @@ export interface StoryAnalysis {
   tags: StoryTag[]
   /** Tags of a deep scan that could not be sorted into categories, and why; they show one level deep. */
   tagsUnsorted?: { tags: string[]; reason: string }
+  /** Why a deep scan's similar tags could not be combined, when they couldn't. */
+  tagsUncombined?: string
+  /** The tag style a deep scan read in (standard when unset). */
+  tagStyle?: TagStyle
   themes: { name: string; description: string }[]
   tone: string
   summary: string

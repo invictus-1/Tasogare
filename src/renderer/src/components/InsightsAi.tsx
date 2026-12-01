@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
-import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag } from '@shared/insights'
+import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagStyle } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { modelName, optionsFor, useStore } from '../store'
@@ -464,7 +464,8 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
   return (
     <>
       <p className="ins-note">
-        {r.mode === 'deep' ? 'Deep scan' : 'Quick sample'} of {r.words.toLocaleString()} words{r.files ? ` in ${covers(r)}` : ''} · {who} · {ago(r.at)}
+        {r.mode === 'deep' ? 'Deep scan' : 'Quick sample'} of {r.words.toLocaleString()} words{r.files ? ` in ${covers(r)}` : ''} · {who}
+        {r.tagStyle ? ` · ${TAG_STYLES.find((s) => s.id === r.tagStyle)?.label.toLowerCase()} tags` : ''} · {ago(r.at)}
         {r.costUsd !== null ? ` · ${formatCost(r.costUsd)}` : ''}
       </p>
       {(missed.length > 0 || left.length > 0 || r.note) && (
@@ -522,6 +523,7 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
             <>
               <h3 className="ins-card-title">Tags</h3>
               <p className="ins-card-note">Click one for its categories, and a category for its kinds.</p>
+              {r.tagsUncombined && <p className="form-error tags-uncombined">Similar tags couldn't be combined: {r.tagsUncombined} Redo tags tries again.</p>}
               {r.tagsUnsorted && (
                 <p className="form-error tags-unsorted">
                   {r.tagsUnsorted.tags.length === 1 ? `${r.tagsUnsorted.tags[0]} couldn't` : `${r.tagsUnsorted.tags.length} tags couldn't`} be sorted into categories, so{' '}
@@ -633,7 +635,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     return () => {
       live = false
     }
-  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, JSON.stringify(ai.config.modelSettings ?? {}), ai.running === null, s.scannedAt])
+  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, JSON.stringify(ai.config.modelSettings ?? {}), ai.running === null, s.scannedAt])
 
   const saveConfig = (patch: Partial<AiState['config']>): void =>
     void window.twilight.setAiConfig({ ...ai.config, ...patch }).then((state) => useInsights.setState({ ai: state }))
@@ -705,6 +707,19 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
             />
           </label>
           <ChunkSize size={chunkSize} unit={chunkUnit} disabled={busy} onSave={(size, unit) => saveConfig({ chunkSize: size, chunkUnit: unit })} />
+          <label
+            className="ai-parallel ai-tagstyle"
+            title="How a deep scan words its tags: plainly, frankly for adult content, or the way anime, manga and doujinshi sites tag. A new style reads the files again; reads in each style are kept, so going back costs nothing, and earlier results stay in History."
+          >
+            <span>Tag style</span>
+            <select value={tagStyleOf(ai.config.tagStyle)} disabled={busy} onChange={(e) => saveConfig({ tagStyle: e.target.value as TagStyle })}>
+              {TAG_STYLES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         {open && (
           <div className="story-files">

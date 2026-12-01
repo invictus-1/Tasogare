@@ -667,6 +667,8 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
       } else if (system.startsWith('You classify one passage') && lastUser.includes('MANYKINDS')) {
         // A passage with a tag of many kinds, for sorting into categories.
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Character', sub: ['Mother', 'Father', 'Sister', 'Old rival', 'New rival', 'Bully'] }], themes: ['Family'], summary: 'A family gathers.' })
+      } else if (system.startsWith('You classify one passage') && system.includes('Tag style: explicit')) {
+        reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Frank', sub: ['Plainly said'] }], themes: ['Candour'], summary: 'Said plainly.' })
       } else if (system.startsWith('You sort the subtags')) {
         reply = JSON.stringify({ groups: [{ name: 'Family', types: ['Mother', 'Father', 'Sister'] }, { name: 'Rivals', types: ['Old rival', 'New rival', 'Bully'] }] })
       } else if (system.startsWith('You classify one passage')) {
@@ -2838,10 +2840,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3153,7 +3155,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const asked35: string[] = []
       const grouped35 = await insightsAi.groupTags(
         chunkTags35,
-        async (list) => {
+        async (system, list) => {
+          if (system.startsWith('You tidy')) return { tags: [] }
           asked35.push(list)
           return { groups: [{ name: 'Light', types: [...rains(0, 10), 'Invented'] }, { name: 'Heavy', types: [...rains(10, 15, 'RAIN'), 'Rain 0'] }] }
         },
@@ -3179,11 +3182,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const askedMixed35: string[] = []
       const mixed35 = await insightsAi.groupTags(
         moodChunks35,
-        async (list) => (askedMixed35.push(list), list.startsWith('Mood') ? { answer: 'no' } : { groups: [{ name: 'Light', types: rains(0, 20) }] }),
+        async (system, list) => (system.startsWith('You tidy') ? { tags: [] } : (askedMixed35.push(list), list.startsWith('Mood') ? { answer: 'no' } : { groups: [{ name: 'Light', types: rains(0, 20) }] })),
         50_000,
         { parallel: 2, kept: 5 }
       )
-      const wrapped35 = await insightsAi.groupTags(chunkTags35, async () => ({ tags: [{ name: 'Weather', groups: [{ name: 'Light', types: rains(0, 20) }] }] }), 50_000)
+      const wrapped35 = await insightsAi.groupTags(chunkTags35, async (system) => (system.startsWith('You tidy') ? { tags: [] } : { tags: [{ name: 'Weather', groups: [{ name: 'Light', types: rains(0, 20) }] }] }), 50_000)
       check(
         'each tag is sorted by its own call, and one that cannot be is kept as it was and named',
         askedMixed35.length === 2 && askedMixed35.some((a) => a.startsWith('Mood (20 passages): ')) && mixed35.tags.length === 5 &&
@@ -3192,6 +3195,60 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           insightsAi.mergeTags(Array(50).fill(Array.from({ length: 60 }, (_, k) => ({ name: `T${k}`, sub: [] }))), 7).length === 7 &&
           insightsAi.mergeTags(Array(50).fill(Array.from({ length: 60 }, (_, k) => ({ name: `T${k}`, sub: [] }))), 1).length === 5,
         { asked: askedMixed35.map((a) => a.slice(0, 40)), tags: mixed35.tags.map((t) => [t.name, t.groups?.length]), unsorted: mixed35.unsorted, reason: mixed35.reason }
+      )
+      // Duplicates: ways of writing the same tag or subtag are one; one call combines tags that mean
+      // the same or belong under a broader one; subtags the sorting call says mean the same become one.
+      const k35 = insightsAi.tagKey
+      check(
+        'ways of writing the same tag count as one: case, plurals and the marks between words',
+        k35('Husband/Wife') === k35('Husband and Wife') && k35('Husband-Wife') === k35('husband & wife') && k35('Sibling Bonds') === k35('sibling bond') &&
+          k35('Stories') === 'story' && k35('Witches') === 'witch' && k35('Class') === 'class' && k35('Status') === 'status' && k35('Character') !== k35('Character Study'),
+        [k35('Husband/Wife'), k35('Sibling Bonds'), k35('Stories'), k35('Class')]
+      )
+      const tidyChunks35 = [
+        ...Array.from({ length: 10 }, () => [{ name: 'Character', sub: ['Stoic', 'Sibling Bond', 'Husband and Wife', 'Mentor', 'Rival', 'Hero', 'Dialogue'] }]),
+        ...Array.from({ length: 6 }, () => [{ name: 'Characters', sub: ['Stoicism', 'Sibling Bonds', 'Husband/Wife'] }]),
+        ...Array.from({ length: 4 }, () => [{ name: 'Family Dynamics', sub: ['Siblings', 'Parent-Child'] }]),
+        ...Array.from({ length: 8 }, (_, i) => [{ name: `Place ${i}`, sub: [] }])
+      ]
+      let combineAsked35 = ''
+      const tidied35 = await insightsAi.groupTags(
+        tidyChunks35,
+        async (system, list) => {
+          if (system.startsWith('You tidy')) {
+            combineAsked35 = list
+            return { tags: [{ name: 'Character', includes: ['Character', 'Family Dynamics', 'Invented'] }] }
+          }
+          return {
+            groups: [{ name: 'Family', types: ['Sibling Bond', 'Siblings', 'Husband and Wife', 'Parent-Child'] }, { name: 'Traits', types: ['Stoic', 'Stoicism', 'Hero', 'Mentor', 'Rival'] }],
+            elsewhere: ['Dialogue', 'Hero'],
+            same: [['Stoic', 'Stoicism'], ['Siblings', 'Sibling Bond'], ['Hero', 'Nobody']]
+          }
+        },
+        50_000
+      )
+      const char35 = tidied35.tags.find((t) => t.name === 'Character')
+      const fam35 = char35?.groups?.find((g) => g.name === 'Family')
+      const traits35 = char35?.groups?.find((g) => g.name === 'Traits')
+      check(
+        'similar tags are combined into broad ones, subtags that mean the same become one, and one that is not a kind of its tag is left out',
+        /^Character \(16\)$/m.test(combineAsked35) && !/^Characters /m.test(combineAsked35) && char35?.chunks === 20 && !tidied35.tags.some((t) => t.name === 'Family Dynamics') &&
+          fam35?.types.join() === 'Sibling Bond,Husband and Wife,Parent-Child' && fam35.chunks === 20 && traits35?.types[0] === 'Stoic' && traits35.types.length === 4 && !tidied35.combineError &&
+          char35.groups?.length === 2 && !char35.subtags.includes('Dialogue') && char35.subtags.includes('Hero'),
+        { asked: combineAsked35.slice(0, 120), character: char35, combineError: tidied35.combineError }
+      )
+      const untidied35 = await insightsAi.groupTags(
+        tidyChunks35,
+        async (system) => {
+          if (system.startsWith('You tidy')) throw new Error('The model ran out of room.')
+          return { groups: [{ name: 'All', types: ['Stoic', 'Hero', 'Mentor', 'Rival', 'Sibling Bond', 'Husband and Wife'] }] }
+        },
+        50_000
+      )
+      check(
+        "tags that couldn't be combined are kept as they were, with why",
+        untidied35.combineError === 'The model ran out of room.' && untidied35.tags.some((t) => t.name === 'Family Dynamics') && !!untidied35.tags.find((t) => t.name === 'Character')?.groups,
+        { combineError: untidied35.combineError, tags: untidied35.tags.map((t) => t.name) }
       )
       const beforeQuick = log.length
       aiState = await insightsAi.runStory('quick')
@@ -3335,6 +3392,26 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const quickAt34 = aiState.history.story.find((r) => r.mode === 'quick')?.at
       aiState = quickAt34 ? await insightsAi.redoTags(quickAt34) : aiState
       check('Redo tags is only for a deep scan', /Only a deep scan/.test(aiState.error ?? ''), aiState.error)
+      // A tag style is a reading of its own: a new style reads every part again and keeps the
+      // standard reads, so going back reads nothing; the result says its style.
+      const styleCfg34 = insightsAi.state().config
+      const plainEst34 = await insightsAi.estimate('deep')
+      insightsAi.setConfig({ ...styleCfg34, tagStyle: 'explicit' })
+      const explicitEst34 = await insightsAi.estimate('deep')
+      before34 = log.length
+      aiState = await insightsAi.runStory('deep')
+      const explicit34 = aiState.history.story[0]
+      const explicitSent34 = log.slice(before34).map((e) => JSON.stringify(e.messages))
+      const againEst34 = await insightsAi.estimate('deep')
+      insightsAi.setConfig({ ...styleCfg34, tagStyle: 'standard' })
+      const backEst34 = await insightsAi.estimate('deep')
+      check(
+        'a new tag style reads every part again, keeps the reads in the old one, and says its style',
+        !aiState.error && plainEst34.calls === 1 && explicitEst34.calls === plainEst34.cached + 1 && explicit34?.tagStyle === 'explicit' &&
+          explicit34.tags.some((t) => t.name === 'Frank') && explicitSent34.some((t) => t.includes('Tag style: explicit')) && againEst34.calls === 1 && backEst34.calls === 1 &&
+          insightsAi.state().config.tagStyle === 'standard',
+        { error: aiState.error, plain: plainEst34, explicit: explicitEst34, again: againEst34.calls, back: backEst34.calls, style: explicit34?.tagStyle }
+      )
       await docs.writeDoc(spare34, spareText34)
       insightsAi.setConfig({ providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 })
       await insightsAi.runStory('quick')
@@ -3412,6 +3489,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         keptBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
         for (let end = Date.now() + 3000; Date.now() < end && (await window.twilight.getAiState()).config.tagCount !== 100; ) await wait(50)
         out.keptTyped = keptBox().value + ':' + (await window.twilight.getAiState()).config.tagCount
+        out.tagStyles = [...document.querySelectorAll('.ai-tagstyle option')].map((o) => o.textContent).join()
         page('Focus'); await wait(300)
         out.focus = document.querySelectorAll('.focus-card').length
         page('Insights'); await wait(300)
@@ -3435,8 +3513,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check(
         "a tag that couldn't be sorted is named with why, and how many tags are kept is set beside Redo tags",
-        /^Mood couldn't be sorted into categories/.test(aiUi.unsorted) && /no categories in it\. Redo tags tries again\./.test(aiUi.unsorted) && aiUi.redo && aiUi.keptShown === '40' && aiUi.keptTyped === '100:100',
-        { unsorted: aiUi.unsorted, redo: aiUi.redo, keptShown: aiUi.keptShown, keptTyped: aiUi.keptTyped }
+        /^Mood couldn't be sorted into categories/.test(aiUi.unsorted) && /no categories in it\. Redo tags tries again\./.test(aiUi.unsorted) && aiUi.redo && aiUi.keptShown === '40' && aiUi.keptTyped === '100:100' && aiUi.tagStyles === 'Standard,Explicit,Anime and doujin',
+        { unsorted: aiUi.unsorted, redo: aiUi.redo, keptShown: aiUi.keptShown, keptTyped: aiUi.keptTyped, tagStyles: aiUi.tagStyles }
       )
       insightsAi.setConfig({ ...insightsAi.state().config, tagCount: 40 })
       check('focus, insights and reports pages render', aiUi.focus === 2 && aiUi.notes === 2 && aiUi.reports === 4, aiUi)

@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.0.3
+
+- **Tags without the duplicates:** ways of writing the same tag count as one (Character and Characters, Sibling Bond and Sibling Bonds, Husband and Wife, Husband/Wife and Husband-Wife). Then one call combines tags that mean the same, or are a narrower part of a broader one, into broad tags (Character Dynamics, Family Dynamics and Character Study into Character), and the subtags each brings come with it. Subtags that mean the same in other words (Stoic and Stoicism) become one while they are sorted.
+- **Subtags that belong:** a subtag is a specific kind of its tag. New reads are asked for that, and sorting leaves out a subtag that isn't a kind of its tag at all, so a tag's list stays on its subject.
+- **Tag style:** Story analysis can word its tags in Standard, Explicit or Anime and doujin style. A new style reads the files again; the reads in each style are kept, so going back costs nothing, and earlier results stay in History.
+
 ## 2.0.2
 
 - **Tags sorted one at a time:** a tag's kinds are now sorted into categories (Character › Family dynamics › estranged siblings) by a call for each tag, rather than one call for all of them, which was too long an answer for a model on this PC and could come back empty, leaving every tag in one flat list. A tag that can't be sorted stays as it was, and the page says which and why.
