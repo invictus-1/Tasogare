@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.0.1
+
+- **Parts cut short are read again:** on this PC, the calls of a deep scan made at once share the model's context, and a part read beside others could run out of room, its answer stopping partway (shown as an answer that wasn't the JSON asked for) or its text not fitting at all. Those parts are now read once more at the end of the scan, one at a time, with the whole context to themselves. A part the model declines isn't asked for again.
+- **A warning before it happens:** Story analysis says when the largest chunks wouldn't fit side by side in the model's context with the calls at once you've set, and how many at a time would.
+
 ## 2.0.0
 
 - **Every llama.cpp setting for speed, per model:** a model in Models on this PC now opens a settings window of its own, with what LM Studio offers and llama.cpp can take: context of any size, how many layers go on the graphics card, how many layers keep a mixture of experts' experts in system memory, flash attention, the prompt batch sizes, processor threads, replies at once, whether the chat's memory stays on the card, how the file is loaded (mapped, locked in memory, or both), checkpoints, and speculative decoding with a smaller model of the same family drafting for it. Any other llama.cpp setting can be added as name = value; each is checked against your copy of llama.cpp, as one it doesn't know would stop it from starting.

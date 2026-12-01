@@ -174,13 +174,25 @@ interface CallResult {
   model: string
 }
 
-/** The model answered, but not with what was asked: nearly always it declined the text. */
-class Unreadable extends Error {}
+/**
+ * The model answered, but not with what was asked: nearly always it declined the text. `cut` is
+ * an answer that stopped short (empty, or JSON begun and never finished), which is what a model
+ * gives when it runs out of room rather than when it declines.
+ */
+class Unreadable extends Error {
+  constructor(message: string, readonly cut = false) {
+    super(message)
+  }
+}
 
 const reasonOf = (err: unknown): string => describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err))
 
 /** Whether a failed call was about the text it was given (declined, filtered) rather than the key, the network or the model. */
 const aboutTheText = (err: unknown): boolean => err instanceof Unreadable || /declin|refus|content|polic|safety|filter|moderat|blocked|flagged|violat|inappropriate/i.test(reasonOf(err))
+
+/** Whether a call failed for want of room in the model's context: its answer cut off, or its text too long. */
+export const shortOfRoom = (err: unknown): boolean =>
+  (err instanceof Unreadable && err.cut) || /context (size|length|window)|exceeds? (the )?(model's )?(maximum )?context|too many tokens|prompt is too long/i.test(reasonOf(err))
 
 /** Pulls the JSON object out of a reply (bare, or in a fenced block). */
 export function parseJson(text: string): unknown {
@@ -234,7 +246,8 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
   try {
     json = parseJson(result.text)
   } catch {
-    throw new Unreadable("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.")
+    const said = result.text.trim()
+    throw new Unreadable("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.", !said || said.includes('{'))
   }
   const local = provider.kind === 'openai' && /localhost|127\.0\.0\.1/.test(provider.baseUrl ?? '')
   return { json, costUsd: costOf(result.modelId, result.usage, local), model: result.modelId }
@@ -497,7 +510,7 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
     deep: price(parts - cached + 1, cached, words, sendWords),
     fit: await (async () => {
       const context = await contextFor(cfg)
-      return { context, largest, fits: context ? chunkWordsFor(context, answer) : 0 }
+      return { context, largest, fits: context ? chunkWordsFor(context, answer) : 0, shared: cfg.providerId === THIS_PC ? cfg.parallel : 1 }
     })()
   }
 }
@@ -701,40 +714,61 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have))
       const todo = parts.map((_, i) => i).filter((i) => !results[i])
       const failed = new Map<number, string>()
+      const why = new Map<number, unknown>()
       let done = parts.length - todo.length
+      let total = parts.length + 1
       let calls = 0
       let fatal: unknown = null
-      progress(done, parts.length + 1)
+      progress(done, total)
+      const readPart = async (i: number): Promise<void> => {
+        const p = parts[i]
+        const out = await call(CHUNK_RULES, withNote(note, p.text), CHUNK_ANSWER, signal)
+        calls++
+        addCost(out.costUsd)
+        const j = out.json as Record<string, unknown>
+        const r: ChunkResult = {
+          breakdown: asRecord(j.breakdown), genres: asStrings(j.genres), tags: asTags(j.tags), themes: asStrings(j.themes), summary: String(j.summary ?? ''),
+          at: Date.now(), ...(note ? { note } : {})
+        }
+        db.kvSet(chunkKey(p.hash, cfg.modelId), r)
+        results[i] = { model: cfg.modelId, r }
+        failed.delete(i)
+      }
       let next = 0
       const worker = async (): Promise<void> => {
         while (next < todo.length && !signal.aborted && !fatal) {
           const i = todo[next++]
-          const p = parts[i]
           try {
-            const out = await call(CHUNK_RULES, withNote(note, p.text), CHUNK_ANSWER, signal)
-            calls++
-            addCost(out.costUsd)
-            const j = out.json as Record<string, unknown>
-            const r: ChunkResult = {
-              breakdown: asRecord(j.breakdown), genres: asStrings(j.genres), tags: asTags(j.tags), themes: asStrings(j.themes), summary: String(j.summary ?? ''),
-              at: Date.now(), ...(note ? { note } : {})
-            }
-            db.kvSet(chunkKey(p.hash, cfg.modelId), r)
-            results[i] = { model: cfg.modelId, r }
+            await readPart(i)
           } catch (err) {
             if (signal.aborted) throw err
             // This part is set aside and the scan goes on. Only when nothing at all has been read
             // and the first calls fail for a reason that is not the text (the key, the network,
             // the model's name) does the scan end, rather than fail every part in turn.
             failed.set(i, reasonOf(err))
+            why.set(i, err)
             if (!calls && failed.size >= Math.max(3, cfg.parallel) && !aboutTheText(err)) fatal = err
           }
-          progress(++done, parts.length + 1)
+          progress(++done, total)
         }
       }
       await Promise.all(Array.from({ length: cfg.parallel }, worker))
       if (signal.aborted) throw new Error('Stopped.')
       if (fatal) throw fatal
+      // Calls at once share a model's context on this PC, so a part read beside others can run out
+      // of room: its answer stops short, or its text doesn't fit. Those are read once more at the
+      // end, one at a time, with the whole context to themselves.
+      const again = cfg.parallel > 1 ? [...failed.keys()].filter((i) => shortOfRoom(why.get(i))) : []
+      total += again.length
+      for (const i of again) {
+        try {
+          await readPart(i)
+        } catch (err) {
+          if (signal.aborted) throw new Error('Stopped.')
+          failed.set(i, reasonOf(err))
+        }
+        progress(++done, total)
+      }
 
       // What would not be read is remembered, so the page can say so until some model reads it.
       const unread = db.kvGet<Unread>(UNREAD) ?? {}

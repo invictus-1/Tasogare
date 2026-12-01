@@ -62,7 +62,7 @@ import * as battle from './battle'
 import * as insightsAi from './insightsAi'
 import * as reports from './reports'
 import { joinTurns, passageOf, sideCut, sideWriting, tallyBattle, type BattleSetup, type BattleView } from '@shared/battle'
-import { ACHIEVEMENTS, analyzeText, overallStory } from '@shared/insights'
+import { ACHIEVEMENTS, analyzeText, crowdedAt, overallStory } from '@shared/insights'
 import type { StoryAnalysis } from '@shared/insights'
 import { chineseNumber, storyOrder } from '@shared/order'
 import type { Usage, UsageRange, UsageTotals } from '@shared/types'
@@ -510,6 +510,8 @@ function mockClaude(req: import('node:http').IncomingMessage, res: import('node:
 
 /** Messages already refused once as thinking that no longer matches (see STALETHINKING below). */
 const refusedOnce = new Set<string>()
+/** Passages whose answer was already cut short once (see CUT-ONCE below). */
+const cutOnce = new Set<string>()
 
 function startMockServer(log: LoggedRequest[]): Promise<Server> {
   const server = createServer((req, res) => {
@@ -658,6 +660,10 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
       } else if (system.startsWith('You classify one passage') && parsed.model === 'mock-a' && lastUser.includes('REFUSED-BY-A')) {
         // One model declines a passage, in prose; another reads it.
         reply = "I can't help with classifying this passage."
+      } else if (system.startsWith('You classify one passage') && (lastUser.includes('CUT-ALWAYS') || (lastUser.includes('CUT-ONCE') && !cutOnce.has(lastUser)))) {
+        // An answer that runs out of room partway: CUT-ONCE only the first time, CUT-ALWAYS every time.
+        cutOnce.add(lastUser)
+        reply = '```json\n{"breakdown": {"Drama": 6'
       } else if (system.startsWith('You classify one passage')) {
         reply = '```json\n' + JSON.stringify({ breakdown: { Drama: 60, Romance: 25, Worldbuilding: 15 }, genres: ['Drama', 'Romance'], tags: [{ name: 'Weather', sub: ['Rain', 'Wind'] }], themes: ['Belonging', 'Counting'], summary: 'Things happen in this part.' }) + '\n```'
       } else if (system.startsWith('You analyse a long work')) {
@@ -2827,10 +2833,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3107,6 +3113,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         fitBig.context === 8000 && fitBig.largest > 8000 && fitSmall.largest > 3000 && fitSmall.largest <= 8000 && fitRead.largest === 0,
         { fitBig, fitSmall, fitRead }
       )
+      // On this PC calls at once share the model's context; elsewhere each call has its own.
+      const crowd34 = (context: number | null, largest: number, shared: number): number | null => crowdedAt({ context, largest, fits: 0, shared })
+      check(
+        'calls at once that share a context are warned about when the largest ones would not fit side by side',
+        fitBig.shared === 1 && crowd34(32768, 13500, 2) === null && crowd34(16384, 13500, 2) === 1 && crowd34(65536, 13500, 8) === 4 && crowd34(16384, 13500, 1) === null && crowd34(null, 13500, 4) === null && crowd34(16384, 0, 4) === null,
+        [fitBig.shared, crowd34(32768, 13500, 2), crowd34(16384, 13500, 2), crowd34(65536, 13500, 8)]
+      )
       // The closing call's summaries, when there are too many: spread across the story, not only its end.
       const lines34 = Array.from({ length: 1000 }, (_, i) => `${i + 1}. ${'x'.repeat(96)}`)
       const spread34 = insightsAi.spreadSummaries(lines34, 20_000)
@@ -3247,6 +3260,30 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       aiState = await insightsAi.runStory('deep', null, { own: true })
       check('a scan whose first calls all fail for another reason stops with the reason', /overloaded/.test(aiState.error ?? '') && log.length - before34 <= 8 && aiState.history.story[0]?.at === one34?.at, { error: aiState.error, calls: log.length - before34 })
       check('reports quote the latest analysis of the folder or of several files', overallStory(insightsAi.state())?.at === whole34?.at)
+      // An answer cut short while other parts were read beside it is asked for once more, by itself,
+      // at the end: one cut short only the first time is read then, one cut short every time is set
+      // aside, and a part the model declines is not asked for again.
+      insightsAi.setConfig({ providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 })
+      const spareText34 = (await docs.readDoc(spare34)).text
+      await docs.writeDoc(spare34, `${spareText34}\n\nCUT-ONCE The lamp ran low on oil before midnight.\n`)
+      await docs.writeDoc(big.path, `${bigText}\n\nCUT-ALWAYS The last boat never came back.\n`)
+      await docs.writeDoc(hard34, `${hardText34}\n\nREFUSED-BY-A CUT-ALWAYS Rowan kept the letter.\n`)
+      const estCut34 = await insightsAi.estimate('deep')
+      before34 = log.length
+      aiState = await insightsAi.runStory('deep')
+      const cutCalls34 = log.slice(before34).map((e) => JSON.stringify(e.messages))
+      const cutFiles34 = aiState.history.story[0]?.files ?? []
+      check(
+        'an answer cut short is asked for again by itself at the end, once',
+        !aiState.error && estCut34.calls === 4 && cutCalls34.length === 6 &&
+          cutCalls34.slice(3, 5).every((t) => t.includes('CUT-ONCE') || t.includes('CUT-ALWAYS The last boat')) && cutCalls34.slice(3, 5).some((t) => t.includes('CUT-ONCE')) &&
+          cutCalls34.filter((t) => t.includes('Rowan kept the letter')).length === 1 &&
+          cutFiles34.find((x) => x.path === spare34)?.read === cutFiles34.find((x) => x.path === spare34)?.words &&
+          /JSON/.test(cutFiles34.find((x) => x.path === big.path)?.error ?? '') && /JSON/.test(cutFiles34.find((x) => x.path === hard34)?.error ?? ''),
+        { error: aiState.error, est: estCut34.calls, calls: cutCalls34.map((t) => /CUT-ONCE|CUT-ALWAYS The last boat|Rowan kept the letter|closing/.exec(t)?.[0] ?? t.slice(0, 60)), files: cutFiles34.map((x) => [x.path, x.read, x.words, x.error]) }
+      )
+      await docs.writeDoc(spare34, spareText34)
+      await docs.writeDoc(big.path, bigText)
       await docs.writeDoc(hard34, hardText34)
       insightsAi.setConfig({ providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 })
       await insightsAi.runStory('quick')

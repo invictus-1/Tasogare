@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, crowdedAt, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
@@ -622,6 +622,8 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
   const fit = plan?.fit
   const tooBig = !!fit?.context && fit.largest > fit.context
   const fitsWords = fit?.fits ?? 0
+  // On this PC calls at once share the model's context, so the largest ones may not fit side by side.
+  const crowded = fit && !tooBig ? crowdedAt(fit) : null
   const fits = chunkUnit === 'tokens' ? Math.floor((fitsWords * TOKENS_PER_WORD) / 500) * 500 : fitsWords
   return (
     <>
@@ -723,6 +725,12 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
           <p className="form-error story-fit">
             The largest chunk to read needs about {fit.largest.toLocaleString()} tokens with its answer, more than the {fit.context.toLocaleString()} this model has, so it would not be read.{' '}
             {fitsWords >= CHUNK_LIMITS.words.min ? `A chunk size of about ${fits.toLocaleString()} ${chunkUnit} fits, or give the model more context.` : 'Give the model more context.'}
+          </p>
+        )}
+        {crowded !== null && fit?.context && (
+          <p className="form-error story-crowded">
+            Calls at once share this model's {fit.context.toLocaleString()} tokens on this PC, and the largest chunk needs about {fit.largest.toLocaleString()} with its answer, so{' '}
+            {fit.shared} at once can cut answers short. {crowded === 1 ? 'One at a time fits' : `Up to ${crowded} at a time fit`}; a part cut short is read again by itself at the end.
           </p>
         )}
         <RunState ai={ai} kind="story" />

@@ -425,9 +425,21 @@ export interface StoryPlan {
   /**
    * Whether a deep scan's calls fit the chosen model: its context in tokens (null when not known)
    * and about how many the largest chunk still to read takes with its instructions and answer
-   * (0 when nothing is left to read).
+   * (0 when nothing is left to read). `shared` is how many calls at once share that context:
+   * the calls at once for a model on this PC, where llama.cpp gives them room from one context,
+   * and 1 elsewhere, where each call has a context of its own.
    */
-  fit: { context: number | null; largest: number; fits: number }
+  fit: { context: number | null; largest: number; fits: number; shared: number }
+}
+
+/**
+ * How many of the largest calls fit the model's context side by side, when calls at once share it
+ * and they don't all fit; null when they do, or it can't be told.
+ */
+export function crowdedAt(fit: StoryPlan['fit']): number | null {
+  if (!fit.context || !fit.largest || fit.shared <= 1) return null
+  const fits = Math.floor(fit.context / fit.largest)
+  return fits < fit.shared ? fits : null
 }
 
 /** The tokens a deep scan call takes besides its chunk and answer: the instructions and a note. */
