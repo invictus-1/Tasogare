@@ -130,6 +130,8 @@ export interface LocalDownload {
   variant: string
   done: number
   total: number
+  /** How fast it is coming, in bytes a second, once there is enough to tell. */
+  rate?: number
   error: string | null
 }
 

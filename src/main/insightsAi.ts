@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
+import { CHUNK_DEFAULT_WORDS, chunkWordsOf, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
 import type { AiConfig, AiState, FocusResult, StoryAnalysis, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
 import type { ChatSettings } from '@shared/types'
 import { getDefaults } from './chat'
@@ -22,7 +23,6 @@ import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { describeAnthropicError } from './providers/anthropic'
 
-const CHUNK_WORDS = 15_000
 const SAMPLE_EXCERPTS = 10
 const EXCERPT_WORDS = 2_500
 const HISTORY = 30
@@ -82,12 +82,17 @@ let lastError: string | null = null
 function config(): AiConfig {
   const saved = db.kvGet<Partial<AiConfig>>('insights.ai.config')
   const d = getDefaults()
-  return { providerId: d.providerId, modelId: d.modelId, effort: null, parallel: 3, skip: [], ...saved }
+  return { providerId: d.providerId, modelId: d.modelId, effort: null, parallel: 3, skip: [], chunkSize: CHUNK_DEFAULT_WORDS, chunkUnit: 'words', ...saved }
 }
 
 export function setConfig(cfg: AiConfig): AiState {
-  const skip = Array.isArray(cfg.skip) ? cfg.skip.filter((p) => typeof p === 'string').slice(0, 5000) : config().skip
-  db.kvSet('insights.ai.config', { ...cfg, skip, parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
+  const was = config()
+  const skip = Array.isArray(cfg.skip) ? cfg.skip.filter((p) => typeof p === 'string').slice(0, 5000) : was.skip
+  // A chunk size not given keeps the one set; one given is kept within its unit's limits.
+  const chunkUnit = cfg.chunkUnit === 'tokens' || cfg.chunkUnit === 'words' ? cfg.chunkUnit : (was.chunkUnit ?? 'words')
+  const size = typeof cfg.chunkSize === 'number' ? cfg.chunkSize : was.chunkSize
+  const chunkSize = size ? clampChunk(size, chunkUnit) : CHUNK_DEFAULT_WORDS
+  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
   return state()
 }
 
@@ -320,8 +325,9 @@ interface Part {
   words: number
 }
 
-const partsOf = (texts: { text: string }[]): Part[] =>
-  texts.flatMap((t, file) => chunk(t.text, CHUNK_WORDS).map((text) => ({ file, text, hash: hashOf(text), words: countWords(text) })))
+/** Splits the documents into parts of the chunk size set on the page. */
+const partsOf = (texts: { text: string }[], size: number): Part[] =>
+  texts.flatMap((t, file) => chunk(t.text, size).map((text) => ({ file, text, hash: hashOf(text), words: countWords(text) })))
 
 /**
  * Which models have read each part, by the part's hash. A read is kept for good under the model
@@ -364,7 +370,7 @@ const UNREAD_KEPT = 400
 function price(calls: number, cached: number, words: number, sendWords: number): StoryEstimate {
   const cfg = config()
   // About 1.35 tokens a word in, a short answer out per call.
-  const usage = { input: Math.round(sendWords * 1.35), output: calls * 500, cacheRead: 0, cacheWrite: 0, ms: 0 }
+  const usage = { input: Math.round(sendWords * TOKENS_PER_WORD), output: calls * 500, cacheRead: 0, cacheWrite: 0, ms: 0 }
   const provider = getProvider(cfg.providerId)
   const local = provider.kind === 'openai' && /localhost|127\.0\.0\.1/.test(provider.baseUrl ?? '')
   return { calls, cached, words, costUsd: costOf(cfg.modelId, usage, local) }
@@ -388,7 +394,7 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
   const states = texts.map((t) => {
     const st: StoryFileState = { path: t.path, words: countWords(t.text), parts: 0, read: 0, models: [] }
     const counted = !wanted || wanted.has(t.path)
-    for (const p of partsOf([t])) {
+    for (const p of partsOf([t], chunkWordsOf(cfg))) {
       st.parts++
       const got = readOf(p.hash, cfg.modelId, !!opts.own, have)
       if (got) {
@@ -479,7 +485,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       }
       progress(1, 1)
     } else {
-      const parts = partsOf(texts)
+      const parts = partsOf(texts, chunkWordsOf(cfg))
       const have = readers()
       const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have))
       const todo = parts.map((_, i) => i).filter((i) => !results[i])
@@ -592,7 +598,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           }
         }),
         leftOut,
-        ...(note ? { note } : {})
+        ...(note ? { note } : {}),
+        chunk: { size: cfg.chunkSize ?? CHUNK_DEFAULT_WORDS, unit: cfg.chunkUnit ?? 'words' }
       }
       progress(parts.length + 1, parts.length + 1)
     }

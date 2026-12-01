@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 1.9.5 · November 2026
+- [x] **Chunk size for a deep scan** · Insights — Story analysis reads in chunks of the size you choose, in words or tokens, and reads in every size are kept
+- [x] **Faster model downloads** · Models — big files come in blocks over eight connections at once, with the speed shown, and still resume where they stopped
+
 ### 1.9.4 · November 2026
 - [x] **Why another model answered** · Chat — a reply from Anthropic's fallback model is marked beside its name, with what was flagged and why, and Settings → General can turn the fallback off
 

@@ -2818,10 +2818,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3045,6 +3045,32 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('an early edit re-reads one part, not the rest', est3.calls <= 3 && est3.cached >= est1.calls - 3, { calls: est3.calls, cached: est3.cached, total: est1.calls - 1 })
       await docs.writeDoc(big.path, bigText)
       check('the parallel setting is kept', insightsAi.state().config.parallel === 4)
+      // The chunk size: smaller chunks mean more calls, each reading no more than its size allows;
+      // the same size in tokens reads the same chunks; reads in the old size are kept for going back.
+      const cfg34 = { providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 }
+      insightsAi.setConfig({ ...cfg34, chunkSize: 5000, chunkUnit: 'words' })
+      const estSmall = await insightsAi.estimate('deep')
+      check('a smaller chunk size means more calls', estSmall.calls > est1.calls && insightsAi.state().config.chunkSize === 5000, { small: estSmall.calls, default: est1.calls })
+      const beforeSmall = log.length
+      aiState = await insightsAi.runStory('deep')
+      const small = aiState.history.story[0]
+      // The manuscript is one 48-word paragraph over and over: count it in each request sent.
+      const longest = Math.max(...log.slice(beforeSmall, -1).map((e) => JSON.stringify(e.messages).split('remembering itself').length - 1)) * 16
+      check(
+        'a deep scan reads in chunks of the size set, and the result says the size',
+        !aiState.error && log.length - beforeSmall === estSmall.calls && longest > 3000 && longest <= 5000 * 1.5 + 48 && small?.chunk?.size === 5000 && small.chunk.unit === 'words',
+        { error: aiState.error, calls: log.length - beforeSmall, longest, chunk: small?.chunk }
+      )
+      insightsAi.forget('story', small.at)
+      insightsAi.setConfig({ ...cfg34, chunkSize: 20250, chunkUnit: 'tokens' })
+      const estTokens = await insightsAi.estimate('deep')
+      check('a size in tokens reads the same chunks as the same size in words', estTokens.calls === 1 && estTokens.cached === est2.cached, estTokens)
+      insightsAi.setConfig({ ...cfg34, chunkSize: 10, chunkUnit: 'words' })
+      const clamped = insightsAi.state().config.chunkSize
+      insightsAi.setConfig({ ...cfg34, chunkSize: 15000, chunkUnit: 'words' })
+      insightsAi.setConfig(cfg34)
+      check('a chunk size is kept within its limits, and kept when not given', clamped === 1000 && insightsAi.state().config.chunkSize === 15000 && insightsAi.state().config.chunkUnit === 'words', { clamped, now: insightsAi.state().config })
+      check('going back to the old size reads nothing again', (await insightsAi.estimate('deep')).calls === 1)
       const beforeQuick = log.length
       aiState = await insightsAi.runStory('quick')
       check('quick sample is one call', log.length - beforeQuick === 1 && aiState.story['']?.mode === 'quick' && aiState.story['']?.genres[0]?.name === 'Fantasy', aiState.story[''])
@@ -3245,11 +3271,28 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         out.added = pick()
         out.opened = rows().length === total
         out.keptAfter = (await skip()).length
+        // The chunk size: shown in the estimate, and switching the unit converts the number.
+        const chunkBox = () => document.querySelector('.ai-chunk input')
+        out.chunkShown = chunkBox()?.value === '15000' && /in chunks of about 15,000 words/.test(estimate())
+        const unit = document.querySelector('.ai-chunk select')
+        unit.value = 'tokens'
+        unit.dispatchEvent(new Event('change', { bubbles: true }))
+        await until(() => chunkBox()?.value === '20250' && /chunks of about 20,250 tokens/.test(estimate()))
+        const tokensCfg = (await window.twilight.getAiState()).config
+        out.tokens = chunkBox().value === '20250' && tokensCfg.chunkUnit === 'tokens' && tokensCfg.chunkSize === 20250 && /20,250 tokens/.test(estimate())
+        // A size typed is saved on Enter (or leaving the field), kept within the limits.
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(chunkBox(), '50')
+        chunkBox().dispatchEvent(new Event('input', { bubbles: true }))
+        chunkBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        await until(() => chunkBox()?.value === '1000')
+        out.typed = chunkBox().value === '1000' && (await window.twilight.getAiState()).config.chunkSize === 1000
+        await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, chunkSize: 15000, chunkUnit: 'words' })
         return out
       })()`)
       check('the Story analysis page lists every file with what a deep scan has read of it', storyUi.shut === 0 && Number(storyUi.total) >= 3 && storyUi.all === `All ${storyUi.total} files` && (storyUi.states as string[]).some((t) => /^Read by /.test(t)) && storyUi.words === true, storyUi)
       check('unticking a file leaves it out and is remembered; "Not read yet" and "All" choose for you', storyUi.some === `${Number(storyUi.total) - 1} of ${storyUi.total} files` && storyUi.kept === 1 && storyUi.none === 'No files chosen' && storyUi.blocked === true && storyUi.allAgain === storyUi.all, storyUi)
       check('an analysis of some files says what it covers, what was left out and the note it was given', storyUi.ran === true && storyUi.noteHint === true && /in \d+ of \d+ files/.test(String(storyUi.head)) && storyUi.leftOut === true && String(storyUi.covers).includes('Your note: The second file is only notes.') && storyUi.noteCleared === true && /quick sample · \d+ of \d+ files/.test(String(storyUi.history)), storyUi)
+      check('the chunk size is shown with the estimate; a unit switch converts it and a typed size is kept within limits', storyUi.chunkShown === true && storyUi.tokens === true && storyUi.typed === true, storyUi)
       check('"Add back" ticks the files left out, opens the list and the estimate follows', storyUi.added === storyUi.all && storyUi.opened === true && storyUi.keptAfter === 0 && storyUi.estimateMoved === true, storyUi)
       await shot('e2e-story-files.png')
       await win.webContents.executeJavaScript(`document.querySelector('.story-covers')?.scrollIntoView({ block: 'center' }); new Promise((r) => setTimeout(r, 300))`)
@@ -8839,7 +8882,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         let served = 0
         const dlServer = createServer((req, res) => {
           const from = Number(/bytes=(\d+)-/.exec(String(req.headers.range ?? ''))?.[1] ?? 0)
-          const upTo = served++ === 0 ? 50 : 100
+          // The first-byte request that asks how big the file is doesn't count as a try.
+          const upTo = req.headers.range === 'bytes=0-0' ? 1 : served++ === 0 ? 50 : 100
           res.writeHead(206, { 'content-range': `bytes ${from}-99/100`, 'content-type': 'application/octet-stream' })
           res.end('y'.repeat(Math.max(0, upTo - from)))
         })
@@ -8857,6 +8901,79 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const size = (await stat(dl).catch(() => null))?.size ?? 0
         dlServer.close()
         check('a download that stops short is not kept as the file, and the next try finishes it', /ended early/.test(short) && !kept && again === 'finished' && size === 100, { short, kept, again, size })
+
+        // A big file comes in blocks over several connections at once: a block that drops is tried
+        // again, a signed address that runs out is asked for again, a stopped download keeps its
+        // blocks, and a part from a download over one connection keeps what it holds.
+        const blob = Buffer.from(Array.from({ length: 10_000 }, (_, i) => (i * 7 + (i >> 8)) % 251))
+        const blk = { open: 0, peak: 0, bytes: 0, gen: 0, cdn1: 0, dropped: false, delay: 0 }
+        const blkServer = createServer((req, res) => {
+          if (req.url === '/file.bin') {
+            res.writeHead(302, { location: `/cdn/${++blk.gen}/file.bin` })
+            return res.end()
+          }
+          const gen = Number(/^\/cdn\/(\d+)\//.exec(req.url ?? '')?.[1])
+          const m = /bytes=(\d+)-(\d+)/.exec(String(req.headers.range ?? ''))
+          // The first address runs out after a few blocks, as a signed CDN address does.
+          if (!m || (gen === 1 && m[1] !== '0' && ++blk.cdn1 > 3)) {
+            res.statusCode = m ? 403 : 400
+            return res.end()
+          }
+          const from = Number(m[1])
+          const to = Math.min(blob.length - 1, Number(m[2]))
+          blk.open++
+          blk.peak = Math.max(blk.peak, blk.open)
+          setTimeout(() => {
+            blk.open--
+            res.writeHead(206, { 'content-range': `bytes ${from}-${to}/${blob.length}`, 'content-type': 'application/octet-stream' })
+            // One block's first try drops halfway.
+            const drop = from === 3000 && !blk.dropped && to > from
+            if (drop) blk.dropped = true
+            const body = blob.subarray(from, drop ? from + 500 : to + 1)
+            if (to > from) blk.bytes += body.length
+            res.end(body)
+          }, blk.delay)
+        })
+        await new Promise<void>((r) => blkServer.listen(0, '127.0.0.1', () => r()))
+        const blkUrl = `http://127.0.0.1:${(blkServer.address() as AddressInfo).port}/file.bin`
+        const tune = { connections: 4, block: 1000, from: 1 }
+        const blkDest = join(outDir, 'blocks.bin')
+        let shown = 0
+        const first = await local.fetchTo(blkUrl, blkDest, new AbortController().signal, (n) => (shown += n), tune).then(() => 'finished', (e: Error) => e.message)
+        const same = existsSync(blkDest) && (await readFile(blkDest)).equals(blob)
+        check(
+          'a big file comes in blocks over several connections, a dropped block and a run-out address are tried again, and the file is whole',
+          first === 'finished' && same && blk.peak > 1 && blk.peak <= 4 && blk.dropped && blk.gen >= 2 && shown === blob.length && !existsSync(`${blkDest}.part.json`),
+          { first, same, peak: blk.peak, dropped: blk.dropped, gen: blk.gen, shown }
+        )
+        // Stopped part-way, the blocks on disk are kept and only the rest is fetched.
+        const stopDest = join(outDir, 'blocks-stopped.bin')
+        Object.assign(blk, { gen: 1, cdn1: -1000, bytes: 0, delay: 40 })
+        const halt = new AbortController()
+        let came = 0
+        const stopped = await local
+          .fetchTo(blkUrl, stopDest, halt.signal, (n) => (came += n) >= 4000 && halt.abort(), tune)
+          .then(() => 'finished', (e: Error) => e.message)
+        const kept1 = JSON.parse(await readFile(`${stopDest}.part.json`, 'utf8').catch(() => '{}')) as { done?: number[] }
+        // Answers to the stopped requests are still on their way; they don't count against the resume.
+        await new Promise((r) => setTimeout(r, 150))
+        blk.bytes = 0
+        blk.delay = 0
+        const resumed = await local.fetchTo(blkUrl, stopDest, new AbortController().signal, () => undefined, tune).then(() => 'finished', (e: Error) => e.message)
+        const resumedSame = existsSync(stopDest) && (await readFile(stopDest)).equals(blob)
+        check(
+          'a stopped download in blocks keeps the blocks it has, and fetches only the rest',
+          stopped !== 'finished' && (kept1.done?.length ?? 0) >= 2 && resumed === 'finished' && resumedSame && blk.bytes <= blob.length - (kept1.done?.length ?? 0) * 1000,
+          { stopped, kept: kept1.done, resumed, resumedSame, fetched: blk.bytes }
+        )
+        // A part from a download over one connection keeps the blocks it covers whole.
+        const oldDest = join(outDir, 'blocks-old.bin')
+        await writeFile(`${oldDest}.part`, blob.subarray(0, 2500))
+        Object.assign(blk, { gen: 1, cdn1: -1000, bytes: 0 })
+        const fromOld = await local.fetchTo(blkUrl, oldDest, new AbortController().signal, () => undefined, tune).then(() => 'finished', (e: Error) => e.message)
+        const oldSame = existsSync(oldDest) && (await readFile(oldDest)).equals(blob)
+        check('a part from a download over one connection keeps what it holds', fromOld === 'finished' && oldSame && blk.bytes === blob.length - 2000, { fromOld, oldSame, fetched: blk.bytes })
+        blkServer.close()
 
         // Moonlit Paper draws its rain in ink rather than in the white the dark themes use.
         const rain = await js<{ moonlit: boolean; other: boolean }>(`(() => {

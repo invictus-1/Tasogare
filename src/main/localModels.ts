@@ -165,12 +165,23 @@ export async function downloadModel(repo: string, variant: HubVariant): Promise<
   const key = `${repo}::${variant.name}`
   if (downloads.has(key)) return
   const controller = new AbortController()
-  const job = { key, repo, variant: variant.name, done: 0, total: variant.size, error: null as string | null, controller }
+  const job = { key, repo, variant: variant.name, done: 0, total: variant.size, rate: undefined as number | undefined, error: null as string | null, controller }
   downloads.set(key, job)
   announce()
   const folder = modelsFolder()
   const name = variant.files.length > 1 ? basename(shardBase(variant.files[0])).replace(/\.gguf$/i, '') : basename(variant.files[0])
   const target = variant.files.length > 1 ? join(folder, name) : folder
+  // The speed, measured over a second or more at a time and smoothed. It starts from the first
+  // report, which for a resumed download is what was already on disk, so that isn't counted.
+  let mark: { at: number; done: number } | null = null
+  const measure = (): void => {
+    const now = Date.now()
+    if (!mark) return void (mark = { at: now, done: job.done })
+    if (now - mark.at < 1000) return
+    const r = Math.max(0, (job.done - mark.done) / ((now - mark.at) / 1000))
+    job.rate = job.rate ? job.rate * 0.5 + r * 0.5 : r
+    mark = { at: now, done: job.done }
+  }
   try {
     await fs.mkdir(target, { recursive: true })
     for (const file of variant.files) {
@@ -181,6 +192,7 @@ export async function downloadModel(repo: string, variant: HubVariant): Promise<
       }
       await fetchTo(`${HUB}/${repo}/resolve/main/${file.split('/').map(encodeURIComponent).join('/')}`, dest, controller.signal, (n) => {
         job.done += n
+        measure()
         announceSoon()
       })
     }
@@ -204,8 +216,197 @@ export function cancelDownload(key: string): void {
   announce()
 }
 
-/** A file from the web, written as `dest`.part (resumed if it's there) and renamed when whole. */
-export async function fetchTo(url: string, dest: string, signal: AbortSignal, progress: (bytes: number) => void): Promise<void> {
+/**
+ * How big files are fetched. One connection to Hugging Face's CDN runs far below a fast line, so a
+ * big file comes in blocks over several connections at once, handed out in order so the writes
+ * stay close together on disk (on NTFS a write far past the end makes Windows fill the gap first).
+ */
+export interface FetchTuning {
+  connections: number
+  block: number
+  /** Files smaller than this come over one connection. */
+  from: number
+}
+const TUNING: FetchTuning = { connections: 8, block: 32 * 2 ** 20, from: 64 * 2 ** 20 }
+
+const WRITE_AT = 2 ** 20
+const BLOCK_TRIES = 4
+
+const ENDED_EARLY = 'The download ended early. Start it again and it picks up where it left off.'
+const MISMATCH = "The download didn't match the file's size. Start it again."
+const failedWith = (status: number): Error =>
+  new Error(status === 401 || status === 403 ? 'This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.' : `The download failed: ${status}.`)
+
+/** Which blocks of a download are on disk, kept beside its .part so a stopped download resumes. */
+interface BlockMap {
+  size: number
+  block: number
+  done: number[]
+}
+
+/**
+ * Asks for the file's first byte: the answer says how long it is, whether it can be fetched in
+ * ranges, and where it really lives (Hugging Face redirects to a signed CDN address).
+ */
+async function probe(url: string, signal: AbortSignal): Promise<{ total: number; at: string } | null> {
+  const res = await fetch(url, { signal, headers: { range: 'bytes=0-0' } })
+  await res.body?.cancel().catch(() => undefined)
+  if (res.status === 401 || res.status === 403) throw failedWith(res.status)
+  const total = Number(/\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1])
+  if (res.status !== 206 || res.headers.get('content-encoding') || !(total > 0)) return null
+  return { total, at: res.url || url }
+}
+
+/**
+ * A file from the web, written as `dest`.part and renamed when whole. A big file whose server
+ * takes ranges comes in blocks over several connections; anything else over one. Either way a
+ * stopped download picks up where it left off.
+ */
+export async function fetchTo(url: string, dest: string, signal: AbortSignal, progress: (bytes: number) => void, tuning: Partial<FetchTuning> = {}): Promise<void> {
+  const t = { ...TUNING, ...tuning }
+  const found = await probe(url, signal).catch((err: Error) => {
+    if (signal.aborted || /Hugging Face account/.test(err.message)) throw err
+    // A server that won't answer a range still gets the plain request, and gives its own error.
+    return null
+  })
+  if (found && found.total >= t.from) return fetchBlocks(url, found.at, found.total, dest, signal, progress, t)
+  // A download begun in blocks can't be finished over one connection from where the part ends.
+  const map = `${dest}.part.json`
+  if (await fs.stat(map).catch(() => null)) await Promise.all([fs.rm(map, { force: true }), fs.rm(`${dest}.part`, { force: true })])
+  return fetchWhole(url, dest, signal, progress)
+}
+
+async function fetchBlocks(url: string, firstAt: string, total: number, dest: string, signal: AbortSignal, progress: (bytes: number) => void, t: FetchTuning): Promise<void> {
+  const part = `${dest}.part`
+  const mapFile = `${part}.json`
+  const count = Math.ceil(total / t.block)
+  const sizeOf = (i: number): number => Math.min(total, (i + 1) * t.block) - i * t.block
+  let have = (await fs.stat(part).catch(() => null))?.size ?? 0
+  const saved = await fs
+    .readFile(mapFile, 'utf8')
+    .then((s) => JSON.parse(s) as BlockMap)
+    .catch(() => null)
+  const done = new Set<number>()
+  if (saved && saved.size === total && saved.block === t.block && have) {
+    for (const i of saved.done) if (Number.isInteger(i) && i >= 0 && i < count) done.add(i)
+  } else if (!saved && have && have <= total) {
+    // A part from a download over one connection (before 1.9.5) holds the file from its start:
+    // the blocks it covers whole are kept.
+    for (let i = 0; i < count && i * t.block + sizeOf(i) <= have; i++) done.add(i)
+  } else if (have) {
+    await fs.rm(part, { force: true })
+    have = 0
+  }
+  const kept = [...done].reduce((n, i) => n + sizeOf(i), 0)
+  if (kept) progress(kept)
+
+  // Stopping, or one block failing for good, stops every connection.
+  const inner = new AbortController()
+  const stop = (): void => inner.abort()
+  signal.addEventListener('abort', stop, { once: true })
+  const file = await fs.open(part, have ? 'r+' : 'w+')
+  let saving: Promise<void> = Promise.resolve()
+  const remember = (): void => {
+    const body = JSON.stringify({ size: total, block: t.block, done: [...done].sort((a, b) => a - b) } satisfies BlockMap)
+    saving = saving.then(() => fs.writeFile(mapFile, body)).catch(() => undefined)
+  }
+  remember()
+  let at = firstAt
+  let fresh: Promise<string> | null = null
+  /** A signed CDN address that has run out is asked for again, once for every block waiting on it. */
+  const refresh = (was: string): Promise<string> => {
+    if (at !== was) return Promise.resolve(at)
+    fresh ??= probe(url, inner.signal)
+      .then((p) => {
+        if (!p) throw new Error(ENDED_EARLY)
+        return (at = p.at)
+      })
+      .finally(() => (fresh = null))
+    return fresh
+  }
+
+  const fetchBlock = async (i: number): Promise<void> => {
+    const start = i * t.block
+    const want = sizeOf(i)
+    for (let attempt = 1; ; attempt++) {
+      let got = 0
+      try {
+        const from = at
+        const res = await fetch(from, { signal: inner.signal, headers: { range: `bytes=${start}-${start + want - 1}` } })
+        if (res.status === 401 || res.status === 403 || res.status === 410) {
+          await res.body?.cancel().catch(() => undefined)
+          if (attempt >= BLOCK_TRIES) throw failedWith(res.status)
+          await refresh(from)
+          continue
+        }
+        if (res.status !== 206 || !res.body) {
+          await res.body?.cancel().catch(() => undefined)
+          throw failedWith(res.status)
+        }
+        // Written a megabyte at a time rather than in the small pieces the network hands over.
+        let held: Uint8Array[] = []
+        let heldBytes = 0
+        const flush = async (): Promise<void> => {
+          if (!heldBytes) return
+          const buf = Buffer.concat(held, heldBytes)
+          held = []
+          heldBytes = 0
+          if (got + buf.byteLength > want) throw new Error(MISMATCH)
+          await file.write(buf, 0, buf.byteLength, start + got)
+          got += buf.byteLength
+          progress(buf.byteLength)
+        }
+        for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+          held.push(chunk)
+          heldBytes += chunk.byteLength
+          if (heldBytes >= WRITE_AT) await flush()
+        }
+        await flush()
+        if (got !== want) throw new Error(ENDED_EARLY)
+        return
+      } catch (err) {
+        if (got) progress(-got)
+        if (inner.signal.aborted || attempt >= BLOCK_TRIES || /Hugging Face account|match the file/.test((err as Error).message)) throw err
+        // A dropped connection is tried again after a moment; the other blocks carry on meanwhile.
+        await new Promise((r) => setTimeout(r, 400 * attempt))
+      }
+    }
+  }
+
+  const queue = Array.from({ length: count }, (_, i) => i).filter((i) => !done.has(i))
+  let failure: unknown = null
+  const worker = async (): Promise<void> => {
+    while (queue.length && !inner.signal.aborted) {
+      const i = queue.shift() as number
+      try {
+        await fetchBlock(i)
+      } catch (err) {
+        failure ??= err
+        stop()
+        return
+      }
+      done.add(i)
+      remember()
+    }
+  }
+  try {
+    if (have > total) await file.truncate(total)
+    await Promise.all(Array.from({ length: Math.min(t.connections, queue.length) }, worker))
+  } finally {
+    signal.removeEventListener('abort', stop)
+    await file.close()
+    await saving
+  }
+  if (signal.aborted) throw new Error('Stopped.')
+  if (failure) throw failure
+  const got = (await fs.stat(part)).size
+  if (done.size !== count || got !== total) throw new Error(got < total ? ENDED_EARLY : MISMATCH)
+  await fs.rename(part, dest)
+  await fs.rm(mapFile, { force: true })
+}
+
+/** A file over one connection, resumed from the .part if it's there. */
+async function fetchWhole(url: string, dest: string, signal: AbortSignal, progress: (bytes: number) => void): Promise<void> {
   const part = `${dest}.part`
   const have = (await fs.stat(part).catch(() => null))?.size ?? 0
   if (have) progress(have)
@@ -214,9 +415,9 @@ export async function fetchTo(url: string, dest: string, signal: AbortSignal, pr
   if (res.status === 416 && have) {
     await fs.rm(part, { force: true })
     progress(-have)
-    return fetchTo(url, dest, signal, progress)
+    return fetchWhole(url, dest, signal, progress)
   }
-  if (!res.ok || !res.body) throw new Error(res.status === 401 || res.status === 403 ? 'This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.' : `The download failed: ${res.status}.`)
+  if (!res.ok || !res.body) throw failedWith(res.status)
   const resumed = res.status === 206
   if (have && !resumed) progress(-have)
   // How long the whole file should be, when the server says (and isn't sending it compressed).
@@ -250,7 +451,7 @@ export async function fetchTo(url: string, dest: string, signal: AbortSignal, pr
   if (failed.error) throw failed.error
   // A connection that drops can end the stream quietly; a short file would load as a broken model.
   const got = (await fs.stat(part)).size
-  if (whole > 0 && got !== whole) throw new Error(got < whole ? 'The download ended early. Start it again and it picks up where it left off.' : "The download didn't match the file's size. Start it again.")
+  if (whole > 0 && got !== whole) throw new Error(got < whole ? ENDED_EARLY : MISMATCH)
   await fs.rename(part, dest)
 }
 

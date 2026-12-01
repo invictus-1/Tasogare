@@ -265,6 +265,34 @@ export interface AiConfig {
   parallel: number
   /** Documents left out of Story analysis, by path; a new document is in until it is unticked. */
   skip?: string[]
+  /** How much text each call of a deep scan reads, in `chunkUnit`s (15,000 words when unset). */
+  chunkSize?: number
+  chunkUnit?: ChunkUnit
+}
+
+export type ChunkUnit = 'words' | 'tokens'
+
+/** About how many tokens a word of prose takes; used for chunk sizes and estimates. */
+export const TOKENS_PER_WORD = 1.35
+export const CHUNK_DEFAULT_WORDS = 15_000
+/** The sizes a chunk can be set to, in each unit. */
+export const CHUNK_LIMITS: Record<ChunkUnit, { min: number; max: number }> = {
+  words: { min: 1_000, max: 100_000 },
+  tokens: { min: 1_000, max: 135_000 }
+}
+
+/** A chunk size kept within its unit's limits, a whole number. */
+export function clampChunk(size: number, unit: ChunkUnit): number {
+  const { min, max } = CHUNK_LIMITS[unit]
+  return Math.min(max, Math.max(min, Math.round(Number.isFinite(size) ? size : CHUNK_DEFAULT_WORDS)))
+}
+
+/** The chunk size a config asks for, in words: what the text is split by. */
+export function chunkWordsOf(cfg: Pick<AiConfig, 'chunkSize' | 'chunkUnit'>): number {
+  if (!cfg.chunkSize) return CHUNK_DEFAULT_WORDS
+  const unit = cfg.chunkUnit === 'tokens' ? 'tokens' : 'words'
+  const size = clampChunk(cfg.chunkSize, unit)
+  return unit === 'tokens' ? Math.round(size / TOKENS_PER_WORD) : size
 }
 
 /** How a story analysis is run. */
@@ -323,6 +351,8 @@ export interface StoryAnalysis {
   leftOut?: string[]
   /** The author's note that went with it. */
   note?: string
+  /** A deep scan's chunk size, as it was set (results from before 1.9.5 have none). */
+  chunk?: { size: number; unit: ChunkUnit }
 }
 
 /** The analysis a report quotes: the latest of the folder, or of several of its documents. */

@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 1.9.5
+
+- **Choose the chunk size for a deep scan:** Story analysis has a Chunk size beside Calls at once, in words or tokens (1,000 to 100,000 words, or 1,000 to 135,000 tokens; 15,000 words as before). Smaller chunks mean more calls and a closer read of each part; larger ones mean fewer calls. Chunks still end at paragraph breaks, so each runs a little over or under the size. Switching between words and tokens converts the number, so the chunks stay the same. The estimate under the buttons says the size and what a scan at that size would cost. A new size reads the files again, but reads in every size are kept: going back to one you used before costs nothing. A deep scan's result remembers the size it was read in.
+- **Faster model downloads:** Models on this PC fetched each file over one connection, and Hugging Face's servers send a single connection far slower than a fast line can take. A big file now comes in 32 MB blocks over eight connections at once, so a 16 GB model on a fast line takes minutes, not most of an hour. A stopped download still picks up where it left off (one started before this version too), a block that drops is fetched again without stopping the rest, and the download row shows its speed. Getting llama.cpp and the voice models are faster the same way.
+
 ## 1.9.4
 
 - **A reply from another Claude model is marked, with the reason:** Tasogare turns on Anthropic's fallback for the models that take it (Opus 5.5, Opus 5, Fable 5.1, Sonnet 5.5), so when one of them declines a message, Anthropic answers it with another model instead (often Opus 4.8). Such a reply now shows **instead of** the model you chose, in amber beside its name. Click it for why: what Anthropic's safety check flagged (cyber, bio, competing AI work, asking for the model's hidden reasoning, or another policy area), and that later messages in the chat may go straight to that model for about an hour. A reply sent straight there for that reason says so too, and so does one from another model with no reason given.

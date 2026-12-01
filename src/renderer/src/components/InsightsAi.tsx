@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AiState, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan } from '@shared/insights'
+import { CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
+import type { AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { modelName, optionsFor, useStore } from '../store'
@@ -329,6 +330,50 @@ function fileState(f: StoryFileState, by: string): { label: string; tone: 'read'
   return f.error ? { label: "Couldn't be read", tone: 'failed', title: f.error } : { label: 'Not read', tone: 'none' }
 }
 
+/**
+ * How much text each call of a deep scan reads, in words or tokens. The number is typed freely and
+ * saved on leaving the field (or Enter), so a half-typed size is never clamped under the cursor.
+ * Switching the unit converts the number, so the chunks stay the same size until it is changed.
+ */
+function ChunkSize({ size, unit, disabled, onSave }: { size: number; unit: ChunkUnit; disabled: boolean; onSave: (size: number, unit: ChunkUnit) => void }) {
+  const [draft, setDraft] = useState(String(size))
+  useEffect(() => setDraft(String(size)), [size, unit])
+  const commit = (): void => {
+    const n = clampChunk(Number(draft.replace(/[,s]/g, '')), unit)
+    setDraft(String(n))
+    if (n !== size) onSave(n, unit)
+  }
+  const switchTo = (next: ChunkUnit): void => {
+    const words = unit === 'tokens' ? size / TOKENS_PER_WORD : size
+    onSave(clampChunk(next === 'tokens' ? words * TOKENS_PER_WORD : words, next), next)
+  }
+  const { min, max } = CHUNK_LIMITS[unit]
+  return (
+    <label
+      className="ai-parallel ai-chunk"
+      title={`How much text each call of a deep scan reads, from ${min.toLocaleString()} to ${max.toLocaleString()} ${unit}. Chunks end at paragraph breaks, so each runs a little over or under. Smaller chunks mean more calls and a closer read; a new size reads the files again, and reads in an earlier size are kept for when you go back to it.`}
+    >
+      <span>Chunk size</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={500}
+        value={draft}
+        disabled={disabled}
+        aria-label={`Chunk size in ${unit}`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+      <select value={unit} disabled={disabled} aria-label="Chunk size unit" onChange={(e) => switchTo(e.target.value as ChunkUnit)}>
+        <option value="words">words</option>
+        <option value="tokens">tokens</option>
+      </select>
+    </label>
+  )
+}
+
 function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
   const models = useStore((st) => st.models)
   const [plan, setPlan] = useState<StoryPlan | null>(null)
@@ -359,7 +404,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     return () => {
       live = false
     }
-  }, [chosenKey, skip.size, own, ai.config.modelId, ai.running === null, s.scannedAt])
+  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.running === null, s.scannedAt])
 
   const saveConfig = (patch: Partial<AiState['config']>): void =>
     void window.twilight.setAiConfig({ ...ai.config, ...patch }).then((state) => useInsights.setState({ ai: state }))
@@ -393,6 +438,8 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
   const othersRead = !!plan?.files.some((f) => !skip.has(f.path) && f.models.some((m) => m !== ai.config.modelId))
   const quick = plan?.quick ?? null
   const deep = plan?.deep ?? null
+  const chunkUnit: ChunkUnit = ai.config.chunkUnit === 'tokens' ? 'tokens' : 'words'
+  const chunkSize = ai.config.chunkSize ?? CHUNK_DEFAULT_WORDS
   return (
     <>
       <Head title="Story analysis" sub="What your story is made of: content, genres, tags and themes, read by a model you choose" />
@@ -421,6 +468,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
               onChange={(e) => saveConfig({ parallel: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })}
             />
           </label>
+          <ChunkSize size={chunkSize} unit={chunkUnit} disabled={busy} onSave={(size, unit) => saveConfig({ chunkSize: size, chunkUnit: unit })} />
         </div>
         {open && (
           <div className="story-files">
@@ -484,7 +532,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
         )}
         <p className="field-note">
           Quick sample: one call reading {quick ? `${quick.words > 25000 ? 'about 25,000 words of excerpts' : `all ${quick.words.toLocaleString()} words`}` : '…'}, {cost(quick)}. Deep scan:{' '}
-          {deep ? `${deep.calls} call${deep.calls === 1 ? '' : 's'} over ${deep.words.toLocaleString()} words` : '…'}
+          {deep ? `${deep.calls} call${deep.calls === 1 ? '' : 's'} over ${deep.words.toLocaleString()} words in chunks of about ${chunkSize.toLocaleString()} ${chunkUnit}` : '…'}
           {deep && deep.cached > 0 ? ` (${deep.cached} parts already read, never billed twice)` : ''}, {cost(deep)}, {ai.config.parallel} at a time; the same model writes the final themes. A part a
           model will not read is set aside, and the rest is still analysed.{note.trim() ? ' Your note goes with what is read in this run.' : ''}
         </p>

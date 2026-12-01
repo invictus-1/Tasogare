@@ -229,7 +229,7 @@ export function LocalModelsSection() {
               <span className="local-name">
                 {d.repo} · {d.variant}
               </span>
-              <span className="field-note">{d.error ? '' : `${sizeLabel(d.done)} of ${sizeLabel(d.total)}`}</span>
+              <span className="field-note">{d.error ? '' : `${sizeLabel(d.done)} of ${sizeLabel(d.total)}${d.rate ? ` · ${sizeLabel(d.rate)}/s` : ''}`}</span>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void api.cancelLocalDownload(d.key)}>
                 {d.error ? 'Dismiss' : 'Cancel'}
               </button>

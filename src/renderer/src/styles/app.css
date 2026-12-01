@@ -1184,6 +1184,8 @@ body.resizing .resize-handle { pointer-events: auto; }
 .ai-history-viewing { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--warning); }
 .ai-parallel { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink-muted); }
 .ai-parallel input { width: 56px; height: var(--control-md); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
+.ai-chunk input { width: 92px; }
+.ai-chunk select { height: var(--control-md); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
 
 /* ——— First-run welcome ——— */
 .welcome { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--welcome-sky, linear-gradient(180deg, #05060f 0%, #0b0d1c 30%, #171a3d 62%, #3a2245 86%, #5a2c45 100%)); animation: wl-fade 500ms ease-out both; }
