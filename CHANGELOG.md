@@ -7,6 +7,7 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Tags without the duplicates:** ways of writing the same tag count as one (Character and Characters, Sibling Bond and Sibling Bonds, Husband and Wife, Husband/Wife and Husband-Wife). Then one call combines tags that mean the same, or are a narrower part of a broader one, into broad tags (Character Dynamics, Family Dynamics and Character Study into Character), and the subtags each brings come with it. Subtags that mean the same in other words (Stoic and Stoicism) become one while they are sorted.
 - **Subtags that belong:** a subtag is a specific kind of its tag. New reads are asked for that, and sorting leaves out a subtag that isn't a kind of its tag at all, so a tag's list stays on its subject.
 - **Tag style:** Story analysis can word its tags in Standard, Explicit or Anime and doujin style. A new style reads the files again; the reads in each style are kept, so going back costs nothing, and earlier results stay in History.
+- **Tag instructions of your own:** a box in Story analysis takes how you want the tags (always tag body types and outfits, use booru-style names, keep violence under one tag). They go with every part read, and with combining and sorting the tags. New instructions read the files again, as a new style does, with the reads under the old ones kept; Redo tags uses them for combining and sorting without reading again. A result says which instructions it was read with.
 
 ## 2.0.2
 

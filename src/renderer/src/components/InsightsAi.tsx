@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TAG_NOTE_MAX, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagStyle } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
@@ -397,6 +397,33 @@ function Tags({ tags }: { tags: StoryAnalysis['tags'] }) {
   )
 }
 
+/**
+ * The author's own instructions for the tags, saved when the box is left. They go with every read,
+ * so new ones read the files again (the reads with the old ones are kept), and with combining and
+ * sorting, which Redo tags does again without reading.
+ */
+function TagInstructions({ saved, disabled, onSave }: { saved: string; disabled: boolean; onSave: (note: string) => void }) {
+  const [text, setText] = useState(saved)
+  useEffect(() => setText(saved), [saved])
+  return (
+    <label
+      className="story-note story-tag-rules"
+      title="Sent with every part a deep scan reads, and with combining and sorting the tags. New instructions read the files again, as a new tag style does; the reads with the old ones are kept. Redo tags uses them for combining and sorting without reading again."
+    >
+      <span>Tag instructions (optional)</span>
+      <textarea
+        rows={2}
+        maxLength={TAG_NOTE_MAX}
+        value={text}
+        disabled={disabled}
+        placeholder="How you want the tags: always tag body types and outfits, use booru-style names, keep violence under one tag"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== saved && onSave(text.trim())}
+      />
+    </label>
+  )
+}
+
 /** How many tags a deep scan keeps, and counting a scan's tags again from what it read. */
 function TagTools({ at }: { at: number }) {
   const ai = useInsights((s) => s.ai)
@@ -468,7 +495,7 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
         {r.tagStyle ? ` · ${TAG_STYLES.find((s) => s.id === r.tagStyle)?.label.toLowerCase()} tags` : ''} · {ago(r.at)}
         {r.costUsd !== null ? ` · ${formatCost(r.costUsd)}` : ''}
       </p>
-      {(missed.length > 0 || left.length > 0 || r.note) && (
+      {(missed.length > 0 || left.length > 0 || r.note || r.tagNote) && (
         <div className="story-covers">
           {missed.length > 0 && (
             <p className="story-missed">
@@ -490,6 +517,11 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
           {r.note && (
             <p>
               <b>Your note:</b> {r.note}
+            </p>
+          )}
+          {r.tagNote && (
+            <p className="story-tag-note">
+              <b>Tag instructions:</b> {r.tagNote}
             </p>
           )}
         </div>
@@ -635,7 +667,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     return () => {
       live = false
     }
-  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, JSON.stringify(ai.config.modelSettings ?? {}), ai.running === null, s.scannedAt])
+  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, ai.config.tagNote, JSON.stringify(ai.config.modelSettings ?? {}), ai.running === null, s.scannedAt])
 
   const saveConfig = (patch: Partial<AiState['config']>): void =>
     void window.twilight.setAiConfig({ ...ai.config, ...patch }).then((state) => useInsights.setState({ ai: state }))
@@ -775,6 +807,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
             onChange={(e) => setNote(e.target.value)}
           />
         </label>
+        <TagInstructions saved={(ai.config.tagNote ?? '').trim()} disabled={busy} onSave={(tagNote) => saveConfig({ tagNote })} />
         {(own || othersRead) && (
           <label className="check story-own">
             <input type="checkbox" checked={own} disabled={busy} onChange={(e) => setOwn(e.target.checked)} />

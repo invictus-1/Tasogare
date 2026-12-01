@@ -7,6 +7,7 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 ### 2.0.3 · December 2026
 - [x] **Tags combined and kept on subject** · Insights — duplicate tags and subtags made one, narrower tags folded into broader ones, and subtags kept to kinds of their tag
 - [x] **Tag style** · Insights — standard, explicit, or anime and doujin tags, each read and kept on its own
+- [x] **Tag instructions** · Insights — your own instructions for the tags, sent with every read and with sorting them
 
 ### 2.0.2 · December 2026
 - [x] **Redo tags** · Insights — a deep scan's tags counted again from what it read and sorted into categories a tag at a time, as many kept as you choose

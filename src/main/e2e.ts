@@ -3412,6 +3412,26 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           insightsAi.state().config.tagStyle === 'standard',
         { error: aiState.error, plain: plainEst34, explicit: explicitEst34, again: againEst34.calls, back: backEst34.calls, style: explicit34?.tagStyle }
       )
+      // Tag instructions go with every read and with sorting; reads are kept per instructions, so
+      // clearing them reads nothing again.
+      const noteCfg34 = insightsAi.state().config
+      insightsAi.setConfig({ ...noteCfg34, tagNote: '  Always tag the weather.  ' })
+      const noteEst34 = await insightsAi.estimate('deep')
+      before34 = log.length
+      aiState = await insightsAi.runStory('deep')
+      const noted34 = aiState.history.story[0]
+      const noteSent34 = log.slice(before34).map((e) => JSON.stringify(e.messages))
+      const noteReads34 = noteSent34.filter((t) => t.includes('You classify one passage'))
+      const noteSorts34 = noteSent34.filter((t) => t.includes('You sort the subtags'))
+      insightsAi.setConfig({ ...noteCfg34, tagNote: '' })
+      const unnotedEst34 = await insightsAi.estimate('deep')
+      check(
+        'tag instructions go with every read and with sorting, and reads are kept per instructions',
+        !aiState.error && noteEst34.calls === plainEst34.cached + 1 && noted34?.tagNote === 'Always tag the weather.' && noteReads34.length === plainEst34.cached &&
+          noteReads34.every((t) => t.includes('<tag_instructions>') && t.includes('Always tag the weather.')) && noteSorts34.length === 1 && noteSorts34[0].includes('Always tag the weather.') &&
+          unnotedEst34.calls === 1 && !insightsAi.state().config.tagNote,
+        { error: aiState.error, est: noteEst34.calls, reads: noteReads34.length, sorts: noteSorts34.length, note: noted34?.tagNote, after: unnotedEst34.calls }
+      )
       await docs.writeDoc(spare34, spareText34)
       insightsAi.setConfig({ providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 })
       await insightsAi.runStory('quick')
@@ -3490,6 +3510,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let end = Date.now() + 3000; Date.now() < end && (await window.twilight.getAiState()).config.tagCount !== 100; ) await wait(50)
         out.keptTyped = keptBox().value + ':' + (await window.twilight.getAiState()).config.tagCount
         out.tagStyles = [...document.querySelectorAll('.ai-tagstyle option')].map((o) => o.textContent).join()
+        // Tag instructions are saved when the box is left.
+        const rules = document.querySelector('.story-tag-rules textarea')
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(rules, 'Use booru-style names. ')
+        rules.dispatchEvent(new Event('input', { bubbles: true }))
+        rules.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+        for (let end = Date.now() + 3000; Date.now() < end && !(await window.twilight.getAiState()).config.tagNote; ) await wait(50)
+        out.tagRules = (await window.twilight.getAiState()).config.tagNote ?? ''
+        await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, tagNote: '' })
         page('Focus'); await wait(300)
         out.focus = document.querySelectorAll('.focus-card').length
         page('Insights'); await wait(300)
@@ -3512,9 +3540,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         aiUi
       )
       check(
-        "a tag that couldn't be sorted is named with why, and how many tags are kept is set beside Redo tags",
-        /^Mood couldn't be sorted into categories/.test(aiUi.unsorted) && /no categories in it\. Redo tags tries again\./.test(aiUi.unsorted) && aiUi.redo && aiUi.keptShown === '40' && aiUi.keptTyped === '100:100' && aiUi.tagStyles === 'Standard,Explicit,Anime and doujin',
-        { unsorted: aiUi.unsorted, redo: aiUi.redo, keptShown: aiUi.keptShown, keptTyped: aiUi.keptTyped, tagStyles: aiUi.tagStyles }
+        "a tag that couldn't be sorted is named with why; how many tags are kept, their style and instructions are set on the page",
+        /^Mood couldn't be sorted into categories/.test(aiUi.unsorted) && /no categories in it\. Redo tags tries again\./.test(aiUi.unsorted) && aiUi.redo && aiUi.keptShown === '40' && aiUi.keptTyped === '100:100' && aiUi.tagStyles === 'Standard,Explicit,Anime and doujin' && aiUi.tagRules === 'Use booru-style names.',
+        { unsorted: aiUi.unsorted, redo: aiUi.redo, keptShown: aiUi.keptShown, keptTyped: aiUi.keptTyped, tagStyles: aiUi.tagStyles, tagRules: aiUi.tagRules }
       )
       insightsAi.setConfig({ ...insightsAi.state().config, tagCount: 40 })
       check('focus, insights and reports pages render', aiUi.focus === 2 && aiUi.notes === 2 && aiUi.reports === 4, aiUi)

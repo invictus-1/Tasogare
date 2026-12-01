@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
-import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, TAG_COUNT, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, TAG_COUNT, TAG_NOTE_MAX, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import { storyOrder } from '@shared/order'
 import { THIS_PC } from '@shared/localModels'
@@ -61,16 +61,34 @@ const STYLE_RULES: Record<TagStyle, string> = {
     '\n\nTag style: anime and doujin. Word the tags as anime, manga and doujinshi sites do: broad tags like their tag namespaces (Female, Male, Relationship, Character type, Setting, Genre, Act), and subtags in the site-style terms their readers search for (tsundere, childhood friend, isekai, harem, slice of life, vanilla, and the explicit tags those sites use where the passage is explicit).'
 }
 
-const chunkRules = (style: TagStyle): string => CHUNK_RULES + STYLE_RULES[style]
+/** The author's own instructions for the tags, after the rules they go with. */
+const tagRules = (note: string): string =>
+  note ? `\n\nThe author's own instructions for the tags. Follow them, still answering with only the JSON asked for:\n<tag_instructions>\n${note}\n</tag_instructions>` : ''
+
+/** How the parts are read: the tag style, and the author's tag instructions. */
+interface Reading {
+  style: TagStyle
+  note: string
+}
+const readingOf = (cfg: { tagStyle?: unknown; tagNote?: unknown }): Reading => ({ style: tagStyleOf(cfg.tagStyle), note: typeof cfg.tagNote === 'string' ? cfg.tagNote.trim() : '' })
+
+const chunkRules = (reading: Reading): string => CHUNK_RULES + STYLE_RULES[reading.style] + tagRules(reading.note)
+
+/** A short mark of the tag instructions a part was read with, for telling reads apart. */
+const noteMark = (note: string): string => (note ? createHash('sha256').update(note).digest('hex').slice(0, 8) : '')
 
 /**
- * Who made a read: the model, and the tag style when it isn't the standard one. Reads in standard
- * style keep the model's name alone, as they always have, so reads from before styles still count.
+ * Who made a read: the model, and the tag style and instructions when they aren't the plain ones.
+ * Reads in standard style with no instructions keep the model's name alone, as they always have,
+ * so reads from before styles still count.
  */
-const readerOf = (model: string, style: TagStyle): string => (style === 'standard' ? model : `${model}#tags-${style}`)
-function splitReader(id: string): { model: string; style: TagStyle } {
-  const m = /^(.*)#tags-(explicit|doujin)$/.exec(id)
-  return m ? { model: m[1], style: m[2] as TagStyle } : { model: id, style: 'standard' }
+function readerOf(model: string, reading: Reading): string {
+  const mark = noteMark(reading.note)
+  return reading.style === 'standard' && !mark ? model : `${model}#tags-${reading.style}${mark ? `-${mark}` : ''}`
+}
+function splitReader(id: string): { model: string; style: TagStyle; mark: string } {
+  const m = /^(.*)#tags-(standard|explicit|doujin)(?:-([0-9a-f]{8}))?$/.exec(id)
+  return m ? { model: m[1], style: m[2] as TagStyle, mark: m[3] ?? '' } : { model: id, style: 'standard', mark: '' }
 }
 
 const QUICK_RULES = `You analyse a long work of fiction from excerpts sampled across it. ${PRIVATE_FICTION} ${NOTE_RULE}
@@ -121,7 +139,8 @@ export function setConfig(cfg: AiConfig): AiState {
   const chunkSize = size ? clampChunk(size, chunkUnit) : CHUNK_DEFAULT_WORDS
   const tagCount = clampTags(typeof cfg.tagCount === 'number' ? cfg.tagCount : was.tagCount)
   const tagStyle = tagStyleOf(cfg.tagStyle ?? was.tagStyle)
-  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, tagCount, tagStyle, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
+  const tagNote = (typeof cfg.tagNote === 'string' ? cfg.tagNote : (was.tagNote ?? '')).trim().slice(0, TAG_NOTE_MAX)
+  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, tagCount, tagStyle, tagNote, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
   // The page follows a change from anywhere, not only the one it made itself.
   publish()
   return state()
@@ -425,13 +444,15 @@ function readers(): Map<string, string[]> {
 }
 
 /**
- * The read of a part to use, in the tag style asked for: the chosen model's own, else (unless only
- * its own count) the newest by another. A read in another style never counts.
+ * The read of a part to use, in the tag style and with the tag instructions asked for: the chosen
+ * model's own, else (unless only its own count) the newest by another. A read in another style, or
+ * with other instructions, never counts.
  */
-function readOf(hash: string, model: string, own: boolean, have: Map<string, string[]>, style: TagStyle = 'standard'): { model: string; r: ChunkResult } | null {
-  const ids = (have.get(hash) ?? []).filter((id) => splitReader(id).style === style)
+function readOf(hash: string, model: string, own: boolean, have: Map<string, string[]>, reading: Reading = { style: 'standard', note: '' }): { model: string; r: ChunkResult } | null {
+  const mark = noteMark(reading.note)
+  const ids = (have.get(hash) ?? []).filter((id) => splitReader(id).style === reading.style && splitReader(id).mark === mark)
   if (!ids.length) return null
-  const mine = readerOf(model, style)
+  const mine = readerOf(model, reading)
   if (ids.includes(mine)) {
     const r = db.kvGet<ChunkResult>(chunkKey(hash, mine))
     if (r) return { model, r }
@@ -514,7 +535,7 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
     const counted = !wanted || wanted.has(t.path)
     for (const p of partsOf([t], chunkWordsOf(cfg))) {
       st.parts++
-      const got = readOf(p.hash, cfg.modelId, !!opts.own, have, tagStyleOf(cfg.tagStyle))
+      const got = readOf(p.hash, cfg.modelId, !!opts.own, have, readingOf(cfg))
       if (got) {
         st.read++
         if (!st.models.includes(got.model)) st.models.push(got.model)
@@ -637,6 +658,8 @@ export interface SortedTags {
 }
 
 interface SortOptions {
+  /** The author's own instructions for the tags. */
+  note?: string
   /** How many tags to keep. */
   kept?: number
   /** Tags sorted at once. */
@@ -662,12 +685,12 @@ const renamed = (perChunk: ChunkTags[], tag: (name: string) => string, sub: (tag
  * with one call: each broad tag takes the subtags of all it takes in, and counts the chunks that
  * had any of them. Spellings of the same tag are already one by `tagKey`.
  */
-async function combineTags(perChunk: ChunkTags[], ask: Ask): Promise<ChunkTags[]> {
+async function combineTags(perChunk: ChunkTags[], ask: Ask, note = ''): Promise<ChunkTags[]> {
   const tree = tallyTags(perChunk)
   if (tree.size < COMBINE_FROM) return perChunk
   const listed = [...tree.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_LISTED)
   const listing = listed.map((t) => `${spelling(t)} (${t.n})`).join('\n')
-  const answer = (await ask(COMBINE_RULES, listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { tags?: unknown }
+  const answer = (await ask(COMBINE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { tags?: unknown }
   if (!Array.isArray(answer?.tags)) throw new Error("The model's answer had no tags in it.")
   // Which broad tag each tag went to; the first broad tag to take one in keeps it, and a tag
   // nothing took in stays as it is.
@@ -700,7 +723,7 @@ export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts
   let combineError: string | null = null
   let perChunk = found
   try {
-    perChunk = await combineTags(found, ask)
+    perChunk = await combineTags(found, ask, opts.note?.trim() ?? '')
   } catch (err) {
     if (opts.signal?.aborted) throw new Error('Stopped.')
     combineError = reasonOf(err)
@@ -722,7 +745,7 @@ export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts
     const listingOf = (most: number): string => `${spelling(tag)} (${tag.n} passages): ${subs.slice(0, most).map((s) => `${spelling(s)} (${s.n})`).join('; ')}`
     const listing = GROUP_SUBTAGS.map(listingOf).find((l) => l.length <= room) ?? listingOf(GROUP_SUBTAGS.at(-1)!)
     // The answer repeats every subtag once, with a little structure around it.
-    const answer = (await ask(GROUP_RULES, listing, Math.min(8_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; same?: unknown; elsewhere?: unknown; tags?: { groups?: unknown }[] }
+    const answer = (await ask(GROUP_RULES + tagRules(opts.note?.trim() ?? ''), listing, Math.min(8_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; same?: unknown; elsewhere?: unknown; tags?: { groups?: unknown }[] }
     const groups = Array.isArray(answer?.groups) ? answer.groups : Array.isArray(answer?.tags) ? answer.tags[0]?.groups : null
     if (!Array.isArray(groups)) throw new Error("The model's answer had no categories in it.")
     const into = new Map<string, string>()
@@ -892,8 +915,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
     } else {
       const parts = partsOf(texts, chunkWordsOf(cfg))
       const have = readers()
-      const style = tagStyleOf(cfg.tagStyle)
-      const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have, style))
+      const reading = readingOf(cfg)
+      const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have, reading))
       const todo = parts.map((_, i) => i).filter((i) => !results[i])
       const failed = new Map<number, string>()
       const why = new Map<number, unknown>()
@@ -904,7 +927,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       progress(done, total)
       const readPart = async (i: number): Promise<void> => {
         const p = parts[i]
-        const out = await call(chunkRules(style), withNote(note, p.text), CHUNK_ANSWER, signal)
+        const out = await call(chunkRules(reading), withNote(note, p.text), CHUNK_ANSWER, signal)
         calls++
         addCost(out.costUsd)
         const j = out.json as Record<string, unknown>
@@ -912,7 +935,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           breakdown: asRecord(j.breakdown), genres: asStrings(j.genres), tags: asTags(j.tags), themes: asStrings(j.themes), summary: String(j.summary ?? ''),
           at: Date.now(), ...(note ? { note } : {})
         }
-        db.kvSet(chunkKey(p.hash, readerOf(cfg.modelId, style)), r)
+        db.kvSet(chunkKey(p.hash, readerOf(cfg.modelId, reading)), r)
         results[i] = { model: cfg.modelId, r }
         failed.delete(i)
       }
@@ -1005,7 +1028,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           return out.json
         },
         room / 2,
-        { kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(total + d, total + t) }
+        { note: reading.note, kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(total + d, total + t) }
       )
       const tags = sorted.tags
       result = {
@@ -1033,7 +1056,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         leftOut,
         ...(note ? { note } : {}),
         chunk: { size: cfg.chunkSize ?? CHUNK_DEFAULT_WORDS, unit: cfg.chunkUnit ?? 'words' },
-        ...(style !== 'standard' ? { tagStyle: style } : {})
+        ...(reading.style !== 'standard' ? { tagStyle: reading.style } : {}),
+        ...(reading.note ? { tagNote: reading.note } : {})
       }
       progress(parts.length + 1, parts.length + 1)
     }
@@ -1058,7 +1082,7 @@ export function redoTags(at: number): Promise<AiState> {
     const size = old.chunk ? chunkWordsOf({ chunkSize: old.chunk.size, chunkUnit: old.chunk.unit }) : chunkWordsOf(cfg)
     const have = readers()
     const perChunk = partsOf(texts, size).flatMap((p) => {
-      const got = readOf(p.hash, cfg.modelId, false, have, tagStyleOf(old.tagStyle))
+      const got = readOf(p.hash, cfg.modelId, false, have, readingOf(old))
       return got ? [got.r.tags] : []
     })
     if (!perChunk.length) throw new Error("What this scan read isn't kept for these files any more. Run the deep scan again.")
@@ -1073,7 +1097,7 @@ export function redoTags(at: number): Promise<AiState> {
         return out.json
       },
       summaryRoom(await contextFor(cfg)) / 2,
-      { kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(d, Math.max(1, t)) }
+      { note: readingOf(cfg).note, kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(d, Math.max(1, t)) }
     )
     const next: StoryAnalysis = { ...old, tags: sorted.tags, calls: old.calls + calls, costUsd: old.costUsd === null || cost === null ? null : old.costUsd + cost }
     delete next.tagsUnsorted

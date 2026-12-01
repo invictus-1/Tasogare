@@ -279,7 +279,15 @@ export interface AiConfig {
   tagCount?: number
   /** How a deep scan words its tags (plainly when unset); reads are kept per style. */
   tagStyle?: TagStyle
+  /**
+   * The author's own instructions for the tags, sent with every read, and with combining and
+   * sorting the tags; reads are kept per instructions, as per style.
+   */
+  tagNote?: string
 }
+
+/** The longest tag instructions kept. */
+export const TAG_NOTE_MAX = 2000
 
 /**
  * How a deep scan words its tags: plainly, frankly for adult content, or in the tag vocabulary of
@@ -393,6 +401,8 @@ export interface StoryAnalysis {
   tagsUncombined?: string
   /** The tag style a deep scan read in (standard when unset). */
   tagStyle?: TagStyle
+  /** The tag instructions a deep scan read with, when there were any. */
+  tagNote?: string
   themes: { name: string; description: string }[]
   tone: string
   summary: string
