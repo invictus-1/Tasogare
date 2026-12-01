@@ -2818,10 +2818,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3071,6 +3071,27 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       insightsAi.setConfig(cfg34)
       check('a chunk size is kept within its limits, and kept when not given', clamped === 1000 && insightsAi.state().config.chunkSize === 15000 && insightsAi.state().config.chunkUnit === 'words', { clamped, now: insightsAi.state().config })
       check('going back to the old size reads nothing again', (await insightsAi.estimate('deep')).calls === 1)
+      // Whether a chunk fits the model: mock-a lists 8,000 tokens of context.
+      insightsAi.setConfig({ ...cfg34, chunkSize: 4000, chunkUnit: 'words' })
+      const fitBig = (await insightsAi.plan()).fit
+      insightsAi.setConfig({ ...cfg34, chunkSize: 2000, chunkUnit: 'words' })
+      const fitSmall = (await insightsAi.plan()).fit
+      insightsAi.setConfig({ ...cfg34, chunkSize: 15000, chunkUnit: 'words' })
+      const fitRead = (await insightsAi.plan()).fit
+      check(
+        "the plan says when the largest chunk to read won't fit the model's context, and when it will",
+        fitBig.context === 8000 && fitBig.largest > 8000 && fitSmall.largest > 3000 && fitSmall.largest <= 8000 && fitRead.largest === 0,
+        { fitBig, fitSmall, fitRead }
+      )
+      // The closing call's summaries, when there are too many: spread across the story, not only its end.
+      const lines34 = Array.from({ length: 1000 }, (_, i) => `${i + 1}. ${'x'.repeat(96)}`)
+      const spread34 = insightsAi.spreadSummaries(lines34, 20_000)
+      const nums34 = spread34.text.split('\n').map((l) => Number(l.split('.')[0]))
+      check(
+        'too many summaries for the closing call are spread evenly across the story',
+        spread34.text.length <= 20_000 && spread34.kept > 150 && nums34[0] === 1 && nums34.at(-1)! > 990 && insightsAi.spreadSummaries(lines34.slice(0, 10), 20_000).kept === 10,
+        { kept: spread34.kept, first: nums34[0], last: nums34.at(-1), length: spread34.text.length }
+      )
       const beforeQuick = log.length
       aiState = await insightsAi.runStory('quick')
       check('quick sample is one call', log.length - beforeQuick === 1 && aiState.story['']?.mode === 'quick' && aiState.story['']?.genres[0]?.name === 'Fantasy', aiState.story[''])
@@ -3172,6 +3193,32 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('reports include saved AI notes on request', reportHtml.includes('Steady mornings'))
       const allTime = await reports.exportReport('all', false)
       check('reports leave AI out unless asked', !(await readFile(allTime, 'utf8')).includes('Steady mornings'))
+      // Model settings for the AI pages: kept per model, sent with its requests, never with another's.
+      const aiCfg = { providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 }
+      insightsAi.setConfig({ ...aiCfg, modelSettings: { 'mock:mock-a': { temperature: 0.3, maxTokens: 1234, extraParams: '{"top_k": 7}' } } })
+      let beforeSet = log.length
+      await insightsAi.runStory('quick')
+      const sentA = JSON.stringify(log[beforeSet]?.body ?? {})
+      const fitSet = (await insightsAi.plan()).fit
+      insightsAi.setConfig({ ...aiCfg, modelId: 'mock-b' })
+      beforeSet = log.length
+      await insightsAi.runStory('quick')
+      const sentB = JSON.stringify(log[beforeSet]?.body ?? {})
+      const keptSet = insightsAi.state().config.modelSettings?.['mock:mock-a']
+      const badSet = (() => {
+        try {
+          insightsAi.setConfig({ ...aiCfg, modelSettings: { 'mock:mock-a': { extraParams: '[1, 2]' } } })
+          return 'kept'
+        } catch (e) {
+          return (e as Error).message
+        }
+      })()
+      check(
+        "a model's settings for the AI pages go with its requests and are kept for it alone",
+        sentA.includes('"temperature":0.3') && sentA.includes('1234') && sentA.includes('"top_k":7') && !sentB.includes('"top_k"') && !sentB.includes('1234') && keptSet?.temperature === 0.3 && fitSet.fits === 3000 && /JSON object/.test(badSet),
+        { sentA: sentA.slice(0, 300), sentB: sentB.slice(0, 300), keptSet, fits: fitSet.fits, badSet }
+      )
+      insightsAi.setConfig({ ...aiCfg, modelSettings: {} })
 
       await reloadUi()
       const aiUi = await win.webContents.executeJavaScript(`(async () => {
@@ -3286,13 +3333,30 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         chunkBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
         await until(() => chunkBox()?.value === '1000')
         out.typed = chunkBox().value === '1000' && (await window.twilight.getAiState()).config.chunkSize === 1000
+        // A chunk too big for the model is warned about, with a size that fits.
+        await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, chunkSize: 6000, chunkUnit: 'words' })
+        await until(() => document.querySelector('.story-fit'))
+        out.fitWarning = document.querySelector('.story-fit')?.textContent ?? ''
         await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, chunkSize: 15000, chunkUnit: 'words' })
+        // The model's settings open from the bar, and a dot says when something is changed.
+        document.querySelector('.ai-settings-open').click()
+        await until(() => document.querySelector('.ai-settings'))
+        out.settingsDialog = !!document.querySelector('.ai-settings') && document.querySelectorAll('.ai-settings .num-setting').length >= 2 && !document.querySelector('.ai-settings-dot')
+        document.querySelector('.ai-settings-done').click()
+        await until(() => !document.querySelector('.ai-settings'))
+        const cfgNow = (await window.twilight.getAiState()).config
+        await window.twilight.setAiConfig({ ...cfgNow, modelSettings: { [cfgNow.providerId + ':' + cfgNow.modelId]: { temperature: 0.4 } } })
+        await until(() => document.querySelector('.ai-settings-dot'))
+        out.settingsDot = !!document.querySelector('.ai-settings-dot') && /temperature 0.4/.test(document.querySelector('.ai-settings-open')?.title ?? '')
+        await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, modelSettings: {} })
         return out
       })()`)
       check('the Story analysis page lists every file with what a deep scan has read of it', storyUi.shut === 0 && Number(storyUi.total) >= 3 && storyUi.all === `All ${storyUi.total} files` && (storyUi.states as string[]).some((t) => /^Read by /.test(t)) && storyUi.words === true, storyUi)
       check('unticking a file leaves it out and is remembered; "Not read yet" and "All" choose for you', storyUi.some === `${Number(storyUi.total) - 1} of ${storyUi.total} files` && storyUi.kept === 1 && storyUi.none === 'No files chosen' && storyUi.blocked === true && storyUi.allAgain === storyUi.all, storyUi)
       check('an analysis of some files says what it covers, what was left out and the note it was given', storyUi.ran === true && storyUi.noteHint === true && /in \d+ of \d+ files/.test(String(storyUi.head)) && storyUi.leftOut === true && String(storyUi.covers).includes('Your note: The second file is only notes.') && storyUi.noteCleared === true && /quick sample · \d+ of \d+ files/.test(String(storyUi.history)), storyUi)
       check('the chunk size is shown with the estimate; a unit switch converts it and a typed size is kept within limits', storyUi.chunkShown === true && storyUi.tokens === true && storyUi.typed === true, storyUi)
+      check('the model settings open from the bar, and say when something is changed', storyUi.settingsDialog === true && storyUi.settingsDot === true, { dialog: storyUi.settingsDialog, dot: storyUi.settingsDot })
+      check("a chunk too big for the model's context is warned about, with a size that fits", /more than the 8,000 this model has/.test(String(storyUi.fitWarning)) && /about 2,000 words fits/.test(String(storyUi.fitWarning)), storyUi.fitWarning)
       check('"Add back" ticks the files left out, opens the list and the estimate follows', storyUi.added === storyUi.all && storyUi.opened === true && storyUi.keptAfter === 0 && storyUi.estimateMoved === true, storyUi)
       await shot('e2e-story-files.png')
       await win.webContents.executeJavaScript(`document.querySelector('.story-covers')?.scrollIntoView({ block: 'center' }); new Promise((r) => setTimeout(r, 300))`)

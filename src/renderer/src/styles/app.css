@@ -1089,6 +1089,8 @@ body.resizing .resize-handle { pointer-events: auto; }
 /* Insights: AI pages and reports */
 .ai-bar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: color-mix(in srgb, var(--dusk) 6%, var(--surface-raised)); border: 1px solid color-mix(in srgb, var(--dusk) 25%, var(--line)); }
 .ai-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-muted); }
+.ai-settings-open { align-self: flex-end; height: var(--control-md); position: relative; }
+.ai-settings-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--iris); margin-left: 2px; }
 .ai-field select { height: var(--control-md); min-width: 200px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
 .ai-sends { flex: 1 1 260px; margin: 0; font-size: 12px; line-height: 17px; color: var(--ink-faint); }
 .ai-run { gap: var(--space-2); }
@@ -1903,7 +1905,9 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .local-tune.is-set { color: var(--horizon); }
 .local-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-1) 0 var(--space-2) var(--space-4); border-left: 2px solid var(--line); margin-left: var(--space-1); }
 .local-options .field-inline { gap: var(--space-2); }
-.local-options select { font-size: 13px; height: var(--control-sm); }
+.local-options select { font-size: 13px; height: var(--control-sm); background-color: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); outline: none; cursor: pointer; transition: border-color 160ms; }
+.local-options select:hover { border-color: var(--iris); }
+.local-options select:focus-visible { box-shadow: var(--focus-ring); }
 .local-options p { flex-basis: 100%; margin: 0; }
 .local-loaded { display: flex; flex-direction: column; gap: var(--space-1); }
 .local-loaded p { margin: 0; }

@@ -705,6 +705,16 @@ async function loadedModels(): Promise<LoadedModel[]> {
     })
 }
 
+/**
+ * The context a model on this PC runs with: what llama.cpp loaded it with, else the context set
+ * for it on the Models page; null when neither is known (llama.cpp then picks one itself).
+ */
+export async function contextOf(id: string): Promise<number | null> {
+  const loaded = (await loadedModels()).find((m) => m.id === id)?.ctx
+  if (loaded) return loaded
+  return Object.entries(settings().options).find(([name]) => serverId(name) === id)?.[1].ctx ?? null
+}
+
 /** Frees the memory a loaded model holds; the next chat with it loads it again. */
 export async function unloadModel(id: string): Promise<void> {
   if (!port) return

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
-import type { AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
+import { modelKey } from '@shared/modelDefaults'
+import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { modelName, optionsFor, useStore } from '../store'
-import { BulbIcon, ChevronDown, ChevronRight, HistoryIcon, SparkIcon, StopIcon, TargetIcon } from './Icons'
+import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
+import { BulbIcon, ChevronDown, ChevronRight, CloseIcon, HistoryIcon, SlidersIcon, SparkIcon, StopIcon, TargetIcon } from './Icons'
 import { ReportsPage as Reports } from './InsightsReports'
 
 // The AI pages of Writer insights: story analysis, focus and insights. Nothing runs until asked,
@@ -19,7 +21,134 @@ function useAi(): AiState | null {
 }
 
 /** Which model the AI pages use, and how hard it thinks. */
+/**
+ * How the chosen model is asked on these pages: temperature, answer length, samplers for a local
+ * model, and extra request parameters. Kept for that model alone, so a cloud model and a local one
+ * each keep their own.
+ */
+function AiSettingsDialog({ ai, onClose }: { ai: AiState; onClose: () => void }) {
+  const models = useStore((s) => s.models)
+  const providers = useStore((s) => s.providers)
+  const usual = useStore((s) => s.defaults)
+  const key = modelKey(ai.config.providerId, ai.config.modelId)
+  const own: AiModelSettings = ai.config.modelSettings?.[key] ?? {}
+  const provider = providers.find((p) => p.id === ai.config.providerId)
+  const options = optionsFor(models, providers, ai.config.providerId, ai.config.modelId)
+  const local = models.find((m) => m.id === ai.config.modelId && m.providerId === ai.config.providerId)?.local ?? false
+  const [extra, setExtra] = useState(own.extraParams ?? '')
+  const save = (next: AiModelSettings | null): void => {
+    const all = { ...ai.config.modelSettings }
+    if (next && Object.keys(next).length) all[key] = next
+    else delete all[key]
+    void window.twilight.setAiConfig({ ...ai.config, modelSettings: all }).then((state) => useInsights.setState({ ai: state }))
+  }
+  const set = (patch: AiModelSettings): void => {
+    const next: AiModelSettings = { ...own, ...patch }
+    // A setting put back to off is simply not kept.
+    for (const k of Object.keys(next) as (keyof AiModelSettings)[]) if (next[k] === null || next[k] === '') delete next[k]
+    save(next)
+  }
+  const extraError = (() => {
+    if (!extra.trim()) return null
+    try {
+      const v: unknown = JSON.parse(extra)
+      return typeof v === 'object' && v && !Array.isArray(v) ? null : 'Must be a JSON object'
+    } catch {
+      return 'Not valid JSON yet'
+    }
+  })()
+  const samplers = own.samplers ?? usual?.samplers
+  return (
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog writer-settings ai-settings" role="dialog" aria-modal="true" aria-label="Model settings for Writer insights">
+        <div className="panel-head">
+          <h2 className="t-title">{modelName(models, ai.config.modelId)}</h2>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        <p className="field-note">How this model is asked for Story analysis, Focus and Insights. Kept for this model only; your chats are not changed.</p>
+        <NumberSetting
+          label="Temperature"
+          value={options.temperature ? (own.temperature ?? null) : null}
+          fallback={0.7}
+          min={0}
+          max={2}
+          step={0.05}
+          disabled={options.temperature ? undefined : 'This model doesn’t accept temperature.'}
+          note={own.temperature == null ? "Off: the model's own." : undefined}
+          onChange={(temperature) => set({ temperature })}
+        />
+        <NumberSetting
+          label="Max output tokens"
+          value={own.maxTokens ?? null}
+          fallback={CHUNK_ANSWER}
+          min={256}
+          max={options.maxOutput ?? 128000}
+          step={256}
+          inputStep={1}
+          note={
+            own.maxTokens
+              ? 'The most each answer can be. A thinking model needs room for its thinking too.'
+              : `Off: ${CHUNK_ANSWER.toLocaleString()} for each chunk of a deep scan, 6,000 for its closing analysis, 8,000 for a quick sample.`
+          }
+          onChange={(maxTokens) => set({ maxTokens })}
+        />
+        {local && samplers && <SamplerSettings samplers={samplers} onChange={(next) => set({ samplers: next })} />}
+        <label className="field">
+          <span className="field-label">Extra request parameters (JSON)</span>
+          <textarea
+            className="code-input"
+            rows={4}
+            value={extra}
+            placeholder={provider?.kind === 'anthropic' ? '{ "metadata": { "user_id": "me" } }' : '{ "top_k": 40, "min_p": 0.05 }'}
+            onChange={(e) => {
+              setExtra(e.target.value)
+              // Kept as soon as it is a JSON object (or empty); anything else waits until it is.
+              try {
+                const v: unknown = e.target.value.trim() ? JSON.parse(e.target.value) : {}
+                if (typeof v === 'object' && v && !Array.isArray(v)) set({ extraParams: e.target.value.trim() })
+              } catch {
+                // Not JSON yet.
+              }
+            }}
+          />
+          <span className={`field-note ${extraError ? 'danger-text' : ''}`}>{extraError ?? 'Merged into the request last, so it can set anything the provider accepts, in its own format.'}</span>
+        </label>
+        <div className="dialog-actions">
+          <button
+            className="tw-btn tw-btn-ghost ai-settings-reset"
+            disabled={!ai.config.modelSettings?.[key]}
+            onClick={() => {
+              save(null)
+              setExtra('')
+            }}
+          >
+            Back to the usual settings
+          </button>
+          <button className="tw-btn tw-btn-primary ai-settings-done" disabled={!!extraError} onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** What was changed for a model, in a few words. */
+function describeOwn(s: AiModelSettings | undefined): string {
+  if (!s) return ''
+  const parts: string[] = []
+  if (s.temperature != null) parts.push(`temperature ${s.temperature}`)
+  if (s.maxTokens != null) parts.push(`up to ${s.maxTokens.toLocaleString()} tokens`)
+  if (s.samplers) parts.push('samplers')
+  if (s.extraParams?.trim()) parts.push('extra parameters')
+  return parts.join(' · ')
+}
+
 function ModelBar({ ai, sends }: { ai: AiState; sends: string }) {
+  const [editing, setEditing] = useState(false)
+  const changed = describeOwn(ai.config.modelSettings?.[modelKey(ai.config.providerId, ai.config.modelId)])
   const models = useStore((s) => s.models)
   const providers = useStore((s) => s.providers)
   const visible = models.filter((m) => !m.hidden || (m.providerId === ai.config.providerId && m.id === ai.config.modelId))
@@ -60,9 +189,15 @@ function ModelBar({ ai, sends }: { ai: AiState; sends: string }) {
           </select>
         </label>
       )}
+      <button className="tw-btn ai-settings-open" title={changed ? `Changed for this model: ${changed}` : 'Temperature, answer length, samplers and extra parameters for this model'} onClick={() => setEditing(true)}>
+        <SlidersIcon size={15} />
+        Settings
+        {changed && <span className="ai-settings-dot" aria-label="changed" />}
+      </button>
       <p className="ai-sends">
         Sends {sends} to {provider?.name ?? ai.config.providerId}. Nothing runs until you press the button.
       </p>
+      {editing && <AiSettingsDialog ai={ai} onClose={() => setEditing(false)} />}
     </div>
   )
 }
@@ -404,7 +539,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     return () => {
       live = false
     }
-  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.running === null, s.scannedAt])
+  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, JSON.stringify(ai.config.modelSettings ?? {}), ai.running === null, s.scannedAt])
 
   const saveConfig = (patch: Partial<AiState['config']>): void =>
     void window.twilight.setAiConfig({ ...ai.config, ...patch }).then((state) => useInsights.setState({ ai: state }))
@@ -440,6 +575,11 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
   const deep = plan?.deep ?? null
   const chunkUnit: ChunkUnit = ai.config.chunkUnit === 'tokens' ? 'tokens' : 'words'
   const chunkSize = ai.config.chunkSize ?? CHUNK_DEFAULT_WORDS
+  // A chunk too big for the model fails, and its file shows as not read: say so before the scan.
+  const fit = plan?.fit
+  const tooBig = !!fit?.context && fit.largest > fit.context
+  const fitsWords = fit?.fits ?? 0
+  const fits = chunkUnit === 'tokens' ? Math.floor((fitsWords * TOKENS_PER_WORD) / 500) * 500 : fitsWords
   return (
     <>
       <Head title="Story analysis" sub="What your story is made of: content, genres, tags and themes, read by a model you choose" />
@@ -536,6 +676,12 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
           {deep && deep.cached > 0 ? ` (${deep.cached} parts already read, never billed twice)` : ''}, {cost(deep)}, {ai.config.parallel} at a time; the same model writes the final themes. A part a
           model will not read is set aside, and the rest is still analysed.{note.trim() ? ' Your note goes with what is read in this run.' : ''}
         </p>
+        {tooBig && fit?.context && (
+          <p className="form-error story-fit">
+            The largest chunk to read needs about {fit.largest.toLocaleString()} tokens with its answer, more than the {fit.context.toLocaleString()} this model has, so it would not be read.{' '}
+            {fitsWords >= CHUNK_LIMITS.words.min ? `A chunk size of about ${fits.toLocaleString()} ${chunkUnit} fits, or give the model more context.` : 'Give the model more context.'}
+          </p>
+        )}
         <RunState ai={ai} kind="story" />
       </section>
       <History

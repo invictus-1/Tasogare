@@ -12,8 +12,11 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
-import { CHUNK_DEFAULT_WORDS, chunkWordsOf, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
-import type { AiConfig, AiState, FocusResult, StoryAnalysis, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, TOKENS_PER_WORD } from '@shared/insights'
+import { modelKey } from '@shared/modelDefaults'
+import { THIS_PC } from '@shared/localModels'
+import type { ModelInfo } from '@shared/types'
+import type { AiConfig, AiModelSettings, AiState, FocusResult, StoryAnalysis, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
 import type { ChatSettings } from '@shared/types'
 import { getDefaults } from './chat'
 import * as db from './db'
@@ -22,6 +25,8 @@ import { emitInsights, summary } from './insights'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { describeAnthropicError } from './providers/anthropic'
+import { contextOf } from './localModels'
+import { ownSettings } from './battle'
 
 const SAMPLE_EXCERPTS = 10
 const EXCERPT_WORDS = 2_500
@@ -92,9 +97,27 @@ export function setConfig(cfg: AiConfig): AiState {
   const chunkUnit = cfg.chunkUnit === 'tokens' || cfg.chunkUnit === 'words' ? cfg.chunkUnit : (was.chunkUnit ?? 'words')
   const size = typeof cfg.chunkSize === 'number' ? cfg.chunkSize : was.chunkSize
   const chunkSize = size ? clampChunk(size, chunkUnit) : CHUNK_DEFAULT_WORDS
-  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
+  db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
+  // The page follows a change from anywhere, not only the one it made itself.
+  publish()
   return state()
 }
+
+/** Each model's settings, with anything that is not a setting of the right kind left out (and empty ones dropped). */
+function modelSettingsOf(raw: unknown): Record<string, AiModelSettings> {
+  const out: Record<string, AiModelSettings> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [key, value] of Object.entries(raw).slice(0, 200)) {
+    const { temperature, maxTokens, samplers, extraParams } = ownSettings(value)
+    const s: AiModelSettings = { temperature, maxTokens, samplers, extraParams }
+    for (const k of Object.keys(s) as (keyof AiModelSettings)[]) if (s[k] === undefined) delete s[k]
+    if (Object.keys(s).length) out[key] = s
+  }
+  return out
+}
+
+/** What was changed for the chosen model on these pages. */
+const ownFor = (cfg: AiConfig): AiModelSettings => cfg.modelSettings?.[modelKey(cfg.providerId, cfg.modelId)] ?? {}
 
 type History = AiState['history']
 
@@ -169,16 +192,19 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
   const cfg = config()
   const provider = getProvider(cfg.providerId)
   const options = modelOptions(cfg.providerId, cfg.modelId)
+  // The page's own way of asking, then what was changed for this model in its settings.
+  const own = ownFor(cfg)
   const settings: ChatSettings = {
     ...getDefaults(),
     providerId: cfg.providerId,
     modelId: cfg.modelId,
     systemPrompt: '',
     effort: cfg.effort,
-    maxTokens,
+    maxTokens: own.maxTokens ?? maxTokens,
     messageLimit: null,
-    temperature: null,
-    extraParams: '',
+    temperature: own.temperature ?? null,
+    extraParams: own.extraParams ?? '',
+    ...(own.samplers ? { samplers: own.samplers } : {}),
     webSearch: false,
     webFetch: false,
     choiceCards: false
@@ -362,6 +388,38 @@ function readOf(hash: string, model: string, own: boolean, have: Map<string, str
   return best
 }
 
+/**
+ * The chosen model's context in tokens, when it is known: from llama.cpp for a model on this PC,
+ * else from the provider's last model list (read from what is kept, never fetched here).
+ */
+async function contextFor(cfg: AiConfig): Promise<number | null> {
+  if (cfg.providerId === THIS_PC) return contextOf(cfg.modelId).catch(() => null)
+  return db.kvGet<ModelInfo[]>(`models:${cfg.providerId}`)?.find((m) => m.id === cfg.modelId)?.contextWindow ?? null
+}
+
+/** About the tokens a deep scan call takes: its chunk, the instructions and room for the answer. */
+const callTokens = (words: number, answer: number): number => Math.ceil(words * TOKENS_PER_WORD) + CHUNK_CALL_EXTRA + answer
+
+/** The closing call's room for chunk summaries, in characters: all of it on a big model, less on a small one. */
+const SUMMARIES_MAX = 120_000
+const summaryRoom = (context: number | null): number => (context ? Math.min(SUMMARIES_MAX, Math.max(8_000, (context - 7_500) * 3)) : SUMMARIES_MAX)
+
+/**
+ * The chunk summaries for the closing call, in reading order. When there are more than it has room
+ * for, every so many is kept, evenly across the whole story, so the start is never lost to the end.
+ */
+export function spreadSummaries(lines: string[], room: number): { text: string; kept: number } {
+  const all = lines.join('\n')
+  if (all.length <= room) return { text: all, kept: lines.length }
+  // Summaries are about the same length, so keeping a share of them keeps about that share of text.
+  let n = Math.max(1, Math.floor((lines.length * room) / all.length))
+  for (;;) {
+    const text = Array.from({ length: n }, (_, i) => lines[Math.floor((i * lines.length) / n)]).join('\n')
+    if (text.length <= room || n === 1) return { text: text.slice(0, room), kept: n }
+    n = Math.max(1, Math.floor(n * 0.9))
+  }
+}
+
 /** Parts a model would not or could not read, by hash, so the page can say so until one does. */
 type Unread = Record<string, { reason: string; model: string; at: number }>
 const UNREAD = 'insights.ai.unread'
@@ -391,6 +449,8 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
   let sendWords = 0
   let parts = 0
   let cached = 0
+  let largest = 0
+  const answer = ownFor(cfg).maxTokens ?? CHUNK_ANSWER
   const states = texts.map((t) => {
     const st: StoryFileState = { path: t.path, words: countWords(t.text), parts: 0, read: 0, models: [] }
     const counted = !wanted || wanted.has(t.path)
@@ -405,7 +465,10 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
       if (!counted) continue
       parts++
       if (got) cached++
-      else sendWords += p.words
+      else {
+        sendWords += p.words
+        largest = Math.max(largest, callTokens(p.words, answer))
+      }
     }
     if (counted) words += st.words
     return st
@@ -413,7 +476,11 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
   return {
     files: states,
     quick: price(1, 0, words, Math.min(words, SAMPLE_EXCERPTS * EXCERPT_WORDS)),
-    deep: price(parts - cached + 1, cached, words, sendWords)
+    deep: price(parts - cached + 1, cached, words, sendWords),
+    fit: await (async () => {
+      const context = await contextFor(cfg)
+      return { context, largest, fits: context ? chunkWordsFor(context, answer) : 0 }
+    })()
   }
 }
 
@@ -500,7 +567,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           const i = todo[next++]
           const p = parts[i]
           try {
-            const out = await call(CHUNK_RULES, withNote(note, p.text), 3000, signal)
+            const out = await call(CHUNK_RULES, withNote(note, p.text), CHUNK_ANSWER, signal)
             calls++
             addCost(out.costUsd)
             const j = out.json as Record<string, unknown>
@@ -563,13 +630,13 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const topThemes = [...themeCount].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([t, n]) => `${t} (${n} chunks)`)
       // The closing call reads every chunk's summary, in order, trimmed to a sane length, and what
       // the author said about the files: the notes kept with their reads, and this run's own.
-      const summaries = read.map((x, i) => `${i + 1}. ${x.r.summary}`).join('\n')
+      const spread = spreadSummaries(read.map((x, i) => `${i + 1}. ${x.r.summary}`), summaryRoom(await contextFor(cfg)))
       const noteLines = [...notes].map(([text, paths]) => `- On ${[...paths].join(', ')}: ${text}`)
       if (note && !notes.has(note)) noteLines.push(`- ${note}`)
       const user =
         `Themes counted across ${read.length} chunks: ${topThemes.join('; ')}\n\n` +
         (noteLines.length ? `The author's notes:\n${noteLines.join('\n')}\n\n` : '') +
-        `Chunk summaries, in reading order:\n${summaries.slice(-120_000)}`
+        `Chunk summaries, in reading order${spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : ''}:\n${spread.text}`
       const fin = await call(THEME_RULES, user, 6000, signal)
       calls++
       addCost(fin.costUsd)

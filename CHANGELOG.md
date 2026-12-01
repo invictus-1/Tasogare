@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 1.9.6
+
+- **Model settings for Story analysis, Focus and Insights:** a Settings button beside the model sets how it is asked on these pages: temperature, max output tokens, samplers for a local model (top-k, min-p and the rest), and extra request parameters. Each model keeps its own, so a cloud model and a local one can be set differently, and your chats are not changed. A dot on the button says something is changed. Max output tokens also counts toward whether a chunk fits the model, which matters for a thinking model that needs room to think.
+- **A warning when a chunk won't fit the model:** Story analysis now knows the chosen model's context (for a model on this PC, what llama.cpp loaded it with or the context set for it) and says before a deep scan when the largest chunk still to read, with its instructions and answer, needs more than that, with a chunk size that would fit. Before, such a chunk failed and its file showed as not read.
+- **The closing analysis sees the whole story:** a deep scan's last call reads every chunk's summary to write the themes. When there were more than it had room for, only the last ones were kept, so a very long work lost its beginning. Now every so many is kept, evenly from start to end, and the room is fitted to a smaller model's context.
+- **The settings of a model on this PC match the app:** Context, Graphics card and Chat memory were plain grey boxes; they now look like the app's other menus.
+
 ## 1.9.5
 
 - **Choose the chunk size for a deep scan:** Story analysis has a Chunk size beside Calls at once, in words or tokens (1,000 to 100,000 words, or 1,000 to 135,000 tokens; 15,000 words as before). Smaller chunks mean more calls and a closer read of each part; larger ones mean fewer calls. Chunks still end at paragraph breaks, so each runs a little over or under the size. Switching between words and tokens converts the number, so the chunks stay the same. The estimate under the buttons says the size and what a scan at that size would cost. A new size reads the files again, but reads in every size are kept: going back to one you used before costs nothing. A deep scan's result remembers the size it was read in.

@@ -102,7 +102,7 @@ export function deleteBattle(id: string): void {
 const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 /** What was changed for a writer, with anything that is not a setting of the right kind left out. */
-function ownSettings(raw: unknown): WriterSettings {
+export function ownSettings(raw: unknown): WriterSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const out: WriterSettings = {}
   const number = (v: unknown, min: number, max: number): number | null | undefined =>
@@ -121,7 +121,7 @@ function ownSettings(raw: unknown): WriterSettings {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
       out.extraParams = extra
     } catch {
-      throw new Error('A writer\'s extra request parameters must be a JSON object.')
+      throw new Error('Extra request parameters must be a JSON object.')
     }
   }
   return out

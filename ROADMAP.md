@@ -4,6 +4,11 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 1.9.6 · November 2026
+- [x] **Model settings for the AI pages** · Insights — temperature, answer length, samplers and extra parameters for Story analysis, Focus and Insights, kept per model
+- [x] **Chunks fitted to the model** · Insights — Story analysis warns when a chunk won't fit the model's context, and the closing analysis reads summaries from the whole story
+- [x] **Model settings in the app's style** · Models — Context, Graphics card and Chat memory look like the app's other menus
+
 ### 1.9.5 · November 2026
 - [x] **Chunk size for a deep scan** · Insights — Story analysis reads in chunks of the size you choose, in words or tokens, and reads in every size are kept
 - [x] **Faster model downloads** · Models — big files come in blocks over eight connections at once, with the speed shown, and still resume where they stopped

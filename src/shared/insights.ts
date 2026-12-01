@@ -1,3 +1,4 @@
+import type { ChatSettings } from './types'
 // Writer insights: what a manuscript says about the writing. analyzeText runs in a worker thread
 // over every file in the writing folder; the main process keeps the results per file (so only
 // changed files are read again) and a day-by-day history of words written. Nothing here leaves
@@ -265,12 +266,24 @@ export interface AiConfig {
   parallel: number
   /** Documents left out of Story analysis, by path; a new document is in until it is unticked. */
   skip?: string[]
+  /**
+   * How each model is asked on these pages, by `providerId:modelId`, so a cloud model and a local
+   * one keep their own: what was changed from the usual way (no temperature, the page's own
+   * answer lengths, your chat samplers).
+   */
+  modelSettings?: Record<string, AiModelSettings>
   /** How much text each call of a deep scan reads, in `chunkUnit`s (15,000 words when unset). */
   chunkSize?: number
   chunkUnit?: ChunkUnit
 }
 
 export type ChunkUnit = 'words' | 'tokens'
+
+/** The model settings the AI pages can be given: how the model is asked, never what it is told. */
+export type AiModelSettings = Partial<Pick<ChatSettings, 'temperature' | 'maxTokens' | 'samplers' | 'extraParams'>>
+
+/** The answer room a deep scan's chunk call is given unless Max output tokens is set. */
+export const CHUNK_ANSWER = 3_000
 
 /** About how many tokens a word of prose takes; used for chunk sizes and estimates. */
 export const TOKENS_PER_WORD = 1.35
@@ -398,4 +411,18 @@ export interface StoryPlan {
   files: StoryFileState[]
   quick: StoryEstimate
   deep: StoryEstimate
+  /**
+   * Whether a deep scan's calls fit the chosen model: its context in tokens (null when not known)
+   * and about how many the largest chunk still to read takes with its instructions and answer
+   * (0 when nothing is left to read).
+   */
+  fit: { context: number | null; largest: number; fits: number }
+}
+
+/** The tokens a deep scan call takes besides its chunk and answer: the instructions and a note. */
+export const CHUNK_CALL_EXTRA = 500
+
+/** About the largest chunk size, in words, whose calls fit a context: chunks run up to half again over. */
+export function chunkWordsFor(context: number, answer: number = CHUNK_ANSWER): number {
+  return Math.max(0, Math.floor((context - CHUNK_CALL_EXTRA - answer) / TOKENS_PER_WORD / 1.5 / 500) * 500)
 }
