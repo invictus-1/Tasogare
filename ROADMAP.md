@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.0.4 · December 2026
+- [x] **Long tag names fit** · Insights — a tag's pill grows to hold a name that wraps
+
 ### 2.0.3 · December 2026
 - [x] **Tags combined and kept on subject** · Insights — duplicate tags and subtags made one, narrower tags folded into broader ones, and subtags kept to kinds of their tag
 - [x] **Tag style** · Insights — standard, explicit, or anime and doujin tags, each read and kept on its own

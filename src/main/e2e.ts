@@ -2846,10 +2846,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.4,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0.4,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3603,10 +3603,22 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // Tags in sections side by side, the rest in Other; a warning's x takes it off that result.
       const kept36 = db.kvGet<{ story: StoryAnalysis[] }>('insights.ai.history')
       const places36 = grouped35.tags.slice(1, 11).map((t) => t.name)
+      // A tag with a long name wraps inside its pill rather than spilling out of it.
+      const long36 = 'Supernatural Creatures and Entities of the Far Northern Wastes'
       if (kept36)
         db.kvSet('insights.ai.history', {
           ...kept36,
-          story: kept36.story.map((r, i) => (i ? r : { ...r, mode: 'deep', tags: grouped35.tags, tagSections: [{ name: 'Weather', tags: ['Weather'] }, { name: 'Places', tags: places36 }], tagsUncombined: 'The model ran out of room.' }))
+          story: kept36.story.map((r, i) =>
+            i
+              ? r
+              : {
+                  ...r,
+                  mode: 'deep',
+                  tags: [...grouped35.tags, { name: long36, subtags: ['Wraiths'], chunks: 5 }],
+                  tagSections: [{ name: 'Weather', tags: ['Weather', long36] }, { name: 'Places', tags: places36 }],
+                  tagsUncombined: 'The model ran out of room.'
+                }
+          )
         })
       await reloadUi()
       const secUi = await win.webContents.executeJavaScript(`(async () => {
@@ -3625,6 +3637,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         document.querySelector('.tags-uncombined .tag-warning-close')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && document.querySelector('.tags-uncombined'); ) await wait(50)
         out.warningGone = !document.querySelector('.tags-uncombined')
+        const longHead = [...document.querySelectorAll('.tag-head')].find((h) => h.textContent.includes('Far Northern'))
+        const longBox = longHead?.getBoundingClientRect()
+        const longSection = longHead?.closest('.tag-section')?.getBoundingClientRect()
+        out.longFits = !!longHead && longHead.scrollHeight <= longHead.clientHeight + 1 && longBox.right <= longSection.right + 0.5 && longBox.height > 34
         const more = sections()[2]?.querySelector('.tag-section-more')
         out.otherMore = more?.textContent ?? ''
         more?.click()
@@ -3639,8 +3655,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await shot('e2e-tag-sections.png')
       const after36 = db.kvGet<{ story: StoryAnalysis[] }>('insights.ai.history')?.story[0]
       check(
-        "tags show in sections side by side with the rest in Other, and a warning's x takes it off the result",
-        secUi.sections === 'Weather,Places,Other' && secUi.counts === '1,8,8' && secUi.otherMore === '7 more' && secUi.otherAll === 15 && secUi.arrange === 'Arrange again' &&
+        "tags show in sections side by side with the rest in Other, a long name wraps inside its pill, and a warning's x takes it off the result",
+        secUi.sections === 'Weather,Places,Other' && secUi.counts === '2,8,8' && secUi.longFits && secUi.otherMore === '7 more' && secUi.otherAll === 15 && secUi.arrange === 'Arrange again' &&
           secUi.warning && secUi.warningGone && !!after36 && !after36.tagsUncombined && after36.tagSections?.length === 2,
         { ...secUi, left: after36?.tagsUncombined }
       )
@@ -3653,7 +3669,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check(
         'Arrange in sections makes one call and keeps the sections on the result',
         !arrangedState36.error && arrangeSent36.length === 1 && arrangeSent36[0].includes('You arrange the broad content tags') && arrangedResult36?.tagSections?.[0]?.name === 'Everything' &&
-          arrangedResult36.tagSections[0].tags.length === 26 && arrangedResult36.calls === (after36?.calls ?? 0) + 1,
+          arrangedResult36.tagSections[0].tags.length === 27 && arrangedResult36.calls === (after36?.calls ?? 0) + 1,
         { error: arrangedState36.error, calls: arrangeSent36.length, sections: arrangedResult36?.tagSections?.map((x) => [x.name, x.tags.length]) }
       )
       if (kept36) db.kvSet('insights.ai.history', kept36)

@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.0.4
+
+- **Long tag names fit:** a tag or category whose name runs to two lines grows to hold it, rather than spilling out of its pill.
+
 ## 2.0.3
 
 - **Tags without the duplicates:** ways of writing the same tag count as one (Character and Characters, Sibling Bond and Sibling Bonds, Husband and Wife, Husband/Wife and Husband-Wife). Then one call combines tags that mean the same, or are a narrower part of a broader one, into broad tags (Character Dynamics, Family Dynamics and Character Study into Character), and the subtags each brings come with it. Subtags that mean the same in other words (Stoic and Stoicism) become one while they are sorted.

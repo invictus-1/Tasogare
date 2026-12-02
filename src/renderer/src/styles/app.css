@@ -1133,13 +1133,14 @@ body.resizing .resize-handle { pointer-events: auto; }
 .donut-swatch { width: 10px; height: 10px; border-radius: 3px; }
 .genre-bars li { grid-template-columns: 140px 1fr 44px; }
 .tag-groups { display: flex; flex-direction: column; gap: 6px; }
-.tag-head { display: inline-flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-full); border: 1px solid color-mix(in srgb, var(--dusk) 35%, var(--line)); background: color-mix(in srgb, var(--dusk) 8%, transparent); color: var(--dusk); font-size: 14px; font-weight: 500; cursor: pointer; }
-.tag-count { min-width: 20px; height: 20px; border-radius: var(--radius-full); background: var(--dusk-soft); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.tag-head { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; max-width: 100%; padding: 5px var(--space-3); border-radius: 16px; line-height: 20px; text-align: left; border: 1px solid color-mix(in srgb, var(--dusk) 35%, var(--line)); background: color-mix(in srgb, var(--dusk) 8%, transparent); color: var(--dusk); font-size: 14px; font-weight: 500; cursor: pointer; }
+.tag-head > svg { flex: none; }
+.tag-count { flex: none; min-width: 20px; height: 20px; border-radius: var(--radius-full); background: var(--dusk-soft); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .tag-subs { padding: var(--space-2) 0 var(--space-1) var(--space-6); }
 .tag-subs-more { font: inherit; font-size: 13px; }
 .tag-categories { padding: var(--space-2) 0 var(--space-1) var(--space-6); gap: 4px; }
 .tag-categories .tag-subs { padding-left: var(--space-5, 20px); }
-.tag-category { height: 28px; font-size: 13px; color: var(--ink-muted); border-color: var(--line-strong); background: var(--surface); }
+.tag-category { min-height: 28px; padding-block: 3px; border-radius: 14px; font-size: 13px; color: var(--ink-muted); border-color: var(--line-strong); background: var(--surface); }
 .tag-category:hover, .tag-category[aria-expanded="true"] { color: var(--dusk); border-color: color-mix(in srgb, var(--dusk) 35%, var(--line)); }
 .tag-more { align-self: flex-start; margin-top: var(--space-1); }
 .tag-tools { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
