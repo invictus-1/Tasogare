@@ -217,7 +217,9 @@ async function runScan(): Promise<void> {
     keepAdditions([...large.map((j, i) => ({ id: `${at}-${i}`, path: j.path, words: j.words, day: dayOf(new Date(at)), at })), ...additionsList()])
   }
   db.kvSet('insights.scannedAt', Date.now())
-  cache = null
+  // The summary is worked out again only when something changed: with a long manuscript it takes a
+  // while, and the folder is rescanned after every save anywhere in it.
+  if (todo.length || vanished.size || baseline) cache = null
 
   // The first time there are names to go on, track the most mentioned ones; after that the list is yours.
   if (!db.kvGet<boolean>('insights.charactersSeeded') && characters.length === 0) {

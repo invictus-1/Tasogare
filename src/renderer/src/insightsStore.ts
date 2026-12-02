@@ -39,6 +39,13 @@ export const useInsights = create<InsightsState>((set, get) => ({
       if (event.kind === 'progress') set({ progress: event.done < event.total ? { done: event.done, total: event.total } : null })
       else if (event.kind === 'unlocked') set({ unlocked: [...get().unlocked, ...event.names] })
       else if (event.kind === 'ai') set({ ai: event.state })
+      else if (event.kind === 'aiRunning') {
+        const ai = get().ai
+        if (ai) set({ ai: { ...ai, running: event.running } })
+      } else if (event.kind === 'aiConfig') {
+        const ai = get().ai
+        if (ai) set({ ai: { ...ai, config: event.config } })
+      }
       else void api.getInsights().then((summary) => set({ summary, progress: summary.scanning ? get().progress : null }))
     })
     const [summary, ai] = await Promise.all([api.getInsights(), api.getAiState()])

@@ -416,6 +416,10 @@ export type InsightsEvent =
   | { kind: 'updated' }
   | { kind: 'unlocked'; names: string[] }
   | { kind: 'ai'; state: AiState }
+  /** A Story analysis job's progress alone, sent often. */
+  | { kind: 'aiRunning'; running: AiState['running'] }
+  /** The AI pages' settings alone, after a change. */
+  | { kind: 'aiConfig'; config: AiState['config'] }
 
 export type StreamEvent =
   | { kind: 'text'; conversationId: string; nodeId: string; delta: string }
@@ -830,6 +834,10 @@ export interface TwilightApi {
   forgetAiResult(kind: 'story' | 'focus' | 'notes', at: number): Promise<AiState>
   /** Counts a deep scan's tags again from what it read, and sorts them into categories. */
   redoTags(at: number): Promise<AiState>
+  /** Puts a result's tags into sections with one call, reading and sorting nothing again. */
+  arrangeTags(at: number): Promise<AiState>
+  /** Takes a warning about a result's tags off the page for good. */
+  dismissTagWarning(at: number, which: 'uncombined' | 'unsorted' | 'unarranged'): Promise<AiState>
   /** Saves a recap as an HTML file (and opens it when asked); returns its path. */
   exportReport(kind: 'week' | 'month' | 'year' | 'all', includeAi: boolean, open: boolean): Promise<string>
   openReportsFolder(): Promise<void>

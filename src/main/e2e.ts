@@ -673,6 +673,8 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Character', sub: ['Mother', 'Father', 'Sister', 'Old rival', 'New rival', 'Bully'] }], themes: ['Family'], summary: 'A family gathers.' })
       } else if (system.startsWith('You classify one passage') && system.includes('Tag style: explicit')) {
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Frank', sub: ['Plainly said'] }], themes: ['Candour'], summary: 'Said plainly.' })
+      } else if (system.startsWith('You arrange the broad content tags')) {
+        reply = JSON.stringify({ sections: [{ name: 'Everything', tags: lastUser.split('\n').map((l) => l.replace(/ \(\d+\)$/, '')) }] })
       } else if (system.startsWith('You sort the subtags')) {
         reply = JSON.stringify({ groups: [{ name: 'Family', types: ['Mother', 'Father', 'Sister'] }, { name: 'Rivals', types: ['Old rival', 'New rival', 'Bully'] }] })
       } else if (system.startsWith('You classify one passage')) {
@@ -3160,7 +3162,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const grouped35 = await insightsAi.groupTags(
         chunkTags35,
         async (system, list) => {
-          if (system.startsWith('You tidy')) return { tags: [] }
+          if (system.startsWith('You tidy') || system.startsWith('You arrange')) return { tags: [] }
           asked35.push(list)
           return { groups: [{ name: 'Light', types: [...rains(0, 10), 'Invented'] }, { name: 'Heavy', types: [...rains(10, 15, 'RAIN'), 'Rain 0'] }] }
         },
@@ -3186,11 +3188,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const askedMixed35: string[] = []
       const mixed35 = await insightsAi.groupTags(
         moodChunks35,
-        async (system, list) => (system.startsWith('You tidy') ? { tags: [] } : (askedMixed35.push(list), list.startsWith('Mood') ? { answer: 'no' } : { groups: [{ name: 'Light', types: rains(0, 20) }] })),
+        async (system, list) => (system.startsWith('You tidy') || system.startsWith('You arrange') ? { tags: [] } : (askedMixed35.push(list), list.startsWith('Mood') ? { answer: 'no' } : { groups: [{ name: 'Light', types: rains(0, 20) }] })),
         50_000,
         { parallel: 2, kept: 5 }
       )
-      const wrapped35 = await insightsAi.groupTags(chunkTags35, async (system) => (system.startsWith('You tidy') ? { tags: [] } : { tags: [{ name: 'Weather', groups: [{ name: 'Light', types: rains(0, 20) }] }] }), 50_000)
+      const wrapped35 = await insightsAi.groupTags(chunkTags35, async (system) => (system.startsWith('You tidy') || system.startsWith('You arrange') ? { tags: [] } : { tags: [{ name: 'Weather', groups: [{ name: 'Light', types: rains(0, 20) }] }] }), 50_000)
       check(
         'each tag is sorted by its own call, and one that cannot be is kept as it was and named',
         askedMixed35.length === 2 && askedMixed35.some((a) => a.startsWith('Mood (20 passages): ')) && mixed35.tags.length === 5 &&
@@ -3253,6 +3255,28 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         "tags that couldn't be combined are kept as they were, with why",
         untidied35.combineError === 'The model ran out of room.' && untidied35.tags.some((t) => t.name === 'Family Dynamics') && !!untidied35.tags.find((t) => t.name === 'Character')?.groups,
         { combineError: untidied35.combineError, tags: untidied35.tags.map((t) => t.name) }
+      )
+      // Tags put into sections by one call: only tags given, each once, in their own order; the rest in Other.
+      let arrangeAsked35 = ''
+      const arranged35 = await insightsAi.arrangeTags(grouped35.tags, async (system, list) => {
+        arrangeAsked35 = system.startsWith('You arrange') ? list : 'wrong rules'
+        return { sections: [{ name: 'Weather', tags: ['weather', 'Invented'] }, { name: 'Places', tags: ['Place 1', 'Place 0', 'Place 0'] }, { name: 'Other', tags: ['Place 2'] }] }
+      })
+      const few35 = await insightsAi.arrangeTags(grouped35.tags.slice(0, 5), async () => ({ sections: [] }))
+      const badArrange35 = await insightsAi.arrangeTags(grouped35.tags, async () => ({ answer: 'no' })).then(() => 'kept', (err: Error) => err.message)
+      // An answer that ran out at the output limit while sorting is asked again with four times the room.
+      const rooms35: number[] = []
+      await insightsAi.groupTags(tidyChunks35, async (system, _list, max) => {
+        if (!system.startsWith('You sort')) return { tags: [] }
+        rooms35.push(max)
+        if (rooms35.length === 1) throw insightsAi.outOfRoom()
+        return { groups: [{ name: 'All', types: ['Stoic', 'Hero', 'Mentor', 'Rival', 'Sibling Bond', 'Husband and Wife'] }] }
+      }, 50_000)
+      check(
+        'tags are put into sections by one call, each once and in order, the rest in Other; an answer out of room is asked again with more',
+        arranged35?.map((x) => `${x.name}${x.tags.length}`).join() === 'Weather1,Places2,Other23' && arranged35[0].tags[0] === 'Weather' && arranged35[1].tags.slice().sort().join() === 'Place 0,Place 1' &&
+          arrangeAsked35.startsWith('Weather (300)') && few35 === null && /no sections/.test(badArrange35) && rooms35.length === 2 && rooms35[1] === rooms35[0] * 4,
+        { arranged: arranged35?.map((x) => [x.name, x.tags.length]), asked: arrangeAsked35.slice(0, 40), few: few35, bad: badArrange35, rooms: rooms35 }
       )
       const beforeQuick = log.length
       aiState = await insightsAi.runStory('quick')
@@ -3576,6 +3600,63 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('Ultraviolet theme applies', aiUi.theme === 'ultraviolet' && aiUi.night === '#0c0614', aiUi)
       await shot('e2e-ultraviolet.png')
       await win.webContents.executeJavaScript(`[...document.querySelectorAll('.theme-option')].find((b) => b.textContent.includes('Twilight'))?.click()`)
+      // Tags in sections side by side, the rest in Other; a warning's x takes it off that result.
+      const kept36 = db.kvGet<{ story: StoryAnalysis[] }>('insights.ai.history')
+      const places36 = grouped35.tags.slice(1, 11).map((t) => t.name)
+      if (kept36)
+        db.kvSet('insights.ai.history', {
+          ...kept36,
+          story: kept36.story.map((r, i) => (i ? r : { ...r, mode: 'deep', tags: grouped35.tags, tagSections: [{ name: 'Weather', tags: ['Weather'] }, { name: 'Places', tags: places36 }], tagsUncombined: 'The model ran out of room.' }))
+        })
+      await reloadUi()
+      const secUi = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        document.querySelector('[data-mode="insights"]').click()
+        await wait(300)
+        ;[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith('Story analysis'))?.click()
+        await wait(600)
+        const sections = () => [...document.querySelectorAll('.tag-section')]
+        const out = {
+          sections: [...document.querySelectorAll('.tag-section-title')].map((h) => h.firstChild.textContent).join(),
+          counts: sections().map((x) => x.querySelectorAll('.tag-head:not(.tag-category)').length).join(),
+          arrange: document.querySelector('.tag-arrange')?.textContent ?? '',
+          warning: !!document.querySelector('.tags-uncombined')
+        }
+        document.querySelector('.tags-uncombined .tag-warning-close')?.click()
+        for (let end = Date.now() + 3000; Date.now() < end && document.querySelector('.tags-uncombined'); ) await wait(50)
+        out.warningGone = !document.querySelector('.tags-uncombined')
+        const more = sections()[2]?.querySelector('.tag-section-more')
+        out.otherMore = more?.textContent ?? ''
+        more?.click()
+        await wait(100)
+        out.otherAll = sections()[2]?.querySelectorAll('.tag-head:not(.tag-category)').length ?? 0
+        // Open one tag, for the screenshot.
+        sections()[1]?.querySelector('.tag-head')?.click()
+        document.querySelector('.tags-card')?.scrollIntoView()
+        await wait(200)
+        return out
+      })()`)
+      await shot('e2e-tag-sections.png')
+      const after36 = db.kvGet<{ story: StoryAnalysis[] }>('insights.ai.history')?.story[0]
+      check(
+        "tags show in sections side by side with the rest in Other, and a warning's x takes it off the result",
+        secUi.sections === 'Weather,Places,Other' && secUi.counts === '1,8,8' && secUi.otherMore === '7 more' && secUi.otherAll === 15 && secUi.arrange === 'Arrange again' &&
+          secUi.warning && secUi.warningGone && !!after36 && !after36.tagsUncombined && after36.tagSections?.length === 2,
+        { ...secUi, left: after36?.tagsUncombined }
+      )
+      // Arranging a result's tags is one call, reading and sorting nothing again.
+      const at36 = after36?.at ?? 0
+      const beforeArrange36 = log.length
+      const arrangedState36 = await insightsAi.arrangeResult(at36)
+      const arrangedResult36 = arrangedState36.history.story.find((r) => r.at === at36)
+      const arrangeSent36 = log.slice(beforeArrange36).map((e) => JSON.stringify(e.messages))
+      check(
+        'Arrange in sections makes one call and keeps the sections on the result',
+        !arrangedState36.error && arrangeSent36.length === 1 && arrangeSent36[0].includes('You arrange the broad content tags') && arrangedResult36?.tagSections?.[0]?.name === 'Everything' &&
+          arrangedResult36.tagSections[0].tags.length === 26 && arrangedResult36.calls === (after36?.calls ?? 0) + 1,
+        { error: arrangedState36.error, calls: arrangeSent36.length, sections: arrangedResult36?.tagSections?.map((x) => [x.name, x.tags.length]) }
+      )
+      if (kept36) db.kvSet('insights.ai.history', kept36)
 
       // 34c. The Story analysis page: choosing files, the note, and what a result covers.
       const storyUi: Record<string, unknown> = await win.webContents.executeJavaScript(`(async () => {

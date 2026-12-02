@@ -17,7 +17,7 @@ import { modelKey } from '@shared/modelDefaults'
 import { storyOrder } from '@shared/order'
 import { THIS_PC } from '@shared/localModels'
 import type { ModelInfo } from '@shared/types'
-import type { AiConfig, AiModelSettings, AiState, FocusResult, StoryAnalysis, TagStyle, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
+import type { AiConfig, AiModelSettings, AiState, FocusResult, StoryAnalysis, TagSection, TagStyle, StoryEstimate, StoryFileState, StoryOptions, StoryPlan, WritingNotes } from '@shared/insights'
 import type { ChatSettings } from '@shared/types'
 import { getDefaults } from './chat'
 import * as db from './db'
@@ -141,8 +141,9 @@ export function setConfig(cfg: AiConfig): AiState {
   const tagStyle = tagStyleOf(cfg.tagStyle ?? was.tagStyle)
   const tagNote = (typeof cfg.tagNote === 'string' ? cfg.tagNote : (was.tagNote ?? '')).trim().slice(0, TAG_NOTE_MAX)
   db.kvSet('insights.ai.config', { ...cfg, skip, chunkSize, chunkUnit, tagCount, tagStyle, tagNote, modelSettings: modelSettingsOf(cfg.modelSettings ?? was.modelSettings), parallel: Math.min(10, Math.max(1, Math.round(cfg.parallel || 3))) })
-  // The page follows a change from anywhere, not only the one it made itself.
-  publish()
+  // The page follows a change from anywhere, not only the one it made itself; the config is all
+  // that changed, so only it goes out.
+  emitInsights({ kind: 'aiConfig', config: config() })
   return state()
 }
 
@@ -241,6 +242,9 @@ const aboutTheText = (err: unknown): boolean => err instanceof Unreadable || /de
 export const shortOfRoom = (err: unknown): boolean =>
   (err instanceof Unreadable && err.cut) || /context (size|length|window)|exceeds? (the )?(model's )?(maximum )?context|too many tokens|prompt is too long/i.test(reasonOf(err))
 
+/** An answer that stopped at the output limit, as the end-to-end checks make one. */
+export const outOfRoom = (): Error => new Unreadable('The model ran out of room for its answer.', true, true)
+
 /** Whether a call failed on the way (the connection dropped, the provider was busy), so it may well work once more. */
 export const passing = (err: unknown): boolean =>
   !(err instanceof Unreadable) && /terminated|fetch failed|ECONNRESET|socket hang up|timed? ?out|rate.?limit|too many requests|overloaded|\b(429|500|502|503|504)\b/i.test(reasonOf(err))
@@ -337,15 +341,19 @@ async function job<T>(kind: 'story' | 'focus' | 'notes', scope: string | undefin
   return state()
 }
 
+/**
+ * How far the job is. Only what is running is sent, not the whole state with every kept result: it
+ * goes out after each part, to a page that may not even be open.
+ */
 function progress(done: number, total: number): void {
   if (running) running = { ...running, done, total }
-  publish()
+  emitInsights({ kind: 'aiRunning', running })
 }
 
 /** What the job is doing now, for the progress line, when it is past reading the parts. */
 function stage(label: string | undefined): void {
   if (running) running = { ...running, label }
-  publish()
+  emitInsights({ kind: 'aiRunning', running })
 }
 
 // ——— Text ———
@@ -493,19 +501,63 @@ interface Part {
 const partsOf = (texts: { text: string }[], size: number): Part[] =>
   texts.flatMap((t, file) => chunk(t.text, size).map((text) => ({ file, text, hash: hashOf(text), words: countWords(text) })))
 
+/** Who read a part, when, and with what note: what choosing a read needs, without opening it. */
+interface ReadMeta {
+  at: number
+  note?: string
+}
+type ReadIndex = Map<string, Map<string, ReadMeta>>
+let readIndex: ReadIndex | null = null
+
 /**
- * Which models have read each part, by the part's hash. A read is kept for good under the model
- * that made it, so an analysis can be put together from parts different models read: the files one
- * model would not read can be given to another without reading the rest again.
+ * Who has read each part, by the part's hash. A read is kept for good under the model (and tag
+ * style and instructions) that made it, so an analysis can be put together from parts different
+ * models read: the files one model would not read can be given to another without reading the rest
+ * again. The index is built once from the kept reads and kept up to date as parts are read, so
+ * planning a scan doesn't open every read each time something on the page changes.
  */
-function readers(): Map<string, string[]> {
-  const out = new Map<string, string[]>()
-  for (const key of db.kvKeys(CHUNK_PREFIX)) {
+function readers(): ReadIndex {
+  if (readIndex) return readIndex
+  const out: ReadIndex = new Map()
+  for (const [key, r] of db.kvEntries<ChunkResult | null>(CHUNK_PREFIX)) {
     const cut = key.lastIndexOf(':')
     const hash = key.slice(cut + 1)
-    out.set(hash, [...(out.get(hash) ?? []), key.slice(CHUNK_PREFIX.length, cut)])
+    let of = out.get(hash)
+    if (!of) out.set(hash, (of = new Map()))
+    of.set(key.slice(CHUNK_PREFIX.length, cut), { at: r?.at ?? 0, ...(r?.note ? { note: r.note } : {}) })
   }
-  return out
+  return (readIndex = out)
+}
+
+/** Keeps a read, and notes it in the index. */
+function keepRead(hash: string, reader: string, r: ChunkResult): void {
+  db.kvSet(chunkKey(hash, reader), r)
+  const index = readers()
+  let of = index.get(hash)
+  if (!of) index.set(hash, (of = new Map()))
+  of.set(reader, { at: r.at ?? 0, ...(r.note ? { note: r.note } : {}) })
+}
+
+/**
+ * Which read of a part to use, in the tag style and with the tag instructions asked for: the chosen
+ * model's own, else (unless only its own count) the newest by another. A read in another style, or
+ * with other instructions, never counts.
+ */
+function pickRead(hash: string, model: string, own: boolean, have: ReadIndex, reading: Reading): { id: string; model: string; meta: ReadMeta } | null {
+  const of = have.get(hash)
+  if (!of) return null
+  const mark = noteMark(reading.note)
+  const mine = readerOf(model, reading)
+  const meta = of.get(mine)
+  if (meta) return { id: mine, model, meta }
+  if (own) return null
+  let best: { id: string; model: string; meta: ReadMeta } | null = null
+  for (const [id, m] of of) {
+    const who = splitReader(id)
+    if (who.style !== reading.style || who.mark !== mark) continue
+    if (!best || m.at > best.meta.at) best = { id, model: who.model, meta: m }
+  }
+  return best
 }
 
 /**
@@ -513,23 +565,10 @@ function readers(): Map<string, string[]> {
  * model's own, else (unless only its own count) the newest by another. A read in another style, or
  * with other instructions, never counts.
  */
-function readOf(hash: string, model: string, own: boolean, have: Map<string, string[]>, reading: Reading = { style: 'standard', note: '' }): { model: string; r: ChunkResult } | null {
-  const mark = noteMark(reading.note)
-  const ids = (have.get(hash) ?? []).filter((id) => splitReader(id).style === reading.style && splitReader(id).mark === mark)
-  if (!ids.length) return null
-  const mine = readerOf(model, reading)
-  if (ids.includes(mine)) {
-    const r = db.kvGet<ChunkResult>(chunkKey(hash, mine))
-    if (r) return { model, r }
-  }
-  if (own) return null
-  let best: { model: string; r: ChunkResult } | null = null
-  for (const id of ids) {
-    if (id === mine) continue
-    const r = db.kvGet<ChunkResult>(chunkKey(hash, id))
-    if (r && (!best || (r.at ?? 0) > (best.r.at ?? 0))) best = { model: splitReader(id).model, r }
-  }
-  return best
+function readOf(hash: string, model: string, own: boolean, have: ReadIndex, reading: Reading = { style: 'standard', note: '' }): { model: string; r: ChunkResult } | null {
+  const picked = pickRead(hash, model, own, have, reading)
+  const r = picked && db.kvGet<ChunkResult>(chunkKey(hash, picked.id))
+  return picked && r ? { model: picked.model, r } : null
 }
 
 /**
@@ -600,11 +639,11 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
     const counted = !wanted || wanted.has(t.path)
     for (const p of t.parts) {
       st.parts++
-      const got = readOf(p.hash, cfg.modelId, !!opts.own, have, readingOf(cfg))
+      const got = pickRead(p.hash, cfg.modelId, !!opts.own, have, readingOf(cfg))
       if (got) {
         st.read++
         if (!st.models.includes(got.model)) st.models.push(got.model)
-        if (got.r.note && !st.note) st.note = got.r.note
+        if (got.meta.note && !st.note) st.note = got.meta.note
       } else if (unread[p.hash] && !st.error) st.error = unread[p.hash].reason
       if (!counted) continue
       parts++
@@ -713,6 +752,60 @@ Where subtags mean the same thing in other words (Stoic and Stoicism, Divine and
 Answer with only a JSON object, no other text:
 {"groups": [{"name": "<category>", "types": ["<subtag, as given>", ...]}], "elsewhere": ["<subtag, as given>", ...], "same": [["<subtag, as given>", "<subtag, as given>"]]}`
 
+const ARRANGE_RULES = `You arrange the broad content tags found across a long work of fiction into sections, for the author's statistics. ${PRIVATE_FICTION}
+
+You are given the broad tags, each with how many passages had it. Put them into 3 to 7 sections an author would browse, each holding tags that are alike: Story and everyday life, Romance and relationships, Sexual content, Bodies and appearance, Violence and action, World and setting, Characters, Style and tone, or whatever fits these tags. Name each section plainly. Every tag goes in exactly one section, spelled exactly as given.
+
+Answer with only a JSON object, no other text:
+{"sections": [{"name": "<section>", "tags": ["<tag, as given>", ...]}]}`
+
+/** Tags are put into sections once there are this many; fewer read fine as one list. */
+const ARRANGE_FROM = 8
+
+/**
+ * Puts tags into sections with one call. Only tags given are placed, each once, in the order given
+ * (most common first); those the answer leaves out go in a last section, Other.
+ */
+export async function arrangeTags(tags: StoryAnalysis['tags'], ask: Ask, note = ''): Promise<TagSection[] | null> {
+  if (tags.length < ARRANGE_FROM) return null
+  const listing = tags.map((t) => `${t.name}${t.chunks ? ` (${t.chunks})` : ''}`).join('\n')
+  const answer = (await ask(ARRANGE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { sections?: unknown }
+  if (!Array.isArray(answer?.sections)) throw new Error("The model's answer had no sections in it.")
+  const byKey = new Map(tags.map((t) => [tagKey(t.name), t.name]))
+  const placed = new Map<string, string>()
+  const names: string[] = []
+  for (const s of answer.sections as { name?: unknown; tags?: unknown }[]) {
+    const name = String(s?.name ?? '').trim()
+    if (!name || name.toLowerCase() === 'other' || !Array.isArray(s.tags)) continue
+    for (const t of s.tags) {
+      const tag = byKey.get(tagKey(String(t)))
+      if (tag && !placed.has(tag)) {
+        placed.set(tag, name)
+        if (!names.includes(name)) names.push(name)
+      }
+    }
+  }
+  if (!placed.size) throw new Error("The model's sections held none of the tags.")
+  const sections = names.map((name) => ({ name, tags: tags.map((t) => t.name).filter((t) => placed.get(t) === name) }))
+  const rest = tags.map((t) => t.name).filter((t) => !placed.has(t))
+  return rest.length ? [...sections, { name: 'Other', tags: rest }] : sections
+}
+
+/**
+ * Asks again with four times the room when an answer ran out at the output limit: a model that
+ * thinks before answering can spend the usual room on thinking alone.
+ */
+const roomier =
+  (ask: Ask, signal?: AbortSignal): Ask =>
+  async (system, user, maxTokens) => {
+    try {
+      return await ask(system, user, maxTokens)
+    } catch (err) {
+      if (!(err instanceof Unreadable) || !err.full || signal?.aborted) throw err
+      return ask(system, user, Math.min(32_000, maxTokens * 4))
+    }
+  }
+
 /** Tags sorted into categories, and the ones that could not be, with the first reason. */
 export interface SortedTags {
   tags: StoryAnalysis['tags']
@@ -720,6 +813,9 @@ export interface SortedTags {
   reason: string | null
   /** Why similar tags could not be combined, when they couldn't. */
   combineError: string | null
+  /** The tags in sections, when they were put into them, or why they couldn't be. */
+  sections: TagSection[] | null
+  arrangeError: string | null
 }
 
 interface SortOptions {
@@ -786,7 +882,8 @@ async function combineTags(perChunk: ChunkTags[], ask: Ask, note = ''): Promise<
  * Only subtags that were found are kept, each in one category, and a category counts the chunks
  * that had any of its subtags.
  */
-export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts: SortOptions = {}): Promise<SortedTags> {
+export async function groupTags(found: ChunkTags[], given: Ask, room: number, opts: SortOptions = {}): Promise<SortedTags> {
+  const ask = roomier(given, opts.signal)
   let combineError: string | null = null
   let perChunk = found
   try {
@@ -882,7 +979,18 @@ export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts
       counts.set(key, of)
     }
   }
-  return { tags: sortedTags(tags, finalTree, placed, counts, loose), unsorted, reason, combineError }
+  const done2 = sortedTags(tags, finalTree, placed, counts, loose)
+  // Last, the tags are put into sections an author would browse.
+  let sections: TagSection[] | null = null
+  let arrangeError: string | null = null
+  try {
+    opts.onStage?.('Putting the tags into sections')
+    sections = await arrangeTags(done2, ask, opts.note?.trim() ?? '')
+  } catch (err) {
+    if (opts.signal?.aborted) throw new Error('Stopped.')
+    arrangeError = reasonOf(err)
+  }
+  return { tags: done2, unsorted, reason, combineError, sections, arrangeError }
 }
 
 /** The tags with each sorted one's categories, largest first and Other last. */
@@ -983,6 +1091,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       progress(1, 1)
     } else {
       const parts = partsOf(texts, chunkWordsOf(cfg))
+      readIndex = null
       const have = readers()
       const reading = readingOf(cfg)
       const results = parts.map((p) => readOf(p.hash, cfg.modelId, !!opts.own, have, reading))
@@ -1006,7 +1115,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           breakdown: asRecord(j.breakdown), genres: asStrings(j.genres), tags: asTags(j.tags), themes: asStrings(j.themes), summary: String(j.summary ?? ''),
           at: Date.now(), ...(note ? { note } : {})
         }
-        db.kvSet(chunkKey(p.hash, readerOf(cfg.modelId, reading)), r)
+        keepRead(p.hash, readerOf(cfg.modelId, reading), r)
         results[i] = { model: cfg.modelId, r }
         failed.delete(i)
       }
@@ -1113,6 +1222,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         tags,
         ...(sorted.unsorted.length ? { tagsUnsorted: { tags: sorted.unsorted, reason: sorted.reason ?? '' } } : {}),
         ...(sorted.combineError ? { tagsUncombined: sorted.combineError } : {}),
+        ...(sorted.sections ? { tagSections: sorted.sections } : {}),
+        ...(sorted.arrangeError ? { tagsUnarranged: sorted.arrangeError } : {}),
         themes: Array.isArray(j.themes) ? j.themes.filter((t) => t?.name).map((t) => ({ name: String(t.name), description: String(t.description ?? '') })) : [],
         tone: String(j.tone ?? ''),
         summary: String(j.summary ?? ''),
@@ -1140,6 +1251,60 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
     db.kvSet('insights.ai.story', { ...all, [scope]: result })
     remember('story', result)
   })
+}
+
+/** Replaces one kept result (by its time) with what `change` makes of it, in the history and as the latest. */
+function rewrite(at: number, change: (r: StoryAnalysis) => StoryAnalysis): void {
+  const h = history()
+  const old = h.story.find((r) => r.at === at)
+  if (!old) return
+  const next = change(old)
+  db.kvSet('insights.ai.history', { ...h, story: h.story.map((r) => (r.at === at ? next : r)) })
+  const latest = db.kvGet<Record<string, StoryAnalysis>>('insights.ai.story') ?? {}
+  if (latest[old.scope]?.at === at) db.kvSet('insights.ai.story', { ...latest, [old.scope]: next })
+}
+
+/**
+ * Puts a result's tags into sections with one call to the chosen model, as they are: nothing is
+ * read, counted or sorted again.
+ */
+export function arrangeResult(at: number): Promise<AiState> {
+  return job('story', undefined, async (signal) => {
+    const cfg = config()
+    const old = history().story.find((r) => r.at === at)
+    if (!old?.tags.length) throw new Error('This result has no tags to arrange.')
+    let cost: number | null = 0
+    let calls = 0
+    stage('Putting the tags into sections')
+    const sections = await arrangeTags(
+      old.tags,
+      roomier(async (rules, list, answer) => {
+        const out = await call(rules, list, answer, signal)
+        calls++
+        cost = cost === null || out.costUsd === null ? null : cost + out.costUsd
+        return out.json
+      }, signal),
+      readingOf(cfg).note
+    )
+    if (!sections) throw new Error('There are too few tags to put into sections.')
+    rewrite(at, (r) => {
+      const next: StoryAnalysis = { ...r, tagSections: sections, calls: r.calls + calls, costUsd: r.costUsd === null || cost === null ? null : r.costUsd + cost }
+      delete next.tagsUnarranged
+      return next
+    })
+  })
+}
+
+/** Takes a warning about a result's tags off the page for good. */
+export function dismissTagWarning(at: number, which: 'uncombined' | 'unsorted' | 'unarranged'): AiState {
+  rewrite(at, (r) => {
+    const next = { ...r }
+    if (which === 'uncombined') delete next.tagsUncombined
+    else if (which === 'unsorted') delete next.tagsUnsorted
+    else delete next.tagsUnarranged
+    return next
+  })
+  return state()
 }
 
 /**
@@ -1177,7 +1342,11 @@ export function redoTags(at: number): Promise<AiState> {
     const next: StoryAnalysis = { ...old, tags: sorted.tags, calls: old.calls + calls, costUsd: old.costUsd === null || cost === null ? null : old.costUsd + cost }
     delete next.tagsUnsorted
     delete next.tagsUncombined
+    delete next.tagSections
+    delete next.tagsUnarranged
     if (sorted.combineError) next.tagsUncombined = sorted.combineError
+    if (sorted.sections) next.tagSections = sorted.sections
+    if (sorted.arrangeError) next.tagsUnarranged = sorted.arrangeError
     if (sorted.unsorted.length) next.tagsUnsorted = { tags: sorted.unsorted, reason: sorted.reason ?? '' }
     const now = history()
     db.kvSet('insights.ai.history', { ...now, story: now.story.map((r) => (r.at === at ? next : r)) })

@@ -470,6 +470,9 @@ function registerIpc(): void {
     stopAi: () => insightsAi.stop(),
     forgetAiResult: (_e, kind: 'story' | 'focus' | 'notes', at: number) => insightsAi.forget(kind, at),
     redoTags: (_e, at: number) => insightsAi.redoTags(Number(at)),
+    arrangeTags: (_e, at: number) => insightsAi.arrangeResult(Number(at)),
+    dismissTagWarning: (_e, at: number, which: 'uncombined' | 'unsorted' | 'unarranged') =>
+      insightsAi.dismissTagWarning(Number(at), which === 'uncombined' || which === 'unsorted' ? which : 'unarranged'),
     exportReport: async (_e, kind: reports.ReportKind, includeAi: boolean, open: boolean) => {
       const file = await reports.exportReport(kind, includeAi)
       if (open) await reports.openReport(file)

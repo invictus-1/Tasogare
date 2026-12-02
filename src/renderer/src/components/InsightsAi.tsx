@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TAG_NOTE_MAX, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
-import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagStyle } from '@shared/insights'
+import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagSection, TagStyle } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { modelName, optionsFor, useStore } from '../store'
@@ -390,27 +390,107 @@ function TagCategories({ groups }: { groups: NonNullable<StoryTag['groups']> }) 
   )
 }
 
-function Tags({ tags }: { tags: StoryAnalysis['tags'] }) {
+/** One tag: it opens onto its categories, or straight onto its kinds when it has none. */
+function TagRow({ t, open, onOpen }: { t: StoryTag; open: boolean; onOpen: (name: string | null) => void }) {
+  return (
+    <div className={`tag-group ${open ? 'open' : ''}`}>
+      <button className="tag-head" aria-expanded={open} title={inChunks(t.chunks)} onClick={() => onOpen(open ? null : t.name)}>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        {t.name}
+        <span className="tag-count">{t.groups?.length ?? t.subtags.length}</span>
+      </button>
+      {open && (t.groups?.length ? <TagCategories groups={t.groups} /> : <TagChips names={t.subtags} />)}
+    </div>
+  )
+}
+
+/** Tags shown in each section before its "more". */
+const SECTION_SHOWN = 8
+
+/** A section of tags (Sexual content, Story and everyday life …): its first few, and the rest on request. */
+function TagSectionCard({ name, tags, open, onOpen }: { name: string; tags: StoryTag[]; open: string | null; onOpen: (name: string | null) => void }) {
+  const [all, setAll] = useState(false)
+  // A tag left open stays shown when the section folds.
+  const shown = all ? tags : tags.filter((t, i) => i < SECTION_SHOWN || t.name === open)
+  return (
+    <section className="tag-section">
+      <h4 className="tag-section-title">
+        {name}
+        <span className="tag-count">{tags.length}</span>
+      </h4>
+      <div className="tag-groups">
+        {shown.map((t) => (
+          <TagRow key={t.name} t={t} open={open === t.name} onOpen={onOpen} />
+        ))}
+      </div>
+      {tags.length > SECTION_SHOWN && (
+        <button className="link-btn tag-section-more" onClick={() => setAll(!all)}>
+          {all ? 'Fewer' : `${tags.length - SECTION_SHOWN} more`}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/**
+ * A deep scan's tags: in sections side by side when they have been put into them, each tag opening
+ * onto its categories and kinds; otherwise one list, the first few and the rest on request.
+ */
+function Tags({ tags, sections }: { tags: StoryAnalysis['tags']; sections?: TagSection[] }) {
   const [open, setOpen] = useState<string | null>(null)
   const [allTags, setAllTags] = useState(false)
+  const grouped = useMemo(() => {
+    if (!sections?.length) return null
+    const byName = new Map(tags.map((t) => [t.name, t]))
+    const placed = new Set<string>()
+    const out = sections
+      .map((s) => ({ name: s.name, tags: s.tags.flatMap((n) => (byName.has(n) && !placed.has(n) ? (placed.add(n), [byName.get(n)!]) : [])) }))
+      .filter((s) => s.tags.length)
+    // Tags the sections don't name (a result changed since) go in a last one.
+    const rest = tags.filter((t) => !placed.has(t.name))
+    if (rest.length) {
+      const other = out.find((s) => s.name === 'Other')
+      if (other) other.tags.push(...rest)
+      else out.push({ name: 'Other', tags: rest })
+    }
+    return out
+  }, [tags, sections])
+  if (grouped)
+    return (
+      <div className="tag-sections">
+        {grouped.map((s) => (
+          <TagSectionCard key={s.name} name={s.name} tags={s.tags} open={open} onOpen={setOpen} />
+        ))}
+      </div>
+    )
   const shown = allTags ? tags : tags.slice(0, TAGS_SHOWN)
   return (
     <div className="tag-groups">
       {shown.map((t) => (
-        <div key={t.name} className={`tag-group ${open === t.name ? 'open' : ''}`}>
-          <button className="tag-head" aria-expanded={open === t.name} title={inChunks(t.chunks)} onClick={() => setOpen(open === t.name ? null : t.name)}>
-            {open === t.name ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            {t.name}
-            <span className="tag-count">{t.groups?.length ?? t.subtags.length}</span>
-          </button>
-          {open === t.name && (t.groups?.length ? <TagCategories groups={t.groups} /> : <TagChips names={t.subtags} />)}
-        </div>
+        <TagRow key={t.name} t={t} open={open === t.name} onOpen={setOpen} />
       ))}
       {tags.length > TAGS_SHOWN && (
         <button className="link-btn tag-more" onClick={() => setAllTags(!allTags)}>
           {allTags ? `Show the first ${TAGS_SHOWN}` : `Show all ${tags.length} tags`}
         </button>
       )}
+    </div>
+  )
+}
+
+/** A warning about a result's tags, with an × that takes it off the page for good. */
+function TagWarning({ at, which, children }: { at: number; which: 'uncombined' | 'unsorted' | 'unarranged'; children: React.ReactNode }) {
+  return (
+    <div className={`form-error tag-warning tags-${which}`}>
+      <p>{children}</p>
+      <button
+        className="tw-btn tw-btn-ghost tw-btn-icon tag-warning-close"
+        aria-label="Dismiss"
+        title="Dismiss"
+        onClick={() => void window.twilight.dismissTagWarning(at, which).then((state) => useInsights.setState({ ai: state }))}
+      >
+        <CloseIcon size={14} />
+      </button>
     </div>
   )
 }
@@ -443,7 +523,7 @@ function TagInstructions({ saved, disabled, onSave }: { saved: string; disabled:
 }
 
 /** How many tags a deep scan keeps, and counting a scan's tags again from what it read. */
-function TagTools({ at }: { at: number }) {
+function TagTools({ at, arranged }: { at: number; arranged: boolean }) {
   const ai = useInsights((s) => s.ai)
   const busy = !!ai?.running
   const kept = clampTags(ai?.config.tagCount)
@@ -457,6 +537,11 @@ function TagTools({ at }: { at: number }) {
   const redo = (): void =>
     void save()
       .then(() => window.twilight.redoTags(at))
+      .then((state) => useInsights.setState({ ai: state }))
+      .catch((err) => useStore.getState().setError(errText(err)))
+  const arrange = (): void =>
+    void window.twilight
+      .arrangeTags(at)
       .then((state) => useInsights.setState({ ai: state }))
       .catch((err) => useStore.getState().setError(errText(err)))
   return (
@@ -481,6 +566,14 @@ function TagTools({ at }: { at: number }) {
         onClick={redo}
       >
         Redo tags
+      </button>
+      <button
+        className="tw-btn tw-btn-sm tw-btn-ghost tag-arrange"
+        disabled={busy}
+        title="Puts these tags into sections side by side (story and everyday life, sexual content, world and setting …) with one call to the model chosen above. Nothing is read, counted or sorted again."
+        onClick={arrange}
+      >
+        {arranged ? 'Arrange again' : 'Arrange in sections'}
       </button>
     </div>
   )
@@ -569,23 +662,32 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
               </li>
             ))}
           </ol>
-          {r.tags.length > 0 && (
-            <>
-              <h3 className="ins-card-title">Tags</h3>
-              <p className="ins-card-note">Click one for its categories, and a category for its kinds.</p>
-              {r.tagsUncombined && <p className="form-error tags-uncombined">Similar tags couldn't be combined: {r.tagsUncombined} Redo tags tries again.</p>}
-              {r.tagsUnsorted && (
-                <p className="form-error tags-unsorted">
-                  {r.tagsUnsorted.tags.length === 1 ? `${r.tagsUnsorted.tags[0]} couldn't` : `${r.tagsUnsorted.tags.length} tags couldn't`} be sorted into categories, so{' '}
-                  {r.tagsUnsorted.tags.length === 1 ? 'it shows' : 'they show'} their kinds in one list. {r.tagsUnsorted.reason} Redo tags tries again.
-                </p>
-              )}
-              <Tags tags={r.tags} />
-              {r.mode === 'deep' && <TagTools at={r.at} />}
-            </>
-          )}
         </section>
       </div>
+      {r.tags.length > 0 && (
+        <section className="ins-card tags-card">
+          <h3 className="ins-card-title">Tags</h3>
+          <p className="ins-card-note">Click one for its categories, and a category for its kinds.</p>
+          {r.tagsUncombined && (
+            <TagWarning at={r.at} which="uncombined">
+              Similar tags couldn't be combined: {r.tagsUncombined} Redo tags tries again.
+            </TagWarning>
+          )}
+          {r.tagsUnsorted && (
+            <TagWarning at={r.at} which="unsorted">
+              {r.tagsUnsorted.tags.length === 1 ? `${r.tagsUnsorted.tags[0]} couldn't` : `${r.tagsUnsorted.tags.length} tags couldn't`} be sorted into categories, so{' '}
+              {r.tagsUnsorted.tags.length === 1 ? 'it shows' : 'they show'} their kinds in one list. {r.tagsUnsorted.reason} Redo tags tries again.
+            </TagWarning>
+          )}
+          {r.tagsUnarranged && (
+            <TagWarning at={r.at} which="unarranged">
+              The tags couldn't be put into sections: {r.tagsUnarranged} Arrange in sections tries again.
+            </TagWarning>
+          )}
+          <Tags tags={r.tags} sections={r.tagSections} />
+          {r.mode === 'deep' && <TagTools at={r.at} arranged={!!r.tagSections?.length} />}
+        </section>
+      )}
       {r.themes.length > 0 && (
         <section className="ins-card">
           <h3 className="ins-card-title">Themes</h3>

@@ -194,26 +194,42 @@ export async function backupDatabase(file: string): Promise<void> {
   await db.backup(file)
 }
 
+// The kv statements are prepared once per open database: they run thousands of times in a scan.
+let kvFor: Database.Database | null = null
+const kvStatements = new Map<string, Database.Statement>()
+function kvStatement(sql: string): Database.Statement {
+  if (kvFor !== db) {
+    kvStatements.clear()
+    kvFor = db
+  }
+  let s = kvStatements.get(sql)
+  if (!s) kvStatements.set(sql, (s = db.prepare(sql)))
+  return s
+}
+
 export function kvGet<T>(key: string): T | undefined {
-  const row = db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined
+  const row = kvStatement('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined
   return row ? (JSON.parse(row.value) as T) : undefined
 }
 
 export function kvSet(key: string, value: unknown): void {
-  db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
-    key,
-    JSON.stringify(value)
-  )
+  kvStatement('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value))
 }
 
 /** Every key that starts with a prefix (of plain characters). */
 export function kvKeys(prefix: string): string[] {
-  const rows = db.prepare('SELECT key FROM kv WHERE key >= ? AND key < ?').all(prefix, `${prefix}\uffff`) as { key: string }[]
+  const rows = kvStatement('SELECT key FROM kv WHERE key >= ? AND key < ?').all(prefix, `${prefix}\uffff`) as { key: string }[]
   return rows.map((r) => r.key)
 }
 
+/** Every key that starts with a prefix, with its value. */
+export function kvEntries<T>(prefix: string): [string, T][] {
+  const rows = kvStatement('SELECT key, value FROM kv WHERE key >= ? AND key < ?').all(prefix, `${prefix}\uffff`) as { key: string; value: string }[]
+  return rows.map((r) => [r.key, JSON.parse(r.value) as T])
+}
+
 export function kvDelete(key: string): void {
-  db.prepare('DELETE FROM kv WHERE key = ?').run(key)
+  kvStatement('DELETE FROM kv WHERE key = ?').run(key)
 }
 
 export function listConversations(): ConversationRow[] {
@@ -272,6 +288,12 @@ export function deleteConversationForever(id: string): void {
 }
 
 /** The conversation's live nodes. A deleted node (and so everything under it) is left out. */
+/** A chat's live tree, without the messages' text: enough to tell which messages are still in it. */
+export function loadTree(conversationId: string): Map<string, Pick<NodeRow, 'id' | 'parent_id' | 'role'>> {
+  const rows = db.prepare('SELECT id, parent_id, role FROM nodes WHERE conversation_id = ? AND deleted_at IS NULL').all(conversationId) as Pick<NodeRow, 'id' | 'parent_id' | 'role'>[]
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
 export function loadNodes(conversationId: string): Map<string, NodeRow> {
   const rows = db
     .prepare('SELECT * FROM nodes WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at')

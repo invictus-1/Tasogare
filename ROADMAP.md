@@ -8,6 +8,8 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [x] **Tags combined and kept on subject** · Insights — duplicate tags and subtags made one, narrower tags folded into broader ones, and subtags kept to kinds of their tag
 - [x] **Tag style** · Insights — standard, explicit, or anime and doujin tags, each read and kept on its own
 - [x] **Tag instructions** · Insights — your own instructions for the tags, sent with every read and with sorting them
+- [x] **Tags in sections** · Insights — tags put into sections side by side by one call, and warnings that can be closed
+- [x] **Speed pass** · App — Story analysis, Insights rescans, search and the library lighter on a long manuscript
 
 ### 2.0.2 · December 2026
 - [x] **Redo tags** · Insights — a deep scan's tags counted again from what it read and sorted into categories a tag at a time, as many kept as you choose

@@ -294,12 +294,15 @@ async function embedNew(): Promise<void> {
   const { embedProviderId, embedModelId } = librarySettings()
   if (!embedProviderId || !embedModelId) return
   const total = (db().prepare('SELECT COUNT(*) AS n FROM passages WHERE vector IS NULL').get() as { n: number }).n
-  const pick = db().prepare('SELECT id, section, text FROM passages WHERE vector IS NULL LIMIT ?')
+  // Each batch starts after the last one, rather than reading past every passage already embedded.
+  const pick = db().prepare('SELECT id, section, text FROM passages WHERE vector IS NULL AND id > ? ORDER BY id LIMIT ?')
   const put = db().prepare('UPDATE passages SET vector = ? WHERE id = ?')
   let done = 0
+  let after = -1
   for (;;) {
-    const rows = pick.all(BATCH) as { id: number; section: string; text: string }[]
+    const rows = pick.all(after, BATCH) as { id: number; section: string; text: string }[]
     if (!rows.length) break
+    after = rows[rows.length - 1].id
     const vecs = await embed(rows.map((r) => (r.section ? `${r.section}\n\n${r.text}` : r.text)))
     db().transaction(() => rows.forEach((r, i) => put.run(Buffer.from(vecs[i].buffer), r.id)))()
     done += rows.length

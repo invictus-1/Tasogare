@@ -371,6 +371,12 @@ export interface StoryFileState {
 }
 
 /** A broad tag, its subtags most common first, and (from 1.9.8, for a tag with many) its subtags sorted into categories. */
+/** A section of a deep scan's tags: its name, and the tags in it, by name, most common first. */
+export interface TagSection {
+  name: string
+  tags: string[]
+}
+
 export interface StoryTag {
   name: string
   subtags: string[]
@@ -399,6 +405,10 @@ export interface StoryAnalysis {
   tagsUnsorted?: { tags: string[]; reason: string }
   /** Why a deep scan's similar tags could not be combined, when they couldn't. */
   tagsUncombined?: string
+  /** The tags put into sections an author would browse (Everyday life, Sexual content …), by name. */
+  tagSections?: TagSection[]
+  /** Why the tags could not be put into sections, when they couldn't. */
+  tagsUnarranged?: string
   /** The tag style a deep scan read in (standard when unset). */
   tagStyle?: TagStyle
   /** The tag instructions a deep scan read with, when there were any. */

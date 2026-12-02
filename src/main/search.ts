@@ -36,10 +36,11 @@ function searchChats(query: string, lower: string): { hits: SearchHit[]; total: 
     )
     .all(like) as { id: string; conversation_id: string; parent_id: string; role: 'user' | 'assistant'; text: string; created_at: number; title: string }[]
   // A message under a deleted one is gone from its chat too; check each against its chat's live tree.
-  const live = new Map<string, Map<string, db.NodeRow>>()
+  const live = new Map<string, ReturnType<typeof db.loadTree>>()
   const reachable = (convId: string, nodeId: string): boolean => {
     let nodes = live.get(convId)
-    if (!nodes) live.set(convId, (nodes = db.loadNodes(convId)))
+    // Only the tree is needed, not each message's text: a search runs at every pause in typing.
+    if (!nodes) live.set(convId, (nodes = db.loadTree(convId)))
     for (let n = nodes.get(nodeId); n; n = n.parent_id ? nodes.get(n.parent_id) : undefined) if (n.role === 'root') return true
     return false
   }
