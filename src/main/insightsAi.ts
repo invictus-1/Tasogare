@@ -219,10 +219,15 @@ interface CallResult {
 /**
  * The model answered, but not with what was asked: nearly always it declined the text. `cut` is
  * an answer that stopped short (empty, or JSON begun and never finished), which is what a model
- * gives when it runs out of room rather than when it declines.
+ * gives when it runs out of room rather than when it declines; `full` is one stopped at the output
+ * limit, so more room for the answer would help.
  */
 class Unreadable extends Error {
-  constructor(message: string, readonly cut = false) {
+  constructor(
+    message: string,
+    readonly cut = false,
+    readonly full = false
+  ) {
     super(message)
   }
 }
@@ -235,6 +240,13 @@ const aboutTheText = (err: unknown): boolean => err instanceof Unreadable || /de
 /** Whether a call failed for want of room in the model's context: its answer cut off, or its text too long. */
 export const shortOfRoom = (err: unknown): boolean =>
   (err instanceof Unreadable && err.cut) || /context (size|length|window)|exceeds? (the )?(model's )?(maximum )?context|too many tokens|prompt is too long/i.test(reasonOf(err))
+
+/** Whether a call failed on the way (the connection dropped, the provider was busy), so it may well work once more. */
+export const passing = (err: unknown): boolean =>
+  !(err instanceof Unreadable) && /terminated|fetch failed|ECONNRESET|socket hang up|timed? ?out|rate.?limit|too many requests|overloaded|\b(429|500|502|503|504)\b/i.test(reasonOf(err))
+
+/** Room for a chunk's answer when it is read again after running out: four times the usual. */
+const CHUNK_RETRY_ANSWER = CHUNK_ANSWER * 4
 
 /** Pulls the JSON object out of a reply (bare, or in a fenced block). */
 export function parseJson(text: string): unknown {
@@ -283,12 +295,21 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
   })
   if (signal.aborted) throw new Error('Stopped.')
   if (result.error) throw new Error(result.error)
-  appendLog({ kind: 'insights', model: result.modelId, response: result.text })
+  const thought = result.thinking?.length ?? 0
+  appendLog({ kind: 'insights', model: result.modelId, response: result.text, ...(thought ? { thinkingChars: thought } : {}), ...(result.usage.cutOff ? { cutOff: true } : {}) })
   let json: unknown
   try {
     json = parseJson(result.text)
   } catch {
     const said = result.text.trim()
+    // An answer stopped at the output limit: a model that thinks first can spend all of it on
+    // thinking and answer nothing.
+    if (result.usage.cutOff || (!said && thought))
+      throw new Unreadable(
+        `The model ran out of room for its answer${thought ? ', most of it spent thinking' : ''}. Raise Max output tokens in this model's settings, or lower its effort.`,
+        true,
+        true
+      )
     throw new Unreadable("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.", !said || said.includes('{'))
   }
   const local = provider.kind === 'openai' && /localhost|127\.0\.0\.1/.test(provider.baseUrl ?? '')
@@ -318,6 +339,12 @@ async function job<T>(kind: 'story' | 'focus' | 'notes', scope: string | undefin
 
 function progress(done: number, total: number): void {
   if (running) running = { ...running, done, total }
+  publish()
+}
+
+/** What the job is doing now, for the progress line, when it is past reading the parts. */
+function stage(label: string | undefined): void {
+  if (running) running = { ...running, label }
   publish()
 }
 
@@ -666,6 +693,8 @@ interface SortOptions {
   parallel?: number
   signal?: AbortSignal
   onProgress?: (done: number, total: number) => void
+  /** What it is doing now, for the progress line. */
+  onStage?: (label: string) => void
 }
 
 /** Asks the model: the rules, what to work on, and room for the answer. */
@@ -723,6 +752,7 @@ export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts
   let combineError: string | null = null
   let perChunk = found
   try {
+    opts.onStage?.('Combining similar tags')
     perChunk = await combineTags(found, ask, opts.note?.trim() ?? '')
   } catch (err) {
     if (opts.signal?.aborted) throw new Error('Stopped.')
@@ -776,6 +806,7 @@ export async function groupTags(found: ChunkTags[], ask: Ask, room: number, opts
   }
   let next = 0
   let done = 0
+  opts.onStage?.(`Sorting ${sortable.length} ${sortable.length === 1 ? 'tag' : 'tags'} into categories`)
   opts.onProgress?.(0, sortable.length)
   const worker = async (): Promise<void> => {
     while (next < sortable.length && !opts.signal?.aborted) {
@@ -925,9 +956,11 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       let calls = 0
       let fatal: unknown = null
       progress(done, total)
-      const readPart = async (i: number): Promise<void> => {
+      // The room for each answer: once one runs out at the output limit, the rest get more.
+      let answerRoom = CHUNK_ANSWER
+      const readPart = async (i: number, answer = answerRoom): Promise<void> => {
         const p = parts[i]
-        const out = await call(chunkRules(reading), withNote(note, p.text), CHUNK_ANSWER, signal)
+        const out = await call(chunkRules(reading), withNote(note, p.text), answer, signal)
         calls++
         addCost(out.costUsd)
         const j = out.json as Record<string, unknown>
@@ -952,6 +985,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
             // the model's name) does the scan end, rather than fail every part in turn.
             failed.set(i, reasonOf(err))
             why.set(i, err)
+            if (err instanceof Unreadable && err.full) answerRoom = CHUNK_RETRY_ANSWER
             if (!calls && failed.size >= Math.max(3, cfg.parallel) && !aboutTheText(err)) fatal = err
           }
           progress(++done, total)
@@ -960,14 +994,16 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       await Promise.all(Array.from({ length: cfg.parallel }, worker))
       if (signal.aborted) throw new Error('Stopped.')
       if (fatal) throw fatal
-      // Calls at once share a model's context on this PC, so a part read beside others can run out
-      // of room: its answer stops short, or its text doesn't fit. Those are read once more at the
-      // end, one at a time, with the whole context to themselves.
-      const again = cfg.parallel > 1 ? [...failed.keys()].filter((i) => shortOfRoom(why.get(i))) : []
+      // Parts that ran out of room are read once more at the end, one at a time and with four times
+      // the room for the answer: calls at once share a model's context on this PC, and a model that
+      // thinks first can spend the whole answer on thinking. A part whose call failed on the way
+      // (the connection dropped, the provider was busy) is tried once more too.
+      const again = [...failed.keys()].filter((i) => shortOfRoom(why.get(i)) || passing(why.get(i)))
       total += again.length
+      stage(again.length ? `Reading again the ${again.length} ${again.length === 1 ? 'part' : 'parts'} that didn't finish` : undefined)
       for (const i of again) {
         try {
-          await readPart(i)
+          await readPart(i, shortOfRoom(why.get(i)) ? CHUNK_RETRY_ANSWER : CHUNK_ANSWER)
         } catch (err) {
           if (signal.aborted) throw new Error('Stopped.')
           failed.set(i, reasonOf(err))
@@ -1014,6 +1050,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         `Themes counted across ${read.length} chunks: ${topThemes.join('; ')}\n\n` +
         (noteLines.length ? `The author's notes:\n${noteLines.join('\n')}\n\n` : '') +
         `Chunk summaries, in reading order${spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : ''}:\n${spread.text}`
+      stage('Writing the themes')
       const fin = await call(THEME_RULES, user, 6000, signal)
       calls++
       addCost(fin.costUsd)
@@ -1028,7 +1065,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
           return out.json
         },
         room / 2,
-        { note: reading.note, kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(total + d, total + t) }
+        { note: reading.note, kept: cfg.tagCount, parallel: cfg.parallel, signal, onStage: stage, onProgress: (d, t) => progress(total + d, total + t) }
       )
       const tags = sorted.tags
       result = {
@@ -1097,7 +1134,7 @@ export function redoTags(at: number): Promise<AiState> {
         return out.json
       },
       summaryRoom(await contextFor(cfg)) / 2,
-      { note: readingOf(cfg).note, kept: cfg.tagCount, parallel: cfg.parallel, signal, onProgress: (d, t) => progress(d, Math.max(1, t)) }
+      { note: readingOf(cfg).note, kept: cfg.tagCount, parallel: cfg.parallel, signal, onStage: stage, onProgress: (d, t) => progress(d, Math.max(1, t)) }
     )
     const next: StoryAnalysis = { ...old, tags: sorted.tags, calls: old.calls + calls, costUsd: old.costUsd === null || cost === null ? null : old.costUsd + cost }
     delete next.tagsUnsorted

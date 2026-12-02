@@ -664,6 +664,10 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
         // An answer that runs out of room partway: CUT-ONCE only the first time, CUT-ALWAYS every time.
         cutOnce.add(lastUser)
         reply = '```json\n{"breakdown": {"Drama": 6'
+      } else if (system.startsWith('You classify one passage') && lastUser.includes('ROOMY') && Number((parsed as { max_tokens?: number }).max_tokens ?? 0) < 10_000) {
+        // An answer that needs more room than a chunk's usual: short of it, it stops at the limit.
+        reply = '{"breakdown": {"Drama": 5'
+        cutReply = true
       } else if (system.startsWith('You classify one passage') && lastUser.includes('MANYKINDS')) {
         // A passage with a tag of many kinds, for sorting into categories.
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Character', sub: ['Mother', 'Father', 'Sister', 'Old rival', 'New rival', 'Bully'] }], themes: ['Family'], summary: 'A family gathers.' })
@@ -3364,6 +3368,29 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           /JSON/.test(cutFiles34.find((x) => x.path === big.path)?.error ?? '') && /JSON/.test(cutFiles34.find((x) => x.path === hard34)?.error ?? ''),
         { error: aiState.error, est: estCut34.calls, calls: cutCalls34.map((t) => /CUT-ONCE|CUT-ALWAYS The last boat|Rowan kept the letter|closing/.exec(t)?.[0] ?? t.slice(0, 60)), files: cutFiles34.map((x) => [x.path, x.read, x.words, x.error]) }
       )
+      // An answer stopped at the output limit is read again with four times the room, even one call
+      // at a time; when the room is set in the model's settings, the part is set aside saying so.
+      await docs.writeDoc(spare34, `${spareText34}\n\nROOMY The keeper wrote a very long letter.\n`)
+      await docs.writeDoc(big.path, bigText)
+      await docs.writeDoc(hard34, hardText34)
+      const roomCfg34 = { providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 1 }
+      insightsAi.setConfig({ ...roomCfg34, modelSettings: { 'mock:mock-a': { maxTokens: 2000 } } })
+      before34 = log.length
+      aiState = await insightsAi.runStory('deep')
+      const capped34 = log.slice(before34).filter((e) => JSON.stringify(e.messages).includes('ROOMY'))
+      const cappedFile34 = aiState.history.story[0]?.files?.find((x) => x.path === spare34)
+      insightsAi.setConfig({ ...roomCfg34, modelSettings: {} })
+      before34 = log.length
+      aiState = await insightsAi.runStory('deep')
+      const roomy34 = log.slice(before34).filter((e) => JSON.stringify(e.messages).includes('ROOMY'))
+      const roomyFile34 = aiState.history.story[0]?.files?.find((x) => x.path === spare34)
+      check(
+        'an answer that ran out of room is read again with more room, and says so when it still runs out',
+        !aiState.error && roomy34.length === 2 && Number(roomy34[0].body.max_tokens) === 3000 && Number(roomy34[1].body.max_tokens) === 12000 && roomyFile34?.read === roomyFile34?.words &&
+          capped34.length === 2 && capped34.every((e) => Number(e.body.max_tokens) === 2000) && /ran out of room for its answer\. Raise Max output tokens/.test(cappedFile34?.error ?? ''),
+        { error: aiState.error, calls: roomy34.map((e) => e.body.max_tokens), capped: capped34.map((e) => e.body.max_tokens), cappedError: cappedFile34?.error, file: roomyFile34 }
+      )
+      insightsAi.setConfig({ ...roomCfg34, parallel: 4 })
       // A tag of many kinds is sorted into categories during the scan, by a call of its own; Redo tags
       // counts the tags again from what was read and sorts them again, reading nothing.
       await docs.writeDoc(spare34, `${spareText34}\n\nMANYKINDS The keeper's family gathered at the lamp.\n`)

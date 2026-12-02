@@ -443,7 +443,8 @@ export interface AiState {
   notes: WritingNotes | null
   /** Earlier results too, newest first, to look back on. */
   history: { story: StoryAnalysis[]; focus: FocusResult[]; notes: WritingNotes[] }
-  running: { kind: 'story' | 'focus' | 'notes'; done: number; total: number; scope?: string } | null
+  /** The job running: how far along, and past reading the parts, what it is doing. */
+  running: { kind: 'story' | 'focus' | 'notes'; done: number; total: number; scope?: string; label?: string } | null
   error: string | null
 }
 

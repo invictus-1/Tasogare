@@ -211,7 +211,7 @@ function RunState({ ai, kind }: { ai: AiState; kind: 'story' | 'focus' | 'notes'
         <div className="ai-progress-track">
           <span style={{ width: `${Math.max(3, pct)}%` }} />
         </div>
-        <span className="field-note">{r.total > 1 ? `${r.done} of ${r.total} calls` : 'Waiting for the model…'}</span>
+        <span className="field-note ai-progress-label">{r.total > 1 ? `${r.label ? `${r.label}: ` : ''}${r.done} of ${r.total} calls` : (r.label ?? 'Waiting for the model…')}</span>
         <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => void window.twilight.stopAi()}>
           <StopIcon size={14} />
           Stop
