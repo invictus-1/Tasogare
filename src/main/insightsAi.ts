@@ -424,6 +424,44 @@ async function sources(files: string[] | null): Promise<{ texts: { path: string;
   return { texts, leftOut }
 }
 
+/** A file's words and parts (hash and words) at one chunk size, as it was when last split. */
+interface FileParts {
+  mtime: number
+  size: number
+  chunkWords: number
+  words: number
+  parts: { hash: string; words: number }[]
+}
+const fileParts = new Map<string, FileParts>()
+
+/**
+ * Every document's words and parts, in reading order, for planning a scan. A file unchanged since it
+ * was last split is not read or hashed again, so the plan keeps up as the page changes: planning
+ * read, split and hashed the whole story each time a setting moved.
+ */
+async function planned(chunkWords: number): Promise<({ path: string } & FileParts)[]> {
+  const folder = docs.writingFolder()
+  const all = (await docs.listDocs()).sort((a, b) => storyOrder(a.path, b.path))
+  const out: ({ path: string } & FileParts)[] = []
+  for (const d of all) {
+    const key = `${folder}\u0000${d.path}`
+    let entry = fileParts.get(key)
+    if (!entry || entry.mtime !== d.mtime || entry.size !== d.size || entry.chunkWords !== chunkWords) {
+      let text: string
+      try {
+        text = await readFile(join(folder, d.path), 'utf8')
+      } catch {
+        // A file that vanished since the listing is simply skipped.
+        continue
+      }
+      entry = { mtime: d.mtime, size: d.size, chunkWords, words: countWords(text), parts: partsOf([{ text }], chunkWords).map((p) => ({ hash: p.hash, words: p.words })) }
+      fileParts.set(key, entry)
+    }
+    out.push({ path: d.path, ...entry })
+  }
+  return out
+}
+
 const asFiles = (files: unknown): string[] | null => (Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string') : null)
 
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32)
@@ -548,7 +586,7 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
   const cfg = config()
   const chosen = asFiles(files)
   const wanted = chosen ? new Set(chosen) : null
-  const { texts } = await sources(null)
+  const texts = await planned(chunkWordsOf(cfg))
   const have = readers()
   const unread = db.kvGet<Unread>(UNREAD) ?? {}
   let words = 0
@@ -558,9 +596,9 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
   let largest = 0
   const answer = ownFor(cfg).maxTokens ?? CHUNK_ANSWER
   const states = texts.map((t) => {
-    const st: StoryFileState = { path: t.path, words: countWords(t.text), parts: 0, read: 0, models: [] }
+    const st: StoryFileState = { path: t.path, words: t.words, parts: 0, read: 0, models: [] }
     const counted = !wanted || wanted.has(t.path)
-    for (const p of partsOf([t], chunkWordsOf(cfg))) {
+    for (const p of t.parts) {
       st.parts++
       const got = readOf(p.hash, cfg.modelId, !!opts.own, have, readingOf(cfg))
       if (got) {

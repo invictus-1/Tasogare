@@ -3672,6 +3672,34 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         out.settingsDialog = !!document.querySelector('.ai-settings') && document.querySelectorAll('.ai-settings .num-setting').length >= 2 && !document.querySelector('.ai-settings-dot')
         document.querySelector('.ai-settings-done').click()
         await until(() => !document.querySelector('.ai-settings'))
+        // Dragging a slider moves it at once and saves once it rests, not at every step; what is
+        // still waiting is saved when the window closes.
+        const maxOf = async () => {
+          const c = (await window.twilight.getAiState()).config
+          return c.modelSettings?.[c.providerId + ':' + c.modelId]?.maxTokens ?? null
+        }
+        document.querySelector('.ai-settings-open').click()
+        await until(() => document.querySelector('.ai-settings'))
+        const maxRow = [...document.querySelectorAll('.ai-settings .num-setting')].find((r) => r.textContent.includes('Max output tokens'))
+        maxRow.querySelector('input[type="checkbox"]').click()
+        await wait(50)
+        const range = () => maxRow.querySelector('.num-range')
+        for (const v of ['1024', '2048', '4096']) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range(), v)
+          range().dispatchEvent(new Event('input', { bubbles: true }))
+          await wait(20)
+        }
+        out.dragShown = range().value
+        out.dragSavedAtOnce = await maxOf()
+        await wait(700)
+        out.dragSaved = await maxOf()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range(), '8192')
+        range().dispatchEvent(new Event('input', { bubbles: true }))
+        document.querySelector('.ai-settings-done').click()
+        await until(() => !document.querySelector('.ai-settings'))
+        for (let end = Date.now() + 2000; Date.now() < end && (await maxOf()) !== 8192; ) await wait(50)
+        out.closeSaved = await maxOf()
+        await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, modelSettings: {} })
         const cfgNow = (await window.twilight.getAiState()).config
         await window.twilight.setAiConfig({ ...cfgNow, modelSettings: { [cfgNow.providerId + ':' + cfgNow.modelId]: { temperature: 0.4 } } })
         await until(() => document.querySelector('.ai-settings-dot'))
@@ -3679,6 +3707,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await window.twilight.setAiConfig({ ...(await window.twilight.getAiState()).config, modelSettings: {} })
         return out
       })()`)
+      check(
+        'a slider in the model settings moves at once and saves once it rests, and on closing',
+        storyUi.dragShown === '4096' && storyUi.dragSavedAtOnce !== 4096 && storyUi.dragSaved === 4096 && storyUi.closeSaved === 8192,
+        { shown: storyUi.dragShown, atOnce: storyUi.dragSavedAtOnce, rested: storyUi.dragSaved, closed: storyUi.closeSaved }
+      )
       check('the Story analysis page lists every file with what a deep scan has read of it', storyUi.shut === 0 && Number(storyUi.total) >= 3 && storyUi.all === `All ${storyUi.total} files` && (storyUi.states as string[]).some((t) => /^Read by /.test(t)) && storyUi.words === true, storyUi)
       check('unticking a file leaves it out and is remembered; "Not read yet" and "All" choose for you', storyUi.some === `${Number(storyUi.total) - 1} of ${storyUi.total} files` && storyUi.kept === 1 && storyUi.none === 'No files chosen' && storyUi.blocked === true && storyUi.allAgain === storyUi.all, storyUi)
       check('an analysis of some files says what it covers, what was left out and the note it was given', storyUi.ran === true && storyUi.noteHint === true && /in \d+ of \d+ files/.test(String(storyUi.head)) && storyUi.leftOut === true && String(storyUi.covers).includes('Your note: The second file is only notes.') && storyUi.noteCleared === true && /quick sample · \d+ of \d+ files/.test(String(storyUi.history)), storyUi)

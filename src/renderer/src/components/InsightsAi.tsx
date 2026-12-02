@@ -31,22 +31,37 @@ function AiSettingsDialog({ ai, onClose }: { ai: AiState; onClose: () => void })
   const providers = useStore((s) => s.providers)
   const usual = useStore((s) => s.defaults)
   const key = modelKey(ai.config.providerId, ai.config.modelId)
-  const own: AiModelSettings = ai.config.modelSettings?.[key] ?? {}
+  // The settings as shown, changed at once as a slider moves; they are saved once it rests, since
+  // each save sends the pages' whole state back and plans the scan again.
+  const [own, setOwn] = useState<AiModelSettings>(ai.config.modelSettings?.[key] ?? {})
   const provider = providers.find((p) => p.id === ai.config.providerId)
   const options = optionsFor(models, providers, ai.config.providerId, ai.config.modelId)
   const local = models.find((m) => m.id === ai.config.modelId && m.providerId === ai.config.providerId)?.local ?? false
   const [extra, setExtra] = useState(own.extraParams ?? '')
+  const pending = useRef<{ next: AiModelSettings | null; timer: number } | null>(null)
   const save = (next: AiModelSettings | null): void => {
-    const all = { ...ai.config.modelSettings }
+    const cfg = useInsights.getState().ai?.config ?? ai.config
+    const all = { ...cfg.modelSettings }
     if (next && Object.keys(next).length) all[key] = next
     else delete all[key]
-    void window.twilight.setAiConfig({ ...ai.config, modelSettings: all }).then((state) => useInsights.setState({ ai: state }))
+    void window.twilight.setAiConfig({ ...cfg, modelSettings: all }).then((state) => useInsights.setState({ ai: state }))
   }
+  const flush = (): void => {
+    if (!pending.current) return
+    window.clearTimeout(pending.current.timer)
+    const { next } = pending.current
+    pending.current = null
+    save(next)
+  }
+  // Whatever is still waiting is saved when the window closes.
+  useEffect(() => flush, [])
   const set = (patch: AiModelSettings): void => {
     const next: AiModelSettings = { ...own, ...patch }
     // A setting put back to off is simply not kept.
     for (const k of Object.keys(next) as (keyof AiModelSettings)[]) if (next[k] === null || next[k] === '') delete next[k]
-    save(next)
+    setOwn(next)
+    if (pending.current) window.clearTimeout(pending.current.timer)
+    pending.current = { next, timer: window.setTimeout(flush, 400) }
   }
   const extraError = (() => {
     if (!extra.trim()) return null
@@ -118,8 +133,11 @@ function AiSettingsDialog({ ai, onClose }: { ai: AiState; onClose: () => void })
         <div className="dialog-actions">
           <button
             className="tw-btn tw-btn-ghost ai-settings-reset"
-            disabled={!ai.config.modelSettings?.[key]}
+            disabled={!Object.keys(own).length && !ai.config.modelSettings?.[key]}
             onClick={() => {
+              if (pending.current) window.clearTimeout(pending.current.timer)
+              pending.current = null
+              setOwn({})
               save(null)
               setExtra('')
             }}
@@ -667,7 +685,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     return () => {
       live = false
     }
-  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, ai.config.tagNote, JSON.stringify(ai.config.modelSettings ?? {}), ai.running === null, s.scannedAt])
+  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, ai.config.tagNote, ai.config.modelSettings?.[modelKey(ai.config.providerId, ai.config.modelId)]?.maxTokens, ai.running === null, s.scannedAt])
 
   const saveConfig = (patch: Partial<AiState['config']>): void =>
     void window.twilight.setAiConfig({ ...ai.config, ...patch }).then((state) => useInsights.setState({ ai: state }))
