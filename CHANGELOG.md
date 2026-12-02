@@ -2,8 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
-## 2.0.4
+## 2.1.0
 
+- **Wrapped:** each December, Insights has your year in writing, told a slide at a time over your theme's own sky: the words you wrote (and about how many novels' worth), the days you showed up, your longest run and biggest day, your busiest month and the hour you write most, your most written character and the pair who shared the most scenes, your signature word, your genres, tags and themes, your favourite writing partner among the models and what the chats came to, the achievements you unlocked, and your writer type. It opens from the Insights sidebar or the dashboard, goes on with a click or the arrow keys, and closes with Esc.
+- **Your writer type:** one call to Story analysis's model names the kind of writer your year shows (The Midnight Worldbuilder, The Patient Romantic) and says why. It is sent the numbers and your tags, never your writing, and only when you ask.
+- **Read my year:** for the genres, tags and themes, Wrapped can run a deep scan of just the files you changed this year, with Story analysis's model and settings; parts already read aren't read again.
+- **A recap card to keep:** the last slide gathers the year on one card, which Save as image keeps as a PNG wherever you choose. Nothing goes online.
+- **Hours by year:** the hours you write are now kept for each year, so next year's Wrapped tells that year's alone; until then it shows all your writing's hours, and says so.
 - **How long it has taken, and how long is left:** a Story analysis run's progress line says how long its current step has been going, and once a few calls are done, about how long the rest will take at the pace they went, so a long call no longer looks stuck.
 - **Tags combined in batches:** a long list of tags is combined about 60 at a time, then the batches' broad tags once more, so a model that thinks before answering isn't left deliberating over every tag in one call. A batch that fails leaves its tags as they were and says so.
 - **When llama.cpp isn't running:** a Story analysis, Focus or Insights run on a model on this PC says to start llama.cpp in Settings → Models on this PC, before sending anything; if it stops partway, the run stops and says the same, rather than failing each part with "fetch failed".

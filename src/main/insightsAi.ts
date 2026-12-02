@@ -28,6 +28,7 @@ import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { describeAnthropicError } from './providers/anthropic'
 import { contextOf, engineUp } from './localModels'
 import { ownSettings } from './battle'
+import * as wrapped from './wrapped'
 
 const SAMPLE_EXCERPTS = 10
 const EXCERPT_WORDS = 2_500
@@ -360,7 +361,7 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
 }
 
 /** Runs one job at a time, with progress and errors published to the page. */
-async function job<T>(kind: 'story' | 'focus' | 'notes', scope: string | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<AiState> {
+async function job<T>(kind: 'story' | 'focus' | 'notes' | 'wrapped', scope: string | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<AiState> {
   if (running) throw new Error('Another analysis is running. Stop it first, or wait for it to finish.')
   controller = new AbortController()
   running = { kind, done: 0, total: 1, scope, since: Date.now() }
@@ -1434,6 +1435,34 @@ export function dismissTagWarning(at: number, which: 'uncombined' | 'unsorted' |
     return next
   })
   return state()
+}
+
+const WRITER_RULES = `You name the kind of writer a fiction writer was this year, for their year in review, from the numbers given: like a personality type, warm and a little playful. ${PRIVATE_FICTION}
+
+Give a title of two to four words starting with "The" (The Midnight Worldbuilder, The Patient Romantic, The Dialogue Devourer) and one or two sentences on why, drawn from the numbers given and specific to them. No flattery clichés, no exclamation marks.
+
+Answer with only a JSON object, no other text:
+{"title": "The …", "why": "<one or two sentences>"}`
+
+/** Names the writer type for a year's Wrapped with the chosen model, from its numbers alone, and keeps it. */
+export function writerType(year: number): Promise<AiState> {
+  return job('wrapped', undefined, async (signal) => {
+    stage('Naming your writer type')
+    const facts = wrapped.writerTypeFacts(wrapped.wrappedFor(year))
+    const out = await callRoomy(WRITER_RULES, facts, 1500, signal)
+    const j = out.json as { title?: unknown; why?: unknown }
+    const title = String(j?.title ?? '').trim()
+    if (!title) throw new Error("The model's answer had no writer type in it.")
+    db.kvSet(wrapped.writerTypeKey(year), { title: title.slice(0, 80), why: String(j.why ?? '').trim().slice(0, 600), model: out.model, at: Date.now() })
+  })
+}
+
+/** A deep scan of the documents changed in a year, for its Wrapped's genres, tags and themes. */
+export async function readYear(year: number): Promise<AiState> {
+  const from = new Date(year, 0, 1).getTime()
+  const files = (await docs.listDocs()).filter((d) => d.mtime >= from).map((d) => d.path)
+  if (!files.length) throw new Error(`Nothing in the writing folder changed in ${year}.`)
+  return runStory('deep', files)
 }
 
 /**

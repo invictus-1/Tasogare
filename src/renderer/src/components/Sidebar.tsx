@@ -52,8 +52,15 @@ function InsightsNav() {
   const scanning = useInsights((s) => s.summary?.scanning ?? false)
   const progress = useInsights((s) => s.progress)
   const scannedAt = useInsights((s) => s.summary?.scannedAt ?? null)
+  const wrappedYear = useInsights((s) => s.wrappedYear)
   return (
     <>
+      {wrappedYear && (
+        <button className="insights-wrapped" onClick={() => useInsights.getState().setWrappedOpen(true)}>
+          <SparkIcon />
+          <span>Your {wrappedYear} Wrapped</span>
+        </button>
+      )}
       <div className="sidebar-list insights-nav" role="tablist" aria-label="Insights pages">
         {INSIGHT_PAGES.map((p) => (
           <button key={p.id} role="tab" aria-selected={page === p.id} className="insights-nav-item" onClick={() => setPage(p.id)}>

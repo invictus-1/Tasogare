@@ -38,6 +38,7 @@ import * as writing from './writing'
 import * as providers from './providers'
 import * as insights from './insights'
 import * as insightsAi from './insightsAi'
+import * as wrapped from './wrapped'
 import * as reports from './reports'
 import * as updates from './updates'
 import { usageStats } from './usage'
@@ -470,6 +471,27 @@ function registerIpc(): void {
     stopAi: () => insightsAi.stop(),
     forgetAiResult: (_e, kind: 'story' | 'focus' | 'notes', at: number) => insightsAi.forget(kind, at),
     redoTags: (_e, at: number) => insightsAi.redoTags(Number(at)),
+    getWrappedYear: () => wrapped.openYear(),
+    getWrapped: (_e, year: number) => wrapped.wrappedFor(Number(year)),
+    wrappedWriterType: (_e, year: number) => insightsAi.writerType(Number(year)),
+    wrappedReadYear: (_e, year: number) => insightsAi.readYear(Number(year)),
+    saveWrappedImage: async (e, rect: { x: number; y: number; width: number; height: number }, year: number) => {
+      // The recap card as it is drawn on screen, saved where the user says (in test runs, beside the results).
+      const area = { x: Math.max(0, Math.round(rect.x)), y: Math.max(0, Math.round(rect.y)), width: Math.max(1, Math.round(rect.width)), height: Math.max(1, Math.round(rect.height)) }
+      const image = await e.sender.capturePage(area)
+      const name = `Tasogare Wrapped ${Number(year)}.png`
+      let file: string
+      if (e2eDir) file = join(e2eDir, name)
+      else {
+        const win = BrowserWindow.fromWebContents(e.sender)
+        const options: Electron.SaveDialogOptions = { title: 'Save your Wrapped', defaultPath: join(app.getPath('pictures'), name), filters: [{ name: 'PNG image', extensions: ['png'] }] }
+        const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+        if (result.canceled || !result.filePath) return null
+        file = result.filePath
+      }
+      await writeFile(file, image.toPNG())
+      return file
+    },
     arrangeTags: (_e, at: number) => insightsAi.arrangeResult(Number(at)),
     dismissTagWarning: (_e, at: number, which: 'uncombined' | 'unsorted' | 'unarranged') =>
       insightsAi.dismissTagWarning(Number(at), which === 'uncombined' || which === 'unsorted' ? which : 'unarranged'),

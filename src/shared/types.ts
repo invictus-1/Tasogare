@@ -17,6 +17,7 @@ import type { ModelFallback } from './fallback'
 import type { AiConfig, AiState, InsightsSummary, StoryOptions, StoryPlan, TrackedCharacter } from './insights'
 import type { JudgeInput, Judgment, JudgmentSummary, Leaderboard, Rubric } from './judge'
 import type { Library, Persona, SavedPrompt } from './library'
+import type { Wrapped } from './wrapped'
 
 export type ProviderKind = 'anthropic' | 'openai'
 
@@ -834,6 +835,15 @@ export interface TwilightApi {
   forgetAiResult(kind: 'story' | 'focus' | 'notes', at: number): Promise<AiState>
   /** Counts a deep scan's tags again from what it read, and sorts them into categories. */
   redoTags(at: number): Promise<AiState>
+  /** The year Wrapped is open for (December's), or null the rest of the year. */
+  getWrappedYear(): Promise<number | null>
+  getWrapped(year: number): Promise<Wrapped>
+  /** Names the year's writer type with the Story analysis model, from its numbers alone. */
+  wrappedWriterType(year: number): Promise<AiState>
+  /** A deep scan of the documents changed in the year. */
+  wrappedReadYear(year: number): Promise<AiState>
+  /** Saves part of the window (the recap card) as a PNG; the file, or null when not saved. */
+  saveWrappedImage(rect: { x: number; y: number; width: number; height: number }, year: number): Promise<string | null>
   /** Puts a result's tags into sections with one call, reading and sorting nothing again. */
   arrangeTags(at: number): Promise<AiState>
   /** Takes a warning about a result's tags off the page for good. */

@@ -4,7 +4,8 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
-### 2.0.4 · December 2026
+### 2.1.0 · December 2026
+- [x] **Wrapped** · Insights — your year in writing each December, a slide at a time: words, days, months, cast, style, story, chats, achievements and your writer type, with a recap card saved as an image
 - [x] **Time left** · Insights — how long a step has taken, and about how long is left at the pace so far
 - [x] **Tags combined in batches** · Insights — a long list of tags combined a batch at a time, then joined
 - [x] **llama.cpp off, said plainly** · Insights — a run on a model on this PC says when llama.cpp isn't running

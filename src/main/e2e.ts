@@ -63,12 +63,14 @@ import * as insightsAi from './insightsAi'
 import * as reports from './reports'
 import { joinTurns, passageOf, sideCut, sideWriting, tallyBattle, type BattleSetup, type BattleView } from '@shared/battle'
 import { ACHIEVEMENTS, analyzeText, crowdedAt, overallStory, spanOf, timingOf } from '@shared/insights'
+import { longestStreak, monthsOf, wrappedYearOf } from '@shared/wrapped'
+import * as wrappedMain from './wrapped'
 import type { StoryAnalysis } from '@shared/insights'
 import { chineseNumber, storyOrder } from '@shared/order'
 import type { Usage, UsageRange, UsageTotals } from '@shared/types'
 import { usageStats } from './usage'
 import { createHash } from 'node:crypto'
-import { existsSync, renameSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { placement } from './windowState'
 import { shouldSignal } from './doneNotice'
@@ -676,6 +678,8 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Character', sub: ['Mother', 'Father', 'Sister', 'Old rival', 'New rival', 'Bully'] }], themes: ['Family'], summary: 'A family gathers.' })
       } else if (system.startsWith('You classify one passage') && system.includes('Tag style: explicit')) {
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Frank', sub: ['Plainly said'] }], themes: ['Candour'], summary: 'Said plainly.' })
+      } else if (system.startsWith('You name the kind of writer')) {
+        reply = JSON.stringify({ title: 'The Lamp Keeper', why: 'Steady days and a long run of them, with the weather never far away.' })
       } else if (system.startsWith('You arrange the broad content tags')) {
         reply = JSON.stringify({ sections: [{ name: 'Everything', tags: lastUser.split('\n').map((l) => l.replace(/ \(\d+\)$/, '')) }] })
       } else if (system.startsWith('You sort the subtags')) {
@@ -774,6 +778,8 @@ async function idle(id: string): Promise<void> {
 }
 
 export function runE2E(win: BrowserWindow, outDir: string): void {
+  // Wrapped opens in December only: the suite goes by June, and by December only where it checks Wrapped.
+  wrappedMain.setWrappedClock(() => new Date(new Date().getFullYear(), 5, 15, 12))
   const checks: { name: string; pass: boolean; detail?: unknown }[] = []
   // Each check is also appended to progress.log as it happens, so a run that hangs shows where.
   const consoleErrors: string[] = []
@@ -2849,10 +2855,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.0.4,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.0.4,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3725,6 +3731,123 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         { error: arrangedState36.error, calls: arrangeSent36.length, sections: arrangedResult36?.tagSections?.map((x) => [x.name, x.tags.length]) }
       )
       if (kept36) db.kvSet('insights.ai.history', kept36)
+
+      // 36b. Wrapped: the year in writing each December, a slide at a time.
+      const year36 = new Date().getFullYear()
+      const days36 = [
+        { day: '2026-03-01', written: 100, removed: 0 },
+        { day: '2026-03-02', written: 50, removed: 5 },
+        { day: '2026-03-03', written: 70, removed: 0 },
+        { day: '2026-03-05', written: 10, removed: 0 },
+        { day: '2026-02-28', written: 0, removed: 20 },
+        { day: '2026-12-31', written: 5, removed: 0 }
+      ]
+      const streak36 = longestStreak(days36)
+      const months36 = monthsOf(days36)
+      check(
+        'Wrapped counts the longest run of days and the words of each month, and opens in December only',
+        streak36?.days === 3 && streak36.from === '2026-03-01' && streak36.to === '2026-03-03' && months36[2] === 230 && months36[11] === 5 && months36[1] === 0 &&
+          longestStreak([{ day: '2026-12-31', written: 1, removed: 0 }, { day: '2027-01-01', written: 1, removed: 0 }])?.days === 2 &&
+          wrappedYearOf(new Date(2026, 11, 2)) === 2026 && wrappedYearOf(new Date(2026, 10, 30)) === null && wrappedMain.openYear() === null,
+        { streak36, months36 }
+      )
+      wrappedMain.setWrappedClock(() => new Date(year36, 11, 15, 12))
+      const w36 = wrappedMain.wrappedFor(year36)
+      const daysInYear36 = db.handle().prepare('SELECT SUM(written) AS w, COUNT(*) AS n FROM writing_days WHERE day >= ? AND day <= ? AND written > 0').get(`${year36}-01-01`, `${year36}-12-31`) as { w: number; n: number }
+      check(
+        "a year's Wrapped adds up its words, days, months, story, chats and milestones from what is kept",
+        wrappedMain.openYear() === year36 && w36.words === (daysInYear36.w ?? 0) && w36.days === daysInYear36.n && w36.months.reduce((a, b) => a + b, 0) === w36.words && w36.words > 0 &&
+          !!w36.story && w36.story.ofYear && w36.story.genres.length > 0 && w36.chats.replies > 0 && w36.chats.models.length > 0 && w36.writerType === null,
+        { words: w36.words, days: w36.days, story: !!w36.story, chats: w36.chats.replies, models: w36.chats.models.map((m) => m.model) }
+      )
+      // The writer type: one call, sent the numbers and tags, never the manuscript's text.
+      const beforeType36 = log.length
+      aiState = await insightsAi.writerType(year36)
+      const typeSent36 = log.slice(beforeType36).map((e) => JSON.stringify(e.messages))
+      const typed36 = wrappedMain.wrappedFor(year36).writerType
+      check(
+        'the writer type is one call, sent only the numbers, and kept for the year',
+        !aiState.error && typeSent36.length === 1 && typeSent36[0].includes('Words written in') && !typeSent36[0].includes('lighthouse') && !typeSent36[0].includes('Rowan would not') &&
+          typed36?.title === 'The Lamp Keeper' && /Steady days/.test(typed36.why) && typed36.model === 'mock-a',
+        { error: aiState.error, calls: typeSent36.length, typed36, sent: typeSent36[0]?.slice(0, 300) }
+      )
+      db.kvDelete(wrappedMain.writerTypeKey(year36))
+      // The slides: the entry in the sidebar, each slide in turn (photographed), the recap card saved as an image.
+      await reloadUi()
+      const wrapOpen36 = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        document.querySelector('[data-mode="insights"]').click()
+        await wait(400)
+        const out = { entry: document.querySelector('.insights-wrapped')?.textContent ?? '', banner: !!document.querySelector('.wrapped-banner') }
+        document.querySelector('.insights-wrapped')?.click()
+        for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.wrapped-slide'); ) await wait(50)
+        out.dots = document.querySelectorAll('.wrapped-dots button').length
+        out.first = document.querySelector('.wrapped-big')?.textContent ?? ''
+        return out
+      })()`)
+      const slides36: string[] = []
+      for (let i = 0; i < wrapOpen36.dots; i++) {
+        await new Promise((r) => setTimeout(r, 1400))
+        const key = await win.webContents.executeJavaScript(`document.querySelector('.wrapped-slide')?.className.replace('wrapped-slide wrapped-slide-', '') ?? ''`)
+        slides36.push(key)
+        await shot(`e2e-wrapped-${i + 1}-${key}.png`)
+        await win.webContents.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`)
+      }
+      const wrapEnd36 = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        const out = { last: document.querySelector('.wrapped-slide')?.className ?? '', card: document.querySelector('.wrapped-card')?.textContent ?? '' }
+        // The writer type is asked for from its slide, and shows once named.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+        await wait(200)
+        out.afterLeft = document.querySelector('.wrapped-slide')?.className ?? ''
+        const dots = document.querySelectorAll('.wrapped-dots button')
+        dots[dots.length - 2]?.click()
+        await wait(200)
+        out.afterDot = document.querySelector('.wrapped-slide')?.className ?? ''
+        document.querySelector('.wrapped-type')?.click()
+        for (let end = Date.now() + 5000; Date.now() < end && !/Lamp Keeper/.test(document.querySelector('.wrapped-slide')?.textContent ?? ''); ) await wait(50)
+        out.type = document.querySelector('.wrapped-big')?.textContent ?? ''
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+        await wait(300)
+        out.cardType = document.querySelector('.wrapped-card-type')?.textContent ?? ''
+        document.querySelector('.wrapped-save')?.click()
+        for (let end = Date.now() + 5000; Date.now() < end && !document.querySelector('.wrapped-saved'); ) await wait(50)
+        out.saved = document.querySelector('.wrapped-saved')?.textContent ?? ''
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await wait(200)
+        out.closed = !document.querySelector('.wrapped')
+        return out
+      })()`)
+      const png36 = join(outDir, `Tasogare Wrapped ${year36}.png`)
+      const pngHead36 = existsSync(png36) ? readFileSync(png36).subarray(0, 8).toString('hex') : ''
+      check(
+        'Wrapped opens from Insights in December, goes slide by slide, names the writer type, and saves its recap card as an image',
+        /Wrapped/.test(wrapOpen36.entry) && wrapOpen36.banner && wrapOpen36.first === String(year36) && slides36[0] === 'intro' && slides36.includes('words') && slides36.includes('story') &&
+          slides36.includes('chats') && slides36.at(-1) === 'recap' && /recap/.test(wrapEnd36.last) && /slide-type$/.test(wrapEnd36.afterLeft) && /slide-type$/.test(wrapEnd36.afterDot) && wrapEnd36.type === 'The Lamp Keeper' && wrapEnd36.cardType === 'The Lamp Keeper' &&
+          /Saved to/.test(wrapEnd36.saved) && pngHead36 === '89504e470d0a1a0a' && wrapEnd36.closed,
+        { open: wrapOpen36, slides: slides36, end: wrapEnd36, png: pngHead36 }
+      )
+      for (const theme of ['moonlit', 'contrast']) {
+        await win.webContents.executeJavaScript(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          document.documentElement.dataset.theme = '${theme}'
+          document.querySelector('.insights-wrapped')?.click()
+          for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.wrapped-slide'); ) await wait(50)
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+          await wait(1500)
+        })()`)
+        await shot(`e2e-wrapped-${theme}-words.png`)
+        await win.webContents.executeJavaScript(`(async () => {
+          const dots = document.querySelectorAll('.wrapped-dots button')
+          dots[dots.length - 1]?.click()
+          await new Promise((r) => setTimeout(r, 700))
+        })()`)
+        await shot(`e2e-wrapped-${theme}-recap.png`)
+        await win.webContents.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+      }
+      db.kvDelete(wrappedMain.writerTypeKey(year36))
+      wrappedMain.setWrappedClock(() => new Date(year36, 5, 15, 12))
+      await reloadUi()
 
       // 34c. The Story analysis page: choosing files, the note, and what a result covers.
       const storyUi: Record<string, unknown> = await win.webContents.executeJavaScript(`(async () => {

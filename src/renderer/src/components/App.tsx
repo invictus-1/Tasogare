@@ -8,6 +8,7 @@ import { useJudge } from '../judgeStore'
 import { clearStream, handleStreamEvent } from '../stream'
 import { useWriting } from '../writingStore'
 import { useInsights } from '../insightsStore'
+import { WrappedView } from './Wrapped'
 /**
  * A screen whose code loads after start. Once loaded it renders at once, like any other; only
  * opening it before then shows the empty page for the moment it takes to load.
@@ -79,6 +80,8 @@ export function App() {
   const undo = useStore((s) => s.undo)
   const latestUpdate = useStore((s) => s.updates?.latest ?? null)
   const unlocked = useInsights((s) => s.unlocked)
+  const wrappedOpen = useInsights((s) => s.wrappedOpen)
+  const wrappedYear = useInsights((s) => s.wrappedYear)
   const constellations = useExtras().constellations
   useEffect(() => void useInsights.getState().init(), [])
   const [noticed, setNoticed] = useState(() => {
@@ -197,6 +200,7 @@ export function App() {
           <Welcome />
         </Suspense>
       )}
+      {wrappedOpen && wrappedYear && <WrappedView year={wrappedYear} onClose={() => useInsights.getState().setWrappedOpen(false)} />}
       <FindBar />
       <WritingGlow />
       {overlay === 'commands' && <CommandMenu />}

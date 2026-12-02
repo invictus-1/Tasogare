@@ -207,6 +207,11 @@ async function runScan(): Promise<void> {
     const hours = db.kvGet<number[]>('insights.hours') ?? Array(24).fill(0)
     hours[now.getHours()] += written
     db.kvSet('insights.hours', hours)
+    // And by year, for Wrapped, which tells one year's hours.
+    const yearKey = `insights.hours.${now.getFullYear()}`
+    const yearHours = db.kvGet<number[]>(yearKey) ?? Array(24).fill(0)
+    yearHours[now.getHours()] += written
+    db.kvSet(yearKey, yearHours)
   }
   if (baseline) {
     db.kvSet('insights.baselined', true)

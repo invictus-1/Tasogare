@@ -12,6 +12,10 @@ interface InsightsState {
   unlocked: string[]
   /** The AI pages: chosen model, saved results, and a run in progress. */
   ai: AiState | null
+  /** The year Wrapped is open for (December's), and whether it is showing. */
+  wrappedYear: number | null
+  wrappedOpen: boolean
+  setWrappedOpen(open: boolean): void
   init(): Promise<void>
   setPage(page: InsightsPage): void
   rescan(): Promise<void>
@@ -31,6 +35,9 @@ export const useInsights = create<InsightsState>((set, get) => ({
   progress: null,
   unlocked: [],
   ai: null,
+  wrappedYear: null,
+  wrappedOpen: false,
+  setWrappedOpen: (open) => set({ wrappedOpen: open }),
 
   async init() {
     if (started) return
@@ -48,8 +55,8 @@ export const useInsights = create<InsightsState>((set, get) => ({
       }
       else void api.getInsights().then((summary) => set({ summary, progress: summary.scanning ? get().progress : null }))
     })
-    const [summary, ai] = await Promise.all([api.getInsights(), api.getAiState()])
-    set({ summary, ai })
+    const [summary, ai, wrappedYear] = await Promise.all([api.getInsights(), api.getAiState(), api.getWrappedYear()])
+    set({ summary, ai, wrappedYear })
   },
 
   setPage: (page) => set({ page }),

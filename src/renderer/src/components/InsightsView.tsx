@@ -19,6 +19,7 @@ import {
   PulseIcon,
   ScaleIcon,
   SidebarIcon,
+  SparkIcon,
   SpeechIcon,
   SunIcon,
   TrendIcon,
@@ -291,12 +292,27 @@ function Additions({ list }: { list: WordAddition[] }) {
   )
 }
 
+/** In December, the year's Wrapped waits at the top of the dashboard. */
+function WrappedBanner() {
+  const year = useInsights((st) => st.wrappedYear)
+  if (!year) return null
+  return (
+    <button className="ins-card wrapped-banner" onClick={() => useInsights.getState().setWrappedOpen(true)}>
+      <SparkIcon size={18} />
+      <span>
+        <b>Your {year} Wrapped is ready.</b> Your year in writing, a slide at a time.
+      </span>
+    </button>
+  )
+}
+
 function Dashboard({ s }: { s: InsightsSummary }) {
   const today = s.last14.at(-1)?.day
   const avg = s.activeDays ? s.written / s.activeDays : 0
   return (
     <>
       <PageHead title="Dashboard" sub="Words written, counted as your files grow, wherever you write them" />
+      <WrappedBanner />
       <TodayHero s={s} />
       <Additions list={s.additions} />
       <div className="ins-grid3">
@@ -659,7 +675,7 @@ function Characters({ s }: { s: InsightsSummary }) {
 
 // ——— Achievements ———
 
-const ACH_ICONS: Record<string, (p: { size?: number }) => React.ReactElement> = {
+export const ACH_ICONS: Record<string, (p: { size?: number }) => React.ReactElement> = {
   book: BookIcon,
   pen: FeatherIcon,
   bolt: BoltIcon,

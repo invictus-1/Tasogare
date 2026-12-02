@@ -455,7 +455,7 @@ export interface AiState {
   history: { story: StoryAnalysis[]; focus: FocusResult[]; notes: WritingNotes[] }
   /** The job running: how far along, and past reading the parts, what it is doing. */
   running: {
-    kind: 'story' | 'focus' | 'notes'
+    kind: 'story' | 'focus' | 'notes' | 'wrapped'
     done: number
     total: number
     scope?: string
