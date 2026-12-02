@@ -17,7 +17,7 @@ import type { ModelFallback } from './fallback'
 import type { AiConfig, AiState, InsightsSummary, StoryOptions, StoryPlan, TrackedCharacter } from './insights'
 import type { JudgeInput, Judgment, JudgmentSummary, Leaderboard, Rubric } from './judge'
 import type { Library, Persona, SavedPrompt } from './library'
-import type { Wrapped } from './wrapped'
+import type { Wrapped, WrappedOpen, WrappedYear } from './wrapped'
 
 export type ProviderKind = 'anthropic' | 'openai'
 
@@ -835,8 +835,11 @@ export interface TwilightApi {
   forgetAiResult(kind: 'story' | 'focus' | 'notes', at: number): Promise<AiState>
   /** Counts a deep scan's tags again from what it read, and sorts them into categories. */
   redoTags(at: number): Promise<AiState>
-  /** The year Wrapped is open for (December's), or null the rest of the year. */
-  getWrappedYear(): Promise<number | null>
+  /** The year Wrapped is open for (December's, or null the rest of the year), and whether its banner was put away. */
+  getWrappedOpen(): Promise<WrappedOpen>
+  hideWrappedBanner(year: number): Promise<WrappedOpen>
+  /** Every year with writing in it, or a Wrapped kept, at a glance. */
+  listWrapped(): Promise<WrappedYear[]>
   getWrapped(year: number): Promise<Wrapped>
   /** Names the year's writer type with the Story analysis model, from its numbers alone. */
   wrappedWriterType(year: number): Promise<AiState>

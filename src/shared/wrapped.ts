@@ -54,7 +54,43 @@ export interface Wrapped {
   judge: { judgments: number; battles: number }
   achievements: { id: string; name: string; icon: string; at: number }[]
   writerType: WriterType | null
+  /** When the year was kept as it stood in its December; absent for one worked out now. */
+  keptAt?: number
 }
+
+/** A year at a glance, for comparing years side by side. */
+export interface WrappedYear {
+  year: number
+  words: number
+  days: number
+  longestStreak: number
+  busiestMonth: number | null
+  topGenre: string | null
+  topCharacter: string | null
+  partner: string | null
+  writerType: string | null
+  kept: boolean
+}
+
+/** What the app needs to know about Wrapped now: the year it is open for (December's), and whether its banner was put away. */
+export interface WrappedOpen {
+  year: number | null
+  bannerHidden: boolean
+}
+
+/** A year at a glance, from its Wrapped. */
+export const yearOf = (w: Wrapped): WrappedYear => ({
+  year: w.year,
+  words: w.words,
+  days: w.days,
+  longestStreak: w.longestStreak?.days ?? 0,
+  busiestMonth: w.words ? w.months.indexOf(Math.max(...w.months)) : null,
+  topGenre: w.story?.genres[0]?.name ?? null,
+  topCharacter: w.cast.top?.name ?? null,
+  partner: w.chats.models[0]?.model ?? null,
+  writerType: w.writerType?.title ?? null,
+  kept: !!w.keptAt
+})
 
 /** The year Wrapped is open for: in December, that year's; otherwise none. */
 export const wrappedYearOf = (now: Date): number | null => (now.getMonth() === 11 ? now.getFullYear() : null)

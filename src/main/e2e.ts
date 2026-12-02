@@ -2855,10 +2855,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3783,6 +3783,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.wrapped-slide'); ) await wait(50)
         out.dots = document.querySelectorAll('.wrapped-dots button').length
         out.first = document.querySelector('.wrapped-big')?.textContent ?? ''
+        out.arrowsFirst = [!!document.querySelector('.wrapped-prev'), !!document.querySelector('.wrapped-next')].join()
+        document.querySelector('.wrapped-next')?.click()
+        await wait(200)
+        out.afterNext = document.querySelector('.wrapped-slide')?.className ?? ''
+        document.querySelector('.wrapped-prev')?.click()
+        await wait(200)
+        out.afterPrev = document.querySelector('.wrapped-slide')?.className ?? ''
+        out.fx = getComputedStyle(document.querySelector('.wrapped-fx .fx-a')).animationName
         return out
       })()`)
       const slides36: string[] = []
@@ -3795,7 +3803,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       }
       const wrapEnd36 = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        const out = { last: document.querySelector('.wrapped-slide')?.className ?? '', card: document.querySelector('.wrapped-card')?.textContent ?? '' }
+        const out = { last: document.querySelector('.wrapped-slide')?.className ?? '', card: document.querySelector('.wrapped-card')?.textContent ?? '', arrowsLast: [!!document.querySelector('.wrapped-prev'), !!document.querySelector('.wrapped-next')].join() }
+        // The big letters have room below for descenders: nothing is cut off at the bottom.
+        const big = document.querySelector('.wrapped-big')
+        out.bigRoom = big ? parseFloat(getComputedStyle(big).paddingBottom) > 0 : true
         // The writer type is asked for from its slide, and shows once named.
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
         await wait(200)
@@ -3824,10 +3835,75 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         'Wrapped opens from Insights in December, goes slide by slide, names the writer type, and saves its recap card as an image',
         /Wrapped/.test(wrapOpen36.entry) && wrapOpen36.banner && wrapOpen36.first === String(year36) && slides36[0] === 'intro' && slides36.includes('words') && slides36.includes('story') &&
           slides36.includes('chats') && slides36.at(-1) === 'recap' && /recap/.test(wrapEnd36.last) && /slide-type$/.test(wrapEnd36.afterLeft) && /slide-type$/.test(wrapEnd36.afterDot) && wrapEnd36.type === 'The Lamp Keeper' && wrapEnd36.cardType === 'The Lamp Keeper' &&
-          /Saved to/.test(wrapEnd36.saved) && pngHead36 === '89504e470d0a1a0a' && wrapEnd36.closed,
+          /Saved to/.test(wrapEnd36.saved) && pngHead36 === '89504e470d0a1a0a' && wrapEnd36.closed &&
+          wrapOpen36.arrowsFirst === 'false,true' && /slide-words$/.test(wrapOpen36.afterNext) && /slide-intro$/.test(wrapOpen36.afterPrev) && wrapEnd36.arrowsLast === 'true,false' &&
+          /fx-twinkle/.test(wrapOpen36.fx) && wrapEnd36.bigRoom,
         { open: wrapOpen36, slides: slides36, end: wrapEnd36, png: pngHead36 }
       )
-      for (const theme of ['moonlit', 'contrast']) {
+      // A December's Wrapped is kept as it stood: after December it reads the same, and Settings lists it.
+      wrappedMain.setWrappedClock(() => new Date(year36, 5, 15, 12))
+      const kept36w = wrappedMain.wrappedFor(year36)
+      const years36 = wrappedMain.wrappedYears()
+      check(
+        "a December's Wrapped is kept as it stood, and every year with writing is listed to compare",
+        !!kept36w.keptAt && kept36w.words === w36.words && years36.some((y) => y.year === year36 && y.kept && y.words === w36.words && y.writerType === 'The Lamp Keeper') && wrappedMain.wrappedOpen().year === null,
+        { keptAt: kept36w.keptAt, years: years36 }
+      )
+      await reloadUi()
+      const settings36 = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        document.querySelector('[data-mode="insights"]').click()
+        await wait(300)
+        const out = { entryInJune: !!document.querySelector('.insights-wrapped'), bannerInJune: !!document.querySelector('.wrapped-banner') }
+        document.querySelector('.rail [data-rail="settings"]').click()
+        await wait(300)
+        ;[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === 'Wrapped')?.click()
+        for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.wrapped-years-table'); ) await wait(50)
+        out.years = [...document.querySelectorAll('.wrapped-years-year')].map((e) => e.textContent).join()
+        out.rows = [...document.querySelectorAll('.wrapped-years-table tbody th')].map((e) => e.textContent).join()
+        out.type = [...document.querySelectorAll('.wrapped-years-table tbody tr')].find((r) => r.textContent.startsWith('Writer type'))?.textContent ?? ''
+        return out
+      })()`)
+      await shot('e2e-wrapped-settings.png')
+      const settingsOpen36 = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        document.querySelector('.wrapped-years-open')?.click()
+        for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.wrapped-slide'); ) await wait(50)
+        const out = { open: document.querySelector('.wrapped-big')?.textContent ?? '', note: document.querySelector('.wrapped-slide .wrapped-note')?.textContent ?? '' }
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await wait(200)
+        out.closed = !document.querySelector('.wrapped')
+        return out
+      })()`)
+      check(
+        'Settings → Wrapped shows the years side by side and opens one at any time of year',
+        !settings36.entryInJune && !settings36.bannerInJune && settings36.years.split(',').includes(String(year36)) && settings36.rows.startsWith('Words,Days written,Longest run') &&
+          /The Lamp Keeper/.test(settings36.type) && settingsOpen36.open === String(year36) && settingsOpen36.closed,
+        { settings36, settingsOpen36 }
+      )
+      // In December, the dashboard's banner can be put away; the sidebar keeps its entry.
+      wrappedMain.setWrappedClock(() => new Date(year36, 11, 15, 12))
+      await reloadUi()
+      const banner36 = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        document.querySelector('[data-mode="insights"]').click()
+        await wait(300)
+        ;[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith('Dashboard'))?.click()
+        await wait(300)
+        const out = { before: !!document.querySelector('.wrapped-banner') }
+        document.querySelector('.wrapped-banner-hide')?.click()
+        for (let end = Date.now() + 2000; Date.now() < end && document.querySelector('.wrapped-banner'); ) await wait(50)
+        out.after = !!document.querySelector('.wrapped-banner')
+        out.entry = !!document.querySelector('.insights-wrapped')
+        return out
+      })()`)
+      check(
+        "the dashboard's Wrapped banner can be put away for the year, and the sidebar keeps its entry",
+        banner36.before && !banner36.after && banner36.entry && wrappedMain.wrappedOpen().bannerHidden,
+        banner36
+      )
+      db.kvDelete(`wrapped.bannerHidden.${year36}`)
+      for (const theme of ['moonlit', 'contrast', 'ember', 'synthwave', 'aurora']) {
         await win.webContents.executeJavaScript(`(async () => {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms))
           document.documentElement.dataset.theme = '${theme}'
@@ -3846,6 +3922,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await win.webContents.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
       }
       db.kvDelete(wrappedMain.writerTypeKey(year36))
+      db.kvDelete(`wrapped.kept.${year36}`)
       wrappedMain.setWrappedClock(() => new Date(year36, 5, 15, 12))
       await reloadUi()
 

@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.1
+
+- **Past Wrapped, any time:** Settings → Wrapped shows every year with writing in it side by side (words, days, longest run, busiest month, top genre and character, writing partner, writer type), and opens any of them again at any time of year. Each December's Wrapped is kept as it stood, so a year reads the same later as your manuscript moves on.
+- **Arrows, and a little motion:** Wrapped has arrows on each side for going back and on, and a quiet background in your theme's own manner: twinkling stars, rising embers for Ember and Campfire, an aurora for Aurora, a grid to the horizon for Synthwave, scanlines for Phosphor, drifting motes for Moonlit paper, and none in High contrast or with reduced motion.
+- **Fixes:** the big letters have room below them, so a "y" or "g" is no longer cut off. The dashboard's Wrapped banner sits in a row and can be put away for the year; the sidebar keeps its entry all December.
+
 ## 2.1.0
 
 - **Wrapped:** each December, Insights has your year in writing, told a slide at a time over your theme's own sky: the words you wrote (and about how many novels' worth), the days you showed up, your longest run and biggest day, your busiest month and the hour you write most, your most written character and the pair who shared the most scenes, your signature word, your genres, tags and themes, your favourite writing partner among the models and what the chats came to, the achievements you unlocked, and your writer type. It opens from the Insights sidebar or the dashboard, goes on with a click or the arrow keys, and closes with Esc.

@@ -7,7 +7,7 @@ import { ACHIEVEMENTS } from '@shared/insights'
 import { THIS_PC } from '@shared/localModels'
 import { costOf } from '@shared/pricing'
 import type { Usage } from '@shared/types'
-import { longestStreak, monthsOf, wrappedYearOf, type Wrapped, type WrappedModel, type WriterType, type WrittenDay } from '@shared/wrapped'
+import { longestStreak, monthsOf, wrappedYearOf, yearOf, type Wrapped, type WrappedOpen, type WrappedYear, type WrappedModel, type WriterType, type WrittenDay } from '@shared/wrapped'
 import { listBattles } from './battle'
 import * as db from './db'
 import { summary } from './insights'
@@ -36,8 +36,52 @@ const wordsIn = (text: string): number => {
   return n
 }
 
-/** A year of writing in Tasogare. */
+/** A year's Wrapped as it stood in its December. */
+const keptKey = (year: number): string => `wrapped.kept.${year}`
+/** Whether a year's banner on the dashboard was put away. */
+const bannerKey = (year: number): string => `wrapped.bannerHidden.${year}`
+
+/**
+ * A year's Wrapped. In its own December it is worked out from what is kept now, and kept as it
+ * stands, so the year reads the same later even as the manuscript (its cast, its style) moves on;
+ * a past year shows what was kept then, or, never opened in its December, is worked out now.
+ */
 export function wrappedFor(year: number): Wrapped {
+  const writerType = db.kvGet<WriterType>(writerTypeKey(year)) ?? null
+  if (openYear() !== year) {
+    const kept = db.kvGet<Wrapped>(keptKey(year))
+    if (kept) return { ...kept, writerType: writerType ?? kept.writerType }
+    return workOut(year)
+  }
+  const w = workOut(year)
+  db.kvSet(keptKey(year), { ...w, keptAt: Date.now() })
+  return w
+}
+
+/** Every year with writing in it, or a Wrapped kept, newest first, at a glance. */
+export function wrappedYears(): WrappedYear[] {
+  const written = (db.handle().prepare("SELECT DISTINCT substr(day, 1, 4) AS y FROM writing_days WHERE written > 0").all() as { y: string }[]).map((r) => Number(r.y))
+  const kept = db.kvKeys('wrapped.kept.').map((k) => Number(k.slice('wrapped.kept.'.length)))
+  return [...new Set([...written, ...kept])]
+    .filter((y) => Number.isInteger(y) && y > 1990)
+    .sort((a, b) => b - a)
+    .map((y) => yearOf(wrappedFor(y)))
+}
+
+/** The year Wrapped is open for, and whether its banner was put away. */
+export function wrappedOpen(): WrappedOpen {
+  const year = openYear()
+  return { year, bannerHidden: year !== null && !!db.kvGet<boolean>(bannerKey(year)) }
+}
+
+/** Puts a year's banner on the dashboard away; the sidebar keeps its entry. */
+export function hideWrappedBanner(year: number): WrappedOpen {
+  db.kvSet(bannerKey(year), true)
+  return wrappedOpen()
+}
+
+/** A year of writing in Tasogare, worked out from what is kept now. */
+function workOut(year: number): Wrapped {
   const h = db.handle()
   const days = h.prepare('SELECT day, written, removed FROM writing_days WHERE day >= ? AND day <= ?').all(`${year}-01-01`, `${year}-12-31`) as WrittenDay[]
   const best = days.reduce<WrittenDay | null>((b, d) => (d.written > (b?.written ?? 0) ? d : b), null)

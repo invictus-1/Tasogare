@@ -295,14 +295,25 @@ function Additions({ list }: { list: WordAddition[] }) {
 /** In December, the year's Wrapped waits at the top of the dashboard. */
 function WrappedBanner() {
   const year = useInsights((st) => st.wrappedYear)
-  if (!year) return null
+  const hidden = useInsights((st) => st.wrappedBannerHidden)
+  if (!year || hidden) return null
   return (
-    <button className="ins-card wrapped-banner" onClick={() => useInsights.getState().setWrappedOpen(true)}>
-      <SparkIcon size={18} />
-      <span>
-        <b>Your {year} Wrapped is ready.</b> Your year in writing, a slide at a time.
-      </span>
-    </button>
+    <div className="wrapped-banner">
+      <button className="wrapped-banner-open" onClick={() => useInsights.getState().showWrapped(year)}>
+        <SparkIcon size={18} />
+        <span>
+          <b>Your {year} Wrapped is ready.</b> Your year in writing, a slide at a time.
+        </span>
+      </button>
+      <button
+        className="tw-btn tw-btn-ghost tw-btn-icon wrapped-banner-hide"
+        aria-label="Put away"
+        title="Put this away. Wrapped stays in the Insights sidebar all December, and in Settings → Wrapped after."
+        onClick={() => useInsights.getState().hideWrappedBanner()}
+      >
+        <CloseIcon size={14} />
+      </button>
+    </div>
   )
 }
 

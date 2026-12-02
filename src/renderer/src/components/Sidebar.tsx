@@ -56,7 +56,7 @@ function InsightsNav() {
   return (
     <>
       {wrappedYear && (
-        <button className="insights-wrapped" onClick={() => useInsights.getState().setWrappedOpen(true)}>
+        <button className="insights-wrapped" onClick={() => useInsights.getState().showWrapped(wrappedYear)}>
           <SparkIcon />
           <span>Your {wrappedYear} Wrapped</span>
         </button>

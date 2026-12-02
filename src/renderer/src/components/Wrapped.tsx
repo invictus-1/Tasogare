@@ -4,7 +4,7 @@ import { formatCost } from '@shared/pricing'
 import { NOVEL_WORDS, type Wrapped } from '@shared/wrapped'
 import { useInsights } from '../insightsStore'
 import { modelName, useStore } from '../store'
-import { CloseIcon, SparkIcon, TrophyIcon } from './Icons'
+import { ChevronRight, CloseIcon, SparkIcon, TrophyIcon } from './Icons'
 import { ACH_ICONS } from './InsightsView'
 
 // Wrapped: a year of writing told a slide at a time, over the theme's own sky, each December. The
@@ -101,6 +101,9 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
           <p className="wrapped-kicker">Tasogare Wrapped</p>
           <p className="wrapped-big">{w.year}</p>
           <p className="wrapped-line">Your year in writing, a slide at a time.</p>
+          {w.keptAt && w.year !== new Date().getFullYear() && (
+            <p className="wrapped-note">As it stood in {new Date(w.keptAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}.</p>
+          )}
           <p className="wrapped-hint">Click, or press →, to go on</p>
         </>
       )
@@ -407,9 +410,25 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
   const slide = slides[Math.min(at, last)]
   return (
     <div className="wrapped" role="dialog" aria-modal="true" aria-label={`Wrapped ${year}`}>
+      {/* A little motion in the theme's own manner behind the slides: stars, embers, an aurora, a grid. */}
+      <div className="wrapped-fx" aria-hidden="true">
+        <i className="fx-a" />
+        <i className="fx-b" />
+        <i className="fx-c" />
+      </div>
       <button className="tw-btn tw-btn-ghost tw-btn-icon wrapped-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
         <CloseIcon />
       </button>
+      {w && at > 0 && (
+        <button className="wrapped-arrow wrapped-prev" aria-label="Previous slide" title="Previous (←)" onClick={() => go(at - 1)}>
+          <ChevronRight size={28} />
+        </button>
+      )}
+      {w && at < last && (
+        <button className="wrapped-arrow wrapped-next" aria-label="Next slide" title="Next (→)" onClick={() => go(at + 1)}>
+          <ChevronRight size={28} />
+        </button>
+      )}
       {!w ? (
         <p className="wrapped-line wrapped-loading">Adding up your year…</p>
       ) : (

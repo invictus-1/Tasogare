@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.1 · December 2026
+- [x] **Past Wrapped** · Settings — every year side by side, each opened again at any time, kept as it stood in its December
+- [x] **Wrapped arrows and motion** · Insights — arrows on each side, and a quiet background in each theme's own manner
+
 ### 2.1.0 · December 2026
 - [x] **Wrapped** · Insights — your year in writing each December, a slide at a time: words, days, months, cast, style, story, chats, achievements and your writer type, with a recap card saved as an image
 - [x] **Time left** · Insights — how long a step has taken, and about how long is left at the pace so far
