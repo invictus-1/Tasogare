@@ -799,7 +799,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     return () => {
       live = false
     }
-  }, [chosenKey, skip.size, own, ai.config.modelId, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, ai.config.tagNote, ai.config.modelSettings?.[modelKey(ai.config.providerId, ai.config.modelId)]?.maxTokens, ai.running === null, s.scannedAt])
+  }, [chosenKey, skip.size, own, ai.config.providerId, ai.config.modelId, ai.config.parallel, ai.config.chunkSize, ai.config.chunkUnit, ai.config.tagStyle, ai.config.tagNote, ai.config.modelSettings?.[modelKey(ai.config.providerId, ai.config.modelId)]?.maxTokens, ai.running === null, s.scannedAt])
 
   const saveConfig = (patch: Partial<AiState['config']>): void =>
     void window.twilight.setAiConfig({ ...ai.config, ...patch }).then((state) => useInsights.setState({ ai: state }))
@@ -949,7 +949,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
         <p className="field-note">
           Quick sample: one call reading {quick ? `${quick.words > 25000 ? 'about 25,000 words of excerpts' : `all ${quick.words.toLocaleString()} words`}` : '…'}, {cost(quick)}. Deep scan:{' '}
           {deep ? `${deep.calls} call${deep.calls === 1 ? '' : 's'} over ${deep.words.toLocaleString()} words in chunks of about ${chunkSize.toLocaleString()} ${chunkUnit}` : '…'}
-          {deep && deep.cached > 0 ? ` (${deep.cached} parts already read, never billed twice)` : ''}, {cost(deep)}, {ai.config.parallel} at a time; the same model writes the final themes. A part a
+          {deep && deep.cached > 0 ? ` (${deep.cached} parts already read, never billed twice)` : ''}, {cost(deep)}, {ai.config.parallel} at a time; the same model writes the final themes{deep?.tagCalls ? `, then makes up to ${deep.tagCalls} smaller calls to tidy the tags` : ''}. A part a
           model will not read is set aside, and the rest is still analysed.{note.trim() ? ' Your note goes with what is read in this run.' : ''}
         </p>
         {tooBig && fit?.context && (
@@ -973,7 +973,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
         onForget={(at) => forget('story', at)}
         describe={(r) => `${r.mode === 'deep' ? 'deep scan' : 'quick sample'} · ${covers(r)}`}
       />
-      {result ? <StoryResult r={result} onChoose={fromResult} /> : !busy && <div className="ins-empty">No analysis yet. A quick sample is a good start.</div>}
+      {result ? <StoryResult key={result.at} r={result} onChoose={fromResult} /> : !busy && <div className="ins-empty">No analysis yet. A quick sample is a good start.</div>}
     </>
   )
 }

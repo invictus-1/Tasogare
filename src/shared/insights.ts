@@ -472,6 +472,8 @@ export interface StoryEstimate {
   cached: number
   words: number
   costUsd: number | null
+  /** At most how many more calls tidying a deep scan's tags makes: combining, sorting each, arranging. */
+  tagCalls?: number
 }
 
 /** A stretch of time in words: "40 s", "3 min 20 s", "25 min", "1 h 10 min". */

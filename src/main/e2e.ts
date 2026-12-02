@@ -668,6 +668,9 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
         // An answer that needs more room than a chunk's usual: short of it, it stops at the limit.
         reply = '{"breakdown": {"Drama": 5'
         cutReply = true
+      } else if (system.startsWith('You classify one passage') && lastUser.includes('EMPTYREPLY')) {
+        // An empty answer that didn't stop at the limit: more like a filter than running out.
+        reply = ''
       } else if (system.startsWith('You classify one passage') && lastUser.includes('MANYKINDS')) {
         // A passage with a tag of many kinds, for sorting into categories.
         reply = JSON.stringify({ breakdown: { Drama: 100 }, genres: ['Drama'], tags: [{ name: 'Character', sub: ['Mother', 'Father', 'Sister', 'Old rival', 'New rival', 'Bully'] }], themes: ['Family'], summary: 'A family gathers.' })
@@ -3057,7 +3060,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // chosen files and what a model will not read; reports; and the Ultraviolet theme.
       insightsAi.setConfig({ providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 4 })
       const est1 = await insightsAi.estimate('deep')
-      check('deep scan estimate counts chunks plus the closing call', est1.calls >= 3 && est1.cached === 0 && est1.words > 100000, est1)
+      check('deep scan estimate counts chunks plus the closing call, and the calls tidying the tags may make', est1.calls >= 3 && est1.cached === 0 && est1.words > 100000 && est1.tagCalls === 43, est1)
       const beforeDeep = log.length
       let aiState = await insightsAi.runStory('deep')
       const deep = aiState.story['']
@@ -3303,9 +3306,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const badArrange35 = await insightsAi.arrangeTags(grouped35.tags, async () => ({ answer: 'no' })).then(() => 'kept', (err: Error) => err.message)
       // An answer that ran out at the output limit while sorting is asked again with four times the room.
       const rooms35: number[] = []
-      await insightsAi.groupTags(tidyChunks35, async (system, _list, max) => {
+      await insightsAi.groupTags(tidyChunks35, async (system, _list, max, scale) => {
         if (!system.startsWith('You sort')) return { tags: [] }
-        rooms35.push(max)
+        rooms35.push(max * (scale ?? 1))
         if (rooms35.length === 1) throw insightsAi.outOfRoom()
         return { groups: [{ name: 'All', types: ['Stoic', 'Hero', 'Mentor', 'Rival', 'Sibling Bond', 'Husband and Wife'] }] }
       }, 50_000)
@@ -3433,7 +3436,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // at a time; when the room is set in the model's settings, the part is set aside saying so.
       await docs.writeDoc(spare34, `${spareText34}\n\nROOMY The keeper wrote a very long letter.\n`)
       await docs.writeDoc(big.path, bigText)
-      await docs.writeDoc(hard34, hardText34)
+      await docs.writeDoc(hard34, `${hardText34}\n\nEMPTYREPLY The page was left blank.\n`)
       const roomCfg34 = { providerId: 'mock', modelId: 'mock-a', effort: null, parallel: 1 }
       insightsAi.setConfig({ ...roomCfg34, modelSettings: { 'mock:mock-a': { maxTokens: 2000 } } })
       before34 = log.length
@@ -3444,12 +3447,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       before34 = log.length
       aiState = await insightsAi.runStory('deep')
       const roomy34 = log.slice(before34).filter((e) => JSON.stringify(e.messages).includes('ROOMY'))
+      const empty34 = log.slice(before34).filter((e) => JSON.stringify(e.messages).includes('EMPTYREPLY'))
       const roomyFile34 = aiState.history.story[0]?.files?.find((x) => x.path === spare34)
       check(
-        'an answer that ran out of room is read again with more room, and says so when it still runs out',
-        !aiState.error && roomy34.length === 2 && Number(roomy34[0].body.max_tokens) === 3000 && Number(roomy34[1].body.max_tokens) === 12000 && roomyFile34?.read === roomyFile34?.words &&
-          capped34.length === 2 && capped34.every((e) => Number(e.body.max_tokens) === 2000) && /ran out of room for its answer\. Raise Max output tokens/.test(cappedFile34?.error ?? ''),
-        { error: aiState.error, calls: roomy34.map((e) => e.body.max_tokens), capped: capped34.map((e) => e.body.max_tokens), cappedError: cappedFile34?.error, file: roomyFile34 }
+        'an answer that ran out of room is read again with more room (four times the room set, too), and says so when it still runs out; an empty answer is not read again',
+        !aiState.error && empty34.length === 1 && roomy34.length === 2 && Number(roomy34[0].body.max_tokens) === 3000 && Number(roomy34[1].body.max_tokens) === 12000 && roomyFile34?.read === roomyFile34?.words &&
+          capped34.length === 2 && Number(capped34[0].body.max_tokens) === 2000 && Number(capped34[1].body.max_tokens) === 8000 && /ran out of room for its answer\. Raise Max output tokens/.test(cappedFile34?.error ?? ''),
+        { error: aiState.error, empty: empty34.length, calls: roomy34.map((e) => e.body.max_tokens), capped: capped34.map((e) => e.body.max_tokens), cappedError: cappedFile34?.error, file: roomyFile34 }
       )
       insightsAi.setConfig({ ...roomCfg34, parallel: 4 })
       // A tag of many kinds is sorted into categories during the scan, by a call of its own; Redo tags

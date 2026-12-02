@@ -249,8 +249,8 @@ export const outOfRoom = (): Error => new Unreadable('The model ran out of room 
 export const passing = (err: unknown): boolean =>
   !(err instanceof Unreadable) && /terminated|fetch failed|ECONNRESET|socket hang up|timed? ?out|rate.?limit|too many requests|overloaded|\b(429|500|502|503|504)\b/i.test(reasonOf(err))
 
-/** Room for a chunk's answer when it is read again after running out: four times the usual. */
-const CHUNK_RETRY_ANSWER = CHUNK_ANSWER * 4
+/** How many times the usual room an answer is given when asked again after running out. */
+const RETRY_SCALE = 4
 
 /** What a call on a model on this PC says when llama.cpp isn't running. */
 const ENGINE_OFF = "llama.cpp isn't running. Start it in Settings → Models on this PC, then try again."
@@ -284,7 +284,19 @@ async function generateOn(provider: ReturnType<typeof getProvider>, providerId: 
   return result
 }
 
-async function call(system: string, user: string, maxTokens: number, signal: AbortSignal): Promise<CallResult> {
+/** Asks once more with more room when the answer ran out at the output limit. */
+const callRoomy = (system: string, user: string, maxTokens: number, signal: AbortSignal): Promise<CallResult> =>
+  call(system, user, maxTokens, signal).catch((err: unknown) => {
+    if (!(err instanceof Unreadable) || !err.full || signal.aborted) throw err
+    return call(system, user, maxTokens, signal, RETRY_SCALE)
+  })
+
+/**
+ * Asks the model. `scale` asks for that many times the usual room for the answer (the room set in
+ * this model's settings, or the call's own), up to 32,000 tokens or the room set if that is more:
+ * a retry after an answer ran out at the limit has to be given more than the limit it ran out at.
+ */
+async function call(system: string, user: string, maxTokens: number, signal: AbortSignal, scale = 1): Promise<CallResult> {
   const cfg = config()
   const provider = getProvider(cfg.providerId)
   const options = modelOptions(cfg.providerId, cfg.modelId)
@@ -296,7 +308,7 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
     modelId: cfg.modelId,
     systemPrompt: '',
     effort: cfg.effort,
-    maxTokens: own.maxTokens ?? maxTokens,
+    maxTokens: scale > 1 ? Math.min(Math.max(own.maxTokens ?? maxTokens, 32_000), (own.maxTokens ?? maxTokens) * scale) : (own.maxTokens ?? maxTokens),
     messageLimit: null,
     temperature: own.temperature ?? null,
     extraParams: own.extraParams ?? '',
@@ -339,7 +351,9 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
         true,
         true
       )
-    throw new Unreadable("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.", !said || said.includes('{'))
+    // JSON begun and never finished ran out of room; an empty answer that didn't run out at the
+    // limit is more like a refusal or a filter, and isn't paid for again.
+    throw new Unreadable("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.", said.includes('{'))
   }
   const local = provider.kind === 'openai' && /localhost|127\.0\.0\.1/.test(provider.baseUrl ?? '')
   return { json, costUsd: costOf(result.modelId, result.usage, local), model: result.modelId }
@@ -688,7 +702,7 @@ export async function plan(files: string[] | null = null, opts: StoryOptions = {
   return {
     files: states,
     quick: price(1, 0, words, Math.min(words, SAMPLE_EXCERPTS * EXCERPT_WORDS)),
-    deep: price(parts - cached + 1, cached, words, sendWords),
+    deep: { ...price(parts - cached + 1, cached, words, sendWords), tagCalls: clampTags(cfg.tagCount) + 3 },
     fit: await (async () => {
       const context = await contextFor(cfg)
       return { context, largest, fits: context ? chunkWordsFor(context, answer) : 0, shared: cfg.providerId === THIS_PC ? cfg.parallel : 1 }
@@ -831,7 +845,7 @@ const roomier =
       return await ask(system, user, maxTokens)
     } catch (err) {
       if (!(err instanceof Unreadable) || !err.full || signal?.aborted) throw err
-      return ask(system, user, Math.min(32_000, maxTokens * 4))
+      return ask(system, user, maxTokens, 4)
     }
   }
 
@@ -861,7 +875,7 @@ interface SortOptions {
 }
 
 /** Asks the model: the rules, what to work on, and room for the answer. */
-type Ask = (system: string, user: string, maxTokens: number) => Promise<unknown>
+type Ask = (system: string, user: string, maxTokens: number, scale?: number) => Promise<unknown>
 
 /** Every chunk's tags with their names (and their subtags' names) changed as `rename` says. */
 const renamed = (perChunk: ChunkTags[], tag: (name: string) => string, sub: (tag: string, name: string) => string = (_, s) => s): ChunkTags[] =>
@@ -934,6 +948,7 @@ async function combineTags(
         for (const [key, name] of await combineOnce(batch, ask, note)) into.set(key, name)
       } catch (err) {
         if (opts.signal?.aborted) break
+        if (err instanceof EngineOff) throw err
         failed++
         error ??= reasonOf(err)
       }
@@ -959,6 +974,7 @@ async function combineTags(
       last = await combineOnce([...broad.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_BATCH * 2), ask, note)
     } catch (err) {
       if (opts.signal?.aborted) throw new Error('Stopped.')
+      if (err instanceof EngineOff) throw err
       error ??= reasonOf(err)
     }
   }
@@ -994,6 +1010,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
     combineError = combined.error
   } catch (err) {
     if (opts.signal?.aborted) throw new Error('Stopped.')
+    if (err instanceof EngineOff) throw err
     combineError = reasonOf(err)
   }
   const tree = tallyTags(perChunk)
@@ -1053,6 +1070,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
         await sortOne(tag)
       } catch (err) {
         if (opts.signal?.aborted) break
+        if (err instanceof EngineOff) throw err
         unsorted.push(spelling(tag))
         reason ??= reasonOf(err)
       }
@@ -1091,6 +1109,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
     sections = await arrangeTags(done2, ask, opts.note?.trim() ?? '')
   } catch (err) {
     if (opts.signal?.aborted) throw new Error('Stopped.')
+    if (err instanceof EngineOff) throw err
     arrangeError = reasonOf(err)
   }
   return { tags: done2, unsorted, reason, combineError, sections, arrangeError }
@@ -1175,7 +1194,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const picked = Array.from({ length: Math.min(SAMPLE_EXCERPTS, all.length) }, (_, i) => all[Math.floor(i * step)])
       progress(0, 1)
       const user = withNote(note, picked.map((p, i) => `<excerpt n="${i + 1}" from="${p.path}">\n${p.text}\n</excerpt>`).join('\n\n'))
-      const r = await call(QUICK_RULES, user, 8000, signal)
+      const r = await callRoomy(QUICK_RULES, user, 8000, signal)
       addCost(r.costUsd)
       const j = r.json as Record<string, unknown>
       const genres = asRecord(j.genres)
@@ -1207,10 +1226,13 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       let fatal: unknown = null
       progress(done, total)
       // The room for each answer: once one runs out at the output limit, the rest get more.
-      let answerRoom = CHUNK_ANSWER
-      const readPart = async (i: number, answer = answerRoom): Promise<void> => {
+      let answerScale = 1
+      // The room each part was read with, so one that ran out with the most room isn't read again.
+      const readScale = new Map<number, number>()
+      const readPart = async (i: number, scale = answerScale): Promise<void> => {
         const p = parts[i]
-        const out = await call(chunkRules(reading), withNote(note, p.text), answer, signal)
+        readScale.set(i, scale)
+        const out = await call(chunkRules(reading), withNote(note, p.text), CHUNK_ANSWER, signal, scale)
         calls++
         addCost(out.costUsd)
         const j = out.json as Record<string, unknown>
@@ -1235,7 +1257,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
             // the model's name) does the scan end, rather than fail every part in turn.
             failed.set(i, reasonOf(err))
             why.set(i, err)
-            if (err instanceof Unreadable && err.full) answerRoom = CHUNK_RETRY_ANSWER
+            if (err instanceof Unreadable && err.full) answerScale = RETRY_SCALE
             if ((!calls && failed.size >= Math.max(3, cfg.parallel) && !aboutTheText(err)) || err instanceof EngineOff) fatal = err
           }
           progress(++done, total)
@@ -1248,15 +1270,18 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       // the room for the answer: calls at once share a model's context on this PC, and a model that
       // thinks first can spend the whole answer on thinking. A part whose call failed on the way
       // (the connection dropped, the provider was busy) is tried once more too.
-      const again = [...failed.keys()].filter((i) => shortOfRoom(why.get(i)) || passing(why.get(i)))
+      const ranOut = (i: number): boolean => why.get(i) instanceof Unreadable && (why.get(i) as Unreadable).full
+      const again = [...failed.keys()].filter((i) => (ranOut(i) ? (readScale.get(i) ?? 1) < RETRY_SCALE : shortOfRoom(why.get(i)) || passing(why.get(i))))
       total += again.length
       stage(again.length ? `Reading again the ${again.length} ${again.length === 1 ? 'part' : 'parts'} that didn't finish` : undefined)
       progress(done, total)
       for (const i of again) {
         try {
-          await readPart(i, shortOfRoom(why.get(i)) ? CHUNK_RETRY_ANSWER : CHUNK_ANSWER)
+          await readPart(i, ranOut(i) ? RETRY_SCALE : 1)
         } catch (err) {
           if (signal.aborted) throw new Error('Stopped.')
+          // llama.cpp gone: the run stops, rather than writing that down as why each part failed.
+          if (err instanceof EngineOff) throw err
           failed.set(i, reasonOf(err))
         }
         progress(++done, total)
@@ -1302,15 +1327,15 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         (noteLines.length ? `The author's notes:\n${noteLines.join('\n')}\n\n` : '') +
         `Chunk summaries, in reading order${spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : ''}:\n${spread.text}`
       stage('Writing the themes')
-      const fin = await call(THEME_RULES, user, 6000, signal)
+      const fin = await callRoomy(THEME_RULES, user, 6000, signal)
       calls++
       addCost(fin.costUsd)
       const j = fin.json as Record<string, unknown>
       // Then each tag is sorted into categories; one that can't be stays one level deep.
       const sorted = await groupTags(
         read.map((x) => x.r.tags),
-        async (rules, list, answer) => {
-          const out = await call(rules, list, answer, signal)
+        async (rules, list, answer, scale) => {
+          const out = await call(rules, list, answer, signal, scale)
           calls++
           addCost(out.costUsd)
           return out.json
@@ -1382,8 +1407,8 @@ export function arrangeResult(at: number): Promise<AiState> {
     stage('Putting the tags into sections')
     const sections = await arrangeTags(
       old.tags,
-      roomier(async (rules, list, answer) => {
-        const out = await call(rules, list, answer, signal)
+      roomier(async (rules, list, answer, scale) => {
+        const out = await call(rules, list, answer, signal, scale)
         calls++
         cost = cost === null || out.costUsd === null ? null : cost + out.costUsd
         return out.json
@@ -1422,10 +1447,18 @@ export function redoTags(at: number): Promise<AiState> {
     const h = history()
     const old = h.story.find((r) => r.at === at)
     if (!old || old.mode !== 'deep') throw new Error('Only a deep scan has tags to count again.')
-    const { texts } = await sources(old.files ? old.files.map((f) => f.path) : null)
-    const size = old.chunk ? chunkWordsOf({ chunkSize: old.chunk.size, chunkUnit: old.chunk.unit }) : chunkWordsOf(cfg)
+    // A result from before files were kept covers its one document, or the folder; one from before
+    // chunk sizes could be set read in the size there was then.
+    const { texts } = await sources(old.files ? old.files.map((f) => f.path) : old.scope && old.scope !== 'selection' ? [old.scope] : null)
+    const size = old.chunk ? chunkWordsOf({ chunkSize: old.chunk.size, chunkUnit: old.chunk.unit }) : CHUNK_DEFAULT_WORDS
     const have = readers()
+    // The reads the scan was made from come first: the models that read its files, then any other.
+    const scanModels = [...new Set((old.files ?? []).flatMap((f) => f.models))]
     const perChunk = partsOf(texts, size).flatMap((p) => {
+      for (const m of scanModels) {
+        const own = readOf(p.hash, m, true, have, readingOf(old))
+        if (own) return [own.r.tags]
+      }
       const got = readOf(p.hash, cfg.modelId, false, have, readingOf(old))
       return got ? [got.r.tags] : []
     })
@@ -1434,8 +1467,8 @@ export function redoTags(at: number): Promise<AiState> {
     let cost: number | null = 0
     const sorted = await groupTags(
       perChunk,
-      async (rules, list, answer) => {
-        const out = await call(rules, list, answer, signal)
+      async (rules, list, answer, scale) => {
+        const out = await call(rules, list, answer, signal, scale)
         calls++
         cost = cost === null || out.costUsd === null ? null : cost + out.costUsd
         return out.json
