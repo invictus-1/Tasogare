@@ -62,7 +62,7 @@ import * as battle from './battle'
 import * as insightsAi from './insightsAi'
 import * as reports from './reports'
 import { joinTurns, passageOf, sideCut, sideWriting, tallyBattle, type BattleSetup, type BattleView } from '@shared/battle'
-import { ACHIEVEMENTS, analyzeText, crowdedAt, overallStory } from '@shared/insights'
+import { ACHIEVEMENTS, analyzeText, crowdedAt, overallStory, spanOf, timingOf } from '@shared/insights'
 import type { StoryAnalysis } from '@shared/insights'
 import { chineseNumber, storyOrder } from '@shared/order'
 import type { Usage, UsageRange, UsageTotals } from '@shared/types'
@@ -2973,7 +2973,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         page('Heatmap'); await wait(300)
         out.heatCells = document.querySelectorAll('.heatmap-cell.l4, .heatmap-cell.l3, .heatmap-cell.l2, .heatmap-cell.l1').length - 4
         await hover(document.querySelector('.heatmap-grid .heatmap-cell.l4, .heatmap-grid .heatmap-cell.l3, .heatmap-grid .heatmap-cell.l2, .heatmap-grid .heatmap-cell.l1'))
-        out.heatTip = tipText()
+        // The day's own label: a real cursor resting over the window can raise another chart's too.
+        out.heatTip = [...document.querySelectorAll('.chart-tip')].map((t) => [...t.querySelectorAll('span')].map((e) => e.textContent)).find((x) => /day, /.test(x[0] ?? '')) ?? []
         await leave(document.querySelector('.heatmap-grid .heatmap-cell'))
         page('Word analysis'); await wait(300)
         out.topWords = document.querySelectorAll('.word-bars li').length
@@ -3256,6 +3257,42 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         untidied35.combineError === 'The model ran out of room.' && untidied35.tags.some((t) => t.name === 'Family Dynamics') && !!untidied35.tags.find((t) => t.name === 'Character')?.groups,
         { combineError: untidied35.combineError, tags: untidied35.tags.map((t) => t.name) }
       )
+      // A long list of tags is combined a batch at a time, then the batches' broad tags once more,
+      // so the same idea named in two batches becomes one.
+      const many35 = Array.from({ length: 130 }, (_, i) => Array.from({ length: 1 + (i % 3) }, () => [{ name: `Kind ${i}`, sub: [] }])).flat()
+      const tidyCalls35: string[] = []
+      const batched35 = await insightsAi.groupTags(
+        many35,
+        async (system, list) => {
+          if (!system.startsWith('You tidy')) return { tags: [] }
+          tidyCalls35.push(list)
+          const names = list.split('\n').map((l) => l.replace(/ \(\d+\)$/, ''))
+          // The last call joins the batches: it is given their broad tags, most common first, and
+          // leaves the last one out.
+          if (names.every((n) => n.startsWith('Batch'))) return { tags: [{ name: 'Everything', includes: names.slice(0, -1) }] }
+          return { tags: [{ name: `Batch ${Math.min(...names.map((n) => Number(n.split(' ')[1])))}`, includes: names }] }
+        },
+        50_000,
+        { parallel: 2, kept: 100 }
+      )
+      check(
+        'a long list of tags is combined a batch at a time, then the batches joined',
+        tidyCalls35.length === 4 && tidyCalls35.slice(0, 3).every((l) => l.split('\n').length <= 60) && /^Batch /m.test(tidyCalls35[3]) &&
+          batched35.tags.length === 2 && batched35.tags[0].name === 'Everything' && /^Batch \d+$/.test(batched35.tags[1].name) &&
+          (batched35.tags[0].chunks ?? 0) + (batched35.tags[1].chunks ?? 0) === many35.length &&
+          tidyCalls35[3].trim().endsWith(`${batched35.tags[1].name} (${batched35.tags[1].chunks})`) && !batched35.combineError,
+        { calls: tidyCalls35.map((l) => l.split('\n').length), last: tidyCalls35[3]?.slice(0, 60), tags: batched35.tags.map((t) => [t.name, t.chunks]), error: batched35.combineError }
+      )
+      // How long a stage has taken, and once a few calls are done, about how long the rest will take.
+      const t0 = 1_000_000
+      check(
+        'the progress line says how long a stage has taken, and about how long is left once a few calls are done',
+        spanOf(40_000) === '40 s' && spanOf(200_000) === '3 min 20 s' && spanOf(25 * 60_000) === '25 min' && spanOf(70 * 60_000) === '1 h 10 min' &&
+          timingOf({ kind: 'story', done: 10, total: 100, since: t0, from: 8 }, t0 + 60_000) === '1 min so far' &&
+          timingOf({ kind: 'story', done: 12, total: 100, since: t0, from: 8 }, t0 + 60_000) === 'about 22 min left' &&
+          timingOf({ kind: 'story', done: 0, total: 1, since: t0 }, t0 + 2_000) === '' && timingOf({ kind: 'story', done: 0, total: 1 }, t0) === '',
+        [timingOf({ kind: 'story', done: 10, total: 100, since: t0, from: 8 }, t0 + 60_000), timingOf({ kind: 'story', done: 12, total: 100, since: t0, from: 8 }, t0 + 60_000)]
+      )
       // Tags put into sections by one call: only tags given, each once, in their own order; the rest in Other.
       let arrangeAsked35 = ''
       const arranged35 = await insightsAi.arrangeTags(grouped35.tags, async (system, list) => {
@@ -3443,6 +3480,17 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const quickAt34 = aiState.history.story.find((r) => r.mode === 'quick')?.at
       aiState = quickAt34 ? await insightsAi.redoTags(quickAt34) : aiState
       check('Redo tags is only for a deep scan', /Only a deep scan/.test(aiState.error ?? ''), aiState.error)
+      const offCfg34 = insightsAi.state().config
+      insightsAi.setConfig({ ...offCfg34, providerId: 'thispc', modelId: 'some-model' })
+      before34 = log.length
+      aiState = await insightsAi.runStory('deep')
+      const offError34 = aiState.error
+      insightsAi.setConfig(offCfg34)
+      check(
+        "a run on a model on this PC says plainly when llama.cpp isn't running, before any call",
+        /^llama\.cpp isn't running\. Start it in Settings → Models on this PC/.test(offError34 ?? '') && log.length === before34,
+        offError34
+      )
       // A tag style is a reading of its own: a new style reads every part again and keeps the
       // standard reads, so going back reads nothing; the result says its style.
       const styleCfg34 = insightsAi.state().config

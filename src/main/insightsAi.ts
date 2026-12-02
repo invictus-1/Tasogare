@@ -26,7 +26,7 @@ import { emitInsights, summary } from './insights'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { describeAnthropicError } from './providers/anthropic'
-import { contextOf } from './localModels'
+import { contextOf, engineUp } from './localModels'
 import { ownSettings } from './battle'
 
 const SAMPLE_EXCERPTS = 10
@@ -252,11 +252,36 @@ export const passing = (err: unknown): boolean =>
 /** Room for a chunk's answer when it is read again after running out: four times the usual. */
 const CHUNK_RETRY_ANSWER = CHUNK_ANSWER * 4
 
+/** What a call on a model on this PC says when llama.cpp isn't running. */
+const ENGINE_OFF = "llama.cpp isn't running. Start it in Settings → Models on this PC, then try again."
+class EngineOff extends Error {}
+
+/** A call that failed because llama.cpp stopped, told as such rather than as "fetch failed". */
+function engineGone(providerId: string, err: unknown): unknown {
+  if (providerId !== THIS_PC || engineUp()) return err
+  return /fetch failed|ECONNREFUSED|ECONNRESET|socket hang up|terminated/i.test(reasonOf(err)) ? new EngineOff(ENGINE_OFF) : err
+}
+
 /** Pulls the JSON object out of a reply (bare, or in a fenced block). */
 export function parseJson(text: string): unknown {
   const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(text)?.[1]
   const raw = fenced ?? text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
   return JSON.parse(raw)
+}
+
+/** A model's reply, with a failure because llama.cpp stopped told as such. */
+async function generateOn(provider: ReturnType<typeof getProvider>, providerId: string, request: Parameters<ReturnType<typeof implFor>['generate']>[0]): ReturnType<ReturnType<typeof implFor>['generate']> {
+  let result: Awaited<ReturnType<ReturnType<typeof implFor>['generate']>>
+  try {
+    result = await implFor(provider).generate(request)
+  } catch (err) {
+    throw engineGone(providerId, err)
+  }
+  if (result.error) {
+    const gone = engineGone(providerId, new Error(result.error))
+    if (gone instanceof EngineOff) throw gone
+  }
+  return result
 }
 
 async function call(system: string, user: string, maxTokens: number, signal: AbortSignal): Promise<CallResult> {
@@ -280,7 +305,7 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
     webFetch: false,
     choiceCards: false
   }
-  const result = await implFor(provider).generate({
+  const result = await generateOn(provider, cfg.providerId, {
     config: provider,
     apiKey: getApiKey(provider.id),
     system,
@@ -324,10 +349,11 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
 async function job<T>(kind: 'story' | 'focus' | 'notes', scope: string | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<AiState> {
   if (running) throw new Error('Another analysis is running. Stop it first, or wait for it to finish.')
   controller = new AbortController()
-  running = { kind, done: 0, total: 1, scope }
+  running = { kind, done: 0, total: 1, scope, since: Date.now() }
   lastError = null
   publish()
   try {
+    if (config().providerId === THIS_PC && !engineUp()) throw new EngineOff(ENGINE_OFF)
     await work(controller.signal)
   } catch (err) {
     lastError = controller.signal.aborted ? null : reasonOf(err)
@@ -346,13 +372,16 @@ async function job<T>(kind: 'story' | 'focus' | 'notes', scope: string | undefin
  * goes out after each part, to a page that may not even be open.
  */
 function progress(done: number, total: number): void {
-  if (running) running = { ...running, done, total }
+  // The first progress of a stage marks where it started counting, for the estimate of time left.
+  if (running) running = { ...running, done, total, from: running.from ?? done }
   emitInsights({ kind: 'aiRunning', running })
 }
 
 /** What the job is doing now, for the progress line, when it is past reading the parts. */
 function stage(label: string | undefined): void {
-  if (running) running = { ...running, label }
+  // A new stage is timed from now; within one (batches of a combining), the clock keeps running.
+  if (running && running.label?.split(':')[0] !== label?.split(':')[0]) running = { ...running, label, since: Date.now(), from: undefined }
+  else if (running) running = { ...running, label }
   emitInsights({ kind: 'aiRunning', running })
 }
 
@@ -843,38 +872,110 @@ const renamed = (perChunk: ChunkTags[], tag: (name: string) => string, sub: (tag
     })
   )
 
+/** Tags combined in one call at most; more are combined a batch at a time, then the batches' broad tags once more. */
+const COMBINE_BATCH = 60
+
 /**
- * Combines tags that say the same thing, or that are a narrower part of another, into broad ones,
- * with one call: each broad tag takes the subtags of all it takes in, and counts the chunks that
- * had any of them. Spellings of the same tag are already one by `tagKey`.
+ * One call combining tags (with how many passages had each) into broad ones: which broad tag each
+ * tag went to, by its key. The first broad tag to take one in keeps it; a tag nothing took in is
+ * left out of the answer, and stays as it is.
  */
-async function combineTags(perChunk: ChunkTags[], ask: Ask, note = ''): Promise<ChunkTags[]> {
-  const tree = tallyTags(perChunk)
-  if (tree.size < COMBINE_FROM) return perChunk
-  const listed = [...tree.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_LISTED)
-  const listing = listed.map((t) => `${spelling(t)} (${t.n})`).join('\n')
+async function combineOnce(tags: { name: string; n: number }[], ask: Ask, note: string): Promise<Map<string, string>> {
+  const listing = tags.map((t) => `${t.name} (${t.n})`).join('\n')
   const answer = (await ask(COMBINE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { tags?: unknown }
   if (!Array.isArray(answer?.tags)) throw new Error("The model's answer had no tags in it.")
-  // Which broad tag each tag went to; the first broad tag to take one in keeps it, and a tag
-  // nothing took in stays as it is.
+  const given = new Set(tags.map((t) => tagKey(t.name)))
   const into = new Map<string, string>()
   for (const b of answer.tags as { name?: unknown; includes?: unknown }[]) {
     const name = String(b?.name ?? '').trim()
     if (!name || !Array.isArray(b.includes)) continue
     for (const t of b.includes) {
       const key = tagKey(String(t))
-      if (tree.has(key) && !into.has(key)) into.set(key, name)
+      if (given.has(key) && !into.has(key)) into.set(key, name)
     }
   }
-  return renamed(perChunk, (name) => into.get(tagKey(name)) ?? name)
+  return into
+}
+
+/**
+ * Combines tags that say the same thing, or that are a narrower part of another, into broad ones:
+ * each broad tag takes the subtags of all it takes in, and counts the chunks that had any of them.
+ * Spellings of the same tag are already one by `tagKey`. A long list goes a batch at a time, with
+ * the batches' broad tags combined once more at the end, so the same idea named in two batches
+ * becomes one: a model that thinks before answering could think for many minutes over one call
+ * holding every tag, and run out of room. Batches that fail leave their tags as they are, and
+ * `error` says why; only when nothing at all could be combined does it throw.
+ */
+async function combineTags(
+  perChunk: ChunkTags[],
+  ask: Ask,
+  note = '',
+  opts: { parallel?: number; signal?: AbortSignal; onStage?: (label: string) => void } = {}
+): Promise<{ chunks: ChunkTags[]; error: string | null }> {
+  const tree = tallyTags(perChunk)
+  if (tree.size < COMBINE_FROM) return { chunks: perChunk, error: null }
+  const listed = [...tree.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_LISTED).map((t) => ({ name: spelling(t), n: t.n }))
+  if (listed.length <= COMBINE_BATCH) {
+    const into = await combineOnce(listed, ask, note)
+    return { chunks: renamed(perChunk, (name) => into.get(tagKey(name)) ?? name), error: null }
+  }
+  const batches: { name: string; n: number }[][] = []
+  for (let i = 0; i < listed.length; i += COMBINE_BATCH) batches.push(listed.slice(i, i + COMBINE_BATCH))
+  const into = new Map<string, string>()
+  let error: string | null = null
+  let failed = 0
+  let next = 0
+  let done = 0
+  opts.onStage?.(`Combining similar tags: batch 1 of ${batches.length}`)
+  const worker = async (): Promise<void> => {
+    while (next < batches.length && !opts.signal?.aborted) {
+      const batch = batches[next++]
+      try {
+        for (const [key, name] of await combineOnce(batch, ask, note)) into.set(key, name)
+      } catch (err) {
+        if (opts.signal?.aborted) break
+        failed++
+        error ??= reasonOf(err)
+      }
+      done++
+      if (done < batches.length) opts.onStage?.(`Combining similar tags: batch ${done + 1} of ${batches.length}`)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(10, opts.parallel ?? 1)) }, worker))
+  if (opts.signal?.aborted) throw new Error('Stopped.')
+  if (failed === batches.length) throw new Error(error ?? "The tags couldn't be combined.")
+  // The broad tags the batches came to, with how many passages their tags had, combined once more.
+  const broad = new Map<string, { name: string; n: number }>()
+  for (const t of listed) {
+    const name = into.get(tagKey(t.name)) ?? t.name
+    const b = broad.get(tagKey(name)) ?? { name, n: 0 }
+    b.n += t.n
+    broad.set(tagKey(name), b)
+  }
+  let last = new Map<string, string>()
+  if (broad.size >= 2) {
+    opts.onStage?.('Combining similar tags: joining the batches')
+    try {
+      last = await combineOnce([...broad.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_BATCH * 2), ask, note)
+    } catch (err) {
+      if (opts.signal?.aborted) throw new Error('Stopped.')
+      error ??= reasonOf(err)
+    }
+  }
+  const final = (name: string): string => {
+    const first = into.get(tagKey(name)) ?? name
+    return last.get(tagKey(first)) ?? first
+  }
+  return { chunks: renamed(perChunk, final), error: error && `Some similar tags couldn't be combined: ${error}` }
 }
 
 /**
  * Tidies a deep scan's tags and sorts each one's subtags into categories, so a tag opens onto its
  * kinds (Character › Family dynamics › estranged siblings):
  *   - Ways of writing the same tag or subtag count as one (`tagKey`).
- *   - One call combines tags that mean the same, or that belong under a broader one, into broad
- *     tags. If it fails, the tags are kept as they are and `combineError` says why.
+ *   - A call (a few, for a long list) combines tags that mean the same, or that belong under a
+ *     broader one, into broad tags. If it fails, the tags are kept as they are and `combineError`
+ *     says why.
  *   - A call for each tag sorts its subtags into categories, and says which of them mean the same,
  *     which become one. One call per tag keeps each answer short enough for a small model on this
  *     PC; asking for every tag at once, it ran out of room. A tag whose answer can't be used stays
@@ -888,7 +989,9 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
   let perChunk = found
   try {
     opts.onStage?.('Combining similar tags')
-    perChunk = await combineTags(found, ask, opts.note?.trim() ?? '')
+    const combined = await combineTags(found, ask, opts.note?.trim() ?? '', { parallel: opts.parallel, signal: opts.signal, onStage: opts.onStage })
+    perChunk = combined.chunks
+    combineError = combined.error
   } catch (err) {
     if (opts.signal?.aborted) throw new Error('Stopped.')
     combineError = reasonOf(err)
@@ -1133,7 +1236,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
             failed.set(i, reasonOf(err))
             why.set(i, err)
             if (err instanceof Unreadable && err.full) answerRoom = CHUNK_RETRY_ANSWER
-            if (!calls && failed.size >= Math.max(3, cfg.parallel) && !aboutTheText(err)) fatal = err
+            if ((!calls && failed.size >= Math.max(3, cfg.parallel) && !aboutTheText(err)) || err instanceof EngineOff) fatal = err
           }
           progress(++done, total)
         }
@@ -1148,6 +1251,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const again = [...failed.keys()].filter((i) => shortOfRoom(why.get(i)) || passing(why.get(i)))
       total += again.length
       stage(again.length ? `Reading again the ${again.length} ${again.length === 1 ? 'part' : 'parts'} that didn't finish` : undefined)
+      progress(done, total)
       for (const i of again) {
         try {
           await readPart(i, shortOfRoom(why.get(i)) ? CHUNK_RETRY_ANSWER : CHUNK_ANSWER)

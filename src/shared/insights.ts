@@ -454,7 +454,16 @@ export interface AiState {
   /** Earlier results too, newest first, to look back on. */
   history: { story: StoryAnalysis[]; focus: FocusResult[]; notes: WritingNotes[] }
   /** The job running: how far along, and past reading the parts, what it is doing. */
-  running: { kind: 'story' | 'focus' | 'notes'; done: number; total: number; scope?: string; label?: string } | null
+  running: {
+    kind: 'story' | 'focus' | 'notes'
+    done: number
+    total: number
+    scope?: string
+    label?: string
+    /** When the current stage began, and how many calls were done when it started counting. */
+    since?: number
+    from?: number
+  } | null
   error: string | null
 }
 
@@ -463,6 +472,32 @@ export interface StoryEstimate {
   cached: number
   words: number
   costUsd: number | null
+}
+
+/** A stretch of time in words: "40 s", "3 min 20 s", "25 min", "1 h 10 min". */
+export function spanOf(ms: number): string {
+  const s = Math.max(1, Math.round(ms / 1000))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  if (m < 10) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+}
+
+/** Calls a stage must finish before its pace says how long the rest will take. */
+const PACE_FROM = 3
+
+/**
+ * How long the running stage has taken, and once a few of its calls are done, about how long the
+ * rest will take at the pace they went: "about 25 min left", or "3 min 20 s so far" until then.
+ */
+export function timingOf(running: NonNullable<AiState['running']>, now: number): string {
+  if (!running.since) return ''
+  const elapsed = now - running.since
+  const doneHere = running.from === undefined ? 0 : running.done - running.from
+  const left = running.total - running.done
+  if (doneHere >= PACE_FROM && left > 0) return `about ${spanOf((elapsed / doneHere) * left)} left`
+  return elapsed >= 5000 ? `${spanOf(elapsed)} so far` : ''
 }
 
 /** Every document with how much of it is read, and what analysing the chosen ones would send. */

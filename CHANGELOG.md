@@ -4,6 +4,9 @@ Each version's section becomes its release notes on the releases page (`npm run 
 
 ## 2.0.4
 
+- **How long it has taken, and how long is left:** a Story analysis run's progress line says how long its current step has been going, and once a few calls are done, about how long the rest will take at the pace they went, so a long call no longer looks stuck.
+- **Tags combined in batches:** a long list of tags is combined about 60 at a time, then the batches' broad tags once more, so a model that thinks before answering isn't left deliberating over every tag in one call. A batch that fails leaves its tags as they were and says so.
+- **When llama.cpp isn't running:** a Story analysis, Focus or Insights run on a model on this PC says to start llama.cpp in Settings → Models on this PC, before sending anything; if it stops partway, the run stops and says the same, rather than failing each part with "fetch failed".
 - **Long tag names fit:** a tag or category whose name runs to two lines grows to hold it, rather than spilling out of its pill.
 
 ## 2.0.3

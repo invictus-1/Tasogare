@@ -819,6 +819,11 @@ export async function unloadModel(id: string): Promise<void> {
 
 // ——— State for the window ———
 
+/** Whether llama.cpp is running, or on its way up. */
+export function engineUp(): boolean {
+  return !!engine
+}
+
 export async function localState(): Promise<LocalState> {
   const s = settings()
   return {

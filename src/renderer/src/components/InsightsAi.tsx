@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, TAG_COUNT, TAG_NOTE_MAX, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, timingOf, TAG_COUNT, TAG_NOTE_MAX, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagSection, TagStyle } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
@@ -222,14 +222,26 @@ function ModelBar({ ai, sends }: { ai: AiState; sends: string }) {
 
 function RunState({ ai, kind }: { ai: AiState; kind: 'story' | 'focus' | 'notes' }) {
   const r = ai.running
-  if (r?.kind === kind) {
+  const mine = r?.kind === kind
+  // The time taken and left are worked out each second while this job runs.
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!mine) return
+    const tick = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(tick)
+  }, [mine])
+  if (r && mine) {
+    const timing = timingOf(r, Math.max(now, r.since ?? 0))
     const pct = r.total ? Math.round((r.done / r.total) * 100) : 0
     return (
       <div className="ai-progress">
         <div className="ai-progress-track">
           <span style={{ width: `${Math.max(3, pct)}%` }} />
         </div>
-        <span className="field-note ai-progress-label">{r.total > 1 ? `${r.label ? `${r.label}: ` : ''}${r.done} of ${r.total} calls` : (r.label ?? 'Waiting for the model…')}</span>
+        <span className="field-note ai-progress-label">
+          {r.total > 1 ? `${r.label ? `${r.label}: ` : ''}${r.done} of ${r.total} calls` : (r.label ?? 'Waiting for the model…')}
+          {timing && <span className="ai-progress-time"> · {timing}</span>}
+        </span>
         <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => void window.twilight.stopAi()}>
           <StopIcon size={14} />
           Stop

@@ -5,6 +5,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 ## Shipped
 
 ### 2.0.4 · December 2026
+- [x] **Time left** · Insights — how long a step has taken, and about how long is left at the pace so far
+- [x] **Tags combined in batches** · Insights — a long list of tags combined a batch at a time, then joined
+- [x] **llama.cpp off, said plainly** · Insights — a run on a model on this PC says when llama.cpp isn't running
 - [x] **Long tag names fit** · Insights — a tag's pill grows to hold a name that wraps
 
 ### 2.0.3 · December 2026
