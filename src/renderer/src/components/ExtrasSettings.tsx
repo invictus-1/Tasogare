@@ -79,7 +79,7 @@ export function ExtrasSettings() {
             ))}
           </div>
         )}
-        <Switch name="easterEggs" label="Surprises" note="Sit and watch an empty chat for a while, and every so often something crosses the sky." />
+        <Switch name="easterEggs" label="Surprises" note="Sit and watch an empty chat for a while, and every so often something crosses the sky or puts on a small act below." />
       </div>
       <div className="settings-card">
         <h3 className="t-heading">Motion</h3>

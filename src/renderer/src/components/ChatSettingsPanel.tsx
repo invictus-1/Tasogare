@@ -491,7 +491,7 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
               <span className="t-label">Confidence</span>
               <span className="field-note">
                 Keep how sure the model was of each word, shown as a heatmap on the reply, where clicking a word offers the ones it nearly wrote and
-                branches from any of them. Needs a server that reports token probabilities, such as llama.cpp or LM Studio.
+                branches from any of them. Needs a server that reports token probabilities, such as a model on this PC, llama.cpp or LM Studio.
               </span>
             </span>
           </label>

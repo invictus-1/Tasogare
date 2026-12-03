@@ -334,7 +334,7 @@ export function branchFromWord(contents: WebContents, id: string, nodeId: string
   const node = db.loadNodes(id).get(nodeId)
   if (node?.role !== 'assistant' || !node.parent_id) throw new Error('Pick a word in a reply.')
   const settings = settingsFor(db.getConversation(id), 'a')
-  if (getProvider(settings.providerId).kind !== 'openai') throw new Error('Branching from a word needs a model on an OpenAI-compatible server, such as llama.cpp or LM Studio.')
+  if (getProvider(settings.providerId).kind !== 'openai') throw new Error('Branching from a word needs a model on an OpenAI-compatible server, such as a model on this PC, llama.cpp or LM Studio.')
   generate(contents, id, node.parent_id, 'a', undefined, { prefill: prefix })
   return view(id)
 }

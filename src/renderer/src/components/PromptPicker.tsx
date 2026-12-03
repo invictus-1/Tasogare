@@ -73,7 +73,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
 
   return (
     <div className="tools-menu prompt-picker" ref={box}>
-      <Hint title="Prompts" text="Put one of your saved prompts in the message box, to send as it is or change first. Keep them in Settings → Library.">
+      <Hint title="Prompts" text="Put one of your saved prompts in the message box, to send as it is or change first. Keep them in Settings → Personas and prompts.">
         <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label="Prompts" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
           <BookIcon size={15} />
           Prompts
@@ -142,7 +142,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                 }}
               />
               <div className="doc-pop-list" role="listbox">
-                {shown.length === 0 && <p className="tools-later">{prompts.length ? 'Nothing matches.' : 'No prompts yet. Save the messages you send often in Settings → Library.'}</p>}
+                {shown.length === 0 && <p className="tools-later">{prompts.length ? 'Nothing matches.' : 'No prompts yet. Save the messages you send often in Settings → Personas and prompts.'}</p>}
                 {shown.map((p, i) => (
                   <div
                     key={p.id}

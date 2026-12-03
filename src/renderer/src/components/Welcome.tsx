@@ -60,7 +60,7 @@ function ModelStep() {
       if (kind === 'local') {
         await refresh()
         const found = useStore.getState().providers.filter((p) => p.kind === 'openai' && /localhost|127\.0\.0\.1/.test(p.baseUrl ?? '') && p.status?.ok)
-        setMessage(found.length ? { ok: true, text: `Found ${found.map((p) => p.name).join(' and ')}.` } : { ok: false, text: 'No local server answered. Start LM Studio or Ollama (with a model loaded), then look again.' })
+        setMessage(found.length ? { ok: true, text: `Found ${found.map((p) => p.name).join(' and ')}.` } : { ok: false, text: 'No local server answered. Download a model in Settings → Models on this PC, or start LM Studio or Ollama, then look again.' })
       } else {
         const existing = providers.find((p) => p.id === providerId)
         const config = existing ?? OPENROUTER
@@ -97,7 +97,7 @@ function ModelStep() {
           [
             ['anthropic', <CloudIcon key="i" />, 'Claude', 'An API key from console.anthropic.com'],
             ['openrouter', <SparkIcon key="i" />, 'OpenRouter', 'One key for hundreds of models'],
-            ['local', <ChipIcon key="i" />, 'On this computer', 'LM Studio, Ollama or llama.cpp']
+            ['local', <ChipIcon key="i" />, 'On this computer', 'Models on this PC, LM Studio or Ollama']
           ] as const
         ).map(([id, icon, name, note]) => (
           <button
@@ -187,7 +187,7 @@ function LookStep() {
   return (
     <div className="wl-step">
       <h2 className="wl-title">Pick a look</h2>
-      <p className="wl-sub">Both are dark and easy on the eyes at night. Switch whenever you like in Settings → General.</p>
+      <p className="wl-sub">Dark ones for the evening, and Moonlit Paper for daylight. Change it whenever you like in Settings → Appearance, or build your own there.</p>
       <ThemePicker value={theme} onPick={pick} className="wl-themes" />
     </div>
   )
@@ -237,7 +237,7 @@ export function Welcome() {
           {step === 'done' && (
             <div className="wl-step">
               <h2 className="wl-title">You're all set</h2>
-              <p className="wl-sub">A few places to start. Everything else is in Settings, and the Roadmap there shows what's coming.</p>
+              <p className="wl-sub">A few places to start. Everything else is in Settings, and the Roadmap there shows what has shipped.</p>
               <div className="wl-tips">
                 {TIPS.map(([k, t]) => (
                   <div key={k} className="wl-tip">

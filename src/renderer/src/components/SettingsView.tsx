@@ -33,12 +33,12 @@ type Section = 'providers' | 'local' | 'tools' | 'voice' | 'prices' | 'usage' | 
 // Grouped by what people come looking for: how the app behaves and looks, what you write with,
 // the models, and Tasogare itself. Each page holds one kind of thing, named the way you'd ask for it.
 const SECTIONS: { id: Section; group: string; label: string; description: string }[] = [
-  { id: 'general', group: 'App', label: 'General', description: 'How chats behave: what the Chats button opens, the cache status line, spelling, and Game Format for copying replies into a game.' },
-  { id: 'appearance', group: 'App', label: 'Appearance', description: 'How Tasogare looks: the theme, a background, motion, the size of chat text and the colour of bold words.' },
+  { id: 'general', group: 'App', label: 'General', description: "How chats behave: what the Chats button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game." },
+  { id: 'appearance', group: 'App', label: 'Appearance', description: 'How Tasogare looks: the theme, a background, motion, the size of chat text and the colours of bold and italic words.' },
   { id: 'data', group: 'App', label: 'Data', description: 'Where Tasogare keeps your chats and settings, backups you can go back to, moving it all, and request logs.' },
   { id: 'voice', group: 'App', label: 'Voice', description: 'Replies read aloud in a voice Windows already has, and dictation into the message box, transcribed on this PC by whisper.cpp. Nothing is sent anywhere.' },
   { id: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', description: 'Every shortcut Tasogare knows, and your own bindings.' },
-  { id: 'extras', group: 'App', label: 'Extras', description: "Just for fun: the sky through the day, small motions and celebrations. None of them change how anything works; each has its own switch." },
+  { id: 'extras', group: 'App', label: 'Extras', description: "Just for fun: the sky through the day and the scene under it, weather, small motions, celebrations and scroll particles. None of them change how anything works; each has its own switch." },
   { id: 'library', group: 'Writing', label: 'Personas and prompts', description: 'Your personas and prompts. A persona starts a chat with its instructions; a prompt goes into the message box from the composer.' },
   { id: 'rubrics', group: 'Writing', label: 'Judge rubrics', description: 'What the Judge scores against. Change your own rubrics, copy the built-in one, and move them between installs as files.' },
   { id: 'writing', group: 'Writing', label: 'Documents', description: 'Where your documents live, and the document library that finds passages for your messages. Point it at an Obsidian vault and both apps edit the same files.' },
@@ -50,7 +50,7 @@ const SECTIONS: { id: Section; group: string; label: string; description: string
   { id: 'usage', group: 'Models', label: 'Usage', description: 'Tokens and spend over time, by model and by chat, counted from every reply and Judge run.' },
   { id: 'updates', group: 'About', label: 'Updates', description: 'Your version, new releases, and rolling back to an earlier one. The daily check is the only request Tasogare makes on its own.' },
   { id: 'roadmap', group: 'About', label: 'Roadmap', description: 'What has shipped, what comes next, and the ideas further out.' },
-  { id: 'about', group: 'About', label: 'About', description: 'Version and where Tasogare lives.' }
+  { id: 'about', group: 'About', label: 'About', description: 'Version, and the welcome again.' }
 ]
 
 const BUILT_IN = new Set(['anthropic', 'ollama', 'lmstudio'])
@@ -715,7 +715,7 @@ function AboutSection() {
   return (
     <div className="settings-card">
       <h3 className="t-heading">黄昏 Tasogare {info?.version}</h3>
-      <p className="field-note">Electron {info?.electron}. Local-first: the interface never touches the network; only your configured providers are contacted.</p>
+      <p className="field-note">Electron {info?.electron}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.</p>
       <div className="field-inline">
         <button className="tw-btn tw-btn-sm" onClick={() => useStore.getState().setWelcomeOpen(true)}>
           Replay the welcome

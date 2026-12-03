@@ -45,3 +45,19 @@ Nothing new runs at start or while a chat opens: token probabilities live in the
 ## Notes from the speed pass
 
 `speed-pass-1.json` was taken mid-pass. Scrolling drifts with how busy the machine is: that afternoon both 0.9 and 1.0 measured 5.5–7.4 ms median frames when run back to back, against the morning's 4.2 ms, so compare scrolling only between runs taken one after another.
+
+## 2.0.3: a speed pass (Ryzen 9 9950X3D)
+
+Medians of five starts each; `before-optimization-2.0.3.json` against `after-optimization-2.0.3.json`. The "before" run was taken with a game running in the background, so its startup and long-chat numbers read high; the comparison that matters is against 1.3.4, run on a quiet machine like "after".
+
+| | 1.3.4 | 2.0.3 | |
+|---|---|---|---|
+| Window appears | 302 ms | 177 ms | −41% |
+| Interface ready | 454 ms | 318 ms | −30% |
+| Switch chats | 63 ms | 56 ms | −11% |
+| Open the 115k-word manuscript | 38 ms | 34 ms | −11% |
+| Long chat open at start | 282 ms | 341 ms | +21% |
+| Scrolling, median frame (fling) | 10.3 ms | 5.7 ms | −45% |
+| Scrolling, worst 1% (fling) | 21.6 ms | 14.4 ms | −33% |
+
+What changed: Story analysis's progress sends only the running job instead of every kept result after each part; planning a scan picks reads from an index kept in memory instead of opening every saved read; an Insights rescan that finds nothing changed keeps its summary; search loads only a chat's tree to check what's still in it; library indexing pages by id; and the database's small reads reuse their prepared statements. Opening the 450-turn chat is still about 60 ms behind 1.3.4, from the per-message features added since.

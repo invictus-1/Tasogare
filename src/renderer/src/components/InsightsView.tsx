@@ -778,7 +778,7 @@ export function InsightsView() {
             <Empty>Reading your writing folder…</Empty>
           ) : summary.files === 0 && !summary.scanning ? (
             <Empty>
-              No documents yet. Insights read the markdown files in your writing folder ({summary.folder}). Write in the Writing tab, or point Settings → Writing
+              No documents yet. Insights read the markdown files in your writing folder ({summary.folder}). Write in the Writing tab, or point Settings → Documents
               at your manuscript folder.
             </Empty>
           ) : (

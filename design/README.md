@@ -4,7 +4,7 @@ The source of truth for how Tasogare looks: `tokens.json` (colours, type, spacin
 
 Tasogare is a desktop front end for language models — cloud APIs, local models, tools and agents — with a writing studio and a coding agent built in. It should feel like the quiet hour after sunset: calm, and fast. Every rule below serves two promises: **nothing waits on the interface**, and **the user's words are the brightest thing on screen**.
 
-This describes the app as of 1.0. When the app and this file disagree, check the app's CSS (`src/renderer/src/styles/`) and update whichever is wrong.
+This describes the app as of 2.1. When the app and this file disagree, check the app's CSS (`src/renderer/src/styles/`) and update whichever is wrong.
 
 ## Principles
 
@@ -65,7 +65,7 @@ Three families, each with one job. The app ships the font files itself (all thre
 
 - Hover and press: 120ms ease. Menus and popovers: 150ms fade plus 4px rise. Panes opening or closing: 180ms ease-out. Rail sections sliding aside while one is dragged: 180–200ms.
 - Streaming text appears as it arrives — no typewriter effect, no fade per token.
-- Longer motion is allowed only where nothing waits on it: the welcome's sunset, page fade-ins, messages easing in, and the opt-in scroll particles in Extras. Settings → General → Motion has Full, Gentle (fades only) and Off, and Windows' reduce-motion setting counts as Gentle. Particles show only on Full.
+- Longer motion is allowed only where nothing waits on it: the welcome's sunset, page fade-ins, messages easing in, and the opt-in scroll particles in Extras. Settings → Appearance → Motion has Full, Gentle (fades only) and Off, and Windows' reduce-motion setting counts as Gentle. Particles show only on Full.
 - The only looping animation in normal use is the `dusk` spinner.
 
 ## Layout
@@ -73,7 +73,7 @@ Three families, each with one job. The app ships the font files itself (all thre
 - **Rail:** the column of sections at the far left (Chats, Writing, Judge, Insights, Code, then Search and Settings at the foot), each an icon over its name. Sections can be dragged into the user's own order. See `components/Rail`.
 - **Chat:** sidebar on `night` · thread on `surface`, centered, max `thread` · composer pinned to the bottom of the pane.
 - **Code:** the same shape as a chat. The header holds the title, then chips for the folder, the instructions file and Web, the mode switch (Plan · Ask first · Accept edits · Read only), the model pill, Undo and Undo all; on a narrow window the chips give way first. Above the composer: the plan bar when a plan is ready, then the agent's task list. Approvals and questions appear in the thread as cards (`components/Approval`).
-- **Settings:** a section list on the left with group names (App, Models, About) in `dusk`, bold, with a rule between groups; one page on the right, capped at 1320px. A page may add a side panel on a window wide enough for it (the Roadmap shows the way to 1.0 at 1700px and up); it never appears on narrower windows.
+- **Settings:** a section list on the left with group names (App, Writing, Models, About) in `dusk`, bold, with a rule between groups; one page on the right, capped at 1320px. A page may add a side panel on a window wide enough for it (the Roadmap shows the road so far at 1700px and up); it never appears on narrower windows.
 - **Split compare:** two panes on a `night` gutter, A (`pane-a`) left and B (`pane-b`) right, each with its own header, thread and footer, and one composer below both with an **A / B / Both** target switch (default Both).
 - **Writing:** the manuscript in `prose` on `surface`, centered at `measure`, with an optional chat pane docked right. Writing tools appear in the SelectionToolbar; results arrive as Suggestions.
 
@@ -89,25 +89,24 @@ Every conversation is a tree of messages. Regenerating a reply, editing an earli
 
 ## Keyboard
 
-Everything is reachable from the keyboard, every shortcut can be rebound in Settings → Keyboard, and **Ctrl+/** opens the full shortcut sheet. The command menu shows each command's shortcut beside it, so nobody has to memorize them.
+Everything is reachable from the keyboard, every shortcut can be rebound in Settings → Keyboard shortcuts, and **Ctrl+/** opens the full shortcut sheet. The command menu shows each command's shortcut beside it, so nobody has to memorize them.
 
 | Action | Default |
 | --- | --- |
 | Command menu (anything, by name) | Ctrl+K |
 | Shortcut sheet | Ctrl+/ |
+| Find on the page | Ctrl+F |
+| Search all chats and docs | Ctrl+Shift+F |
 | New chat | Ctrl+N |
 | New writing doc | Ctrl+Shift+N |
-| Search all chats and docs | Ctrl+Shift+F |
 | Toggle sidebar | Ctrl+B |
-| Model picker | Ctrl+M |
+| Chats / Writing / Judge / Insights / Code | Ctrl+1 … Ctrl+5 |
 | Send | Enter (Shift+Enter for a new line) |
-| Stop generating | Esc |
-| Clone into split | Ctrl+Shift+S |
-| Send to A / B / Both | Alt+1 / Alt+2 / Alt+3, then Enter |
-| Previous / next branch | Alt+← / Alt+→ |
-| Regenerate | Ctrl+R |
+| Stop generating; close a menu or Settings | Esc |
+| Pick a choice | 1–9 (Alt+1–9 while typing) |
+| Send to A / B / Both | Alt+1 / Alt+2 / Alt+3 |
 | Accept / reject suggestion | Alt+Enter / Alt+Backspace |
-| Next / previous suggestion | Alt+] / Alt+[ |
+| Move a paragraph | Alt+↑ / Alt+↓ |
 | Ask about the selection | Ctrl+J |
 | Settings | Ctrl+, |
 | Chats · Writing · Judge · Insights · Code | Ctrl+1 … Ctrl+5 |

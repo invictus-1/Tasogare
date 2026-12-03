@@ -58,7 +58,7 @@ function Journey({ roadmap, version, progress }: { roadmap: Roadmap; version?: s
   const most = Math.max(1, ...byArea.map((a) => a.done))
   const ring = 2 * Math.PI * 34
   return (
-    <aside className="rm-aside" aria-label="The way to 1.0">
+    <aside className="rm-aside" aria-label="The road so far">
       <div className="rm-aside-card rm-journey">
         <div className="rm-ring-row">
           <svg className="rm-ring" viewBox="0 0 80 80" aria-hidden="true">

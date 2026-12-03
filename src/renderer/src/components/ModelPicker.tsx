@@ -94,7 +94,7 @@ function ModelMenu(props: {
             <div className="picker-empty">No model matches “{filter.trim()}”.</div>
           ) : (
             <div className="picker-empty">
-              {models.some((m) => m.hidden) ? 'No models chosen yet. Tick the ones you want in ' : 'No models found. Add an Anthropic API key, or start Ollama or LM Studio, in '}
+              {models.some((m) => m.hidden) ? 'No models chosen yet. Tick the ones you want in ' : 'No models found. Add an API key, or a local server, in '}
               <button type="button" className="link-btn" onClick={settings}>
                 Settings → Model providers
               </button>

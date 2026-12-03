@@ -101,7 +101,7 @@ export function ToolsMenu() {
   const active = (settings.choiceCards ? 1 + (settings.choiceTool ? 1 : 0) : 0) + (searchOn ? 1 : 0) + (fetchOn ? 1 : 0) + (settings.dateTime ? 1 : 0) + mcpOn + (settings.imageGen ? 1 : 0) + (settings.library ? 1 : 0)
   return (
     <div className="tools-menu" ref={box}>
-      <Hint title="Tools" text="Switch on what the model can use in this chat: choice cards, web search and fetch, the date and time, MCP servers and pictures.">
+      <Hint title="Tools" text="Switch on what the model can use in this chat: choice cards, web search and fetch, the date and time, your document library, MCP servers and pictures.">
         <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)}>
           <ToolIcon size={15} />
           Tools
@@ -185,7 +185,7 @@ export function ToolsMenu() {
             note={
               libraryFolders
                 ? 'Each message brings the passages from your library that bear on it, and models that call tools can search it themselves.'
-                : 'Add folders in Settings → Writing first.'
+                : 'Add folders in Settings → Documents first.'
             }
             checked={settings.library && libraryFolders > 0}
             disabled={!libraryFolders}

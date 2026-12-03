@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.2 · December 2026
+- [x] **Text brought up to date** · Core — the welcome, Settings, section names and the roadmap say what the app does now, and every Settings page is in the command menu
+
 ### 2.1.1 · December 2026
 - [x] **Past Wrapped** · Settings — every year side by side, each opened again at any time, kept as it stood in its December
 - [x] **Wrapped arrows and motion** · Insights — arrows on each side, and a quiet background in each theme's own manner
@@ -122,6 +125,7 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [x] **The Voice tab opens at once** · Core — Windows' voices read from the registry instead of by starting PowerShell
 
 ### 1.4.0 · October 2026
+- [x] **Retrieval research** · Writing — looked beyond graph RAG; the answer was a context scout over the document library, judged on your own questions before anything bigger was built
 - [x] **Under the sky** · Core — ocean, mountains, city, dunes or a pixel-art cyberpunk city on the horizon, in the theme's colours
 - [x] **Shooting stars** · Core — streaks across the whole sky with a glowing head and a long tail, and more detailed stars
 - [x] **Multiverse drafts, your way** · Chat — choose how many, and the same message for all or a different one for each, before anything is written
@@ -257,9 +261,8 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [x] **Installer** · Core — Windows installer and portable zip, with Tasogare artwork
 
 ## Next
-- [~] **Your feedback on 1.0** · Core — fixes from real use
+- [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
 
 ## Later
-- [ ] **The road to 2.0** · Core — 1.0 is the foundation; everything after it is extras and experiments, kept if they earn it. The proposed theme: Tasogare knows your story
-- [x] **Retrieval research** · Writing — for 2.0, first: looked beyond graph RAG; the answer is a story ledger behind a context scout, judged on your own questions before anything bigger is built
+- [ ] **The road to 3.0** · Core — Tasogare is feature complete; anything bigger has to earn its place in daily writing first
 

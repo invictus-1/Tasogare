@@ -6,7 +6,7 @@
 
 **A fast, local-first desktop app for writing with language models.**
 
-Claude and any OpenAI-compatible model (OpenRouter, LM Studio, Ollama, llama.cpp) in one quiet workspace for long-form fiction and text adventures.
+Claude, any OpenAI-compatible model (OpenRouter, LM Studio, Ollama, llama.cpp), or models it downloads and runs on your own PC, in one quiet workspace for long-form fiction and text adventures.
 
 [**Download the latest release**](https://github.com/invictus-1/Tasogare/releases/latest) · Windows 10 and 11, 64-bit · [What's new](CHANGELOG.md)
 
@@ -16,7 +16,7 @@ Claude and any OpenAI-compatible model (OpenRouter, LM Studio, Ollama, llama.cpp
 
 ![A chat in Tasogare: a scene, a logbook block, and a choice card with two decisions](docs/screenshots/chat.png)
 
-Chats that run to hundreds of thousands of tokens without slowing down or losing the prompt cache. Two models side by side. A manuscript editor with AI tools that show their edits as a diff, and a library that finds the right passage in everything you've written. A coding agent that asks before it changes anything. A judge that scores passages blind. Your writing habits as numbers. All of it on your own computer, with your own keys, and the window is up in under 300 ms.
+Chats that run to hundreds of thousands of tokens without slowing down or losing the prompt cache. Two models side by side. A manuscript editor with AI tools that show their edits as a diff, and a library that finds the right passage in everything you've written. A coding agent that asks before it changes anything. A judge that scores passages blind. Your writing habits as numbers, and your year in writing each December. All of it on your own computer, with your own keys, and the window is up in under 200 ms.
 
 ## Before you download: this is a personal project
 
@@ -45,6 +45,7 @@ If that still sounds like what you're after, welcome. Enjoy it.
 - **Message actions:** copy, regenerate, edit, delete one message or everything below it, undo, and a Recently deleted panel. Every reply shows its tokens, cost and speed.
 - **Full markdown and safe HTML,** code highlighted in your theme's colours, and collapsible `<details>` blocks for things like a logbook or status card. Bold and italic words can take the theme's colours (or any you pick), which makes long replies easier to read.
 - **The system prompt where you can see it,** at the top of every chat under the evening sky: read, copy or edit it in place, and every earlier prompt is kept, so replies written under one say so.
+- **Voice, offline:** replies read aloud in a voice Windows already has, and dictation into the message box, transcribed on your computer by whisper.cpp.
 - **Little things that save time:** select and copy text while a reply is still streaming, Continue a reply that hit its length limit, bookmark replies and jump between them, chats that reopen where you left them, find on the page with Ctrl+F, and a glow on the taskbar when a long reply finishes while you're elsewhere.
 
 ![The top of a chat: a striped sun on the horizon over a neon grid, then the system prompt, then the first message](docs/screenshots/chattop.png)
@@ -79,7 +80,7 @@ Clone a chat into two panes and send to A, B or both, each with its own model an
 
 ![The document library: a search over a manuscript finds the passages about who lights the lamps, each with its file and line](docs/screenshots/library.png)
 
-Point Tasogare at the folders you write in, and with **Document library** on, each message brings the passages from them that bear on it, with a chip saying where they came from. It searches a full-text index on your computer, fast even on very large collections, and an embedding model (on Ollama, say) adds search by meaning. Models that can use tools search it themselves mid-reply when the first passages aren't enough.
+Point Tasogare at the folders you write in, and with **Document library** on, each message brings the passages from them that bear on it, with a chip saying where they came from. It searches a full-text index on your computer, fast even on very large collections, and an embedding model (on Ollama, say) adds search by meaning. A small, fast model can pick the passages first (the **context scout**), and models that can use tools search it themselves mid-reply when the first passages aren't enough.
 
 ### Code: an agent that asks first
 
@@ -109,7 +110,17 @@ Markdown documents in any folder you choose (an Obsidian vault works as is). A 1
 
 ![Writer insights: words written today, this week, month and year, streak, best day, and the last 14 days](docs/screenshots/insights.png)
 
-Your writing folder, seen as numbers: words written today, this week and this year; a heatmap of the days you write; streaks and your best day; sentence length, dialogue share and vocabulary; which characters get the most page time. With a model you choose, **Story analysis** reads what your story is made of, from the files you tick (a file one model will not read is set aside and can be given to another without reading the rest again), **Focus** suggests what to work on, and **Reports** turn a week, month or year into a recap.
+Your writing folder, seen as numbers: words written today, this week and this year; a heatmap of the days you write; streaks and your best day; sentence length, dialogue share and vocabulary; which characters get the most page time. With a model you choose, **Focus** suggests what to work on, and **Reports** turn a week, month or year into a recap.
+
+![Story analysis: the tags of a deep scan in sections side by side, one opened onto its categories and one category onto its kinds](docs/screenshots/story.png)
+
+**Story analysis** reads what your story is made of, from the files you tick: a quick sample, or a deep scan of every word in chunks of the size you choose. It gives the content breakdown, genres, themes, and tags that open onto categories and their kinds (The sea › Weather › storms), combined so the same idea isn't listed twice and arranged in sections. Tags can be standard, explicit, or worded the way anime and doujin sites tag them, with instructions of your own. Every read is kept, so a rescan reads only what changed, a file one model won't read can go to another, and the tags can be counted and sorted again without reading anything. The progress line says how long is left.
+
+### Wrapped
+
+![Wrapped: the recap card of a year in writing, with its writer type, words, days, longest run, busiest month, top genre and character](docs/screenshots/wrapped.png)
+
+Each December, your year in writing, a slide at a time over your theme's own sky: the words you wrote, the days you showed up and your longest run, your busiest month and hour, your most written character, your signature word, your genres, tags and themes, your favourite writing partner among the models, the achievements you unlocked, and a **writer type** one model names from the numbers alone. The last slide is a card you can save as an image, and Settings → Wrapped keeps every year to open again and compare.
 
 ### Make it yours
 
@@ -129,6 +140,7 @@ Eleven themes, from the default dusk to Synthwave, Aurora, Campfire, a high-cont
 
 - **Claude** through your own Anthropic API key, with adaptive thinking and each model's own effort levels.
 - **Any OpenAI-compatible server:** OpenRouter, OpenAI, LM Studio, Ollama, llama.cpp, vLLM.
+- **Models on this PC:** find models on Hugging Face, see which sizes your graphics card and memory can run, download them (over eight connections at once, resuming where they stopped), and Tasogare runs them with llama.cpp, which it fetches for you. Each model has llama.cpp's settings for speed, with a line on what each does and suggestions for your PC, and big mixture-of-experts models run on a modest card.
 - **Usage:** tokens and spend by day, by model and by chat, priced with your own price list where you want one, and OpenRouter's own figure where it reports it.
 - Keys are encrypted with Windows' own credential protection and only ever sent to their provider.
 
@@ -139,11 +151,11 @@ Eleven themes, from the default dusk to Synthwave, Aurora, Campfire, a high-cont
 
 ### Fast, and measured
 
-The window is up in about 270 ms and a 115k-word manuscript opens in about 35 ms; scrolling holds the display's own rate on a 350k-token chat. Every speed claim here comes from `scripts/bench.cjs`, which times the real app on a lived-in profile; the numbers from 0.9 to 1.0 are in [bench/README.md](bench/README.md).
+The window is up in under 200 ms and a 115k-word manuscript opens in about 35 ms; scrolling holds the display's own rate on a 350k-token chat. Every speed claim here comes from `scripts/bench.cjs`, which times the real app on a lived-in profile; the numbers, from 0.9 to today, are in [bench/README.md](bench/README.md).
 
 ### Updates you control
 
-![The Roadmap: where Tasogare is headed, with every release on the way to 1.0 beside it](docs/screenshots/roadmap.png)
+![The Roadmap: what has shipped, what's next and what's later, with every release so far beside it](docs/screenshots/roadmap.png)
 
 Tasogare checks this repository's releases once a day (you can turn that off) and updates in one click, quietly. Any of the last three versions is a click away if an update doesn't suit you, and your database is backed up before every switch. Settings → Roadmap shows what has shipped and what's next.
 
@@ -163,7 +175,7 @@ The installers aren't code-signed yet, so Windows SmartScreen may warn the first
 
 **Code signing:** Tasogare is applying to the [SignPath Foundation](https://signpath.org) for free code signing of open-source projects. Once accepted, Windows releases will be built by [GitHub Actions](.github/workflows/build.yml) from this repository's public source and signed with a certificate from SignPath Foundation (free code signing provided by [SignPath.io](https://signpath.io)).
 
-For Claude you need an API key from [console.anthropic.com](https://console.anthropic.com) (a Claude subscription can't be used). Local models need a server such as LM Studio or Ollama running on your computer.
+For Claude you need an API key from [console.anthropic.com](https://console.anthropic.com) (a Claude subscription can't be used). Local models can be downloaded and run in Settings → Models on this PC, or served by LM Studio or Ollama.
 
 ## For developers
 
@@ -184,7 +196,7 @@ npm run typecheck
 
 ### How it's built
 
-- `src/main` — the Electron main process. Owns the SQLite database (`db.ts`), API keys (`secrets.ts`, encrypted with Windows DPAPI via `safeStorage`), providers (`providers/`), the chat engine (`chat.ts`), the Code tab's agent (`code/`), the MCP client (`mcp/`), the document library (`docLibrary.ts`, SQLite FTS5 plus optional embeddings) and backups (`backups.ts`, `location.ts`). All network traffic to models happens here.
+- `src/main` — the Electron main process. Owns the SQLite database (`db.ts`), API keys (`secrets.ts`, encrypted with Windows DPAPI via `safeStorage`), providers (`providers/`), the chat engine (`chat.ts`), the Code tab's agent (`code/`), the MCP client (`mcp/`), the document library (`docLibrary.ts`, SQLite FTS5 plus optional embeddings), Models on this PC (`localModels.ts`, llama.cpp run for you), Writer insights and Story analysis (`insights.ts`, `insightsAi.ts`), Wrapped (`wrapped.ts`) and backups (`backups.ts`, `location.ts`). All network traffic to models happens here.
 - `src/preload` — the typed bridge (`window.twilight`) between the interface and the main process.
 - `src/renderer` — the React interface. It never touches the network: every web request from it is blocked.
 - `src/shared` — types and logic shared by both sides.
@@ -207,7 +219,7 @@ Caching is a prefix match, so requests are built to be the previous request plus
 
 After `npm run build`, each runs the real app in a throwaway profile and never touches your data:
 
-- `TWILIGHT_E2E=<folder> npx electron .` starts a fake OpenAI-compatible model server (plus fake MCP and embedding servers) and drives the app through every feature, writing `e2e.json` (849 checks) and screenshots.
+- `TWILIGHT_E2E=<folder> npx electron .` starts a fake OpenAI-compatible model server (plus fake MCP and embedding servers) and drives the app through every feature, writing `e2e.json` (900 checks) and screenshots.
 - `node scripts/bench.cjs <label>` times startup, opening screens, memory and scrolling on the packaged app.
 - `TWILIGHT_SELFTEST=<folder> npx electron .` scrolls a ~350k-token chat one step per frame and writes frame timings.
 - `TWILIGHT_SHOWCASE=<folder> npx electron .` fills a profile with an invented story and captures the screenshots in `docs/screenshots/`.

@@ -37,6 +37,8 @@ const COLORS = ['#c4a0ff', '#7dd3fc', '#ffb48a', '#5fd3a8', '#f9a8d4', '#9497ff'
 
 const listeners = new Set<WebContents>()
 let cache: InsightsSummary | null = null
+/** The day the summary was worked out on: today, this week and the streak move on at midnight. */
+let cacheDay = ''
 let scanning: Promise<void> | null = null
 /** The scan queued behind the running one; everyone asking mid-scan shares it. */
 let queued: Promise<void> | null = null
@@ -320,7 +322,8 @@ function unlockAchievements(quietly: boolean): void {
 // ——— The summary the pages show ———
 
 export function summary(): InsightsSummary {
-  if (cache) return cache
+  if (cache && cacheDay === dayOf()) return cache
+  cacheDay = dayOf()
   settleHeld()
   const h = db.handle()
   const rows = h.prepare('SELECT path, words, analysis FROM doc_stats').all() as Pick<Row, 'path' | 'words' | 'analysis'>[]

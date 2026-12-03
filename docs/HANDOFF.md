@@ -4,18 +4,18 @@ For a Claude session picking up Tasogare with no memory of how it got here. Read
 
 ## What Tasogare is
 
-A fast, local-first Windows desktop app (Electron + React + TypeScript, SQLite) for writing with language models. Its owner built it with Claude for their own work: long-form fiction and text adventures, in chats that run to 300k+ tokens, a manuscript editor for 100k+ words, side-by-side model comparisons and a judge that scores passages. It talks to Claude through the user's own Anthropic API key and to any OpenAI-compatible server (OpenRouter, OpenAI, LM Studio, Ollama, llama.cpp).
+A fast, local-first Windows desktop app (Electron + React + TypeScript, SQLite) for writing with language models. Its owner built it with Claude for their own work: long-form fiction and text adventures, in chats that run to 300k+ tokens, a manuscript editor for 100k+ words, side-by-side model comparisons and a judge that scores passages. It talks to Claude through the user's own Anthropic API key, to any OpenAI-compatible server (OpenRouter, OpenAI, LM Studio, Ollama, llama.cpp), and to models it downloads and runs itself with llama.cpp (Models on this PC).
 
 It is a personal project released as-is: public repository, Windows only, issues off, no support. The README says so. The owner decides what it does; features follow their workflow.
 
 The two things that matter most, always:
 
-- **Speed.** Scrolling holds the display's rate (they use a 238 Hz screen) on a 350k-token chat, the window is up in under 300 ms, a 115k-word manuscript opens in tens of milliseconds. Claims are measured, not guessed.
+- **Speed.** Scrolling holds the display's rate (they use a 238 Hz screen) on a 350k-token chat, the window is up in under 200 ms, a 115k-word manuscript opens in tens of milliseconds. Claims are measured, not guessed.
 - **The prompt cache never breaks by accident.** Every request is the previous one plus new turns: stored replies are replayed byte-for-byte, anything that changes over time goes into the newest message, and tool rounds are stored inside the reply. A change that would restart the cache is either avoided or told to the user.
 
 ## Where it stands
 
-**1.0.0 was released on 2026-10-29**, after 0.8.0 and 0.9.0 the same day, and **1.1.0** followed it with fixes from the owner's feedback (a retro evening in empty chats, model settings before the first message, max output tokens taking any number). **1.5.0** (2026-10-31) gave the sky's visitors acts of their own on every scene (the UFO, the whale, the platypus and a pumpkin plush that is the owner's own, taking turns), a busier ocean and desert, weather (rain, and snow in winter or any time), and big mixture-of-experts models on a modest graphics card with a compressed chat memory. **1.4.0** (2026-10-30) added the context scout, Models on this PC (llama.cpp run for you), multiverse drafts, the branch map, the blind arena, local-model power tools, offline voice, Continuity in Writing and scenes under the sky. **1.3.0** (2026-10-29) added Extras (a sky that follows the clock with seasons and surprises, a gliding rail, small motions, constellations, a writing glow, warm night light), selecting while a reply streams, Continue, chats reopening where you left them, bookmarks, a done signal, a cost preview, coloured bold and italics, Ctrl+F and a reorganised Settings. Before it, **1.2.0** gathered a day of their requests: the system prompt shown at the top of every chat with earlier prompts kept, per-model defaults, Thoughts with how long the model thought, chat text size, copy that works, edits saved without sending, drafts kept across sections, and the window remembering its place. The roadmap's Next is "Your feedback on 1.0" (fixes from real use, as they come), and Later is "The road to 2.0": the owner wants to *talk through* what 2.0 should be before anything is built. Don't start 2.0 features on your own; bring ideas, ask, and plan together. The Ideas list on the roadmap is where that conversation starts.
+**2.1.1 is the current release** (2026-12-02), and the owner considers Tasogare feature complete. From here: fixes and small additions from real use, shipped as patch releases when they ask, and new work only when they ask for it (a minor version such as 2.1 when it is big enough). CLAUDE.md's "Where things stand" lists what every version brought; "How it got here" below is the short version. The roadmap's Next is "Feedback from real use" and Later is "The road to 3.0": nothing is planned beyond what the owner brings. Don't start big features on your own; bring ideas, ask, and plan together.
 
 Everything in 1.0, in one breath: chats as branching trees with choice cards, personas, prompts, web search and fetch, the date and time, MCP servers and pictures; split compare with differences; the Judge with rubrics and a leaderboard; a Markdown writing editor with Forge-style tools shown as diffs, offline spellcheck and a document library (full-text search, optional embeddings, a search tool for models); Writer insights; a Code tab where an agent edits a folder with approvals, snapshots, plan mode and rewind; usage and prices; backups, restore and moving the data folder; eleven themes (one light), backgrounds, motion settings, a reorderable rail, Extras (scroll particles); a GitHub-releases updater with rollback; an animated installer.
 
@@ -24,7 +24,7 @@ Everything in 1.0, in one breath: chats as branching trees with choice cards, pe
 These are the owner's standing agreements. Follow them unless they say otherwise in the conversation.
 
 - **Commits and pushes to `main` are fine without asking**, after the e2e suite passes. Never force-push, never rewrite history, and push to no other repository.
-- **Releases are big versions only** (0.8, 0.9, 1.0, …) and are public: always ask before `npm run release`. Build an installer for them to try whenever they ask; they install it and report back, often with screenshots.
+- **Releases:** fixes go out as patch versions (2.0.1, 2.0.2, …) when the owner asks, and a new minor or major version (2.1, 3.0) only for features big enough to warrant it. They are public: always ask before `npm run release`. Build an installer for them to try whenever they ask; they install it and report back, often with screenshots.
 - **Nothing personal in the repository**, ever: no names, emails, paths from their machine, their writing, system prompts, rubrics or chats. Tests and screenshots use the invented lighthouse story (Wren, Rowan, Gull Point). Before every push, check new content (screenshots too) for anything that could identify them. Personal files the app can import live in the git-ignored `private/`.
 - **Deleting files:** don't delete. Move what should go (test leftovers, old builds, benchmark databases) into a `To delete` folder on their Desktop, create it if needed, and tell them; they empty it themselves.
 - **Every feature gets e2e checks** in `src/main/e2e.ts`, and the whole suite must pass before a commit; before a release it must also pass against the packaged app. Keep `CHANGELOG.md` (one section per version; it becomes the release notes) and `ROADMAP.md` (drawn in the app; keep its line format) current with every change.
@@ -47,7 +47,7 @@ node scripts/bench.cjs <label>   # startup, navigation, memory and scroll on the
 The test modes run the real app in a throwaway profile and never touch real data:
 
 ```bash
-TWILIGHT_E2E=<folder> node_modules/electron/dist/electron.exe .         # ~550 checks → <folder>/e2e.json + screenshots
+TWILIGHT_E2E=<folder> node_modules/electron/dist/electron.exe .         # ~900 checks → <folder>/e2e.json + screenshots
 TWILIGHT_E2E=<folder> release/win-unpacked/Tasogare.exe                  # the same against the packaged app
 TWILIGHT_SELFTEST=<folder> node_modules/electron/dist/electron.exe .    # scroll timings on a 450-turn chat
 TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # README screenshots from demo data
@@ -87,12 +87,19 @@ A release goes: update CHANGELOG and ROADMAP (mark the version's date) → `npm 
 - **0.8:** the Code tab, MCP and pictures, backups/restore/moving the data folder, Extras (scroll particles).
 - **0.9:** offline spellcheck and a right-click menu, Moonlit Paper, rail reordering, Code plan mode / task list / instructions file / web / rewind, the document library.
 - **1.0:** a measured speed pass (the window up in 274 ms, down from 563) and a UI pass over every screen; numbers in [bench/README.md](../bench/README.md).
+- **1.1–1.3:** the owner's requests from daily use: the system prompt at the top of every chat, per-model defaults, Thoughts, bookmarks, Continue, Ctrl+F, and Extras (a sky that follows the clock, seasons, constellations, a gliding rail).
+- **1.4:** the context scout, Models on this PC (llama.cpp run for you), multiverse drafts, the branch map, the blind arena, local-model power tools, offline voice, Continuity in Writing and scenes under the sky.
+- **1.5:** the sky's visitors with acts on every scene, weather, and big mixture-of-experts models on a modest card.
+- **1.6:** renamed to 黄昏 Tasogare; the Code agent locked down against text written to steer it, and a read-through of the whole app.
+- **1.7–1.9:** Story analysis of chosen files with reads kept per model, fresh battles in the Judge, the Space scene, taking a file out of a chat, Claude's fallback marked, chunk sizes, faster downloads, story order for Chinese and Japanese numerals.
+- **2.0:** llama.cpp's settings for speed with suggestions for this PC, and Story analysis's tags in three levels; through 2.0.3, tags combined, sorted and put into sections, tag styles and instructions, and a speed pass.
+- **2.1:** Wrapped, a year in writing each December, kept per year in Settings → Wrapped.
 
-## The road to 2.0
+## What 2.0 was planned to be
 
-**1.0 is the foundation; everything past it is extras, cool features and experiments**, and what stays is decided as they're tried. The owner will review this plan and talk it through on their main account before anything is built.
+Kept as history: how the work after 1.0 was planned, and what became of it. The retrieval research led to the context scout (1.4), local models made easy became Models on this PC (1.4, then 2.0), the story bible and continuity watcher were built and shelved (below), and of the standalone ideas everything shipped in 1.4 except ghost text.
 
-The proposed theme for 2.0, agreed in outline at the end of the 1.0 session: **Tasogare knows your story.** Its parts build on each other, so they belong in one release (on the roadmap under Later):
+The theme proposed for 2.0 at the end of the 1.0 session was **Tasogare knows your story**, in parts that build on each other:
 
 1. **Retrieval research, first.** Look beyond graph RAG at what else exists, and weigh building a fully custom system (on RAG or newer, experimental methods) against the known approaches, before choosing.
 2. **Context scout** (the owner's idea): a small, fast model reads each message first and gathers what the main model needs — passages, earlier scenes, facts about the characters in play.
@@ -112,7 +119,7 @@ The owner's answers (2026-10-29, after 1.1.0):
 
 **Shelved, 2026-10-30: the story bible and the continuity watcher.** Both were built (entries proposed from chosen library documents, accepted by the user, brought into chats by name; every reply checked against them) and then taken out by the owner, who tried them. The reasons: relying on a model to sort everyone's notes is fragile when most people's notes are less organised than theirs, and the cheap fast models that could afford to check every reply hallucinate too much to be trusted, while a manuscript of 200k tokens is more than they can hold. The code is kept whole on the branch `shelved/story-bible` (commit de4b6fb), off the roadmap, to revisit once fast models are smart and cheap enough and handle long context well. What replaced the watcher is Writing → Continuity: the writer picks the documents to check against (with presets such as Characters or Lore, or Everything), and the writing tools' own model does the check, on request only.
 
-Standalone ideas for 2.x afterwards (on the roadmap under Ideas):
+The standalone ideas listed then (all shipped in 1.4 except ghost text):
 
 - **Ghost text:** autocomplete in the editor from a small local model.
 - **Multiverse drafts:** several continuations at once, kept as branches.

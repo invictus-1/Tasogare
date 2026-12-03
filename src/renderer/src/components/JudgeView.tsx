@@ -613,8 +613,8 @@ export function JudgeView() {
           <LeaderboardView />
         ) : (
           <div className="empty">
-            <h2 className="t-display">Judge two passages</h2>
-            <p className="empty-sub">Blind, rubric-scored, judged in both orders. Paste two passages, use “Judge A vs B” from a split chat, or have two models write fresh from one prompt.</p>
+            <h2 className="t-display">Judge passages</h2>
+            <p className="empty-sub">Blind, rubric-scored, judged in both orders. Paste two passages or a round of up to six, use “Judge A vs B” from a split chat, or have two models write fresh from one prompt.</p>
             <div className="judge-start-actions">
               <button className="tw-btn tw-btn-primary" onClick={() => useJudge.getState().newDraft()}>
                 <PlusIcon />

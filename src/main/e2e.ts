@@ -1994,7 +1994,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('the Judge always has a way back to every comparison: in the header and at the top of the sidebar', pastUi.withSidebar === true && pastUi.back === 'All comparisons' && pastUi.gone === true && pastOpen.sideHome === true, { ...pastUi, ...pastOpen })
       check(
         "the Judge's start page lists every past comparison and says they are kept",
-        pastUi.heading === 'Judge two passages' && Number(pastUi.stored) >= 1 && (pastUi.rows as string[]).length === pastUi.stored && (pastUi.rows as string[]).some((t) => t.includes('Lamps test')) && pastUi.count === String(pastUi.stored) && /Kept until you delete them/.test(String(pastUi.note)),
+        pastUi.heading === 'Judge passages' && Number(pastUi.stored) >= 1 && (pastUi.rows as string[]).length === pastUi.stored && (pastUi.rows as string[]).some((t) => t.includes('Lamps test')) && pastUi.count === String(pastUi.stored) && /Kept until you delete them/.test(String(pastUi.note)),
         pastUi
       )
       check('a past comparison and the leaderboard open from the start page', pastOpen.opened === 'A is better written' && pastOpen.board === true, pastOpen)
@@ -2855,10 +2855,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -7360,7 +7360,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.library-hit-source'); ) await wait(50)
         return { status: document.querySelector('.library-status')?.textContent ?? '', hits: [...document.querySelectorAll('.library-hit-source')].map((e) => e.textContent) }
       })()`)
-      check('Settings → Writing shows the library and lets you try a search', /4 files · \d+ passages · \d+ searchable by meaning/.test(card48.status) && card48.hits[0]?.startsWith('library-docs/harbour.md'), card48)
+      check('Settings → Documents shows the library and lets you try a search', /4 files · \d+ passages · \d+ searchable by meaning/.test(card48.status) && card48.hits[0]?.startsWith('library-docs/harbour.md'), card48)
       await shot('e2e-library.png')
       await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
 

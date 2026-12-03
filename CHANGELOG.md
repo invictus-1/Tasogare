@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.2
+
+- **Text brought up to date:** the welcome's theme step, which still spoke of two dark themes in Settings → General, now says there are dark ones and a light one, in Settings → Appearance. Places that sent you to sections since renamed (Library, Writing, Providers) name Personas and prompts, Documents and Model providers; where local models are mentioned, Models on this PC is too; the Judge's start page says it takes a round of up to six; and the Settings descriptions for General, Appearance, Extras and About say what those pages hold now.
+- **The roadmap, as it stands:** Next is feedback from real use and Later the road to 3.0, in place of the 1.0 and 2.0 lines left over, and the retrieval research sits with 1.4, where it shipped.
+- **Every Settings page in the command menu:** General, Data, Voice, Models on this PC, Judge rubrics and Wrapped can be reached by name from Ctrl+K too.
+- **Today on the Insights dashboard after midnight:** the summary is worked out again when the day turns, so with the app left open overnight, today, the week and the streak move on without waiting for a change in the writing folder.
+
 ## 2.1.1
 
 - **Past Wrapped, any time:** Settings → Wrapped shows every year with writing in it side by side (words, days, longest run, busiest month, top genre and character, writing partner, writer type), and opens any of them again at any time of year. Each December's Wrapped is kept as it stood, so a year reads the same later as your manuscript moves on.

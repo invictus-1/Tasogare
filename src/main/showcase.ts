@@ -16,6 +16,8 @@ import * as workspaces from './workspaces'
 import * as code from './code/agent'
 import { reindex as reindexLibrary, setLibrarySettings } from './docLibrary'
 import { lineDiff } from '@shared/code'
+import type { StoryAnalysis } from '@shared/insights'
+import * as wrapped from './wrapped'
 
 // Screenshots for the releases page, run with TWILIGHT_SHOWCASE=<output folder> (a throwaway
 // profile, like the self-test). Everything shown is made up here: a short original story, a
@@ -167,6 +169,47 @@ const DEMO_STORY = {
   summary: 'An eleven-year-old keeper of a lighthouse counts everything she can, until a green light appears where none should be. As boats go missing, she and her grandmother keep the lamp burning while the harbour town pretends not to notice.'
 }
 
+/** A deep scan's result for the Story analysis picture: tags opening onto categories and kinds, in sections. */
+function demoDeepScan(files: { path: string; words: number }[]): StoryAnalysis {
+  const tag = (name: string, chunks: number, groups: [string, number, string[]][]): StoryAnalysis['tags'][number] => ({
+    name,
+    chunks,
+    subtags: groups.flatMap(([, , types]) => types),
+    groups: groups.map(([g, n, types]) => ({ name: g, chunks: n, types }))
+  })
+  const words = files.reduce((n, f) => n + f.words, 0)
+  return {
+    mode: 'deep',
+    scope: '',
+    model: 'demo-editor',
+    at: Date.now(),
+    words,
+    calls: 14,
+    costUsd: 0,
+    breakdown: Object.entries(DEMO_STORY.breakdown).map(([name, percent]) => ({ name, percent })),
+    genres: Object.entries(DEMO_STORY.genres).map(([name, percent]) => ({ name, percent })),
+    tags: [
+      tag('The sea', 8, [['Weather', 7, ['Storms', 'Fog', 'Squalls']], ['The water', 6, ['Tides', 'Currents', 'Rocks']], ['Boats', 5, ['Fishing boats', 'Missing boats', 'Shipwrecks']]]),
+      tag('Character', 8, [['Wren', 8, ['Counting', 'Keeping secrets', 'Quiet courage']], ['Rowan', 4, ['Loyalty', 'Teasing']], ['The town', 3, ['Fishermen', 'The harbourmaster']]]),
+      tag('Place', 7, [['The lighthouse', 7, ['Lamp room', 'Spiral stair', 'The lens']], ['The harbour', 4, ['The quay', 'Harbour bells']]]),
+      tag('Mystery', 6, [['The light', 5, ['A green light', 'Bearings', 'Night watches']], ['Secrets', 4, ['A hidden logbook', 'Unspoken fears']]]),
+      tag('Family', 5, [['Generations', 5, ['Grandmother', 'Inheritance', 'Old ledgers']], ['Absence', 2, ['Absent parents', 'Letters never sent']]]),
+      { name: 'Danger', chunks: 3, subtags: ['Night storms', 'The Teeth', 'Lost at sea'] }
+    ],
+    tagSections: [
+      { name: 'Story and setting', tags: ['The sea', 'Place'] },
+      { name: 'People', tags: ['Character', 'Family'] },
+      { name: 'Mystery and tension', tags: ['Mystery', 'Danger'] }
+    ],
+    themes: DEMO_STORY.themes,
+    tone: DEMO_STORY.tone,
+    summary: DEMO_STORY.summary,
+    files: files.map((f) => ({ path: f.path, words: f.words, read: f.words, models: ['demo-editor'] })),
+    leftOut: [],
+    chunk: { size: 5000, unit: 'words' }
+  }
+}
+
 const DEMO_FOCUS = {
   strength: 'Your scenes are grounded in specific, physical detail: the count of steps, the bearing in the margin.',
   areas: [
@@ -196,20 +239,23 @@ function startServer(): Promise<Server> {
     const url = req.url ?? ''
     if (url.endsWith('/models')) return json(res, { data: [{ id: 'demo-writer' }, { id: 'demo-editor' }] })
     if (url.startsWith('/gh/releases')) {
-      const release = (version: string, day: number, notes: string) => ({
+      // This version and the two before it, a few days apart, as the releases page would list them.
+      const release = (version: string, daysAgo: number, notes: string) => ({
         tag_name: `v${version}`,
         name: `Tasogare ${version}`,
         body: notes,
         draft: false,
         prerelease: false,
-        published_at: new Date(Date.UTC(2026, 9, day, 16)).toISOString(),
+        published_at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
         html_url: '',
         assets: [{ name: `Tasogare-Setup-${version}.exe`, size: 122_600_000, browser_download_url: '' }]
       })
+      const [major, minor, patch] = app.getVersion().split('.').map(Number)
+      const before = (n: number): string => (patch >= n ? `${major}.${minor}.${patch - n}` : `${major}.${Math.max(0, minor - 1)}.${n - patch}`)
       return json(res, [
-        release(app.getVersion(), 28, '- Clearer key errors\n- Model providers in two panes\n- The Roadmap page'),
-        release('0.3.0', 28, '- Choices as a tool call'),
-        release('0.2.0', 28, '- Updates page\n- Message actions')
+        release(app.getVersion(), 1, '- Past Wrapped in Settings\n- Arrows on the slides'),
+        release(before(1), 4, '- Wrapped, your year in writing'),
+        release(before(2), 9, '- Tags in sections\n- A tag style of your own')
       ])
     }
     let body = ''
@@ -398,9 +444,11 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await docs.writeDoc(notes.path, '# Characters\n\n- **Wren**, eleven. Counts everything.\n- **Grandmother**, kept the light for forty years.\n')
 
       // Insights: a few chapters, read once as the baseline, then an invented month of writing.
+      const chapters: { path: string; words: number }[] = [ch1, ch2].map((d) => ({ path: d.path, words: 0 }))
       for (let n = 3; n <= 8; n++) {
         const doc = await docs.createDoc(`Chapter ${n}`, 'The Lantern Coast')
         await docs.writeDoc(doc.path, demoChapter(n))
+        chapters.push({ path: doc.path, words: demoChapter(n).split(/\s+/).filter(Boolean).length })
       }
       await insights.scan()
       await insights.setCharacters([
@@ -418,11 +466,19 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       }
       db.kvSet('insights.since', insights.dayOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 34)))
       db.kvSet('insights.hours', [120, 40, 0, 0, 0, 0, 0, 80, 300, 420, 380, 260, 180, 220, 310, 290, 340, 520, 760, 1480, 2210, 2650, 1890, 640])
+      // The days were written straight into the database, so the summary is told to count again.
+      await insights.setCharacters(insights.getCharacters())
       await insights.scan()
       insightsAi.setConfig({ providerId: 'demo', modelId: 'demo-editor', effort: null, parallel: 3 })
       await insightsAi.runStory('quick')
       await insightsAi.runFocus()
       await insightsAi.runNotes()
+      const kept = db.kvGet<{ story: StoryAnalysis[] }>('insights.ai.history')
+      if (kept) db.kvSet('insights.ai.history', { ...kept, story: [demoDeepScan(chapters.filter((c) => c.words > 0)), ...kept.story] })
+      // Wrapped, as it is each December, with a writer type already named.
+      const year = today.getFullYear()
+      wrapped.setWrappedClock(() => new Date(year, 11, 15, 20))
+      db.kvSet(wrapped.writerTypeKey(year), { title: 'The Lamp Keeper', why: 'Steady evenings, a long run of them, and a story that never takes its eyes off the sea.', model: 'demo-editor', at: Date.now() })
 
       win.webContents.reload()
       await new Promise((r) => win.webContents.once('did-finish-load', () => r(null)))
@@ -489,10 +545,20 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       // Insights pages, with the achievements notice from the invented month dismissed.
       await js(`document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(600)`)
       await shot('insights')
-      await js(`[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith('Story analysis'))?.click(); await wait(700)`)
+      await js(`[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith('Story analysis'))?.click(); await wait(700)
+        // The tags, in their sections, with one opened onto its categories and one category onto its kinds.
+        document.querySelector('.tag-section .tag-head')?.click(); await wait(150)
+        document.querySelector('.tag-category')?.click(); await wait(150)
+        document.querySelector('.tags-card')?.scrollIntoView({ block: 'center' }); await wait(300)`)
       await shot('story')
       await js(`[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith('Characters'))?.click(); await wait(500)`)
       await shot('characters')
+      await js(`document.querySelector('.insights-wrapped')?.click(); await wait(800)
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); await wait(1800)`)
+      await shot('wrapped')
+      await js(`const dots = document.querySelectorAll('.wrapped-dots button'); dots[dots.length - 1]?.click(); await wait(900)`)
+      await shot('wrapped-recap')
+      await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await wait(300)`)
 
       // Split differences on the storm chat.
       await js(`document.querySelector('[data-mode="chat"]').click(); await wait(300);

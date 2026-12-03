@@ -406,7 +406,7 @@ const MAX_CONTINUATIONS = 4
 const sendable = (content: Block[]): Message[] => replyTurns(echoFallback(content.filter((b) => REPLAYED.has(b.type)), true))
 
 async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> {
-  if (!req.apiKey) throw new Error('Add an Anthropic API key in Settings → Providers.')
+  if (!req.apiKey) throw new Error('Add an Anthropic API key in Settings → Model providers.')
   const client = anthropicClient(req.config, req.apiKey)
   const model = req.settings.modelId
   const started = Date.now()
