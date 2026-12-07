@@ -20,6 +20,12 @@ export function hasSecret(name: string): boolean {
   return kvGet(`secret:${name}`) !== undefined
 }
 
+/** Stores one secret under another name as it is, still encrypted. */
+export function copySecret(from: string, to: string): void {
+  const stored = kvGet(`secret:${from}`)
+  if (stored !== undefined) kvSet(`secret:${to}`, stored)
+}
+
 export function deleteSecret(name: string): void {
   kvDelete(`secret:${name}`)
 }

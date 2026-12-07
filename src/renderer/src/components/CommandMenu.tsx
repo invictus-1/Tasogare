@@ -44,6 +44,7 @@ export function CommandMenu() {
   const list = useRef<HTMLDivElement>(null)
   const conversations = useStore((s) => s.conversations)
   const docs = useWriting((s) => s.docs)
+  const providers = useStore((s) => s.providers)
   const close = (): void => useStore.getState().setOverlay(null)
 
   const items = useMemo((): Item[] => {
@@ -55,6 +56,18 @@ export function CommandMenu() {
       run: c.run,
       hint: c.hint
     }))
+    // With several API keys saved for a provider, each one not in use can be switched to here.
+    const keys: Item[] = providers.flatMap((p) =>
+      (p.keys ?? [])
+        .filter((k) => !k.active)
+        .map((k) => ({
+          key: `key:${p.id}:${k.id}`,
+          title: `Use ${p.name} key: ${k.name}`,
+          group: 'App',
+          hint: 'switch api key account',
+          run: () => void useStore.getState().switchKey(p.id, k.id)
+        }))
+    )
     const chats: Item[] = conversations.map((c) => ({
       key: `chat:${c.id}`,
       title: c.title,
@@ -76,14 +89,14 @@ export function CommandMenu() {
       }
     }))
     const q = query.trim()
-    if (!q) return [...commands, ...chats.slice(0, 6)]
-    return [...commands, ...chats, ...documents]
+    if (!q) return [...commands, ...keys, ...chats.slice(0, 6)]
+    return [...commands, ...keys, ...chats, ...documents]
       .map((item) => ({ item, score: Math.max(fuzzyScore(q, item.title), fuzzyScore(q, `${item.group} ${item.title} ${item.hint ?? ''}`) - 10) }))
       .filter((x) => x.score >= 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, 40)
       .map((x) => x.item)
-  }, [query, conversations, docs])
+  }, [query, conversations, docs, providers])
 
   const searchItem: Item | null = query.trim()
     ? {

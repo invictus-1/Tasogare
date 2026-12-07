@@ -169,10 +169,129 @@ function ProviderListItem({ provider, selected, onSelect }: { provider: Provider
   )
 }
 
+/**
+ * A provider's API keys: the saved ones by name, one in use, and a place to add another. With none
+ * saved it is the one field to paste a key into.
+ */
+function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Promise<void> }) {
+  const keys = provider.keys ?? []
+  const anthropic = provider.kind === 'anthropic'
+  const [adding, setAdding] = useState(false)
+  const [key, setKey] = useState('')
+  const [name, setName] = useState('')
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const apply = async (change: Promise<ProviderConfig[]>): Promise<void> => {
+    useStore.getState().setProviders(await change)
+    await test()
+  }
+  const close = (): void => {
+    setAdding(false)
+    setKey('')
+    setName('')
+  }
+  return (
+    <div className="field provider-keys">
+      <span className="field-label">
+        {keys.length > 1 ? 'API keys' : 'API key'} {!anthropic && !keys.length && '(optional for local servers)'}
+      </span>
+      {keys.length > 0 && (
+        <div className="key-list" role="radiogroup" aria-label={`${provider.name} API key in use`}>
+          {keys.map((k) => (
+            <div key={k.id} className={`key-row ${k.active ? 'active' : ''}`}>
+              {renaming === k.id ? (
+                <input
+                  className="tw-conv-edit"
+                  autoFocus
+                  defaultValue={k.name}
+                  aria-label={`Name for ${k.name}`}
+                  onBlur={(e) => {
+                    setRenaming(null)
+                    void window.twilight.renameProviderKey(provider.id, k.id, e.currentTarget.value).then(useStore.getState().setProviders)
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                />
+              ) : (
+                <label className="key-pick" title={k.active ? 'In use' : 'Use this key'}>
+                  <input type="radio" name={`key-${provider.id}`} checked={k.active} onChange={() => void apply(window.twilight.useProviderKey(provider.id, k.id))} />
+                  <span className="key-name">{k.name}</span>
+                  {k.tail && <code className="key-tail">…{k.tail}</code>}
+                </label>
+              )}
+              {removing === k.id ? (
+                <>
+                  <button
+                    className="tw-btn tw-btn-sm tw-btn-danger"
+                    type="button"
+                    onClick={() => {
+                      setRemoving(null)
+                      void apply(window.twilight.removeProviderKey(provider.id, k.id))
+                    }}
+                  >
+                    Remove key
+                  </button>
+                  <button className="tw-btn tw-btn-sm tw-btn-ghost" type="button" onClick={() => setRemoving(null)}>
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <>
+                  {k.active && keys.length > 1 && <span className="key-in-use">In use</span>}
+                  <button className="tw-btn tw-btn-ghost tw-btn-icon" type="button" aria-label={`Rename ${k.name}`} title="Rename" onClick={() => setRenaming(k.id)}>
+                    <PenIcon size={13} />
+                  </button>
+                  <button className="tw-btn tw-btn-ghost tw-btn-icon" type="button" aria-label={`Remove ${k.name}`} title="Remove" onClick={() => setRemoving(k.id)}>
+                    <CloseIcon size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {keys.length > 0 && !adding ? (
+        <button className="tw-btn tw-btn-sm key-add" type="button" onClick={() => setAdding(true)}>
+          Add another key
+        </button>
+      ) : (
+        <form
+          className="key-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!key.trim()) return
+            void apply(window.twilight.addProviderKey(provider.id, name, key))
+            close()
+          }}
+        >
+          <input value={name} maxLength={40} placeholder="Name (optional)" aria-label="Key name" onChange={(e) => setName(e.target.value)} />
+          <div className="field-inline">
+            <input type="password" value={key} autoComplete="off" aria-label="API key" placeholder={anthropic ? 'sk-ant-api…' : 'Paste key'} onChange={(e) => setKey(e.target.value)} />
+            <button className="tw-btn tw-btn-sm" type="submit" disabled={!key.trim()}>
+              Save
+            </button>
+            {keys.length > 0 && (
+              <button className="tw-btn tw-btn-sm tw-btn-ghost" type="button" onClick={close}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+      {keys.length > 1 ? (
+        <span className="field-note">
+          Every chat and tool uses the key picked here. Ctrl+K switches too: type the key's name.
+          {anthropic && ' Accounts and workspaces keep separate caches, so after a switch the next message in a chat may be read at full price.'}
+        </span>
+      ) : (
+        anthropic && <span className="field-note">An API key from console.anthropic.com → API keys, kept encrypted. A Claude subscription can't be used here.</span>
+      )}
+    </div>
+  )
+}
+
 /** The selected provider: connection on top, then its models as a grid. */
 function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter: string }) {
   const models = useStore((s) => s.models).filter((m) => m.providerId === provider.id)
-  const [key, setKey] = useState('')
   const [url, setUrl] = useState(provider.baseUrl ?? '')
   const [testing, setTesting] = useState(false)
   const [modelFilter, setModelFilter] = useState('')
@@ -219,34 +338,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
       <section className="settings-card">
         <h4 className="provider-section-title">Connection</h4>
         <div className="connection-grid">
-          <form
-            className="field"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void saveProvider(provider, key).then(test)
-              setKey('')
-            }}
-          >
-            <span className="field-label">API key {!anthropic && '(optional for local servers)'}</span>
-            <div className="field-inline">
-              <input
-                type="password"
-                value={key}
-                autoComplete="off"
-                placeholder={provider.hasKey ? 'Saved (encrypted). Paste to replace' : anthropic ? 'sk-ant-api…' : 'Paste key'}
-                onChange={(e) => setKey(e.target.value)}
-              />
-              <button className="tw-btn tw-btn-sm" type="submit" disabled={!key.trim()}>
-                Save
-              </button>
-              {provider.hasKey && (
-                <button className="tw-btn tw-btn-sm tw-btn-ghost" type="button" onClick={() => void saveProvider(provider, '')}>
-                  Remove
-                </button>
-              )}
-            </div>
-            {anthropic && <span className="field-note">An API key from console.anthropic.com → API keys. A Claude subscription can't be used here.</span>}
-          </form>
+          <ProviderKeys provider={provider} test={test} />
           <label className="field">
             <span className="field-label">{anthropic ? 'Endpoint' : 'Server address'}</span>
             <input

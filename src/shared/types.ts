@@ -30,6 +30,8 @@ export interface ProviderConfig {
   enabled: boolean
   /** True when an API key is stored (the key itself never leaves the main process). */
   hasKey?: boolean
+  /** The API keys saved for this provider, by name; one is in use. */
+  keys?: ProviderKey[]
   /** The models you chose to show in the picker; anything else the provider lists starts hidden. */
   shownModels?: string[]
   /** Older setting (before models started hidden): models hidden from the picker. */
@@ -40,6 +42,14 @@ export interface ProviderConfig {
   customModels?: string[]
   /** The last time Tasogare talked to this provider, and how it went. */
   status?: ProviderStatus
+}
+
+/** A saved API key as the window lists it: its name and last four characters, never the key. */
+export interface ProviderKey {
+  id: string
+  name: string
+  tail?: string
+  active: boolean
 }
 
 export interface ProviderStatus {
@@ -640,6 +650,12 @@ export interface TwilightApi {
   listProviders(): Promise<ProviderConfig[]>
   saveProvider(config: ProviderConfig, apiKey?: string): Promise<ProviderConfig[]>
   deleteProvider(id: string): Promise<ProviderConfig[]>
+  /** Saves another API key for a provider and puts it in use. */
+  addProviderKey(id: string, name: string, apiKey: string): Promise<ProviderConfig[]>
+  useProviderKey(id: string, keyId: string): Promise<ProviderConfig[]>
+  renameProviderKey(id: string, keyId: string, name: string): Promise<ProviderConfig[]>
+  /** Forgets a key. If it was in use, the first one left takes over. */
+  removeProviderKey(id: string, keyId: string): Promise<ProviderConfig[]>
   listModels(refresh?: boolean): Promise<ModelInfo[]>
   /** Asks the provider for its models right now; returns the outcome (and remembers it). */
   testProvider(id: string): Promise<ProviderStatus>

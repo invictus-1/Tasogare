@@ -889,6 +889,18 @@ body.resizing .resize-handle { pointer-events: auto; }
 .provider-pill.ok { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
 .provider-pill.bad { color: var(--danger); background: var(--danger-soft); }
 .provider-section-title { margin: 0; display: flex; align-items: center; gap: var(--space-2); font-size: 13px; font-weight: 600; color: var(--ink); }
+.key-list { display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-raised); }
+.key-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control-md); padding: 2px var(--space-2) 2px var(--space-3); }
+.key-row + .key-row { border-top: 1px solid var(--line); }
+.key-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.field .key-pick input { width: auto; height: auto; margin: 0; flex: none; accent-color: var(--iris); }
+.key-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-muted); }
+.key-row.active .key-name { color: var(--ink); font-weight: 500; }
+.key-tail { flex: none; font-size: 12px; color: var(--ink-faint); }
+.key-in-use { flex: none; font-size: 12px; color: var(--success); }
+.field .key-row .tw-conv-edit { flex: 1; min-width: 0; height: 26px; }
+.key-add { align-self: flex-start; }
+.key-form { display: flex; flex-direction: column; gap: var(--space-2); }
 .connection-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); }
 .provider-detail .models-head { margin-top: 0; }
 .provider-detail .model-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-2); max-height: none; overflow: visible; }

@@ -139,6 +139,8 @@ interface State {
   renameChat(id: string, title: string): Promise<void>
   applyDone(conversationId: string, node: NodeView, asked?: NodeView): void
   setProviders(providers: ProviderConfig[]): void
+  /** Puts another of a provider's saved API keys in use, and says so with a way back. */
+  switchKey(providerId: string, keyId: string): Promise<void>
   toggleSidebar(): void
   setSettingsOpen(open: boolean, section?: string): void
   setError(error: string | null): void
@@ -462,6 +464,19 @@ export const useStore = create<State>((set, get) => {
     },
 
     setProviders: (providers) => set({ providers }),
+
+    async switchKey(providerId, keyId) {
+      const before = get().providers.find((p) => p.id === providerId)?.keys?.find((k) => k.active)
+      const providers = await guard(set, () => api.useProviderKey(providerId, keyId))
+      if (!providers) return
+      set({ providers })
+      const now = providers.find((p) => p.id === providerId)
+      const name = now?.keys?.find((k) => k.active)?.name
+      if (before && before.id !== keyId) get().offerUndo(`${now?.name} now uses the key ${name}`, () => get().switchKey(providerId, before.id))
+      // The other account may list other models.
+      await get().refreshModels(true)
+      set({ providers: await api.listProviders() })
+    },
     toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
     setWelcomeOpen: (open) => {
       set({ welcomeOpen: open })

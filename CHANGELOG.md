@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## Unreleased
+
+- **Several API keys for a provider:** Settings → Model providers keeps as many keys as you like for each provider, by name, with the last four characters to tell them apart. Pick the one in use with a click, or press Ctrl+K and type its name; nothing to paste again. Each can be renamed or removed, and all are kept encrypted as before. The key you already had is the first in the list. Claude keeps a separate cache for each account and workspace, so after a switch the next message in a chat may be read at full price.
+
 ## 2.1.2
 
 - **Text brought up to date:** the welcome's theme step, which still spoke of two dark themes in Settings → General, now says there are dark ones and a light one, in Settings → Appearance. Places that sent you to sections since renamed (Library, Writing, Providers) name Personas and prompts, Documents and Model providers; where local models are mentioned, Models on this PC is too; the Judge's start page says it takes a round of up to six; and the Settings descriptions for General, Appearance, Extras and About say what those pages hold now.

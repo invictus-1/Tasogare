@@ -56,6 +56,7 @@ import { backgroundVersion, setBackgroundFile } from './background'
 import { THEMES } from '@shared/themes'
 import { BUILT_IN_PRICES, cacheSaved, costOf, setCustomPrices } from '@shared/pricing'
 import * as providers from './providers'
+import { setSecret } from './secrets'
 import * as updates from './updates'
 import * as insights from './insights'
 import * as battle from './battle'
@@ -2819,6 +2820,96 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('selecting a provider shows its models as a grid', provUi.mockTitle === 'Mock' && provUi.modelCards === 2 && provUi.grid === 'grid', provUi)
       await new Promise((r) => setTimeout(r, 200))
       await shot('e2e-providers.png')
+
+      // Several API keys for one provider: named, one in use, switched without pasting again.
+      const keyA = 'sk-test-first-account-AAAA'
+      const keyB = 'sk-test-second-account-BBBB'
+      const ringOf = (list = providers.getProviders()) => list.find((p) => p.id === 'mock')?.keys ?? []
+      const shape = (list?: ReturnType<typeof providers.getProviders>): string => ringOf(list).map((k) => `${k.name}${k.tail ? ` ${k.tail}` : ''}${k.active ? '*' : ''}`).join()
+      // A key saved before there could be several is the first in the list.
+      setSecret('provider:mock', keyA)
+      const fromBefore = shape()
+      const added = providers.addProviderKey('mock', 'Work', `API_KEY="${keyB}"`)
+      check('a key saved before becomes the first of several, and one added is put in use', fromBefore === 'Key 1 AAAA*' && shape(added) === 'Key 1 AAAA,Work BBBB*' && providers.getApiKey('mock') === keyB, [fromBefore, shape(added)])
+      check('the window is never given a key', ![keyA, keyB].some((k) => JSON.stringify(added).includes(k)))
+      providers.useProviderKey('mock', ringOf()[0].id)
+      const backOnA = providers.getApiKey('mock')
+      const keptOnce = shape(providers.addProviderKey('mock', '', keyB))
+      check('switching keys changes the one sent, and a key already saved is not kept twice', backOnA === keyA && keptOnce === 'Key 1 AAAA,Work BBBB*', [keptOnce])
+      providers.saveProvider(providers.getProvider('mock'))
+      check('saving a provider keeps its keys', shape() === 'Key 1 AAAA,Work BBBB*' && providers.getApiKey('mock') === keyB, shape())
+      await reloadUi()
+      const keysUi = await win.webContents.executeJavaScript(`(async () => {
+        const until = async (test) => { for (let end = Date.now() + 4000; Date.now() < end && !test(); ) await new Promise((r) => setTimeout(r, 25)); return !!test() }
+        const type = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
+        const rows = () => [...document.querySelectorAll('.key-row')].map((r) => r.querySelector('.key-name')?.textContent + (r.querySelector('input[type=radio]')?.checked ? '*' : '')).join()
+        await until(() => document.querySelector('.rail [data-rail="settings"]'))
+        document.querySelector('.rail [data-rail="settings"]').click()
+        await until(() => document.querySelector('.settings-nav-item'))
+        ;[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Model providers'))?.click()
+        await until(() => document.querySelector('.provider-item'))
+        ;[...document.querySelectorAll('.provider-item')].find((r) => r.textContent.includes('Mock'))?.click()
+        await until(() => document.querySelectorAll('.key-row').length === 2)
+        const out = { start: rows() }
+        document.querySelectorAll('.key-row input[type=radio]')[0].click()
+        await until(() => rows() === 'Key 1*,Work')
+        out.picked = rows()
+        document.querySelector('[aria-label="Rename Key 1"]').click()
+        await until(() => document.querySelector('.key-row .tw-conv-edit'))
+        type(document.querySelector('.key-row .tw-conv-edit'), 'Home')
+        // A window without the keyboard sends no focusout of its own.
+        const naming = document.querySelector('.key-row .tw-conv-edit')
+        naming.blur()
+        if (naming.isConnected) naming.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+        await until(() => rows() === 'Home*,Work')
+        out.renamed = rows()
+        document.querySelector('.key-add').click()
+        await until(() => document.querySelector('.key-form'))
+        type(document.querySelector('.key-form [aria-label="Key name"]'), 'Spare')
+        type(document.querySelector('.key-form [aria-label="API key"]'), 'sk-test-third-account-CCCC')
+        await until(() => !document.querySelector('.key-form [type=submit]').disabled)
+        document.querySelector('.key-form [type=submit]').click()
+        await until(() => rows() === 'Home,Work,Spare*')
+        out.added = rows()
+        return out
+      })()`)
+      await shot('e2e-provider-keys.png')
+      Object.assign(keysUi, await win.webContents.executeJavaScript(`(async () => {
+        const until = async (test) => { for (let end = Date.now() + 4000; Date.now() < end && !test(); ) await new Promise((r) => setTimeout(r, 25)); return !!test() }
+        const type = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
+        const rows = () => [...document.querySelectorAll('.key-row')].map((r) => r.querySelector('.key-name')?.textContent + (r.querySelector('input[type=radio]')?.checked ? '*' : '')).join()
+        const out = {}
+        document.querySelector('[aria-label="Remove Spare"]').click()
+        await until(() => document.querySelector('.key-row .tw-btn-danger'))
+        out.asked = rows()
+        document.querySelector('.key-row .tw-btn-danger').click()
+        await until(() => rows() === 'Home*,Work')
+        out.removed = rows()
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+        await until(() => document.querySelector('[role=option]'))
+        const box = [...document.querySelectorAll('input')].find((i) => i === document.activeElement)
+        type(box, 'key work')
+        const option = () => [...document.querySelectorAll('[role=option]')].find((o) => o.textContent.includes('Use Mock key: Work'))
+        out.offered = await until(option)
+        option()?.click()
+        await until(() => rows() === 'Home,Work*')
+        out.switched = rows()
+        out.said = await until(() => document.body.textContent.includes('Mock now uses the key Work'))
+        return out
+      })()`))
+      check(
+        'keys are picked, renamed, added and removed on the providers page, removing asking first',
+        keysUi.start === 'Key 1,Work*' && keysUi.picked === 'Key 1*,Work' && keysUi.renamed === 'Home*,Work' && keysUi.added === 'Home,Work,Spare*' && keysUi.asked === 'Home,Work,Spare*' && keysUi.removed === 'Home*,Work',
+        keysUi
+      )
+      check('the command menu switches keys and says so', keysUi.offered && keysUi.switched === 'Home,Work*' && keysUi.said && providers.getApiKey('mock') === keyB, keysUi)
+      for (const k of ringOf()) providers.removeProviderKey('mock', k.id)
+      check('with every key removed none is sent', providers.getApiKey('mock') === undefined && ringOf().length === 0 && !providers.getProvider('mock').hasKey)
+      await reloadUi()
+      await win.webContents.executeJavaScript(`(async () => {
+        document.querySelector('.rail [data-rail="settings"]').click()
+        for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.settings-nav-item'); ) await new Promise((r) => setTimeout(r, 25))
+      })()`)
 
       // 31. The Roadmap page draws ROADMAP.md: planned cards, ideas, and the shipped timeline.
       // Wide enough for the Roadmap's side panel, for this page only.

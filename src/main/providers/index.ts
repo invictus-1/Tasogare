@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import type { ModelInfo, ModelOptions, ProviderConfig, ProviderStatus } from '@shared/types'
-import { kvGet, kvSet } from '../db'
-import { deleteSecret, getSecret, hasSecret, setSecret } from '../secrets'
+import { kvDelete, kvGet, kvSet } from '../db'
+import { copySecret, deleteSecret, getSecret, hasSecret, setSecret } from '../secrets'
 import { anthropicProvider, describeAnthropicError } from './anthropic'
 import { openaiProvider } from './openai'
 import type { Provider } from './types'
@@ -31,12 +32,109 @@ export function implFor(config: ProviderConfig): Provider {
   return config.kind === 'anthropic' ? anthropicProvider : openaiProvider
 }
 
-type Stored = Omit<ProviderConfig, 'hasKey' | 'status'>
-const strip = ({ hasKey: _h, status: _s, ...p }: ProviderConfig): Stored => p
+type Stored = Omit<ProviderConfig, 'hasKey' | 'keys' | 'status'>
+const strip = ({ hasKey: _h, keys: _k, status: _s, ...p }: ProviderConfig): Stored => p
+
+// A provider can keep several keys, by name. `provider:<id>` always holds the one in use, which is
+// all that requests read; each saved key also has its own copy to switch back to.
+interface KeyRing {
+  active: string
+  list: { id: string; name: string; tail?: string }[]
+}
+const ringName = (id: string): string => `provider.keys:${id}`
+const keySecret = (id: string, keyId: string): string => `provider-key:${id}:${keyId}`
+/** The last four characters, to tell keys apart by; none for one so short they would give it away. */
+const tailOf = (key: string): string | undefined => (key.length >= 20 ? key.slice(-4) : undefined)
+
+/** A provider's saved keys. A key from before there could be several becomes the first of them. */
+function keyRing(id: string): KeyRing {
+  const stored = kvGet<KeyRing>(ringName(id))
+  if (stored) return stored
+  if (!hasSecret(`provider:${id}`)) return { active: '', list: [] }
+  let tail: string | undefined
+  try {
+    tail = tailOf(getApiKey(id) ?? '')
+  } catch {
+    // A key encrypted on another PC can't be read here; it is still listed, to be removed.
+  }
+  const first = { id: randomUUID(), name: 'Key 1', tail }
+  copySecret(`provider:${id}`, keySecret(id, first.id))
+  const ring = { active: first.id, list: [first] }
+  kvSet(ringName(id), ring)
+  return ring
+}
+
+function saveRing(id: string, ring: KeyRing): ProviderConfig[] {
+  if (ring.list.length) {
+    kvSet(ringName(id), ring)
+    copySecret(keySecret(id, ring.active), `provider:${id}`)
+  } else {
+    kvDelete(ringName(id))
+    deleteSecret(`provider:${id}`)
+  }
+  statuses.delete(id)
+  modelCache = null
+  return getProviders()
+}
+
+/** The first "Key n" not taken. */
+function nextName(ring: KeyRing): string {
+  let n = ring.list.length + 1
+  while (ring.list.some((k) => k.name === `Key ${n}`)) n++
+  return `Key ${n}`
+}
+
+const readKey = (id: string, keyId: string): string | undefined => {
+  try {
+    return getSecret(keySecret(id, keyId))
+  } catch {
+    return undefined
+  }
+}
+
+/** Saves another key and puts it in use. One already saved is put in use again, not kept twice. */
+export function addProviderKey(id: string, name: string, apiKey: string): ProviderConfig[] {
+  getProvider(id)
+  const key = cleanApiKey(apiKey)
+  if (!key) throw new Error('Paste a key first.')
+  const ring = keyRing(id)
+  const given = name.trim()
+  const same = ring.list.find((k) => readKey(id, k.id) === key)
+  if (same) {
+    return saveRing(id, { active: same.id, list: ring.list.map((k) => (k === same && given ? { ...k, name: given } : k)) })
+  }
+  const added = { id: randomUUID(), name: given || nextName(ring), tail: tailOf(key) }
+  setSecret(keySecret(id, added.id), key)
+  return saveRing(id, { active: added.id, list: [...ring.list, added] })
+}
+
+export function useProviderKey(id: string, keyId: string): ProviderConfig[] {
+  const ring = keyRing(id)
+  if (!ring.list.some((k) => k.id === keyId)) throw new Error('That key is no longer saved.')
+  return ring.active === keyId ? getProviders() : saveRing(id, { ...ring, active: keyId })
+}
+
+export function renameProviderKey(id: string, keyId: string, name: string): ProviderConfig[] {
+  const ring = keyRing(id)
+  if (name.trim()) kvSet(ringName(id), { ...ring, list: ring.list.map((k) => (k.id === keyId ? { ...k, name: name.trim() } : k)) })
+  return getProviders()
+}
+
+/** Forgets a key. If it was in use, the first one left takes over. */
+export function removeProviderKey(id: string, keyId: string): ProviderConfig[] {
+  const ring = keyRing(id)
+  if (!ring.list.some((k) => k.id === keyId)) return getProviders()
+  const list = ring.list.filter((k) => k.id !== keyId)
+  deleteSecret(keySecret(id, keyId))
+  return saveRing(id, { active: ring.active === keyId ? (list[0]?.id ?? '') : ring.active, list })
+}
 
 export function getProviders(): ProviderConfig[] {
   const stored = kvGet<ProviderConfig[]>('providers') ?? DEFAULT_PROVIDERS
-  return stored.map((p) => ({ ...p, hasKey: hasSecret(`provider:${p.id}`), status: statuses.get(p.id) }))
+  return stored.map((p) => {
+    const ring = keyRing(p.id)
+    return { ...p, hasKey: hasSecret(`provider:${p.id}`), keys: ring.list.map((k) => ({ ...k, active: k.id === ring.active })), status: statuses.get(p.id) }
+  })
 }
 
 export function getProvider(id: string): ProviderConfig {
@@ -66,21 +164,27 @@ export function getApiKey(id: string): string | undefined {
   return key === undefined ? undefined : cleanApiKey(key)
 }
 
+/** Saves a provider's settings. With `apiKey`, the key in use is replaced by it (or, left empty, removed). */
 export function saveProvider(config: ProviderConfig, apiKey?: string): ProviderConfig[] {
   const list = getProviders().filter((p) => p.id !== config.id).map(strip)
   list.push(strip(config))
   kvSet('providers', list)
-  if (apiKey !== undefined) {
-    if (cleanApiKey(apiKey)) setSecret(`provider:${config.id}`, cleanApiKey(apiKey))
-    else deleteSecret(`provider:${config.id}`)
-    statuses.delete(config.id)
-  }
   modelCache = null
+  if (apiKey !== undefined) {
+    const key = cleanApiKey(apiKey)
+    const ring = keyRing(config.id)
+    if (!key) return ring.active ? removeProviderKey(config.id, ring.active) : getProviders()
+    if (!ring.active) return addProviderKey(config.id, '', key)
+    setSecret(keySecret(config.id, ring.active), key)
+    return saveRing(config.id, { ...ring, list: ring.list.map((k) => (k.id === ring.active ? { ...k, tail: tailOf(key) } : k)) })
+  }
   return getProviders()
 }
 
 export function deleteProvider(id: string): ProviderConfig[] {
   kvSet('providers', getProviders().filter((p) => p.id !== id).map(strip))
+  for (const k of keyRing(id).list) deleteSecret(keySecret(id, k.id))
+  kvDelete(ringName(id))
   deleteSecret(`provider:${id}`)
   statuses.delete(id)
   modelCache = null
