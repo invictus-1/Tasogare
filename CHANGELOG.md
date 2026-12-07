@@ -2,7 +2,7 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
-## Unreleased
+## 2.1.3
 
 - **Several API keys for a provider:** Settings → Model providers keeps as many keys as you like for each provider, by name, with the last four characters to tell them apart. Pick the one in use with a click, or press Ctrl+K and type its name; nothing to paste again. Each can be renamed or removed, and all are kept encrypted as before. The key you already had is the first in the list. Claude keeps a separate cache for each account and workspace, so after a switch the next message in a chat may be read at full price.
 
