@@ -10,13 +10,15 @@ Claude, any OpenAI-compatible model (OpenRouter, LM Studio, Ollama, llama.cpp), 
 
 [**Download the latest release**](https://github.com/invictus-1/Tasogare/releases/latest) · Windows 10 and 11, 64-bit · [What's new](CHANGELOG.md)
 
+**Want the whole suite?** [Get Seikatsu](https://github.com/invictus-1/Seikatsu/releases/latest): one installer for every app, and it keeps them up to date.
+
 </div>
 
 ## A look inside
 
 ![A chat in Tasogare: a scene, a logbook block, and a choice card with two decisions](docs/screenshots/chat.png)
 
-Chats that run to hundreds of thousands of tokens without slowing down or losing the prompt cache. Two models side by side. A manuscript editor with AI tools that show their edits as a diff, and a library that finds the right passage in everything you've written. A coding agent that asks before it changes anything. A judge that scores passages blind. Your writing habits as numbers, and your year in writing each December. All of it on your own computer, with your own keys, and the window is up in under 200 ms.
+Chats that run to hundreds of thousands of tokens without slowing down or losing the prompt cache. Two models side by side. A manuscript editor with AI tools that show their edits as a diff, and a library that finds the right passage in everything you've written. A coding agent that asks before it changes anything. A judge that scores passages blind. Your writing habits as numbers, and your year in writing each December. All of it on your own computer, with your own keys, and the window is up in about 200 ms.
 
 ## Before you download: this is a personal project
 
@@ -142,7 +144,7 @@ Eleven themes, from the default dusk to Synthwave, Aurora, Campfire, a high-cont
 - **Any OpenAI-compatible server:** OpenRouter, OpenAI, LM Studio, Ollama, llama.cpp, vLLM.
 - **Models on this PC:** find models on Hugging Face, see which sizes your graphics card and memory can run, download them (over eight connections at once, resuming where they stopped), and Tasogare runs them with llama.cpp, which it fetches for you. Each model has llama.cpp's settings for speed, with a line on what each does and suggestions for your PC, and big mixture-of-experts models run on a modest card.
 - **Usage:** tokens and spend by day, by model and by chat, priced with your own price list where you want one, and OpenRouter's own figure where it reports it.
-- Keys are encrypted with Windows' own credential protection and only ever sent to their provider.
+- Keys are encrypted with Windows' own credential protection and only ever sent to their provider. Keep several for one provider, by name, and switch with a click.
 
 ### Your data, kept safe
 
@@ -151,13 +153,13 @@ Eleven themes, from the default dusk to Synthwave, Aurora, Campfire, a high-cont
 
 ### Fast, and measured
 
-The window is up in under 200 ms and a 115k-word manuscript opens in about 35 ms; scrolling holds the display's own rate on a 350k-token chat. Every speed claim here comes from `scripts/bench.cjs`, which times the real app on a lived-in profile; the numbers, from 0.9 to today, are in [bench/README.md](bench/README.md).
+On a fast desktop PC, the window is up in about 200 ms and a 115k-word manuscript opens in about 35 ms; scrolling holds the display's own rate on a 350k-token chat. Every speed claim here comes from `scripts/bench.cjs`, which times the real app on a lived-in profile; the numbers, from 0.9 to 2.0.3, are in [bench/README.md](bench/README.md).
 
 ### Updates you control
 
 ![The Roadmap: what has shipped, what's next and what's later, with every release so far beside it](docs/screenshots/roadmap.png)
 
-Tasogare checks this repository's releases once a day (you can turn that off) and updates in one click, quietly. Any of the last three versions is a click away if an update doesn't suit you, and your database is backed up before every switch. Settings → Roadmap shows what has shipped and what's next.
+Tasogare checks this repository's releases once a day (you can turn that off) and updates in one click, quietly. An update is installed only when it's signed with the 生活 Suite's key. Any of the last three versions is a click away if an update doesn't suit you, and your database is backed up before every switch. Settings → Roadmap shows what has shipped and what's next.
 
 ## Private by design
 
@@ -176,6 +178,12 @@ The installers aren't code-signed yet, so Windows SmartScreen may warn the first
 **Code signing:** Tasogare is applying to the [SignPath Foundation](https://signpath.org) for free code signing of open-source projects. Once accepted, Windows releases will be built by [GitHub Actions](.github/workflows/build.yml) from this repository's public source and signed with a certificate from SignPath Foundation (free code signing provided by [SignPath.io](https://signpath.io)).
 
 For Claude you need an API key from [console.anthropic.com](https://console.anthropic.com) (a Claude subscription can't be used). Local models can be downloaded and run in Settings → Models on this PC, or served by LM Studio or Ollama.
+
+## Part of the 生活 Suite
+
+<a href="https://github.com/invictus-1/Seikatsu/releases/latest"><img src="https://raw.githubusercontent.com/invictus-1/Seikatsu/main/docs/banner.svg" width="100%" alt="Seikatsu: one home for the whole suite"></a>
+
+Tasogare is one of the apps in the 生活 Suite. [**Seikatsu**](https://github.com/invictus-1/Seikatsu/releases/latest) is the hub: pick the apps you want, install them together, and update them all from one window. [See the whole suite](https://github.com/invictus-1/Seikatsu).
 
 ## For developers
 
@@ -219,7 +227,7 @@ Caching is a prefix match, so requests are built to be the previous request plus
 
 After `npm run build`, each runs the real app in a throwaway profile and never touches your data:
 
-- `TWILIGHT_E2E=<folder> npx electron .` starts a fake OpenAI-compatible model server (plus fake MCP and embedding servers) and drives the app through every feature, writing `e2e.json` (900 checks) and screenshots.
+- `TWILIGHT_E2E=<folder> npx electron .` starts a fake OpenAI-compatible model server (plus fake MCP and embedding servers) and drives the app through every feature, writing `e2e.json` (over 900 checks) and screenshots.
 - `node scripts/bench.cjs <label>` times startup, opening screens, memory and scrolling on the packaged app.
 - `TWILIGHT_SELFTEST=<folder> npx electron .` scrolls a ~350k-token chat one step per frame and writes frame timings.
 - `TWILIGHT_SHOWCASE=<folder> npx electron .` fills a profile with an invented story and captures the screenshots in `docs/screenshots/`.
