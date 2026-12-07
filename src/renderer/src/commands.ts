@@ -241,6 +241,8 @@ const CODE_KEYS: Record<string, string> = {
 export function comboOf(e: KeyboardEvent): string | null {
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null
   const code = e.code
+  // Alt with the number pad types a character (Alt+0151 is a dash).
+  if (e.altKey && !e.ctrlKey && /^Numpad\d$/.test(code)) return null
   const key = /^Key[A-Z]$/.test(code)
     ? code.slice(3)
     : /^(Digit|Numpad)\d$/.test(code)

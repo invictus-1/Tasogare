@@ -6,7 +6,7 @@
 //   npm run release -- --dry   show what would be published
 
 const { execFileSync } = require('node:child_process')
-const { createHash } = require('node:crypto')
+const { createHash, createPublicKey, verify } = require('node:crypto')
 const { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync } = require('node:fs')
 const { join } = require('node:path')
 const { homedir, tmpdir } = require('node:os')
@@ -30,7 +30,9 @@ const fail = (msg) => {
 const installer = join(root, 'release', `Tasogare-Setup-${version}.exe`)
 if (!existsSync(installer)) fail(`missing ${installer}; run npm run dist first.`)
 copyFileSync(installer, join(root, 'release', `Twilight-Setup-${version}.exe`))
-const files = [`Tasogare-Setup-${version}.exe`, 'latest.yml', `Tasogare-${version}-x64.zip`, `Twilight-Setup-${version}.exe`].map((f) =>
+// Both are signed with the suite's key after the build: the updater checks latest.yml.sig, and the
+// suite's hub checks the installer's.
+const files = [`Tasogare-Setup-${version}.exe`, `Tasogare-Setup-${version}.exe.sig`, 'latest.yml', 'latest.yml.sig', `Tasogare-${version}-x64.zip`, `Twilight-Setup-${version}.exe`].map((f) =>
   join(root, 'release', f)
 )
 for (const f of files) if (!existsSync(f)) fail(`missing ${f}; run npm run dist first.`)
@@ -39,6 +41,14 @@ if (!yml.includes(`version: ${version}`)) fail(`release/latest.yml is for anothe
 // The updater checks its download against this hash, so a latest.yml from another build would
 // make every copy refuse the update.
 if (!yml.includes(createHash('sha512').update(readFileSync(installer)).digest('base64'))) fail(`release/latest.yml doesn't match the installer; run npm run dist again.`)
+
+const SUITE_KEY = Buffer.from(/SUITE_KEY = '([^']+)'/.exec(readFileSync(join(root, 'src', 'main', 'signature.ts'), 'utf8'))[1], 'base64')
+for (const name of [`Tasogare-Setup-${version}.exe`, 'latest.yml']) {
+  const sig = Buffer.from(Buffer.from(readFileSync(join(root, 'release', `${name}.sig`), 'utf8'), 'base64').toString('utf8').split(/\r?\n/)[1] ?? '', 'base64')
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), SUITE_KEY.subarray(10)]), format: 'der', type: 'spki' })
+  const good = sig.length === 74 && verify(null, createHash('blake2b512').update(readFileSync(join(root, 'release', name))).digest(), key, sig.subarray(10))
+  if (!good) fail(`release/${name}.sig isn't the suite's signature of this build; sign it again.`)
+}
 
 // The built app must not carry paths from this machine (a home folder holds the user's name).
 const leaks = [homedir(), root].flatMap((p) => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')])

@@ -99,6 +99,7 @@ export function usageStats(range: UsageRange): UsageStats {
     } catch {
       continue
     }
+    if (u.copied) continue
     const isLocal = local.get(row.p ?? '') ?? false
     const cost = costOf(row.m ?? undefined, u, isLocal)
     const saved = cacheSaved(row.m ?? undefined, u, isLocal)

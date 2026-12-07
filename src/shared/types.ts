@@ -200,6 +200,10 @@ export interface Usage {
   confidence?: boolean
   /** Another model answered than the one asked for (Claude's server-side fallback), and why. */
   fallback?: ModelFallback
+  /** The last request's prompt and output, when the reply took several (tool rounds): what the chat fills now. */
+  context?: number
+  /** Copied with a chat branched into a new one; the original is what counts as spent. */
+  copied?: boolean
 }
 
 /** Settings → Usage: how far back the numbers go. */
@@ -400,6 +404,8 @@ export interface ReleaseInfo {
   installer: { name: string; size: number; url: string } | null
   /** electron-builder's latest.yml, which carries the installer's sha512. */
   checksumUrl: string | null
+  /** The suite's signature of latest.yml. */
+  signatureUrl: string | null
 }
 
 export interface UpdateState {
@@ -454,6 +460,8 @@ export interface DocContent {
   path: string
   text: string
   mtime: number
+  /** The writing folder it was read from. */
+  folder: string
 }
 
 /** What the writing tools know about a document, beyond the passage itself. */
@@ -689,7 +697,8 @@ export interface TwilightApi {
   trashDocPath(path: string, kind: 'doc' | 'folder'): Promise<void>
   readDoc(path: string): Promise<DocContent>
   /** Saves atomically; returns the new modified time. */
-  writeDoc(path: string, text: string): Promise<number>
+  /** `base`: what the editor last knew of the file. `kept`: the name a version changed elsewhere was kept under. */
+  writeDoc(path: string, text: string, base?: { folder: string; mtime: number; text: string }): Promise<{ mtime: number; kept?: string }>
   createDoc(name: string, folder?: string): Promise<DocEntry>
   getDocContext(path: string): Promise<DocContext>
   setDocContext(path: string, context: DocContext): Promise<void>
@@ -821,6 +830,8 @@ export interface TwilightApi {
   setWindowTheme(theme: Theme | 'custom', frame?: { night: string; symbol: string }): Promise<void>
   /** Whether the first-run welcome has been seen (or skipped). */
   getWelcomed(): Promise<boolean>
+  /** Whether Tasogare was asked to open on Settings (started with --settings); true once. */
+  takeOpenSettings(): Promise<boolean>
   setWelcomed(): Promise<void>
 
   getUpdateState(): Promise<UpdateState>
@@ -871,4 +882,5 @@ export interface TwilightApi {
   exportReport(kind: 'week' | 'month' | 'year' | 'all', includeAi: boolean, open: boolean): Promise<string>
   openReportsFolder(): Promise<void>
   onUpdate(listener: (state: UpdateState) => void): () => void
+  onOpenSettings(listener: () => void): () => void
 }

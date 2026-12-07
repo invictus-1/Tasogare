@@ -317,21 +317,25 @@ export function hasTool(root: string, tool: string): boolean {
   }
 }
 
+// Windows PowerShell writes in the PC's old code page (932 on a Japanese PC) unless told otherwise.
+const UTF8_OUT = process.platform === 'win32' ? 'try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}; ' : ''
+
 /** Runs one PowerShell command in the folder, with a time limit; returns its exit code and output. */
 export function runCommand(sessionId: string, root: string, command: string, timeoutSeconds = 120): Promise<{ code: number | null; output: string; timedOut: boolean }> {
   return new Promise((done) => {
     // PowerShell by its full path: a bare name is looked for in the working folder first, and the
     // working folder is the project.
-    const child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { cwd: real(root), windowsHide: true, env: commandEnv() })
+    const child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `${UTF8_OUT}${command}`], { cwd: real(root), windowsHide: true, env: commandEnv() })
     let output = ''
     let timedOut = false
-    const add = (chunk: Buffer): void => {
-      output += chunk.toString('utf8')
+    const add = (chunk: string): void => {
+      output += chunk
       // Keep the start and the end of very long output; the middle is rarely what matters.
       if (output.length > MAX_OUTPUT * 2) output = `${output.slice(0, MAX_OUTPUT / 2)}\n… (output trimmed) …\n${output.slice(-MAX_OUTPUT / 2)}`
     }
-    child.stdout.on('data', add)
-    child.stderr.on('data', add)
+    // Decoded as streams: a letter split between two pieces stays whole.
+    child.stdout.setEncoding('utf8').on('data', add)
+    child.stderr.setEncoding('utf8').on('data', add)
     const kill = (): void => {
       if (child.pid) spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
     }

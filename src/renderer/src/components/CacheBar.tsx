@@ -37,7 +37,7 @@ export function contextUse(path: NodeView[], models: ModelInfo[], settings: Chat
   const u = path.slice(path.findLastIndex((n) => n.compaction) + 1).findLast((n) => n.role === 'assistant' && n.usage)?.usage
   if (!u) return null
   const window = models.find((m) => m.id === settings.modelId && m.providerId === settings.providerId)?.contextWindow
-  return { used: u.input + u.cacheRead + u.cacheWrite + u.output, window }
+  return { used: u.context ?? u.input + u.cacheRead + u.cacheWrite + u.output, window }
 }
 
 /** Tokens used against the window, with a thin bar that warms as it fills. */

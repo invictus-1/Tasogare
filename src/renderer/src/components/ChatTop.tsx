@@ -39,12 +39,22 @@ export function ChatTop() {
  * restarts) or goes in from the next message on (the cache holds), and every replaced prompt stays
  * here to read and copy. Compact shows two lines until it's opened.
  */
+const promptDrafts = new Map<string, string>()
+
 export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
   const pane = usePane()
   const settings = useStore((s) => paneOf(s.current!, pane).settings)
   const started = useStore((s) => !!s.current?.started)
   const [open, setOpen] = useState(!compact)
-  const [draft, setDraft] = useState<string | null>(null)
+  // Kept by chat and pane, so going elsewhere and back finds it as you left it.
+  const draftKey = useStore((s) => `${s.current!.id}:${pane}`)
+  const [, redraw] = useState(0)
+  const draft = promptDrafts.get(draftKey) ?? null
+  const setDraft = (d: string | null): void => {
+    if (d === null) promptDrafts.delete(draftKey)
+    else promptDrafts.set(draftKey, d)
+    redraw((n) => n + 1)
+  }
   const prompt = settings.systemPrompt
   const history = settings.promptHistory ?? []
   const update = (patch: Parameters<ReturnType<typeof useStore.getState>['updateSettings']>[0]): void => {

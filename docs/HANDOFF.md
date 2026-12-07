@@ -48,13 +48,13 @@ The test modes run the real app in a throwaway profile and never touch real data
 
 ```bash
 TWILIGHT_E2E=<folder> node_modules/electron/dist/electron.exe .         # ~900 checks → <folder>/e2e.json + screenshots
-TWILIGHT_E2E=<folder> release/win-unpacked/Tasogare.exe                  # the same against the packaged app
+TWILIGHT_E2E=<folder> TWILIGHT_NODE=<path to node.exe> release/win-unpacked/Tasogare.exe   # the same against the packaged app, which can't act as Node itself
 TWILIGHT_SELFTEST=<folder> node_modules/electron/dist/electron.exe .    # scroll timings on a 450-turn chat
 TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # README screenshots from demo data
 TWILIGHT_SHOWCASE_THEMES=1 TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # the theme tour: seven surfaces in every theme
 ```
 
-A release goes: update CHANGELOG and ROADMAP (mark the version's date) → `npm run dist` → e2e against `release/win-unpacked` → commit and push → ask → `npm run release` (it refuses to publish if any built file holds a path from this machine).
+A release goes: update CHANGELOG and ROADMAP (mark the version's date) → `npm run dist` → e2e against `release/win-unpacked` → sign `Tasogare-Setup-<version>.exe` and `latest.yml` with the suite key (`npx tauri signer sign -f <key path> <file>` in one of the Tauri apps; pass the key by path, never open it). Since 2.1.4 Tasogare refuses an update without `latest.yml.sig` → commit and push → ask → `npm run release` (it refuses to publish if any built file holds a path from this machine).
 
 ### Things that trip sessions up here
 

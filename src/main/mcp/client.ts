@@ -50,7 +50,7 @@ export interface HttpOptions {
 export class McpError extends Error {}
 
 /** Quotes an argument for cmd.exe when it needs it (spaces, quotes, &, | and the like). */
-const quote = (a: string): string => (/^[\w./:=@\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`)
+const quote = (a: string): string => (/^[\w./:=@\\-]+$/.test(a) ? a : `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`)
 
 export class McpClient {
   info = ''

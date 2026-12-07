@@ -4,6 +4,13 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.4 · December 2026
+- [x] **Nothing you wrote goes missing** · Writing — both versions kept when another program changes a document, failed saves tried again and put somewhere safe, half-written text still there when you come back
+- [x] **Replies kept as they come** · Chat — stored every few seconds while being written
+- [x] **Signed updates** · Core — an update installs only with the suite's signature
+- [x] **Local models answer only Tasogare** · Models — llama.cpp needs a key that changes at every start
+- [x] **GPLv3 with added terms** · Core — open, with the credit kept
+
 ### 2.1.3 · December 2026
 - [x] **Several API keys for a provider** · Models — kept by name, the one in use picked with a click or from the command menu, nothing to paste again
 

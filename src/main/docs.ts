@@ -40,8 +40,8 @@ export async function chooseWritingFolder(win: BrowserWindow | null): Promise<st
 }
 
 /** Resolves a folder-relative path, refusing anything that would land outside the folder. */
-function resolveInside(rel: string): string {
-  const root = resolve(writingFolder())
+function resolveInside(rel: string, folder = writingFolder()): string {
+  const root = resolve(folder)
   const full = resolve(root, rel)
   if (!full.startsWith(root + sep) || !full.toLowerCase().endsWith('.md')) throw new Error(`Not a document in the writing folder: ${rel}`)
   return full
@@ -97,7 +97,8 @@ export async function moveDoc(rel: string, folder: string): Promise<string> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   }
-  await fs.rename(from, to)
+  await renameOver(from, to)
+  moveStats(rel, toRel(to))
   // The document's context moves with it.
   const context = kvGet<DocContext>(contextKey(rel))
   if (context) {
@@ -133,15 +134,87 @@ export async function readDoc(rel: string): Promise<DocContent> {
   const full = resolveInside(rel)
   // A save of it still on its way lands first, so what's read is what was last written.
   await saving.get(full)?.catch(() => 0)
-  const [text, st] = await Promise.all([fs.readFile(full, 'utf8'), fs.stat(full)])
-  return { path: toRel(full), text, mtime: st.mtimeMs }
+  const [bytes, st] = await Promise.all([fs.readFile(full), fs.stat(full)])
+  const folder = writingFolder()
+  opened.add(folder)
+  return { path: toRel(full), text: decode(bytes), mtime: st.mtimeMs, folder }
+}
+
+/** A document's text. One in another encoding is refused: read as UTF-8, its first save would destroy it. */
+function decode(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    throw new Error("This file isn't saved as UTF-8 text, so editing it here would damage it. Save it as UTF-8 in another editor first.")
+  }
+}
+
+/** What the editor last knew of a document: its folder, and the file's time and text then. */
+export interface DocBase {
+  folder: string
+  mtime: number
+  text: string
+}
+
+// Writing folders documents were opened from: a late save goes to the folder its document came
+// from, even when another was chosen meanwhile, and to no other.
+const opened = new Set<string>()
+// When Tasogare itself last wrote each file.
+const ours = new Map<string, number>()
+
+/**
+ * The editor's save. A file changed by something else since the editor read it (Obsidian, a sync
+ * client) isn't lost under it: that version is kept beside it first, and its name returned.
+ */
+export async function saveDoc(rel: string, text: string, base?: DocBase): Promise<{ mtime: number; kept?: string }> {
+  const folder = base && opened.has(base.folder) ? base.folder : writingFolder()
+  let kept: string | undefined
+  const mtime = await queueWrite(resolveInside(rel, folder), text, async (full) => {
+    if (base) kept = await keepOther(full, text, base)
+  })
+  return { mtime, kept }
+}
+
+async function keepOther(full: string, text: string, base: DocBase): Promise<string | undefined> {
+  const st = await fs.stat(full).catch(() => null)
+  if (!st || st.mtimeMs === base.mtime || st.mtimeMs === ours.get(full)) return undefined
+  const bytes = await fs.readFile(full)
+  const there = bytes.toString('utf8')
+  if (!bytes.length || there === text || there === base.text) return undefined
+  const stem = basename(full).slice(0, -3)
+  for (let n = 1; ; n++) {
+    const name = `${stem} (other version${n === 1 ? '' : ` ${n}`}).md`
+    try {
+      await fs.writeFile(join(dirname(full), name), bytes, { flag: 'wx' })
+      return name
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    }
+  }
 }
 
 /** Writes to a temporary file beside the target, then renames it over: a crash never leaves half a manuscript. */
 export async function writeDoc(rel: string, text: string): Promise<number> {
-  const full = resolveInside(rel)
+  return queueWrite(resolveInside(rel), text)
+}
+
+function queueWrite(full: string, text: string, before?: (full: string) => Promise<void>): Promise<number> {
   // Two saves of one file would share the temporary name, so the later one waits its turn.
-  const turn = (saving.get(full) ?? Promise.resolve(0)).catch(() => 0).then(() => writeNow(full, text))
+  const turn = (saving.get(full) ?? Promise.resolve(0))
+    .catch(() => 0)
+    .then(() => before?.(full))
+    .then(() => writeNow(full, text))
+    .then(
+      (mtime) => {
+        ours.set(full, mtime)
+        failed.delete(full)
+        return mtime
+      },
+      (err) => {
+        failed.set(full, text)
+        throw err
+      }
+    )
   saving.set(full, turn)
   const clear = (): void => {
     if (saving.get(full) === turn) saving.delete(full)
@@ -151,6 +224,22 @@ export async function writeDoc(rel: string, text: string): Promise<number> {
 }
 
 const saving = new Map<string, Promise<number>>()
+// Words that couldn't be written (a full disk, a drive that's gone), until a later save lands.
+const failed = new Map<string, string>()
+
+export const hasUnsaved = (): boolean => failed.size > 0
+
+/** At quit: documents that still couldn't be saved go to Tasogare's own folder. Returns that folder, or null. */
+export async function rescueUnsaved(): Promise<string | null> {
+  if (!failed.size) return null
+  const folder = join(app.getPath('userData'), 'unsaved')
+  await fs.mkdir(folder, { recursive: true })
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+  let n = 0
+  for (const [full, text] of failed) await fs.writeFile(join(folder, `${basename(full, '.md')} ${stamp}${n++ ? ` ${n}` : ''}.md`), text, 'utf8')
+  failed.clear()
+  return folder
+}
 
 /** Settles once every save under way has landed (null when there is none): quitting waits for it. */
 export function savesDone(): Promise<unknown> | null {
@@ -160,7 +249,14 @@ export function savesDone(): Promise<unknown> | null {
 async function writeNow(full: string, text: string): Promise<number> {
   await fs.mkdir(dirname(full), { recursive: true })
   const tmp = join(dirname(full), `.${basename(full)}.twilight-tmp`)
-  await fs.writeFile(tmp, text, 'utf8')
+  // On the disk itself before it takes the document's name: a power cut can't leave an empty file.
+  const file = await fs.open(tmp, 'w')
+  try {
+    await file.writeFile(text, 'utf8')
+    await file.sync()
+  } finally {
+    await file.close()
+  }
   await renameOver(tmp, full)
   return (await fs.stat(full)).mtimeMs
 }
@@ -226,6 +322,12 @@ function moveContexts(from: string, to: string | null): void {
   }
 }
 
+/** Insights' word counts go with a renamed or moved document (or folder), so its words aren't counted as new. */
+function moveStats(from: string, to: string): void {
+  const rows = handle().prepare('SELECT path FROM doc_stats').all() as { path: string }[]
+  for (const { path } of rows) if (path === from || path.startsWith(`${from}/`)) handle().prepare('UPDATE OR REPLACE doc_stats SET path = ? WHERE path = ?').run(to + path.slice(from.length), path)
+}
+
 /** Renames a document in place (".md" is added); never overwrites. Returns its new path. */
 export async function renameDoc(rel: string, name: string): Promise<string> {
   const from = resolveInside(rel)
@@ -233,15 +335,11 @@ export async function renameDoc(rel: string, name: string): Promise<string> {
   if (!clean || clean.startsWith('.')) throw new Error('Give the document a name.')
   const to = join(dirname(from), `${clean}.md`)
   if (to === from) return rel
-  // A change of case alone is the same file to Windows; rename through a temporary name.
-  if (to.toLowerCase() === from.toLowerCase()) {
-    await fs.rename(from, `${from}.renaming`)
-    await fs.rename(`${from}.renaming`, to)
-  } else {
-    await refuseExisting(to, `${clean}.md`)
-    await fs.rename(from, to)
-  }
+  // A change of case alone is the same file to Windows, not one in the way.
+  if (to.toLowerCase() !== from.toLowerCase()) await refuseExisting(to, `${clean}.md`)
+  await renameOver(from, to)
   moveContexts(rel, toRel(to))
+  moveStats(rel, toRel(to))
   return toRel(to)
 }
 
@@ -253,14 +351,10 @@ export async function renameDocFolder(rel: string, name: string): Promise<string
   if (!clean || clean.startsWith('.')) throw new Error('Give the folder a name.')
   const to = join(dirname(from), clean)
   if (to === from) return rel
-  if (to.toLowerCase() === from.toLowerCase()) {
-    await fs.rename(from, `${from}.renaming`)
-    await fs.rename(`${from}.renaming`, to)
-  } else {
-    await refuseExisting(to, clean)
-    await fs.rename(from, to)
-  }
+  if (to.toLowerCase() !== from.toLowerCase()) await refuseExisting(to, clean)
+  await renameOver(from, to)
   moveContexts(rel, toRel(to))
+  moveStats(rel, toRel(to))
   return toRel(to)
 }
 

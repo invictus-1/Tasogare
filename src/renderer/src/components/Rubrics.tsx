@@ -28,12 +28,13 @@ async function importRubric(onPick?: (id: string) => void): Promise<void> {
  */
 export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubric; isNew?: boolean; onClose: () => void; onPick?: (id: string) => void }) {
   const copy = rubric.builtIn
-  const [draft, setDraft] = useState<Rubric>(copy ? { ...rubric, id: `custom-${Date.now()}`, name: `${rubric.name} (my copy)`, builtIn: false } : rubric)
+  const [start] = useState<Rubric>(() => (copy ? { ...rubric, id: `custom-${Date.now()}`, name: `${rubric.name} (my copy)`, builtIn: false } : rubric))
+  const [draft, setDraft] = useState(start)
   const setCriterion = (i: number, patch: Partial<RubricCriterion>): void =>
     setDraft((d) => ({ ...d, criteria: d.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) }))
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && draft === start && onClose()}>
       <div className="dialog rubric-dialog" role="dialog" aria-modal="true" aria-label="Rubric">
         <div className="panel-head">
           <h2 className="t-title">{copy ? 'Copy rubric' : isNew ? 'New rubric' : 'Edit rubric'}</h2>

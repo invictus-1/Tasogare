@@ -41,6 +41,8 @@ const FORMAT = [
 const timeOf = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 const SAVE_DELAY = 700
+/** How long after a save that failed it's tried again. */
+const RETRY_DELAY = 5000
 const CONTEXT_BEFORE = 6000
 const CONTEXT_AFTER = 3000
 
@@ -140,6 +142,8 @@ export function Editor({ docPath }: { docPath: string }) {
 
   // Whether the editor holds words the file doesn't have yet.
   const dirty = useRef(false)
+  // What the file was when last read or written here, so a save can tell when something else changed it.
+  const base = useRef({ folder: '', mtime: 0, text: '' })
 
   const save = async (view: EditorView): Promise<void> => {
     window.clearTimeout(saveTimer.current)
@@ -148,10 +152,14 @@ export function Editor({ docPath }: { docPath: string }) {
     // document was opened, or you left Writing) says nothing about the one shown now.
     const shown = (): boolean => useWriting.getState().open?.path === docPath
     if (shown()) useWriting.getState().setStatus('saving')
+    const known = base.current
     try {
-      const mtime = await window.twilight.writeDoc(docPath, text)
+      const { mtime, kept } = await window.twilight.writeDoc(docPath, text, known)
       const w = useWriting.getState()
+      w.savedLate(docPath, known.folder)
+      if (kept) w.keptOther(kept)
       if (viewRef.current === view) {
+        base.current = { ...known, mtime, text }
         // Typed since: the save already waiting answers for those words.
         if (view.state.doc.toString() !== text) return
         dirty.current = false
@@ -159,6 +167,11 @@ export function Editor({ docPath }: { docPath: string }) {
       } else if (shown() && w.open?.text === text && w.status === 'saving') w.markSaved(mtime, text)
     } catch {
       if (shown()) useWriting.getState().setStatus('error')
+      // Tried again every few seconds: here while the document is open, and by the store after that.
+      if (viewRef.current === view) {
+        window.clearTimeout(saveTimer.current)
+        saveTimer.current = window.setTimeout(() => void save(view), RETRY_DELAY)
+      } else useWriting.getState().saveLater(docPath, text, known)
     }
   }
 
@@ -166,10 +179,14 @@ export function Editor({ docPath }: { docPath: string }) {
   useEffect(() => {
     const open = useWriting.getState().open
     if (!host.current || !open) return
+    // Words from before that never reached the file come back with the document.
+    const late = useWriting.getState().takeLate(docPath, open.folder)
+    base.current = late?.base ?? { folder: open.folder, mtime: open.mtime, text: open.text }
+    dirty.current = !!late
     const view = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: open.text,
+        doc: late?.text ?? open.text,
         extensions: [
           history(),
           search({ top: true }),
@@ -183,7 +200,8 @@ export function Editor({ docPath }: { docPath: string }) {
             { key: 'Mod-e', run: toggleWrap('`') },
             ...searchKeymap,
             ...historyKeymap,
-            ...defaultKeymap
+            // Ctrl+/ is Tasogare's shortcut sheet; CodeMirror would wrap the line in an HTML comment.
+            ...defaultKeymap.filter((k) => k.key !== 'Mod-/' && k.key !== 'Alt-A')
           ]),
           markdown({ base: markdownLanguage }),
           EditorView.lineWrapping,
@@ -207,6 +225,7 @@ export function Editor({ docPath }: { docPath: string }) {
       })
     })
     viewRef.current = view
+    if (late) void save(view)
     editorText.get = () => {
       const { from, to } = view.state.selection.main
       return from === to ? view.state.doc.toString() : view.state.sliceDoc(from, to)
@@ -223,7 +242,7 @@ export function Editor({ docPath }: { docPath: string }) {
     // Closing the window inside the pause before a save: the words go to the file as it closes,
     // and the app waits for them before it quits.
     const flush = (): void => {
-      if (dirty.current) void window.twilight.writeDoc(docPath, view.state.doc.toString())
+      if (dirty.current) void window.twilight.writeDoc(docPath, view.state.doc.toString(), base.current)
     }
     window.addEventListener('beforeunload', flush)
     return () => {
@@ -289,20 +308,26 @@ export function Editor({ docPath }: { docPath: string }) {
     []
   )
 
-  // Pick up edits made outside Tasogare (in Obsidian, say) when the window regains focus.
+  // Pick up edits made outside Tasogare (in Obsidian, say) when the window regains focus, and when
+  // you come back to Writing.
   useEffect(() => {
     const onFocus = async (): Promise<void> => {
       const view = viewRef.current
       const open = useWriting.getState().open
       if (!view || !open || useWriting.getState().status !== 'saved') return
       const fresh = await window.twilight.readDoc(open.path).catch(() => null)
-      if (!fresh || fresh.mtime <= open.mtime || fresh.text === view.state.doc.toString()) return
+      if (!fresh || fresh.mtime === open.mtime || fresh.text === view.state.doc.toString()) return
+      // Typed, saved or switched while the file was being read: the next save sorts it out.
+      const now = useWriting.getState()
+      if (viewRef.current !== view || now.open !== open || now.status !== 'saved') return
+      base.current = { folder: fresh.folder, mtime: fresh.mtime, text: fresh.text }
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: fresh.text }, effects: setSuggestion.of(null) })
       useWriting.getState().markSaved(fresh.mtime, fresh.text)
     }
+    void onFocus()
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [])
+  }, [docPath])
 
   const runTool = (label: string, instruction: string, range?: { from: number; to: number }): void => {
     const view = viewRef.current

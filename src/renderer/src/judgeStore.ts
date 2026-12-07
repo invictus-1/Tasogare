@@ -119,6 +119,19 @@ function emptyBattle(): BattleSetup {
 /** Nothing open: what every way of opening something starts from, so only one thing shows. */
 const CLOSED = { current: null, draft: null, board: null, battle: null, battleDraft: null } as const
 
+/** Something else is about to take the place of a comparison or battle being set up: offers the way back. */
+function putAside(): void {
+  const { draft, battleDraft } = useJudge.getState()
+  const filled = draft
+    ? draft.passageA || draft.passageB || draft.authorPrompt || draft.extraInstructions || draft.morePassages?.some((p) => p.passage)
+    : battleDraft && (battleDraft.authorPrompt || battleDraft.systemPrompt || battleDraft.extraInstructions)
+  if (!filled) return
+  useStore.getState().offerUndo(draft ? 'Comparison put aside' : 'Battle put aside', async () => {
+    useStore.getState().setMode('judge')
+    useJudge.setState({ ...CLOSED, draft, battleDraft })
+  })
+}
+
 export const useJudge = create<JudgeState>((set, get) => ({
   list: [],
   rubrics: [],
@@ -146,7 +159,9 @@ export const useJudge = create<JudgeState>((set, get) => ({
 
   async open(id) {
     try {
-      set({ ...CLOSED, current: await api.getJudgment(id) })
+      const current = await api.getJudgment(id)
+      putAside()
+      set({ ...CLOSED, current })
     } catch (err) {
       set({ error: message(err) })
     }
@@ -154,13 +169,16 @@ export const useJudge = create<JudgeState>((set, get) => ({
 
   async openBoard(roundId = null) {
     try {
-      set({ ...CLOSED, board: await api.getLeaderboard(roundId) })
+      const board = await api.getLeaderboard(roundId)
+      putAside()
+      set({ ...CLOSED, board })
     } catch (err) {
       set({ error: message(err) })
     }
   },
 
   newDraft(prefill = {}) {
+    putAside()
     set({ ...CLOSED, draft: { ...emptyInput(), ...prefill } })
   },
 
@@ -183,7 +201,7 @@ export const useJudge = create<JudgeState>((set, get) => ({
       if (draft.morePassages?.length) {
         // A round: every pair becomes its own judgment, and the round's leaderboard fills in.
         const { roundId } = await api.runJudgeRound(draft)
-        set({ error: null })
+        set({ draft: null, error: null })
         await get().openBoard(roundId)
       } else {
         const { morePassages: _more, ...pair } = draft
@@ -213,6 +231,7 @@ export const useJudge = create<JudgeState>((set, get) => ({
   },
 
   newBattle(prefill = {}) {
+    putAside()
     set({ ...CLOSED, battleDraft: { ...emptyBattle(), ...prefill } })
   },
 
@@ -234,7 +253,9 @@ export const useJudge = create<JudgeState>((set, get) => ({
 
   async openBattle(id) {
     try {
-      set({ ...CLOSED, battle: await api.getBattle(id) })
+      const battle = await api.getBattle(id)
+      putAside()
+      set({ ...CLOSED, battle })
     } catch (err) {
       set({ error: message(err) })
     }
@@ -268,7 +289,10 @@ export const useJudge = create<JudgeState>((set, get) => ({
     await get().refresh()
   },
 
-  home: () => set({ ...CLOSED }),
+  home: () => {
+    putAside()
+    set({ ...CLOSED })
+  },
 
   setRubrics: (rubrics) => set({ rubrics })
 }))

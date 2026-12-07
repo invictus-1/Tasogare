@@ -20,7 +20,7 @@ export function WorkspaceDialog({ workspace, onClose }: { workspace: ChatFolder;
   const enabled = providers.filter((p) => p.enabled)
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && draft === workspace && onClose()}>
       <div className="dialog workspace-dialog" role="dialog" aria-modal="true" aria-label="Edit workspace">
         <div className="panel-head">
           <h2 className="t-title">Edit workspace</h2>

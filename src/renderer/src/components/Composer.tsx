@@ -140,7 +140,14 @@ export function Composer() {
     if ((!value && attachments.length === 0) || streaming || compacting) return
     setText('')
     setAttachments([])
-    void send(value, attachments)
+    void send(value, attachments).then((sent) => {
+      // Refused (a reply is still being written, say): back in the box, unless you've typed since.
+      if (sent || unsent.text || unsent.attachments.length) return
+      unsent.text = text
+      unsent.attachments = attachments
+      setText(text)
+      setAttachments(attachments)
+    })
   }
 
   /** Puts a saved prompt where the caret is (over any selection), for you to send or change. */

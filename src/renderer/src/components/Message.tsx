@@ -37,14 +37,29 @@ function estimateHeight(text: string, chrome: number): number {
   return Math.round(lines * 22 * 0.87 + chrome)
 }
 
+/** Edits begun and not saved, by message: going to another chat or section and back finds them. */
+const editDrafts = new Map<string, string>()
+
 /** Edits a message in place; saving makes a new version (the original stays in the switcher). */
 function EditBox({ node, onDone }: { node: NodeView; onDone: () => void }) {
   const pane = usePane()
-  const [text, setText] = useState(node.text)
-  const save = (send = true): void => {
-    if (!text.trim() || text === node.text) return onDone()
-    void useStore.getState().editMessage(node.id, text, pane, send)
+  const [text, setDraft] = useState(() => editDrafts.get(node.id) ?? node.text)
+  const setText = (t: string): void => {
+    editDrafts.set(node.id, t)
+    setDraft(t)
+  }
+  const close = (): void => {
+    editDrafts.delete(node.id)
     onDone()
+  }
+  const busy = useRef(false)
+  const save = async (send = true): Promise<void> => {
+    if (!text.trim() || text === node.text) return close()
+    if (busy.current) return
+    busy.current = true
+    // Refused (a reply is still being written): the box stays, with your words.
+    if (await useStore.getState().editMessage(node.id, text, pane, send)) close()
+    busy.current = false
   }
   return (
     <div className="edit-box">
@@ -55,21 +70,21 @@ function EditBox({ node, onDone }: { node: NodeView; onDone: () => void }) {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           // Esc leaves the edit and stops there: it isn't also Stop for a reply being written.
-          if (e.key === 'Escape') (e.preventDefault(), onDone())
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save()
+          if (e.key === 'Escape') (e.preventDefault(), close())
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save()
         }}
       />
       <div className="edit-box-actions">
         <span className="field-note">Saved as a new version; the original stays in ‹ › .</span>
-        <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={onDone}>
+        <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={close}>
           Cancel
         </button>
         {node.role === 'user' && (
-          <button className="tw-btn tw-btn-sm" onClick={() => save(false)} title="Keep the edit without sending it yet; send it from under the message when you're ready">
+          <button className="tw-btn tw-btn-sm" onClick={() => void save(false)} title="Keep the edit without sending it yet; send it from under the message when you're ready">
             Save
           </button>
         )}
-        <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => save()}>
+        <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => void save()}>
           {node.role === 'user' ? 'Save and send (Ctrl+Enter)' : 'Save (Ctrl+Enter)'}
         </button>
       </div>

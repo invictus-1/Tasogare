@@ -1,3 +1,6 @@
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
+import { Readable } from 'node:stream'
 import { compactionOf, summaryText } from './compactionBlocks'
 import { CHOICES_TOOL } from '@shared/choices'
 import { FILE_REMOVED_NOTE, isContextText } from '@shared/attachments'
@@ -69,6 +72,22 @@ function base(config: ProviderConfig): string {
 }
 
 export const isLocal = isLocalUrl
+
+/**
+ * A request to a model on this PC or network, with no time limit of its own. fetch() gives up when
+ * no answer has begun after five minutes, and a local model can read a long chat for longer.
+ */
+export function patientFetch(url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }): Promise<Response> {
+  if (!isLocal(url)) return fetch(url, init)
+  return new Promise((resolve, reject) => {
+    const body = Buffer.from(init.body)
+    const req = (url.startsWith('https:') ? httpsRequest : httpRequest)(url, { method: init.method, headers: { ...init.headers, 'content-length': String(body.length) }, signal: init.signal, agent: false }, (res) =>
+      resolve(new Response(Readable.toWeb(res) as ReadableStream, { status: res.statusCode, headers: Object.entries(res.headers).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)] as [string, string]])) }))
+    )
+    req.on('error', (err) => reject(init.signal?.aborted ? err : new TypeError('fetch failed', { cause: err })))
+    req.end(body)
+  })
+}
 
 /**
  * Web search through OpenRouter's web plugin ({ id: "web" } in `plugins`, documented at
@@ -195,6 +214,11 @@ export const openaiProvider: Provider = {
         if (docs || mediaParts(node).length) messages.push({ role: 'user', content: withMedia(node, docs) })
         continue
       }
+      // Two replies in a row (your answer between them was deleted): the calls still get a result first.
+      if (node.role === 'assistant' && pendingCalls.length) {
+        for (const call of pendingCalls) messages.push({ role: 'tool', tool_call_id: call.id, content: 'No answer was given.' })
+        pendingCalls = []
+      }
       const rounds = node.role === 'assistant' ? storedRounds(node.content) : []
       if (rounds.length && node.status !== 'done') {
         if (node.text) messages.push({ role: 'assistant', content: node.text })
@@ -264,12 +288,13 @@ export const openaiProvider: Provider = {
     const generated: { type: 'generated_image'; file: string; prompt: string }[] = []
     const pictures: string[] = []
     const sources: WebSource[] = []
-    const usage: { input: number; output: number; cacheRead: number; cacheWrite: number; ms: number; costUsd?: number; cutOff?: boolean } = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ms: 0 }
+    let error: string | undefined
+    const usage: { input: number; output: number; cacheRead: number; cacheWrite: number; ms: number; costUsd?: number; cutOff?: boolean; context?: number } = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ms: 0 }
     try {
       for (;;) {
         roundText = ''
         calls = []
-        const res = await fetch(`${base(req.config)}/chat/completions`, {
+        const res = await patientFetch(`${base(req.config)}/chat/completions`, {
           method: 'POST',
           headers: headers(req.apiKey),
           body: JSON.stringify({ ...body, messages: [...messages, ...rounds.flatMap((r) => roundMessages(r, null))] }),
@@ -353,6 +378,7 @@ export const openaiProvider: Provider = {
               usage.input += (chunk.usage.prompt_tokens ?? 0) - cached
               usage.cacheRead += cached
               usage.output += chunk.usage.completion_tokens ?? 0
+              if (rounds.length) usage.context = (chunk.usage.prompt_tokens ?? 0) + (chunk.usage.completion_tokens ?? 0)
               if (typeof chunk.usage.cost === 'number') usage.costUsd = (usage.costUsd ?? 0) + chunk.usage.cost
             }
           }
@@ -385,7 +411,9 @@ export const openaiProvider: Provider = {
         if (req.signal.aborted) break
       }
     } catch (err) {
-      if (!req.signal.aborted) throw err
+      // Failed after tools had run: what they did (and the pictures they made) stays with the reply.
+      if (!req.signal.aborted && !rounds.length) throw err
+      if (!req.signal.aborted) error = err instanceof Error ? err.message : String(err)
     }
     // Saved with the reply and shown under it; the prompt kept with each is what you asked.
     const asked = [...req.history].reverse().find((n) => n.role === 'user')?.text ?? ''
@@ -411,6 +439,7 @@ export const openaiProvider: Provider = {
       ],
       usage,
       modelId: settings.modelId,
+      ...(error ? { error } : {}),
       ...(tokens.length ? { logprobs: tokens } : {})
     }
   }

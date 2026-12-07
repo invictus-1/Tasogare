@@ -376,7 +376,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         labels: { 'demo-writer': 'Demo Writer', 'demo-editor': 'Demo Editor' }
       })
       for (const id of ['ollama', 'lmstudio']) providers.saveProvider({ ...providers.getProvider(id), enabled: false })
-      updates.setUpdateSource(`${base}/gh`)
+      updates.setUpdateSource(`${base}/gh`, '', {})
       chat.setDefaults({ providerId: 'demo', modelId: 'demo-writer', systemPrompt: STORY_PROMPT })
       await providers.listModels(true)
       await updates.check()

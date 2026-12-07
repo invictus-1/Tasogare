@@ -50,7 +50,8 @@ export function wrappedFor(year: number): Wrapped {
   const writerType = db.kvGet<WriterType>(writerTypeKey(year)) ?? null
   if (openYear() !== year) {
     const kept = db.kvGet<Wrapped>(keptKey(year))
-    if (kept) return { ...kept, writerType: writerType ?? kept.writerType }
+    // The year's own writing is counted to its last day, not only to when it was last looked at.
+    if (kept) return { ...kept, ...writtenIn(year), writerType: writerType ?? kept.writerType }
     return workOut(year)
   }
   const w = workOut(year)
@@ -80,11 +81,23 @@ export function hideWrappedBanner(year: number): WrappedOpen {
   return wrappedOpen()
 }
 
+/** What was written in a year, by its days. */
+function writtenIn(year: number): Pick<Wrapped, 'words' | 'removed' | 'days' | 'longestStreak' | 'bestDay' | 'months'> {
+  const days = db.handle().prepare('SELECT day, written, removed FROM writing_days WHERE day >= ? AND day <= ?').all(`${year}-01-01`, `${year}-12-31`) as WrittenDay[]
+  const best = days.reduce<WrittenDay | null>((b, d) => (d.written > (b?.written ?? 0) ? d : b), null)
+  return {
+    words: days.reduce((n, d) => n + d.written, 0),
+    removed: days.reduce((n, d) => n + d.removed, 0),
+    days: days.filter((d) => d.written > 0).length,
+    longestStreak: longestStreak(days),
+    bestDay: best ? { day: best.day, words: best.written } : null,
+    months: monthsOf(days)
+  }
+}
+
 /** A year of writing in Tasogare, worked out from what is kept now. */
 function workOut(year: number): Wrapped {
   const h = db.handle()
-  const days = h.prepare('SELECT day, written, removed FROM writing_days WHERE day >= ? AND day <= ?').all(`${year}-01-01`, `${year}-12-31`) as WrittenDay[]
-  const best = days.reduce<WrittenDay | null>((b, d) => (d.written > (b?.written ?? 0) ? d : b), null)
 
   // Hours by year are kept from when Wrapped came; before that, only all-time ones were.
   const yearHours = db.kvGet<number[]>(yearHoursKey(year))
@@ -134,12 +147,7 @@ function workOut(year: number): Wrapped {
 
   return {
     year,
-    words: days.reduce((n, d) => n + d.written, 0),
-    removed: days.reduce((n, d) => n + d.removed, 0),
-    days: days.filter((d) => d.written > 0).length,
-    longestStreak: longestStreak(days),
-    bestDay: best ? { day: best.day, words: best.written } : null,
-    months: monthsOf(days),
+    ...writtenIn(year),
     hours,
     cast: { top: top && top.mentions > 0 ? { name: top.name, mentions: top.mentions } : null, pair: pair && pair.scenes > 0 ? pair : null },
     style: {

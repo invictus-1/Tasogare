@@ -1,12 +1,14 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { createWriteStream, promises as fs } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream, promises as fs } from 'node:fs'
 import { createServer } from 'node:net'
 import { cpus, totalmem } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { REG, TAR } from './winTools'
 import { fitFor, hasOptions, helpOptions, isSidecar, parseExtra, moeOf, quantOf, serverId, shardBase, THIS_PC, type Hardware, type HubModel, type HubVariant, type LoadedModel, type LocalDownload, type LocalModel, type LocalState, type LocalModelOptions } from '@shared/localModels'
 import { kvGet, kvSet } from './db'
+import { ENGINE_KEY } from './engineKey'
 import { getProviders, saveProvider } from './providers'
 
 // Models on this PC (see shared/localModels.ts). Everything that reaches the network is here, in
@@ -78,8 +80,8 @@ export function hardware(): Promise<Hardware> {
 
 // ——— Hugging Face ———
 
-export async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { accept: 'application/json' } })
+export async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
+  const res = await fetch(url, { headers: { accept: 'application/json', ...headers } })
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}.`)
   return (await res.json()) as T
 }
@@ -605,15 +607,32 @@ export async function setModelsFolder(folder: string): Promise<void> {
 
 interface Release {
   tag_name: string
-  assets: { name: string; size: number; browser_download_url: string }[]
+  /** `digest` is GitHub's own "sha256:…" of the file as it was uploaded. */
+  assets: { name: string; size: number; browser_download_url: string; digest?: string | null }[]
+}
+
+/** Unpacks a downloaded zip where it lies, once it matches GitHub's digest; one that doesn't is thrown away. */
+export async function unpack(zip: string, digest?: string | null): Promise<void> {
+  const want = /^sha256:([0-9a-f]{64})$/i.exec(digest ?? '')?.[1].toLowerCase()
+  if (want) {
+    const hash = createHash('sha256')
+    for await (const chunk of createReadStream(zip)) hash.update(chunk as Buffer)
+    if (hash.digest('hex') !== want) {
+      await fs.unlink(zip).catch(() => undefined)
+      throw new Error("The download didn't match GitHub's checksum, so it was thrown away. Try again.")
+    }
+  }
+  // Windows' own tar unpacks zip files. It runs in the folder, as it can't take every letter in a path.
+  await new Promise<void>((resolve, reject) => execFile(TAR, ['-xf', basename(zip)], { windowsHide: true, cwd: dirname(zip) }, (err) => (err ? reject(err) : resolve())))
+  await fs.unlink(zip).catch(() => undefined)
 }
 
 /** The newest Windows build of llama.cpp for this PC: Vulkan (any recent graphics card) when there's a card, else the plain one. */
-export function pickEngine(releases: Release[], gpu: boolean): { tag: string; kind: string; url: string; size: number } | null {
+export function pickEngine(releases: Release[], gpu: boolean): { tag: string; kind: string; url: string; size: number; digest?: string | null } | null {
   for (const kind of gpu ? ['vulkan', 'cpu'] : ['cpu']) {
     for (const r of releases) {
       const asset = r.assets.find((a) => new RegExp(`-bin-win-${kind}-x64\\.zip$`).test(a.name))
-      if (asset) return { tag: r.tag_name, kind, url: asset.browser_download_url, size: asset.size }
+      if (asset) return { tag: r.tag_name, kind, url: asset.browser_download_url, size: asset.size, ...(asset.digest ? { digest: asset.digest } : {}) }
     }
   }
   return null
@@ -639,9 +658,7 @@ export async function installEngine(): Promise<void> {
       if (installing) installing.done += n
       announceSoon()
     })
-    // Windows' own tar unpacks zip files.
-    await new Promise<void>((resolve, reject) => execFile(TAR, ['-xf', zip, '-C', dir], { windowsHide: true }, (err) => (err ? reject(err) : resolve())))
-    await fs.unlink(zip).catch(() => undefined)
+    await unpack(zip, pick.digest)
     const exe = await findFile(dir, 'llama-server.exe')
     if (!exe) throw new Error("The llama.cpp download didn't hold llama-server.exe.")
     const wasRunning = !!engine
@@ -669,6 +686,7 @@ export async function findFile(dir: string, name: string): Promise<string | null
 }
 
 let engine: ChildProcess | null = null
+const KEYED = { authorization: `Bearer ${ENGINE_KEY}` }
 let port: number | null = null
 let starting = false
 let lastOutput = ''
@@ -704,7 +722,7 @@ export async function startEngine(): Promise<void> {
     const args = ['--models-dir', modelsFolder(), ...(presets ? ['--models-preset', presets] : []), '--host', '127.0.0.1', '--port', String(port), '--models-max', '1']
     const command = engineOverride?.command ?? s.engine?.exe ?? ''
     lastOutput = ''
-    const child = spawn(command, [...(engineOverride?.args ?? []), ...args], { windowsHide: true, cwd: dirname(command), env: { ...process.env, ...engineOverride?.env } })
+    const child = spawn(command, [...(engineOverride?.args ?? []), ...args], { windowsHide: true, cwd: dirname(command), env: { ...process.env, ...engineOverride?.env, LLAMA_API_KEY: ENGINE_KEY } })
     engine = child
     const keep = (d: Buffer): void => void (lastOutput = (lastOutput + d.toString()).slice(-4000))
     child.stdout?.on('data', keep)
@@ -764,7 +782,7 @@ async function restartEngine(): Promise<void> {
 async function showModel(name: string): Promise<void> {
   const provider = getProviders().find((p) => p.id === THIS_PC)
   if (!provider?.baseUrl || !engine) return
-  const listed = await getJson<{ data?: { id: string }[] }>(`${provider.baseUrl}/models`).catch(() => ({ data: [] }))
+  const listed = await getJson<{ data?: { id: string }[] }>(`${provider.baseUrl}/models`, KEYED).catch(() => ({ data: [] }))
   const stem = name.replace(/\.gguf$/i, '')
   const id = listed.data?.find((m) => m.id === stem || m.id === name || m.id.includes(stem))?.id
   if (id && !provider.shownModels?.includes(id)) saveProvider({ ...provider, shownModels: [...(provider.shownModels ?? []), id] })
@@ -788,7 +806,7 @@ type RouterModel = { id: string; status?: { value?: string }; memory?: { effecti
 /** What the server has loaded, and the memory each took on the graphics card and in system memory. */
 async function loadedModels(): Promise<LoadedModel[]> {
   if (!engine || starting || !port) return []
-  const list = await fetch(`http://127.0.0.1:${port}/models`, { signal: AbortSignal.timeout(1500) })
+  const list = await fetch(`http://127.0.0.1:${port}/models`, { headers: KEYED, signal: AbortSignal.timeout(1500) })
     .then((r) => (r.ok ? (r.json() as Promise<{ data?: RouterModel[] }>) : { data: [] }))
     .catch(() => ({ data: [] as RouterModel[] }))
   const used = (devices: Device[], kind: string): number => devices.filter((d) => (d.kind === 'host') === (kind === 'host')).reduce((n, d) => n + (d.model ?? 0) + (d.context ?? 0) + (d.compute ?? 0), 0)
@@ -813,7 +831,7 @@ export async function contextOf(id: string): Promise<number | null> {
 /** Frees the memory a loaded model holds; the next chat with it loads it again. */
 export async function unloadModel(id: string): Promise<void> {
   if (!port) return
-  await fetch(`http://127.0.0.1:${port}/models/unload`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: id }) }).catch(() => undefined)
+  await fetch(`http://127.0.0.1:${port}/models/unload`, { method: 'POST', headers: { ...KEYED, 'content-type': 'application/json' }, body: JSON.stringify({ model: id }) }).catch(() => undefined)
   announce()
 }
 

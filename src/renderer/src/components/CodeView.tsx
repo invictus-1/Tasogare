@@ -179,11 +179,20 @@ function PendingCard({ p }: { p: CodePending }) {
   )
 }
 
+/** What's typed for each session and not sent yet; it outlives the page. */
+const codeDrafts = new Map<string, string>()
+
 export function CodeView() {
   const current = useCode((s) => s.current)
   const models = useStore((s) => s.models)
   const toggleSidebar = useStore((s) => s.toggleSidebar)
-  const [text, setText] = useState('')
+  const [, redraw] = useState(0)
+  const id = current?.id ?? ''
+  const text = codeDrafts.get(id) ?? ''
+  const setText = (t: string): void => {
+    codeDrafts.set(id, t)
+    redraw((n) => n + 1)
+  }
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => void useCode.getState().init(), [])
   const count = current?.entries.length ?? 0
@@ -216,8 +225,10 @@ export function CodeView() {
   const shownModels = models.filter((m) => !m.hidden)
   const send = (): void => {
     if (!text.trim() || current.running) return
-    void useCode.getState().send(text.trim())
     setText('')
+    void useCode.getState().send(text.trim()).then((sent) => {
+      if (!sent && !codeDrafts.get(id)) setText(text)
+    })
   }
   return (
     <main className="chat code-view">

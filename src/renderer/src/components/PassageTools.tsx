@@ -183,8 +183,11 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
   }
   const accept = (): void => {
     if (result === null) return
-    void useStore.getState().editMessage(picked.nodeId, picked.source.slice(0, picked.start) + result + picked.source.slice(picked.end), pane, false)
-    close()
+    // Refused (a reply is still being written): the new passage stays here to accept again.
+    void useStore
+      .getState()
+      .editMessage(picked.nodeId, picked.source.slice(0, picked.start) + result + picked.source.slice(picked.end), pane, false)
+      .then((taken) => taken && close())
   }
   // Dragged by its top row: it follows the pointer, inside the window.
   const drag = (e: React.PointerEvent): void => {

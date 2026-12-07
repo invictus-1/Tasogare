@@ -257,6 +257,13 @@ function book(a: WordAddition, sign: 1 | -1): void {
   const hour = new Date(a.at).getHours()
   hours[hour] = Math.max(0, hours[hour] + sign * a.words)
   db.kvSet('insights.hours', hours)
+  // The year's own hours too, where Wrapped reads them.
+  const yearKey = `insights.hours.${new Date(a.at).getFullYear()}`
+  const yearHours = db.kvGet<number[]>(yearKey)
+  if (yearHours) {
+    yearHours[hour] = Math.max(0, yearHours[hour] + sign * a.words)
+    db.kvSet(yearKey, yearHours)
+  }
 }
 
 /**

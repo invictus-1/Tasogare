@@ -1,3 +1,5 @@
+import { THIS_PC } from '@shared/localModels'
+import { ENGINE_KEY } from '../engineKey'
 import { randomUUID } from 'node:crypto'
 import type { ModelInfo, ModelOptions, ProviderConfig, ProviderStatus } from '@shared/types'
 import { kvDelete, kvGet, kvSet } from '../db'
@@ -160,6 +162,7 @@ export function cleanApiKey(raw: string): string {
 
 // Cleaned on the way out too, so a key saved before cleaning existed works without re-pasting.
 export function getApiKey(id: string): string | undefined {
+  if (id === THIS_PC) return ENGINE_KEY
   const key = getSecret(`provider:${id}`)
   return key === undefined ? undefined : cleanApiKey(key)
 }

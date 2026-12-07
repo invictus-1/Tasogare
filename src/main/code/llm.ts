@@ -1,5 +1,6 @@
 import type { ModelOptions, ProviderConfig } from '@shared/types'
 import { anthropicClient } from '../providers/anthropic'
+import { patientFetch } from '../providers/openai'
 
 // One step of the agent's conversation: send the transcript and the tools, stream the text, and
 // return the reply's blocks and the tool calls in it. The transcript is kept in Claude's block
@@ -148,7 +149,7 @@ export function toOpenAI(system: string, messages: Msg[]): Record<string, unknow
 
 async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   const base = (req.config.baseUrl ?? '').replace(/\/+$/, '')
-  const res = await fetch(`${base}/chat/completions`, {
+  const res = await patientFetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(req.apiKey ? { authorization: `Bearer ${req.apiKey}` } : {}) },
     body: JSON.stringify({

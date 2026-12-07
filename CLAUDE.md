@@ -37,7 +37,7 @@ TWILIGHT_SHOWCASE_THEMES=1 TWILIGHT_SHOWCASE=<dir> npx electron .    # the theme
 node scripts/bench.cjs <label>            # startup, navigation, memory and scroll on the packaged app → bench/<label>.json
 ```
 
-Also run the e2e suite against the packaged build after `npm run dist`: `TWILIGHT_E2E=<dir> release/win-unpacked/Tasogare.exe`. Every feature gets e2e checks in `src/main/e2e.ts`; the suite must pass fully before a commit.
+Also run the e2e suite against the packaged build after `npm run dist`: `TWILIGHT_E2E=<dir> TWILIGHT_NODE=<node.exe> release/win-unpacked/Tasogare.exe`. Every feature gets e2e checks in `src/main/e2e.ts`; the suite must pass fully before a commit.
 
 ## Map
 

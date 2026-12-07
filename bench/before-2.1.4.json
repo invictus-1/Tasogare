@@ -1,0 +1,47 @@
+{
+  "label": "before-2.1.4",
+  "version": "2.1.3",
+  "date": "2026-12-07",
+  "machine": {
+    "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "cores": 32,
+    "memoryGB": 94,
+    "displayHz": 30
+  },
+  "runs": 5,
+  "startup": {
+    "mainLoaded": 151,
+    "appReady": 224,
+    "databaseOpen": 269,
+    "windowCreating": 285,
+    "windowShown": 362,
+    "pageNavigation": 363,
+    "pageLoaded": 465,
+    "firstFrame": 660,
+    "firstPaint": null,
+    "uiReady": 591
+  },
+  "navigation": {
+    "openBigChatMs": 8,
+    "switchChatMs": 99,
+    "openSettingsMs": 22,
+    "openWritingMs": 18,
+    "openManuscriptMs": 70,
+    "openCodeMs": 14
+  },
+  "memory": {
+    "rendererHeapMB": 54,
+    "totalWorkingSetMB": 545,
+    "domNodes": 96
+  },
+  "scroll": {
+    "openToFirstMessageMs": 569.3,
+    "warmupDoneMs": 1179,
+    "flingP50": 13.4,
+    "flingP99": 40.3,
+    "flickP50": 11.1,
+    "flickP95": 22.6,
+    "flickP99": 31.3,
+    "heapMB": 43
+  }
+}

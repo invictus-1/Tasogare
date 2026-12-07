@@ -112,8 +112,8 @@ function compile(bat) {
   const steps = [
     `set "PATH=${vswhereDir};%PATH%"`,
     `"${bat}" >nul`,
-    'rc /nologo /fo setup.res setup.rc',
-    `cl /nologo /utf-8 /O1 /GL /EHsc /std:c++17 /MT /W3 /DUNICODE /D_UNICODE /I "${include}" "${join(__dirname, 'setup.cpp')}" setup.res /Fe:setup.exe /link /LTCG /LIBPATH:"${lib}" /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF`
+    'rc /nologo /c65001 /fo setup.res setup.rc',
+    `cl /nologo /utf-8 /O1 /GL /EHsc /std:c++17 /MT /W3 /DUNICODE /D_UNICODE /I "${include}" "${join(__dirname, 'setup.cpp')}" setup.res /Fe:setup.exe /link /LTCG /LIBPATH:"${lib}" /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /OPT:REF /OPT:ICF`
   ].join(' && ')
   execFileSync('cmd.exe', ['/d', '/s', '/c', `"${steps}"`], { cwd: work, stdio: ['ignore', 'inherit', 'inherit'], windowsVerbatimArguments: true })
   const stub = readFileSync(join(work, 'setup.exe'))

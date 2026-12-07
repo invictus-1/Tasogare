@@ -1,17 +1,19 @@
 // Updates from this repository's GitHub releases. Tasogare
 // checks GitHub's release list at most once a day when automatic checks are on, or when asked.
 // Nothing else reaches the network. Installing any listed version, newer or older, downloads
-// its installer, checks it against the release's latest.yml hash, backs up the database, and
-// hands over to the installer, which closes Tasogare and starts the new version.
+// its installer, checks it against the release's latest.yml hash (which must carry the suite's
+// signature; releases from before that are known by their hashes), backs up the database, and hands over to the installer, which closes Tasogare and starts the new version.
 
 import { app, type WebContents } from 'electron'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createReadStream, existsSync } from 'node:fs'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ReleaseInfo, UpdateState } from '@shared/types'
 import * as db from './db'
+import { PAST_RELEASES } from './pastReleases'
+import { signedBy, SUITE_KEY } from './signature'
 
 export const RELEASES_REPO = 'invictus-1/Tasogare'
 const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`
@@ -31,10 +33,14 @@ let testMode = false
 let testInstalled: string | null = null
 
 /** Tests point the updater at a mock of GitHub's API; installers then download but never run. */
-export function setUpdateSource(base: string): void {
+export function setUpdateSource(base: string, key: string, past: Record<string, string>): void {
   apiBase = base
+  signingKey = key
+  pastReleases = past
   testMode = true
 }
+let signingKey = SUITE_KEY
+let pastReleases = PAST_RELEASES
 
 /** In test mode, the installer that would have run. */
 export const lastTestInstall = (): string | null => testInstalled
@@ -143,7 +149,8 @@ export async function check(): Promise<UpdateState> {
           publishedAt: r.published_at ? Date.parse(r.published_at) : 0,
           url: r.html_url,
           installer: setup ? { name: setup.name, size: setup.size, url: setup.browser_download_url } : null,
-          checksumUrl: yml?.browser_download_url ?? null
+          checksumUrl: yml?.browser_download_url ?? null,
+          signatureUrl: r.assets.find((a) => a.name === 'latest.yml.sig')?.browser_download_url ?? null
         }
       })
       .sort((a, b) => compareVersions(b.version, a.version))
@@ -167,25 +174,58 @@ export function startDailyCheck(): void {
   setInterval(due, 60 * 60 * 1000).unref()
 }
 
+interface Expected {
+  algorithm: 'sha256' | 'sha512'
+  encoding: 'hex' | 'base64'
+  hash: string
+}
+
+/**
+ * What a release's installer must hash to. It comes from its latest.yml, once the signature on it
+ * holds and it names this version; the pair is kept beside the installer, so a version already
+ * downloaded can be put back without the network.
+ */
+async function expectedFor(release: ReleaseInfo): Promise<Expected> {
+  const past = Object.hasOwn(pastReleases, release.version) ? pastReleases[release.version] : undefined
+  if (past) return { algorithm: 'sha256', encoding: 'hex', hash: past }
+  const kept = `${installerPath(release.version)}.json`
+  const get = async (url: string | null): Promise<string> => {
+    const res = url ? await fetch(url, { signal: AbortSignal.timeout(30_000) }).catch(() => null) : null
+    return res?.ok ? res.text() : ''
+  }
+  let [yml, sig] = await Promise.all([get(release.checksumUrl), get(release.signatureUrl)])
+  if (!yml || !sig) ({ yml, sig } = await readFile(kept, 'utf8').then((t) => JSON.parse(t) as { yml: string; sig: string }, () => ({ yml, sig })))
+  if (!yml || (!sig && release.signatureUrl)) throw new Error("The release's checksum couldn't be read, so nothing was installed. Try again in a moment.")
+  const hash = /^sha512:\s*(\S+)\s*$/m.exec(yml)?.[1]
+  if (!sig || !hash || !signedBy(signingKey, Buffer.from(yml), sig) || /^version:\s*(\S+)\s*$/m.exec(yml)?.[1] !== release.version)
+    throw new Error("This release doesn't carry Tasogare's signature, so it wasn't installed.")
+  await mkdir(updatesFolder(), { recursive: true })
+  await writeFile(kept, JSON.stringify({ yml, sig }))
+  return { algorithm: 'sha512', encoding: 'base64', hash }
+}
+
+async function hashOf(file: string, expected: Expected): Promise<string> {
+  const hash = createHash(expected.algorithm)
+  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer)
+  return hash.digest(expected.encoding)
+}
+
 async function download(release: ReleaseInfo): Promise<string> {
   const target = installerPath(release.version)
-  if (existsSync(target)) return target
-  if (!release.installer) throw new Error(`Release ${release.version} has no installer attached.`)
-  // A release that lists a checksum is only installed against it: one that can't be fetched or
-  // read stops here, rather than letting the download through unchecked.
-  let expected: string | undefined
-  if (release.checksumUrl) {
-    const yml = await fetch(release.checksumUrl, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
-    expected = yml?.ok ? /^sha512:\s*(\S+)\s*$/m.exec(await yml.text())?.[1] : undefined
-    if (!expected) throw new Error("The release's checksum couldn't be read, so nothing was downloaded. Try again in a moment.")
+  const expected = await expectedFor(release)
+  // One already here is checked again: it has lain in a folder any program can write to.
+  if (existsSync(target)) {
+    if ((await hashOf(target, expected)) === expected.hash) return target
+    await rm(target, { force: true })
   }
+  if (!release.installer) throw new Error(`Release ${release.version} has no installer attached.`)
   await mkdir(updatesFolder(), { recursive: true })
   const res = await fetch(release.installer.url)
   if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}).`)
   const total = Number(res.headers.get('content-length')) || release.installer.size
   downloading = { version: release.version, received: 0, total }
   broadcast()
-  const hash = createHash('sha512')
+  const hash = createHash(expected.algorithm)
   const chunks: Buffer[] = []
   let lastSent = 0
   for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
@@ -198,7 +238,7 @@ async function download(release: ReleaseInfo): Promise<string> {
       broadcast()
     }
   }
-  if (expected && hash.digest('base64') !== expected) throw new Error('The download does not match the release checksum, so it was discarded. Try again.')
+  if (hash.digest(expected.encoding) !== expected.hash) throw new Error('The download does not match the release checksum, so it was discarded. Try again.')
   // Written whole, then renamed, so a half-finished download never looks like an installer.
   downloading = null
   await writeFile(`${target}.part`, Buffer.concat(chunks))
@@ -212,7 +252,11 @@ async function prune(folder: string, pattern: RegExp, keep: number, protect?: st
     (await readdir(folder)).filter((f) => pattern.test(f)).map(async (f) => ({ path: join(folder, f), mtime: (await stat(join(folder, f))).mtimeMs }))
   )
   files.sort((a, b) => b.mtime - a.mtime)
-  for (const f of files.slice(keep)) if (f.path !== protect) await rm(f.path, { force: true })
+  for (const f of files.slice(keep))
+    if (f.path !== protect) {
+      await rm(f.path, { force: true })
+      await rm(`${f.path}.json`, { force: true })
+    }
 }
 
 /** Installs a listed version, newer or older. Returns only if something went wrong. */

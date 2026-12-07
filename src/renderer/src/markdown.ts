@@ -49,7 +49,10 @@ const ALLOWED: Record<string, string[]> = {
   a: ['href', 'id', 'class'], input: ['type', 'checked', 'disabled', 'class'], section: ['class'], label: [],
   button: ['class', 'data-copy', 'data-collapse', 'aria-label']
 }
-const RAW_HTML = /<\/?[a-z][\w-]*[\s/>]/i
+/** Anything that could start a tag or a comment, however oddly it goes on. */
+const RAW_HTML = /<[a-z/!?]/i
+/** The classes this page's own rendering uses; any other could borrow the app's styling (a full-window backdrop, say). */
+const OWN_CLASS = /^(tw-codeblock[\w-]*|hl-\w+|language-[\w-]+|footnote[\w-]*|contains-task-list|task-list-item[\w-]*)$/
 
 function clean(node: Element): void {
   for (const child of Array.from(node.children)) {
@@ -67,6 +70,11 @@ function clean(node: Element): void {
     for (const attr of Array.from(child.attributes)) {
       const name = attr.name.toLowerCase()
       let keep = allowed.includes(name)
+      if (keep && name === 'class') {
+        const own = attr.value.split(/\s+/).filter((c) => OWN_CLASS.test(c))
+        if (own.length) child.setAttribute('class', own.join(' '))
+        keep = own.length > 0
+      }
       if (keep && name === 'href') keep = /^(https?:|#)/i.test(attr.value.trim())
       if (keep && name === 'style') keep = /^\s*text-align:\s*(left|right|center)\s*;?\s*$/i.test(attr.value)
       if (keep && tag === 'input' && name === 'type') keep = attr.value === 'checkbox'

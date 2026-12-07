@@ -76,7 +76,8 @@ export function ChoiceCard({ choices, answer, active }: { choices: ChoiceSet; an
       if (s.mode !== 'chat' || s.settingsOpen || s.welcomeOpen || s.overlay) return
       // In split compare only the pane the composer sends to answers keys, so one key never sends twice.
       if (s.current?.split ? s.target !== pane : pane !== 'a') return
-      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
+      // Alt with the number pad types a character (Alt+0151 is a dash).
+      const digit = (e.altKey ? /^Digit([1-9])$/ : /^(?:Digit|Numpad)([1-9])$/).exec(e.code)?.[1]
       if (digit) {
         const k = multi ? Math.max(0, picks.findIndex((p) => p === null)) : 0
         const option = groups[k]?.options[Number(digit) - 1]

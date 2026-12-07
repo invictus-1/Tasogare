@@ -226,4 +226,6 @@ After `npm run build`, each runs the real app in a throwaway profile and never t
 
 ## License
 
-[MIT](LICENSE).
+[GPLv3](LICENSE) with [additional terms](ADDITIONAL-TERMS.md): use it, study it, change it and share it, but keep the credits, pass on the source, and don't pass it off as your own. Versions up to 2.1.3 were released under MIT and stay under it. Parts made by others are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Tasogare is free. If you paid someone for it, the money didn't go to the people who made it.

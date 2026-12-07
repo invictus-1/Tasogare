@@ -1,3 +1,4 @@
+import { leaveField } from '../focus'
 import type { Samplers } from '@shared/confidence'
 import { useEffect, useRef, useState } from 'react'
 import type { CacheTtl, ChatSettings, Pane, SettingsPreset } from '@shared/types'
@@ -240,6 +241,8 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
     const down = (e: PointerEvent): void => {
       const target = e.target as Element | null
       if (!target?.isConnected || panelRef.current?.contains(target) || target.closest('.chat-head [aria-expanded]')) return
+      // A box here saves when you leave it, and one that's simply removed is never left.
+      if (panelRef.current?.contains(document.activeElement)) leaveField()
       onClose()
     }
     document.addEventListener('pointerdown', down)

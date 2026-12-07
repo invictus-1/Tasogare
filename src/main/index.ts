@@ -98,14 +98,21 @@ const settling = !!start && (!!start.move || !!start.missing)
 if (testDir) prepareSelfTest(testDir)
 else app.setPath('userData', settling ? join(app.getPath('temp'), 'Tasogare-start') : start!.folder)
 
+// The suite's hub starts Tasogare with --settings to open it there; the window asks once it's up.
+let openSettings = process.argv.includes('--settings')
+
 // One Tasogare per data folder: two would write over each other's settings and could undo a
 // restore or a move. A second start brings the open window forward instead. Tests and the
 // development build keep their own way of starting.
 const alone = !!testDir || !!devUrl || app.requestSingleInstanceLock()
 if (!alone) app.quit()
 else
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
     const win = BrowserWindow.getAllWindows()[0]
+    if (argv.includes('--settings')) {
+      openSettings = true
+      win?.webContents.send('twilight:settings')
+    }
     if (!win) return
     if (win.isMinimized()) win.restore()
     win.show()
@@ -515,7 +522,7 @@ function registerIpc(): void {
     createDocFolder: (_e, path: string) => docs.createDocFolder(path),
     moveDoc: (_e, path: string, folder: string) => docs.moveDoc(path, folder),
     readDoc: (_e, path: string) => docs.readDoc(path),
-    writeDoc: (_e, path: string, text: string) => docs.writeDoc(path, text),
+    writeDoc: (_e, path: string, text: string, base?: docs.DocBase) => docs.saveDoc(path, text, base),
     createDoc: (_e, name: string, folder?: string) => docs.createDoc(name, folder),
     getDocContext: (_e, path: string) => docs.getDocContext(path),
     setDocContext: (_e, path: string, context: DocContext) => docs.setDocContext(path, context),
@@ -660,6 +667,11 @@ function registerIpc(): void {
       win?.setTitleBarOverlay({ color: frame.night, symbolColor: frame.symbol, height: 40 })
     },
     getWelcomed: () => db.kvGet<boolean>('welcomed') ?? false,
+    takeOpenSettings: () => {
+      const open = openSettings
+      openSettings = false
+      return open
+    },
     setWelcomed: () => db.kvSet('welcomed', true),
     getUpdateState: (e) => updates.subscribe(e.sender),
     checkForUpdates: () => updates.check(),
@@ -745,13 +757,20 @@ app.on('window-all-closed', () => {
 })
 
 // A document still being written (the editor's last edits, sent as the window closed) lands first.
+// One that can't be written goes to Tasogare's own folder instead, and you're told where.
 let savesWaited = false
 app.on('before-quit', (e) => {
-  const pending = savesWaited ? null : docs.savesDone()
+  const pending = savesWaited ? null : (docs.savesDone() ?? (docs.hasUnsaved() ? Promise.resolve() : null))
   if (!pending) return
   savesWaited = true
   e.preventDefault()
-  void pending.finally(() => app.quit())
+  void pending
+    .then(() => docs.rescueUnsaved())
+    .then((folder) => {
+      if (folder && !e2eDir) dialog.showMessageBoxSync({ type: 'warning', title: 'Tasogare', message: "A document couldn't be saved", detail: `Its file couldn't be written, so a copy of your words is in:\n${folder}`, buttons: ['OK'], noLink: true })
+    })
+    .catch(() => undefined)
+    .finally(() => app.quit())
 })
 
 // MCP servers and the agent's commands end with Tasogare.

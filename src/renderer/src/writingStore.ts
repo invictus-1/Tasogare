@@ -46,7 +46,20 @@ interface WritingState {
   setStatus(status: SaveStatus): void
   setWords(words: number): void
   markSaved(mtime: number, text: string): void
+  /** Keeps trying to save a document that couldn't be written before you left it. */
+  saveLater(path: string, text: string, base: DocBase): void
+  /** Takes those words back for an editor opening the document again. */
+  takeLate(path: string, folder: string): { text: string; base: DocBase } | null
+  savedLate(path: string, folder: string): void
+  /** Says that a version changed outside Tasogare was kept beside the document. */
+  keptOther(name: string): void
 }
+
+type DocBase = { folder: string; mtime: number; text: string }
+// Words that haven't reached their file, by folder and path.
+const late = new Map<string, { path: string; text: string; base: DocBase }>()
+const lateKey = (path: string, folder: string): string => `${folder}\n${path}`
+let lateTimer = 0
 
 const message = (err: unknown): string =>
   (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -81,8 +94,12 @@ export const useWriting = create<WritingState>((set, get) => ({
 
   async openDoc(path) {
     if (get().open?.path === path) return
-    const [open, context] = await Promise.all([api.readDoc(path), api.getDocContext(path)])
-    set({ open, context, status: 'saved' })
+    try {
+      const [open, context] = await Promise.all([api.readDoc(path), api.getDocContext(path)])
+      set({ open, context, status: 'saved', error: null })
+    } catch (err) {
+      set({ error: message(err) })
+    }
   },
 
   async revealIn(path, text) {
@@ -199,5 +216,35 @@ export const useWriting = create<WritingState>((set, get) => ({
   markSaved(mtime, text) {
     const open = get().open
     if (open) set({ open: { ...open, mtime, text }, status: 'saved' })
+  },
+
+  saveLater(path, text, base) {
+    late.set(lateKey(path, base.folder), { path, text, base })
+    set({ error: `“${path.split('/').pop()}” couldn't be saved. Your words are kept, and Tasogare keeps trying.` })
+    window.clearTimeout(lateTimer)
+    lateTimer = window.setTimeout(async () => {
+      for (const [key, d] of [...late]) {
+        try {
+          const { kept } = await api.writeDoc(d.path, d.text, d.base)
+          if (late.get(key) === d) late.delete(key)
+          if (kept) get().keptOther(kept)
+          else if (!late.size) set({ error: null })
+        } catch {
+          // Still can't be written: the next round tries again.
+          if (late.get(key) === d) get().saveLater(d.path, d.text, d.base)
+        }
+      }
+    }, 5000)
+  },
+  takeLate(path, folder) {
+    const key = lateKey(path, folder)
+    const found = late.get(key) ?? null
+    late.delete(key)
+    return found
+  },
+  savedLate: (path, folder) => void late.delete(lateKey(path, folder)),
+  keptOther(name) {
+    useStore.getState().setError(`This document was also changed outside Tasogare. That version is kept as “${name}”.`)
+    void get().refresh()
   }
 }))

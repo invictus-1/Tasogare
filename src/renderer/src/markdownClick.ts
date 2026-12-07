@@ -1,0 +1,28 @@
+/**
+ * Clicks on rendered markdown, wherever it's shown (chats, Code, the Judge, release notes): links
+ * open in the browser, and code blocks copy and collapse.
+ */
+export function markdownClick(e: React.MouseEvent): void {
+  const target = e.target as HTMLElement
+  const link = target.closest('a')
+  if (link) {
+    e.preventDefault()
+    const href = link.getAttribute('href')
+    if (href && /^https?:\/\//.test(href)) void window.twilight.openExternal(href)
+    return
+  }
+  const collapse = target.closest<HTMLElement>('[data-collapse]')
+  if (collapse) {
+    const block = collapse.closest('.tw-codeblock')
+    const collapsed = block?.classList.toggle('collapsed')
+    collapse.textContent = collapsed ? 'Expand' : 'Collapse'
+    return
+  }
+  const copy = target.closest<HTMLElement>('[data-copy]')
+  if (copy) {
+    const code = copy.closest('.tw-codeblock')?.querySelector('code')?.textContent ?? ''
+    void window.twilight.copyText(code)
+    copy.textContent = 'Copied'
+    setTimeout(() => (copy.textContent = 'Copy'), 1200)
+  }
+}

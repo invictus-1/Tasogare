@@ -126,7 +126,8 @@ export function chunk(text: string): { line: number; section: string; text: stri
       // One very long paragraph becomes several passages, cut between sentences.
       flush()
       let piece = ''
-      for (const sentence of p.split(/(?<=[.!?])\s+/)) {
+      // A stretch without sentence ends is cut by length, so no passage is too big for the embedding model.
+      for (const sentence of p.split(/(?<=[.!?])\s+|(?<=[。！？])/).flatMap((x) => (x.length > MAX ? (x.match(new RegExp(`[^]{1,${TARGET}}`, 'gu')) ?? []) : [x]))) {
         if (piece && piece.length + sentence.length > TARGET) {
           out.push({ line: paraStart, section, text: piece.trim() })
           piece = ''
@@ -304,6 +305,9 @@ async function embedNew(): Promise<void> {
     if (!rows.length) break
     after = rows[rows.length - 1].id
     const vecs = await embed(rows.map((r) => (r.section ? `${r.section}\n\n${r.text}` : r.text)))
+    // Another model was picked meanwhile: these don't compare with its vectors, and a fresh run is due.
+    const now = librarySettings()
+    if (now.embedProviderId !== embedProviderId || now.embedModelId !== embedModelId) return
     db().transaction(() => rows.forEach((r, i) => put.run(Buffer.from(vecs[i].buffer), r.id)))()
     done += rows.length
     status.progress = { phase: 'embedding', done, total }
@@ -315,9 +319,12 @@ async function embedNew(): Promise<void> {
 let vectors: { ids: Int32Array; dims: number; data: Float32Array } | null = null
 function loadVectors(): typeof vectors {
   if (vectors) return vectors
-  const rows = db().prepare('SELECT id, vector FROM passages WHERE vector IS NOT NULL').all() as { id: number; vector: Buffer }[]
-  if (!rows.length) return null
-  const dims = rows[0].vector.byteLength / 4
+  const all = db().prepare('SELECT id, vector FROM passages WHERE vector IS NOT NULL ORDER BY id').all() as { id: number; vector: Buffer }[]
+  if (!all.length) return null
+  // Vectors of another length were left by another model (the newest passage has the current one's).
+  const size = all[all.length - 1].vector.byteLength
+  const rows = all.filter((r) => r.vector.byteLength === size)
+  const dims = size / 4
   const data = new Float32Array(rows.length * dims)
   const ids = new Int32Array(rows.length)
   rows.forEach((r, i) => {

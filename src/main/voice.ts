@@ -2,11 +2,11 @@ import { app, BrowserWindow } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { cpus } from 'node:os'
-import { join } from 'node:path'
-import { POWERSHELL, REG, TAR } from './winTools'
+import { join, relative } from 'node:path'
+import { POWERSHELL, REG } from './winTools'
 import { cleanTranscript, VOICE_MODELS, type VoiceState } from '@shared/voice'
 import { kvGet, kvSet } from './db'
-import { fetchTo, findFile, getJson } from './localModels'
+import { fetchTo, findFile, getJson, unpack } from './localModels'
 
 // Offline voice (see shared/voice.ts). Reading aloud uses the voices Windows already has, through
 // System.Speech; dictation runs whisper.cpp on this PC. The only network use is fetching
@@ -36,10 +36,14 @@ const modelsDir = (): string => join(voiceDir(), 'models')
 
 // ——— Reading aloud ———
 
-/** Runs a one-line PowerShell script (sent on its standard input) and returns what it printed. */
-function powershell(script: string): Promise<string> {
+/**
+ * Runs a one-line PowerShell script (sent on its standard input) and returns what it printed.
+ * Paths and names go in as environment variables: PowerShell reads its input in the PC's own code
+ * page, which garbles letters outside it, and nothing in a variable can act as script.
+ */
+function powershell(script: string, vars: Record<string, string> = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { windowsHide: true })
+    const child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { windowsHide: true, env: { ...process.env, ...vars } })
     let out = ''
     let err = ''
     child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')))
@@ -49,8 +53,6 @@ function powershell(script: string): Promise<string> {
     child.stdin.end(`${script}\n`)
   })
 }
-
-const quote = (s: string): string => `'${s.replace(/'/g, "''")}'`
 
 /** The names under one of the registry's voice lists, as System.Speech shows them. */
 const registryVoices = (key: string): Promise<string[]> =>
@@ -94,14 +96,15 @@ export function speak(text: string): Promise<Uint8Array> {
       [
         'Add-Type -AssemblyName System.Speech',
         '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-        s.voice ? `try { $s.SelectVoice(${quote(s.voice)}) } catch {}` : '',
+        s.voice ? 'try { $s.SelectVoice($env:TASOGARE_VOICE) } catch {}' : '',
         `$s.Rate = ${Math.max(-10, Math.min(10, Math.round(s.rate)))}`,
-        `$s.SetOutputToWaveFile(${quote(wav)})`,
-        `$s.Speak([IO.File]::ReadAllText(${quote(textFile)}, [Text.Encoding]::UTF8))`,
+        '$s.SetOutputToWaveFile($env:TASOGARE_WAV)',
+        '$s.Speak([IO.File]::ReadAllText($env:TASOGARE_TEXT, [Text.Encoding]::UTF8))',
         '$s.Dispose()'
       ]
         .filter(Boolean)
-        .join('; ')
+        .join('; '),
+      { TASOGARE_WAV: wav, TASOGARE_TEXT: textFile, TASOGARE_VOICE: s.voice ?? '' }
     )
     return new Uint8Array(await fs.readFile(wav))
   }
@@ -114,14 +117,14 @@ export function speak(text: string): Promise<Uint8Array> {
 
 interface Release {
   tag_name: string
-  assets: { name: string; size: number; browser_download_url: string }[]
+  assets: { name: string; size: number; browser_download_url: string; digest?: string | null }[]
 }
 
 /** The newest Windows build of whisper.cpp (the processor build: small, and quick enough for speech). */
-export function pickWhisper(releases: Release[]): { tag: string; url: string; size: number } | null {
+export function pickWhisper(releases: Release[]): { tag: string; url: string; size: number; digest?: string | null } | null {
   for (const r of releases) {
     const asset = r.assets.find((a) => a.name === 'whisper-bin-x64.zip')
-    if (asset) return { tag: r.tag_name, url: asset.browser_download_url, size: asset.size }
+    if (asset) return { tag: r.tag_name, url: asset.browser_download_url, size: asset.size, ...(asset.digest ? { digest: asset.digest } : {}) }
   }
   return null
 }
@@ -146,9 +149,7 @@ export async function installWhisper(): Promise<void> {
       if (installing) installing.done += n
       announceSoon()
     })
-    // Windows' own tar unpacks zip files.
-    await new Promise<void>((resolve, reject) => execFile(TAR, ['-xf', zip, '-C', dir], { windowsHide: true }, (err) => (err ? reject(err) : resolve())))
-    await fs.unlink(zip).catch(() => undefined)
+    await unpack(zip, pick.digest)
     const exe = await findFile(dir, 'whisper-cli.exe')
     if (!exe) throw new Error("The whisper.cpp download didn't hold whisper-cli.exe.")
     save({ whisper: { version: pick.tag, exe } })
@@ -233,9 +234,10 @@ export async function transcribe(wav: Uint8Array): Promise<string> {
   await fs.writeFile(file, wav)
   const language = model.multilingual ? s.language : 'en'
   const threads = String(Math.max(1, Math.min(8, cpus().length - 1)))
-  const args = [...(whisperOverride?.args ?? []), '-m', modelPath, '-f', file, '-nt', '-np', '-l', language, '-t', threads]
+  // Run in the voice folder with short names, so letters in the data folder's path can't trip whisper.cpp.
+  const args = [...(whisperOverride?.args ?? []), '-m', relative(voiceDir(), modelPath), '-f', 'dictation.wav', '-nt', '-np', '-l', language, '-t', threads]
   const out = await new Promise<string>((resolve, reject) =>
-    execFile(exe, args, { windowsHide: true, timeout: 180_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...(whisperOverride?.env ?? {}) } }, (err, stdout, stderr) =>
+    execFile(exe, args, { windowsHide: true, cwd: voiceDir(), timeout: 180_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...(whisperOverride?.env ?? {}) } }, (err, stdout, stderr) =>
       err ? reject(new Error(String(stderr).trim().split(/\r?\n/).pop() || err.message)) : resolve(String(stdout))
     )
   )

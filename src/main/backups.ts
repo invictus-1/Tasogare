@@ -165,11 +165,27 @@ export function startBackupSchedule(): void {
 // start, before the database opens. What's there is backed up first.
 
 const PENDING = 'restore.json'
+/** What a restore replaces. The database's write-ahead files belong to the copy being replaced. */
+const SWAPPED = [DB, `${DB}-wal`, `${DB}-shm`, ...FOLDERS]
+
+/** Renames, waiting a moment when an antivirus or a sync client still holds the file. */
+function renameFirmly(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return renameSync(from, to)
+    } catch (err) {
+      if (attempt >= 10) throw err
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (attempt + 1))
+    }
+  }
+}
 const LOCAL = 'restore-window-settings.json'
 
 export async function stageRestore(backupPath: string): Promise<void> {
   if (!existsSync(join(backupPath, DB)) || !existsSync(join(backupPath, MANIFEST))) throw new Error("That folder isn't a Tasogare backup.")
   await createBackup('before-restore')
+  // Left by an earlier restore that couldn't clear up after itself.
+  for (const f of SWAPPED) await rm(join(app.getPath('userData'), `${f}.replaced`), { recursive: true, force: true })
   await writeFile(join(app.getPath('userData'), PENDING), JSON.stringify({ from: backupPath }))
 }
 
@@ -186,26 +202,43 @@ export function applyPendingRestore(dataDir: string): string | null {
   } catch {
     // A note that can't be read is dropped, so a start never trips over it twice.
   }
-  rmSync(pending, { force: true })
-  if (!from || !existsSync(join(from, DB))) return null
+  const finish = (): null => (rmSync(pending, { force: true }), null)
+  const aside = (f: string): string => join(dataDir, `${f}.replaced`)
+  /** Puts back what was there before, as far as the swap had got. */
+  const putBack = (): void => {
+    for (const f of SWAPPED) {
+      if (!existsSync(aside(f))) continue
+      rmSync(join(dataDir, f), { recursive: true, force: true })
+      renameFirmly(aside(f), join(dataDir, f))
+    }
+  }
+  // A start cut off halfway through the swap (a power cut) left the note: undo that first.
+  putBack()
+  if (!from || !existsSync(join(from, DB))) return finish()
   // The backup is copied in beside what's there, under spare names, and swapped in only once
   // all of it has copied: a backup that can't be read whole changes nothing.
   const spare = (f: string): string => join(dataDir, `${f}.restoring`)
   const folders = FOLDERS.filter((f) => existsSync(join(from, f)))
-  try {
+  const clearSpare = (): void => {
     for (const f of [DB, ...FOLDERS]) rmSync(spare(f), { recursive: true, force: true })
+  }
+  try {
+    clearSpare()
     cpSync(join(from, DB), spare(DB))
     for (const f of folders) cpSync(join(from, f), spare(f), { recursive: true })
+    // What's there moves aside rather than being deleted, so a file that won't move undoes it all.
+    for (const f of SWAPPED) if (existsSync(join(dataDir, f))) renameFirmly(join(dataDir, f), aside(f))
+    for (const f of [DB, ...folders]) renameFirmly(spare(f), join(dataDir, f))
   } catch {
-    for (const f of [DB, ...FOLDERS]) rmSync(spare(f), { recursive: true, force: true })
-    return null
+    putBack()
+    clearSpare()
+    return finish()
   }
-  // The database's write-ahead files belong to the copy being replaced.
-  for (const f of [DB, `${DB}-wal`, `${DB}-shm`]) rmSync(join(dataDir, f), { force: true })
-  renameSync(spare(DB), join(dataDir, DB))
-  for (const f of FOLDERS) {
-    rmSync(join(dataDir, f), { recursive: true, force: true })
-    if (folders.includes(f)) renameSync(spare(f), join(dataDir, f))
+  finish()
+  try {
+    for (const f of SWAPPED) rmSync(aside(f), { recursive: true, force: true })
+  } catch {
+    // Something still holds an old file: the next restore clears it.
   }
   if (existsSync(join(from, SETTINGS))) writeFileSync(join(dataDir, LOCAL), readFileSync(join(from, SETTINGS)))
   return from.split(/[\\/]/).pop() ?? null
@@ -215,8 +248,13 @@ export function applyPendingRestore(dataDir: string): string | null {
 export function takeRestoredWindowSettings(dataDir: string): Record<string, string> | null {
   const file = join(dataDir, LOCAL)
   if (!existsSync(file)) return null
-  const settings = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
-  rmSync(file, { force: true })
-  return settings
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
+  } catch {
+    // Damaged: the window keeps the settings it has.
+    return null
+  } finally {
+    rmSync(file, { force: true })
+  }
 }
 

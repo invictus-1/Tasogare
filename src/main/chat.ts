@@ -468,14 +468,33 @@ export function restoreDeletion(id: string, deletionId: string, pane: Pane = 'a'
   const node = all.get(d.node_id)
   if (!node?.parent_id) return view(id)
   db.markRestored(d)
+  // What it hung under may be deleted itself by now: it goes under the nearest message still shown.
+  let under = node.parent_id
+  for (let n = all.get(node.parent_id); n; n = n.parent_id ? all.get(n.parent_id) : undefined) if (n.deleted_at && n.parent_id) under = n.parent_id
+  if (under !== node.parent_id) {
+    db.setParent(node.id, under)
+    // And back where it was, once those are restored too.
+    const deleted = db.listDeletions(id)
+    for (let n = all.get(node.parent_id); n && n.id !== under; n = n.parent_id ? all.get(n.parent_id) : undefined) {
+      const of = deleted.find((x) => x.node_id === n!.id)
+      if (of) db.addMovedChild(of, node.id)
+    }
+  }
   // Put moved replies back under it, unless something else has adopted them since.
   for (const child of d.moved_children ? (JSON.parse(d.moved_children) as string[]) : []) {
-    if (all.get(child)?.parent_id === node.parent_id) db.setParent(child, node.id)
+    const at = all.get(child)?.parent_id
+    if (at === node.parent_id || at === under) db.setParent(child, node.id)
   }
+  // The thread goes on below it: the version it led to may have been cleared when that was deleted.
+  const below = db.childrenOf(db.loadNodes(id), node.id)
+  if (below.length && !below.some((c) => c.id === node.active_child_id)) db.setActiveChild(node.id, below.at(-1)!.id)
   // Show what came back: it becomes the active version where it was.
   const split = splitOf(db.getConversation(id))
   if (pane === 'b' && split) setSplit(id, { ...split, leafId: db.descend(db.loadNodes(id), node.id) })
-  else for (let n: db.NodeRow | undefined = node; n?.parent_id; n = all.get(n.parent_id)) db.setActiveChild(n.parent_id, n.id)
+  else {
+    const live = db.loadNodes(id)
+    for (let n = live.get(node.id); n?.parent_id; n = live.get(n.parent_id)) db.setActiveChild(n.parent_id, n.id)
+  }
   return view(id)
 }
 
@@ -560,6 +579,19 @@ interface StoredAttachment {
 const thinkingCutKey = (id: string): string => `thinkingCut:${id}`
 
 /** Claude's refusal of thinking whose conversation has changed since it was written. */
+/** How often a reply being written is stored, in milliseconds. */
+const STORE_EVERY = 2500
+
+/** Sends the history, and once more without earlier thinking if Claude refuses a block of it. */
+async function withThinking<T>(history: db.NodeRow[], send: (history: db.NodeRow[]) => Promise<T>): Promise<T> {
+  try {
+    return await send(history)
+  } catch (err) {
+    if (!staleThinking(err)) throw err
+    return send(history.map(withoutThinking))
+  }
+}
+
 const staleThinking = (err: unknown): boolean => /signature\W+in\W+thinking\W+block/i.test(err instanceof Error ? err.message : String(err))
 
 /**
@@ -703,6 +735,7 @@ export function branchToNewChat(id: string, nodeId: string, pane: Pane = 'a'): C
   const oldRoot = nodes.get(conv.root_id)
   if (oldRoot?.text) db.updateNode(fresh.root_id, { text: oldRoot.text })
   let parent = fresh.root_id
+  const copies = new Map<string, string>()
   for (const n of db.ancestors(nodes, nodeId)) {
     if (n.role === 'root') continue
     const copy = db.insertNode({
@@ -715,13 +748,22 @@ export function branchToNewChat(id: string, nodeId: string, pane: Pane = 'a'): C
       thinking: n.thinking,
       model: n.model,
       provider_id: n.provider_id,
-      usage: n.usage,
+      usage: n.usage && JSON.stringify({ ...(JSON.parse(n.usage) as Usage), copied: true }),
       status: n.status === 'streaming' ? 'stopped' : n.status,
       error: n.error,
       attachments: n.attachments ?? null,
       created_at: n.created_at
     })
     parent = copy.id
+    copies.set(n.id, copy.id)
+  }
+  // A file taken out remembers which summaries carried it: here, the copies of those.
+  for (const copy of copies.values()) {
+    const kept = db.loadNodes(fresh.id).get(copy)?.attachments
+    if (!kept?.includes('"carried"')) continue
+    const list = JSON.parse(kept) as { removed?: { carried: { nodeId: string }[] } }[]
+    for (const a of list) for (const s of a.removed?.carried ?? []) s.nodeId = copies.get(s.nodeId) ?? s.nodeId
+    db.updateNode(copy, { attachments: JSON.stringify(list) })
   }
   const title = conv.title.length > 52 ? `${conv.title.slice(0, 51)}…` : conv.title
   db.updateConversation(fresh.id, { started: 1, title: `${title} (branch)` })
@@ -1017,6 +1059,13 @@ function generate(
   void (async () => {
     let text = ''
     let thinking = ''
+    // What has come so far is stored every few seconds, so closing Tasogare (or a crash) mid-reply keeps it.
+    let storedAt = Date.now()
+    const store = (): void => {
+      if (Date.now() - storedAt < STORE_EVERY) return
+      storedAt = Date.now()
+      db.updateNode(assistant.id, { text, thinking: thinking || null })
+    }
     try {
       if (after) await after
       const askedChanged = await addLibraryPassages(conversationId, userNodeId, settings, (label) => emit({ kind: 'activity', conversationId, nodeId: assistant.id, label }), controller.signal).catch(() => false)
@@ -1053,11 +1102,13 @@ function generate(
           if (!firstTextAt) firstTextAt = Date.now()
           text += delta
           emit({ kind: 'text', conversationId, nodeId: assistant.id, delta })
+          store()
         },
         onThinking: (delta) => {
           first()
           thinking += delta
           emit({ kind: 'thinking', conversationId, nodeId: assistant.id, delta })
+          store()
         },
         onActivity: (label) => {
           // The prompt has been read (and cached) by now, but no token has come: tok/s keeps
@@ -1281,7 +1332,7 @@ async function compactNow(id: string, pane: Pane, signal: AbortSignal): Promise<
     // The chat's own tools go along, so the request begins as the chat's replies did and reads
     // what they cached. With a server that won't connect, the summary is written without them.
     const { clientTools } = await toolsFor(settings).catch(() => ({ clientTools: [] as ClientToolDef[] }))
-    ;({ block, text, usage } = await compactAnthropic({ config, apiKey, system, history, settings, options, clientTools, instructions: cfg.instructions, signal }))
+    ;({ block, text, usage } = await withThinking(history, (sent) => compactAnthropic({ config, apiKey, system, history: sent, settings, options, clientTools, instructions: cfg.instructions, signal })))
   } else {
     // The model writes it, as a reply to one more message that asks for it (never stored).
     const ask = cfg.instructions.trim() || LOCAL_SUMMARY
@@ -1389,20 +1440,20 @@ async function passageEdit(id: string, nodeId: string, passage: string, instruct
   const history = withChat ? trimHistory([...sinceCompaction(freshThinking(id, passagePath(conv, nodes, nodeId, pane))), request], settings.messageLimit) : [request]
   // A server that won't connect leaves its tools out rather than failing the edit.
   const clientTools = withChat ? (await toolsFor(settings).catch(() => ({ clientTools: [] as ClientToolDef[] }))).clientTools : []
-  const result = await implFor(config).generate({
+  const result = await withThinking(history, (sent) => implFor(config).generate({
     config,
     apiKey: getApiKey(config.id),
     // The chat's own system prompt either way, so the voice holds; alone, without the choice cards'
     // how-to, which has nothing to do with a passage.
     system: withChat ? systemFor(settings, nodes.get(conv.root_id)?.text ?? '') : settings.systemPrompt || (nodes.get(conv.root_id)?.text ?? ''),
-    history,
+    history: sent,
     settings,
     options: modelOptions(settings.providerId, settings.modelId),
     signal,
     onText: () => undefined,
     onThinking: () => undefined,
     ...(clientTools.length ? { clientTools } : {})
-  })
+  }))
   if (signal.aborted) throw new Error('Stopped.')
   if (result.error) throw new Error(result.error)
   const text = result.text.trim().replace(/^<passage>\s*|\s*<\/passage>$/g, '')

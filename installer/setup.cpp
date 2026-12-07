@@ -479,6 +479,8 @@ bool silentRequested(std::wstring& rest) {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+  // Windows' own DLLs only: a setup run from Downloads must not pick up one lying beside it.
+  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (!readPayload(g_payload)) {
     MessageBoxW(nullptr, L"This installer is incomplete. Download it again from the releases page.", L"Tasogare Setup", MB_ICONERROR);
     return 1;

@@ -13,7 +13,8 @@ interface CodeState {
   refresh(): Promise<void>
   open(id: string): Promise<void>
   create(): Promise<void>
-  send(text: string): Promise<void>
+  /** Says whether the message was taken. */
+  send(text: string): Promise<boolean>
   respond(response: CodeResponse): Promise<void>
   stop(): Promise<void>
   undo(all: boolean): Promise<void>
@@ -74,11 +75,16 @@ export const useCode = create<CodeState>((set, get) => ({
       await get().refresh()
     }),
 
-  send: (text) =>
-    guard(async () => {
+  async send(text) {
+    let sent = false
+    await guard(async () => {
       const current = get().current
-      if (current) set({ current: await api.sendCode(current.id, text) })
-    }),
+      if (!current) return
+      set({ current: await api.sendCode(current.id, text) })
+      sent = true
+    })
+    return sent
+  },
 
   respond: (response) =>
     guard(async () => {

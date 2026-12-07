@@ -107,14 +107,15 @@ interface State {
   moveChat(id: string, folderId: string | null): Promise<void>
   pinChat(id: string, pinned: boolean): Promise<void>
   /** Sends to the composer's target, or to `target` when given (a choice card sends to its own pane). */
-  send(text: string, attachments?: Attachment[], target?: SendTarget): Promise<void>
+  /** Both say whether it was taken: a refused one leaves the words where they were typed. */
+  send(text: string, attachments?: Attachment[], target?: SendTarget): Promise<boolean>
   updateWorkspace(id: string, patch: WorkspacePatch): Promise<void>
   regenerate(nodeId: string, pane: Pane): Promise<void>
   switchBranch(nodeId: string, direction: -1 | 1, pane: Pane): Promise<void>
   deleteMessage(nodeId: string, kind: 'single' | 'below', pane: Pane): Promise<void>
   restoreDeletion(deletionId: string, pane?: Pane): Promise<void>
   refreshDeletions(): Promise<void>
-  editMessage(nodeId: string, text: string, pane: Pane, send?: boolean): Promise<void>
+  editMessage(nodeId: string, text: string, pane: Pane, send?: boolean): Promise<boolean>
   setAttachmentRemoved(nodeId: string, index: number, removed: boolean): Promise<void>
   dismissUndo(): void
   stop(target?: SendTarget): Promise<void>
@@ -160,12 +161,14 @@ let spare: string | null = null
 
 export const useStore = create<State>((set, get) => {
   /** Runs a conversation call and shows its result. */
-  const withCurrent = async (fn: (id: string) => Promise<ConversationView>): Promise<void> => {
+  const ask = async (fn: (id: string) => Promise<ConversationView>): Promise<boolean> => {
     const current = get().current
-    if (!current) return
+    if (!current) return false
     const view = await guard(set, () => fn(current.id))
     if (view && get().current?.id === view.id) set({ current: view })
+    return !!view
   }
+  const withCurrent = async (fn: (id: string) => Promise<ConversationView>): Promise<void> => void (await ask(fn))
 
   const appUndo = (): Undo | null => (get().undo?.scope === 'app' ? get().undo : null)
 
@@ -318,11 +321,12 @@ export const useStore = create<State>((set, get) => {
     async send(text, attachments = [], explicit) {
       if (!get().current) {
         await get().newChat()
-        if (!get().current) return
+        if (!get().current) return false
       }
       const target = get().current!.split ? (explicit ?? get().target) : 'a'
-      await withCurrent((id) => api.send(id, text, target, attachments))
+      const sent = await ask((id) => api.send(id, text, target, attachments))
       await get().refreshList()
+      return sent
     },
 
     async updateWorkspace(id, patch) {
@@ -356,7 +360,7 @@ export const useStore = create<State>((set, get) => {
       const deletions = await guard(set, () => api.listDeletions(current.id))
       if (deletions && get().current?.id === current.id) set({ deletions })
     },
-    editMessage: (nodeId, text, pane, send = true) => withCurrent((id) => api.editMessage(id, nodeId, text, pane, send)),
+    editMessage: (nodeId, text, pane, send = true) => ask((id) => api.editMessage(id, nodeId, text, pane, send)),
     setAttachmentRemoved: (nodeId, index, removed) => withCurrent((id) => api.setAttachmentRemoved(id, nodeId, index, removed)),
     dismissUndo: () => set({ undo: null }),
     offerUndo: (label, run, scope = 'app') => set({ undo: { label, run, scope } }),

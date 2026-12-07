@@ -218,7 +218,10 @@ export function runWritingTool(contents: WebContents, requestId: string, req: Wr
         },
         onThinking: () => {}
       })
-      finish(result.text, controller.signal.aborted ? 'stopped' : result.error ? 'error' : 'done', result.error, result.modelId)
+      // A rewrite that ran out of room is missing its end, so it isn't offered as the new passage.
+      const cut = result.usage.cutOff ? 'The model ran out of room before it finished. Try a shorter selection.' : undefined
+      const failed = result.error ?? cut
+      finish(result.text, controller.signal.aborted ? 'stopped' : failed ? 'error' : 'done', failed, result.modelId)
     } catch (err) {
       finish(text, 'error', describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err)))
     } finally {

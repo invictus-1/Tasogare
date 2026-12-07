@@ -497,7 +497,11 @@ function ProvidersSection() {
                   className="tw-btn tw-btn-sm tw-btn-primary"
                   disabled={!name.trim() || !url.trim()}
                   onClick={async () => {
-                    const id = `custom-${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+                    // Never another provider's id (two names in Japanese come out the same): it would take its place, and its key.
+                    const base = `custom-${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+                    const taken = new Set(useStore.getState().providers.map((p) => p.id))
+                    let id = base
+                    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
                     await saveProvider({ id, kind: 'openai', name: name.trim(), baseUrl: url.trim(), enabled: true, shownModels: [] })
                     setSelectedId(id)
                     setName('')
@@ -808,6 +812,13 @@ function AboutSection() {
     <div className="settings-card">
       <h3 className="t-heading">黄昏 Tasogare {info?.version}</h3>
       <p className="field-note">Electron {info?.electron}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.</p>
+      <p className="field-note">
+        © 2026 invictus-1. Tasogare is free software under the GNU GPL, version 3, with additional terms, and comes without any warranty. The full texts are in the folder it's installed in (LICENSE.txt, ADDITIONAL-TERMS.md and Licences.txt), and the source is at{' '}
+        <button className="link-btn" onClick={() => void window.twilight.openExternal('https://github.com/invictus-1/Tasogare')}>
+          github.com/invictus-1/Tasogare
+        </button>
+        . If you paid someone for it, the money didn't go to the people who made it.
+      </p>
       <div className="field-inline">
         <button className="tw-btn tw-btn-sm" onClick={() => useStore.getState().setWelcomeOpen(true)}>
           Replay the welcome

@@ -2,6 +2,22 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.4
+
+A read-through of the whole app for lost words, holes and wrong numbers.
+
+- **Nothing you wrote goes missing:** a document changed by another program while it's open here (Obsidian, a sync client) keeps both versions, the other one as "Name (other version).md". A save that fails is tried again, and if it still can't be written when you quit, the words go to a folder of their own and Tasogare says where. Saves are on the disk itself before they replace the file, so a power cut can't leave an empty one. A file that isn't UTF-8 is refused rather than opened and damaged. A message, edit or passage that can't be taken while a reply is being written stays where you typed it, and half-written edits, system prompts and Code messages are still there when you come back. Esc no longer closes a persona, prompt, rubric or workspace you're in the middle of, and a comparison or battle half set up can be brought back.
+- **Replies kept as they come:** a reply being written is stored every few seconds, so closing Tasogare or a crash keeps what had arrived. One that's stopped or fails after using tools keeps its work and its cost. A reply restored after the message above it was deleted shows again.
+- **Restoring a backup is all or nothing:** if a file is in use or the power goes, everything goes back as it was.
+- **Updates are signed:** Tasogare installs an update only when it's signed with the 生活 Suite's key, not just when its checksum fits. The versions you can go back to are known by their own fingerprints. llama.cpp and whisper.cpp are checked against GitHub's fingerprint before they're unpacked.
+- **Models on this PC answer only Tasogare:** llama.cpp now needs a key that changes at every start. Before, any website you had open could talk to it.
+- **Harder to misuse:** a reply's own HTML can't borrow Tasogare's styling, a new provider can't take another one's place and its key, and the app can no longer be started as a plain script runner.
+- **Costs that add up:** Claude Fable 5.2 and Sonnet 5.5 have their own prices. Branching a chat no longer counts its replies twice, and long turns with many tool calls use Claude's cache better.
+- **Japanese PCs and names:** commands in Code show Japanese output properly, speech works from folders with Japanese names, and long Japanese passages are split for the document library.
+- **Smaller fixes:** slow local models are no longer cut off after five minutes. Renaming a document by capitals alone works, and its words aren't counted as written again. A past year's Wrapped counts writing up to 31 December. Links and Copy work in Code and the Judge. Alt codes on the number pad type their character instead of picking a choice.
+- **Opens at Settings from the suite:** the 生活 Suite's hub can open Tasogare's settings.
+- **New licence:** from this version Tasogare is under the GPLv3 with a few added terms (ADDITIONAL-TERMS.md): the code stays open, and a copy has to keep the credit and can't pass itself off as the original. Versions up to 2.1.3 stay under MIT.
+
 ## 2.1.3
 
 - **Several API keys for a provider:** Settings → Model providers keeps as many keys as you like for each provider, by name, with the last four characters to tell them apart. Pick the one in use with a click, or press Ctrl+K and type its name; nothing to paste again. Each can be renamed or removed, and all are kept encrypted as before. The key you already had is the first in the list. Claude keeps a separate cache for each account and workspace, so after a switch the next message in a chat may be read at full price.

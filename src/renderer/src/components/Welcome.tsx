@@ -167,6 +167,8 @@ function FolderStep() {
             const chosen = await window.twilight.chooseWritingFolder()
             if (chosen) {
               setFolder(chosen)
+              // A document still open belongs to the folder before.
+              useWriting.setState({ folder: chosen, open: null })
               void useWriting.getState().refresh()
             }
           }}

@@ -3,6 +3,7 @@ import { useExtras } from '../extras'
 import { FindBar } from './FindBar'
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { leaveField } from '../focus'
+import { markdownClick } from '../markdownClick'
 import { useStore } from '../store'
 import { useJudge } from '../judgeStore'
 import { clearStream, handleStreamEvent } from '../stream'
@@ -136,6 +137,17 @@ export function App() {
     })
   }, [])
 
+  // Started (or started again) with --settings.
+  useEffect(() => {
+    const check = async (): Promise<void> => {
+      if (!(await window.twilight.takeOpenSettings())) return
+      leaveField()
+      useStore.getState().setSettingsOpen(true)
+    }
+    void check()
+    return window.twilight.onOpenSettings(() => void check())
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = useStore.getState()
@@ -152,6 +164,9 @@ export function App() {
         command.run()
         if (field) requestAnimationFrame(() => field.isConnected && document.activeElement === document.body && field.focus())
       } else if (e.key === 'Escape') {
+        // A persona, prompt, rubric or workspace being written closes with its own buttons, so a
+        // stray Esc doesn't throw it away (or stop the reply behind it).
+        if (!s.overlay && document.querySelector('.library-editor, .rubric-dialog, .workspace-dialog')) return
         if (s.overlay || s.settingsOpen) leaveField()
         if (s.overlay) s.setOverlay(null)
         else if (s.settingsOpen) s.setSettingsOpen(false)
@@ -163,7 +178,7 @@ export function App() {
   }, [])
 
   return (
-    <div className={`app ${sidebarOpen ? '' : 'sidebar-closed'} ${hasBackdrop ? 'has-backdrop' : ''}`} style={{ gridTemplateColumns: `${RAIL}px ${sidebarOpen ? sidebarWidth : 0}px minmax(0, 1fr)` }}>
+    <div className={`app ${sidebarOpen ? '' : 'sidebar-closed'} ${hasBackdrop ? 'has-backdrop' : ''}`} style={{ gridTemplateColumns: `${RAIL}px ${sidebarOpen ? sidebarWidth : 0}px minmax(0, 1fr)` }} onClick={markdownClick}>
       <Backdrop />
       <BootGlow />
       <Rail />

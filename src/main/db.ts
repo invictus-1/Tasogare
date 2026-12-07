@@ -335,6 +335,12 @@ export function listDeletions(conversationId: string): DeletionRow[] {
     .all(conversationId) as DeletionRow[]
 }
 
+/** Notes that a deleted message, once it's back, takes this one under it again. */
+export function addMovedChild(deletion: DeletionRow, nodeId: string): void {
+  const moved = deletion.moved_children ? (JSON.parse(deletion.moved_children) as string[]) : []
+  db.prepare('UPDATE deletions SET moved_children = ? WHERE id = ?').run(JSON.stringify([...new Set([...moved, nodeId])]), deletion.id)
+}
+
 export function getDeletion(id: string): DeletionRow | undefined {
   return db.prepare('SELECT * FROM deletions WHERE id = ?').get(id) as DeletionRow | undefined
 }

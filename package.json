@@ -1,8 +1,8 @@
 {
   "name": "tasogare",
   "productName": "Tasogare",
-  "version": "2.1.3",
-  "license": "MIT",
+  "version": "2.1.4",
+  "license": "SEE LICENSE IN LICENSE AND ADDITIONAL-TERMS.md",
   "description": "A fast, local-first desktop front end for language models, agents and writing.",
   "private": true,
   "main": "out/main/index.js",
@@ -13,7 +13,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "postinstall": "electron-builder install-app-deps",
-    "dist": "electron-vite build && electron-builder --win --publish never && node installer/build.cjs",
+    "dist": "electron-vite build && node scripts/notices.cjs && electron-builder --win --publish never && node installer/build.cjs",
     "release": "node scripts/release.cjs"
   },
   "dependencies": {
@@ -58,7 +58,14 @@
       "buildResources": "build"
     },
     "files": [
-      "out/**/*"
+      "out/**/*",
+      "!**/node_modules/better-sqlite3/{deps,src,build}/**",
+      "!**/node_modules/better-sqlite3/binding.gyp",
+      "!**/node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node",
+      "!**/node_modules/better-sqlite3/prebuilds/win32-arm64.node",
+      "!**/node_modules/@anthropic-ai/sdk/src/**",
+      "!**/node_modules/{@babel/runtime,json-schema-to-ts,ts-algebra,node-addon-api}/**",
+      "!**/node_modules/**/*.{map,mts,cts}"
     ],
     "asarUnpack": [
       "**/*.node"
@@ -90,6 +97,23 @@
       "provider": "github",
       "owner": "invictus-1",
       "repo": "Tasogare"
+    },
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      "ADDITIONAL-TERMS.md",
+      {
+        "from": "licenses/libraries.txt",
+        "to": "Licences.txt"
+      }
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
     }
   }
 }

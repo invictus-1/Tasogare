@@ -194,6 +194,7 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'chooseWritingFolder',
   'listDocs',
   'readDoc',
+  'takeOpenSettings',
   'writeDoc',
   'createDoc',
   'getDocContext',
@@ -243,6 +244,12 @@ api.onStream = (listener: (event: StreamEvent) => void) => {
   const handler = (_e: Electron.IpcRendererEvent, event: StreamEvent): void => listener(event)
   ipcRenderer.on('twilight:stream', handler)
   return () => ipcRenderer.off('twilight:stream', handler)
+}
+
+api.onOpenSettings = (listener: () => void) => {
+  const handler = (): void => listener()
+  ipcRenderer.on('twilight:settings', handler)
+  return () => ipcRenderer.off('twilight:settings', handler)
 }
 
 api.onUpdate = (listener: (state: UpdateState) => void) => {

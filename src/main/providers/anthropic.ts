@@ -335,6 +335,21 @@ export function toolResultsBlock(outcomes: ClientOutcome[]): Block {
   }
 }
 
+/**
+ * Claude looks at most 20 blocks back from the end for what it cached last time. A message with
+ * many files is longer than that, so the end of the message before it is marked as well; without
+ * it the whole chat would be paid for again.
+ */
+function markEarlier(messages: Message[], cache: object): void {
+  const before = messages.findLastIndex((m, i) => m.role === 'user' && i < messages.length - 1)
+  if (before < 0 || messages.slice(before + 1).reduce((n, m) => n + m.content.length, 0) < 18) return
+  // Four marks at most: the system prompt's, the automatic one at the end, and this.
+  if (messages.reduce((n, m) => n + m.content.filter((b) => b.cache_control).length, 0) > 1) return
+  const content = messages[before].content
+  const last = content[content.length - 1]
+  if (!last.cache_control) messages[before] = { ...messages[before], content: [...content.slice(0, -1), { ...last, ...cache }] }
+}
+
 /** The request body (all but the stream flag) and the betas it needs. */
 export function anthropicRequest(req: Pick<GenerateRequest, 'system' | 'history' | 'settings' | 'options' | 'clientTools'>): { body: Record<string, unknown>; betas: string[] } {
   const { settings } = req
@@ -355,6 +370,7 @@ export function anthropicRequest(req: Pick<GenerateRequest, 'system' | 'history'
     ...cache
   }
   if (req.system) body.system = [{ type: 'text', text: req.system, ...cache }]
+  if (settings.caching) markEarlier(body.messages as Message[], cache)
   if (options.adaptiveThinking) body.thinking = { type: 'adaptive', display: settings.thinkingDisplay }
   // Only levels this model lists; a level from another model would be rejected.
   if (settings.effort && options.efforts.includes(settings.effort)) body.output_config = { effort: settings.effort }
@@ -430,6 +446,12 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
   let fallback: ModelFallback | undefined
   const clientNames = new Set((req.clientTools ?? []).map((t) => t.name))
   let toolRounds = 0
+  // The last finished request's prompt and output, and how many requests the reply took.
+  let context = 0
+  let requests = 0
+  // What the request under way has reported so far: a stopped one is billed too.
+  let live: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | null = null
+  let liveFrom = 0
   for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
     const sent = content.length ? [...messages, ...sendable(content)] : messages
     const stream = client.beta.messages.stream(
@@ -438,9 +460,13 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
     )
     // Server tool inputs stream as JSON fragments; the line shows once the input is complete.
     const inputs = new Map<number, { name: string; json: string }>()
+    live = null
+    liveFrom = text.length + thinking.length
     try {
       for await (const event of stream) {
-        if (event.type === 'content_block_start') {
+        if (event.type === 'message_start') live = { ...event.message.usage }
+        else if (event.type === 'message_delta' && live) live.output_tokens = event.usage.output_tokens
+        else if (event.type === 'content_block_start') {
           const block = event.content_block
           if (block.type === 'text') {
             if (broke && text) {
@@ -478,19 +504,37 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
         }
       }
     } catch (err) {
-      if (req.signal.aborted) {
-        // The rounds already run stay with the reply (shown under it); a stopped reply replays as text.
-        // The rounds before this one are in `content` with their words; only what came since is added.
-        const rest = text.slice(settled).replace(/^\n+/, '')
-        return {
-          text,
-          thinking: thinking || undefined,
-          content: content.length ? [...content, ...(rest ? [{ type: 'text', text: rest }] : [])] : text ? [{ type: 'text', text }] : null,
-          usage: { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, ms: Date.now() - started, ...(fallback ? { fallback } : {}) },
-          modelId: finalModel
-        }
+      // Stopped, or failed after tools had run: the rounds already run stay with the reply (shown
+      // under it), with what they cost; such a reply replays as text. The rounds before this one
+      // are in `content` with their words; only what came since is added.
+      if (!req.signal.aborted && !content.length) throw err
+      if (live) {
+        usage.input += live.input_tokens
+        usage.cacheRead += live.cache_read_input_tokens ?? 0
+        usage.cacheWrite += live.cache_creation_input_tokens ?? 0
+        // The output is only counted at the end, so a cut-off one is told by its length.
+        const output = Math.max(live.output_tokens, Math.ceil((text.length + thinking.length - liveFrom) / 4))
+        usage.output += output
+        context = live.input_tokens + (live.cache_read_input_tokens ?? 0) + (live.cache_creation_input_tokens ?? 0) + output
       }
-      throw err
+      const rest = text.slice(settled).replace(/^\n+/, '')
+      return {
+        text,
+        thinking: thinking || undefined,
+        content: content.length ? [...content, ...(rest ? [{ type: 'text', text: rest }] : [])] : text ? [{ type: 'text', text }] : null,
+        usage: {
+          input: usage.input,
+          output: usage.output,
+          cacheRead: usage.cacheRead,
+          cacheWrite: usage.cacheWrite,
+          ms: Date.now() - started,
+          ...(requests && context ? { context } : {}),
+          ...(usage.webSearches ? { webSearches: usage.webSearches } : {}),
+          ...(fallback ? { fallback } : {})
+        },
+        modelId: finalModel,
+        ...(req.signal.aborted ? {} : { error: describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err)) })
+      }
     }
     const final = await stream.finalMessage()
     content.push(...(final.content as unknown as Block[]))
@@ -502,6 +546,8 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
     usage.cacheRead += u.cache_read_input_tokens ?? 0
     usage.cacheWrite += u.cache_creation_input_tokens ?? 0
     usage.webSearches += u.server_tool_use?.web_search_requests ?? 0
+    context = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + u.output_tokens
+    requests++
     stopReason = final.stop_reason
     stopDetails = (final as unknown as { stop_details?: typeof stopDetails }).stop_details ?? null
     const here = fallbackOf(model, final.model, final.content as unknown as FallbackBlock[], (u as unknown as { iterations?: UsageIteration[] | null }).iterations)
@@ -543,6 +589,7 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
       cacheRead: usage.cacheRead,
       cacheWrite: usage.cacheWrite,
       ms: Date.now() - started,
+      ...(requests > 1 ? { context } : {}),
       ...(usage.webSearches ? { webSearches: usage.webSearches } : {}),
       ...(stopReason === 'max_tokens' ? { cutOff: true } : {}),
       ...(fallback ? { fallback } : {})

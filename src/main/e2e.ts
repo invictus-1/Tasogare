@@ -2,7 +2,7 @@ import { app, clipboard, type BrowserWindow } from 'electron'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { appendFileSync, writeFileSync } from 'node:fs'
-import { link, mkdir, readdir, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, open, readdir, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { logsFolder } from './logs'
 import { isAbsolute, join, parse } from 'node:path'
 import * as chat from './chat'
@@ -70,7 +70,8 @@ import type { StoryAnalysis } from '@shared/insights'
 import { chineseNumber, storyOrder } from '@shared/order'
 import type { Usage, UsageRange, UsageTotals } from '@shared/types'
 import { usageStats } from './usage'
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { blake2b } from './signature'
 import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { placement } from './windowState'
@@ -100,6 +101,15 @@ const bump = (v: string, by: number): string => {
   // The version before 1.0.0 is 0.9.0.
   return b + by < 0 ? `${a - 1}.${10 + b + by}.0` : `${a}.${b + by}.0`
 }
+// What runs the stand-in programs: Electron itself, or (the packaged app can't act as Node) the one named.
+const NODE = process.env.TWILIGHT_NODE || process.execPath
+
+// The stand-in release's own signing key, in minisign's format like the suite's.
+const { publicKey: updatePublic, privateKey: updatePrivate } = generateKeyPairSync('ed25519')
+const updateKeyId = Buffer.from('e2e-key!')
+const updateKey = Buffer.concat([Buffer.from('Ed'), updateKeyId, updatePublic.export({ format: 'der', type: 'spki' }).subarray(-32)]).toString('base64')
+const signUpdate = (data: string): string =>
+  Buffer.from(`untrusted comment: e2e\n${Buffer.concat([Buffer.from('ED'), updateKeyId, sign(null, blake2b(Buffer.from(data)), updatePrivate)]).toString('base64')}\n`).toString('base64')
 const installerBytes = (version: string): Buffer => Buffer.from(`MZ fake installer for ${version}`.repeat(4000))
 
 /**
@@ -165,6 +175,8 @@ const ids = () => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.i
 http.createServer((req, res) => {
   if (req.url === '/health') return res.end('{"status":"ok"}')
   if (req.url === '/args') return res.end(JSON.stringify(process.argv.slice(2)))
+  // Like the real one: with a key set, everything else needs it.
+  if (!process.env.LLAMA_API_KEY || req.headers.authorization !== 'Bearer ' + process.env.LLAMA_API_KEY) return res.writeHead(401).end('{}')
   if (req.url === '/v1/models' || req.url === '/models') {
     const data = ids().map((id) => ({
       id,
@@ -204,6 +216,9 @@ if (!fs.existsSync(arg('-m')) || wav.toString('latin1', 0, 4) !== 'RIFF' || wav.
 process.stdout.write('[00:00:00.000 --> 00:00:02.000]   The lamps are lit, ' + arg('-l') + '.\\n[BLANK_AUDIO]\\n')
 `
 
+/** What's wrong with the stand-in release's signature, if anything. */
+let updateTrick: '' | 'forged' | 'version' | 'unsigned' = ''
+
 function mockGithub(url: string, base: string, res: import('node:http').ServerResponse): void {
   const current = app.getVersion()
   const [newer, older, broken] = [bump(current, 1), current === '0.0.0' ? '0.0.0' : bump(current, -1), bump(current, 2)]
@@ -218,7 +233,8 @@ function mockGithub(url: string, base: string, res: import('node:http').ServerRe
       html_url: `${base}/tag/v${v}`,
       assets: [
         { name: `Tasogare-Setup-${v}.exe`, size: installerBytes(v).length, browser_download_url: `${base}/download/${v}/Tasogare-Setup-${v}.exe` },
-        { name: 'latest.yml', size: 100, browser_download_url: `${base}/download/${v}/latest.yml` }
+        { name: 'latest.yml', size: 100, browser_download_url: `${base}/download/${v}/latest.yml` },
+        { name: 'latest.yml.sig', size: 100, browser_download_url: `${base}/download/${v}/latest.yml.sig` }
       ]
     })
     res.setHeader('content-type', 'application/json')
@@ -232,15 +248,18 @@ function mockGithub(url: string, base: string, res: import('node:http').ServerRe
     return
   }
   const [, v, file] = m
-  if (file === 'latest.yml') {
+  if (file.startsWith('latest.yml')) {
     const sha = createHash('sha512').update(v === broken ? Buffer.from('other') : installerBytes(v)).digest('base64')
-    res.end(`version: ${v}
+    const yml = `version: ${updateTrick === 'version' ? '0.0.1' : v}
 files:
   - url: Tasogare-Setup-${v}.exe
     sha512: ${sha}
 path: Tasogare-Setup-${v}.exe
 sha512: ${sha}
-`)
+`
+    if (file === 'latest.yml') return void res.end(updateTrick === 'forged' ? `${yml}# changed\n` : yml)
+    if (updateTrick === 'unsigned') res.statusCode = 404
+    res.end(updateTrick === 'unsigned' ? '' : signUpdate(yml))
     return
   }
   const bytes = installerBytes(v)
@@ -725,6 +744,9 @@ function startMockServer(log: LoggedRequest[]): Promise<Server> {
         reply = 'The corridor splits three ways.\n\n**What do you do?**\n\n1. Take the left stair\n2. Follow the draft\n3. Wait for the guard'
       } else if (system.includes('Interactive choices:')) {
         reply = `The door creaks open on "${lastUser}".\n\n\`\`\`choices\nWhat do you do?\n1. Light the lamp\n2. Wait in the rain\n3. Call out\n4. Run for the bridge\n\`\`\``
+      } else if (lastUser.includes('RAWCLASS')) {
+        // A reply that tries to wear the app's own styling, and to hide a script from the cleaning.
+        reply = '<div class="backdrop palette hl-kw" id="raw67">boo</div>\n\n<svg/onload="window.__pwned = 3"></svg>\n\n<b class="tw-codeblock">kept</b>'
       } else if (lastUser.includes('CODEBLOCK')) {
         reply = 'Here it is:\n\n```ts\nconst lamps = 9 // lit at dusk\nfunction light(n: number) { return "lit " + n }\n```'
       } else if (lastUser.includes('STATUSCARD')) {
@@ -2946,10 +2968,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -4293,7 +4315,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
       // 29. Updates: the releases list, a checksum-verified download, a backup first, and
       // rolling back. In tests the installer is never run.
-      updates.setUpdateSource(`http://127.0.0.1:${port}/gh`)
+      check('BLAKE2b matches its published test value', blake2b(Buffer.from('abc')).toString('hex').startsWith('ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1'))
+      updates.setUpdateSource(`http://127.0.0.1:${port}/gh`, updateKey, {})
       const cur = app.getVersion()
       let us = await updates.check()
       check('update check lists stable releases newest first', us.releases.map((r) => r.version).join() === [bump(cur, 2), bump(cur, 1), cur, bump(cur, -1)].join(), us.releases.map((r) => r.version))
@@ -4307,7 +4330,21 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       }
       us = updates.state()
       check('a download that fails its checksum is refused and discarded', /checksum/.test(checksumError) && !us.cached.includes(bump(cur, 2)), checksumError)
+      for (const trick of ['forged', 'version', 'unsigned'] as const) {
+        updateTrick = trick
+        const refused = await updates.install(bump(cur, 1)).then(() => '', String)
+        check(`an update whose checksum file is ${trick === 'version' ? "another version's" : trick} is refused`, /signature|checksum/.test(refused) && !updates.lastTestInstall(), refused)
+      }
+      updateTrick = ''
+      updates.setUpdateSource(`http://127.0.0.1:${port}/gh`, updateKey, { [bump(cur, 1)]: '0'.repeat(64) })
+      check('a release from before signing must be the very file published then', /checksum/.test(await updates.install(bump(cur, 1)).then(() => '', String)) && !updates.lastTestInstall())
+      updates.setUpdateSource(`http://127.0.0.1:${port}/gh`, updateKey, {})
       await updates.install(bump(cur, 1))
+      writeFileSync(updates.lastTestInstall()!, 'MZ something else')
+      updateTrick = 'unsigned'
+      await updates.install(bump(cur, 1))
+      updateTrick = ''
+      check('a downloaded installer changed since is fetched again, not run', (await readFile(updates.lastTestInstall()!)).equals(installerBytes(bump(cur, 1))))
       us = updates.state()
       check('update downloads and verifies the installer', !!updates.lastTestInstall()?.endsWith(`Tasogare-Setup-${bump(cur, 1)}.exe`) && existsSync(updates.lastTestInstall()!) && us.cached.includes(bump(cur, 1)))
       const backups = await readdir(join(app.getPath('userData'), 'backups'))
@@ -5545,7 +5582,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           const j = judge.getJudgment(s.id)
           return j.runs.filter((r) => r.usage).map((r) => ({ chat: null, model: r.modelId ?? j.input.judgeModelId, provider: j.input.judgeProviderId ?? '', at: j.createdAt, u: r.usage! }))
         })
-      ]
+        // A branched chat's copies cost nothing again.
+      ].filter((r) => !r.u.copied)
       const today = new Date()
       const startOf: Record<UsageRange, number> = {
         '7d': new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6).getTime(),
@@ -7115,7 +7153,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const script45 = join(outDir, 'mcp-lamps.cjs')
       writeFileSync(script45, MCP_STDIO_SERVER)
       let list45 = mcp.saveServer({
-        id: '', name: 'Lamp tools', kind: 'stdio', command: process.execPath, args: [script45], cwd: '', url: '', enabled: true, approval: 'ask', allowedTools: [], envKeys: [], headerKeys: [],
+        id: '', name: 'Lamp tools', kind: 'stdio', command: NODE, args: [script45], cwd: '', url: '', enabled: true, approval: 'ask', allowedTools: [], envKeys: [], headerKeys: [],
         env: { ELECTRON_RUN_AS_NODE: '1', MOCK_TOKEN: 'tok-123' }
       })
       const lamps45 = list45.find((s) => s.name === 'Lamp tools')!
@@ -7544,7 +7582,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('the newest Windows build of llama.cpp is picked: Vulkan with a graphics card', pick49?.tag === 'b1' && pick49.kind === 'vulkan' && pick49.url === 'u2', pick49)
       const fake49 = join(outDir, 'fake-llama.cjs')
       writeFileSync(fake49, FAKE_LLAMA)
-      local.useTestEndpoints(`http://127.0.0.1:${port}/hf`, `http://127.0.0.1:${port}/gh/none`, { command: process.execPath, args: [fake49], env: { ELECTRON_RUN_AS_NODE: '1' } }, HW49)
+      local.useTestEndpoints(`http://127.0.0.1:${port}/hf`, `http://127.0.0.1:${port}/gh/none`, { command: NODE, args: [fake49], env: { ELECTRON_RUN_AS_NODE: '1' } }, HW49)
       const found49 = await local.searchHub('tiny')
       check('a search lists GGUF models that can chat, with their size and downloads', found49.length === 2 && found49[0].id === 'wren/tiny-GGUF' && found49[0].params === 1_540_000_000 && found49[1].gated, found49.map((m) => [m.id, m.params, m.gated]))
       const sizes49 = await local.hubVariants('wren/tiny-GGUF')
@@ -7580,6 +7618,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await local.setModelOptions('tiny-Q4_K_M.gguf', { ctx: 16384, gpu: 'all' })
       const presets49 = await readFile(join(app.getPath('userData'), 'llama.cpp', 'presets.ini'), 'utf8').catch(() => '')
       const args49 = await fetch(`http://127.0.0.1:${(await local.localState()).engine.port}/args`).then((r) => r.json() as Promise<string[]>).catch((): string[] => [])
+      const keyless49 = await fetch(`http://127.0.0.1:${(await local.localState()).engine.port}/v1/models`).then((r) => r.status)
+      check("a local model answers Tasogare and nothing else: a request without this start's key is refused", keyless49 === 401, keyless49)
       const opts49 = (await local.localState()).models.find((m) => m.name === 'tiny-Q4_K_M.gguf')?.options
       check(
         "a model's own context and graphics card settings go to llama.cpp as presets",
@@ -8236,7 +8276,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // 55. Offline voice: Windows' voices read aloud; whisper.cpp (a stand-in) for dictation.
       const fakeWhisper = join(outDir, 'fake-whisper.cjs')
       writeFileSync(fakeWhisper, FAKE_WHISPER)
-      voice.useTestVoice(`http://127.0.0.1:${port}/hf`, `http://127.0.0.1:${port}/gh/none`, { command: process.execPath, args: [fakeWhisper], env: { ELECTRON_RUN_AS_NODE: '1' } })
+      voice.useTestVoice(`http://127.0.0.1:${port}/hf`, `http://127.0.0.1:${port}/gh/none`, { command: NODE, args: [fakeWhisper], env: { ELECTRON_RUN_AS_NODE: '1' } })
       const asset55 = (name: string) => ({ name, size: 9, browser_download_url: 'https://example.com/' + name })
       const pick55 = voice.pickWhisper([
         { tag_name: 'v1.9.5', assets: [] },
@@ -9948,6 +9988,222 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           return { moonlit, other }
         })()`)
         check('on Moonlit Paper the rain is drawn in ink, so it shows on the page', rain.moonlit && rain.other, rain)
+      }
+
+      // 67. Fixes from the second read-through: nothing you wrote goes missing.
+      {
+        const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+        // Another program changed the open document: its version is kept beside ours.
+        const shared = await docs.createDoc('Shared page')
+        await docs.writeDoc(shared.path, 'Wren lit the lamp.\n')
+        const base = await docs.readDoc(shared.path)
+        const sharedFull = join(docs.writingFolder(), shared.path)
+        await wait(30)
+        await writeFile(sharedFull, 'Rowan lit the lamp, in another editor.\n')
+        const savedOver = await docs.saveDoc(shared.path, 'Wren lit the lamp. The fog came in.\n', { folder: base.folder!, mtime: base.mtime, text: base.text })
+        const other = savedOver.kept ? await readFile(join(docs.writingFolder(), savedOver.kept), 'utf8') : ''
+        const again = await docs.saveDoc(shared.path, 'Wren lit the lamp. The fog came in at dusk.\n', { folder: base.folder!, mtime: savedOver.mtime, text: 'Wren lit the lamp. The fog came in.\n' })
+        check(
+          'a document changed by another program keeps both versions, and the next save keeps no extra copy',
+          savedOver.kept === 'Shared page (other version).md' && other.startsWith('Rowan lit') && (await docs.readDoc(shared.path)).text.endsWith('at dusk.\n') && !again.kept,
+          { savedOver, other, again }
+        )
+        // A file in an old encoding isn't opened, so it can't be saved over as garbage.
+        const sjis = Buffer.from([0x82, 0xa0, 0x82, 0xa2, 0x0a])
+        await writeFile(join(docs.writingFolder(), 'Old encoding.md'), sjis)
+        const oldRead = await docs.readDoc('Old encoding.md').then(() => 'opened', String)
+        check("a file that isn't UTF-8 is refused and left as it was", /UTF-8/.test(oldRead) && (await readFile(join(docs.writingFolder(), 'Old encoding.md'))).equals(sjis), oldRead)
+        await docs.trashDocPath('Old encoding.md', 'doc')
+        // Renames: by case alone, and without the words counting as written again.
+        const cased = await docs.createDoc('harbour log')
+        await docs.writeDoc(cased.path, 'Nine lamps were counted before the tide turned.\n')
+        await insights.scan()
+        const today0 = insights.summary().today
+        const renamed = await docs.renameDoc(cased.path, 'Harbour Log')
+        await docs.writeDoc(renamed, 'Nine lamps were counted before the tide turned. Twice.\n')
+        await insights.scan()
+        const today1 = insights.summary().today
+        check(
+          'a rename that only changes capitals works, and the words already counted stay counted once',
+          renamed === 'Harbour Log.md' && (await docs.listDocs()).some((d) => d.path === 'Harbour Log.md') && today1 === today0 + 1,
+          { renamed, today0, today1 }
+        )
+        // Words that can't be written (a folder sits where the file goes) are put somewhere safe at quit.
+        await mkdir(join(docs.writingFolder(), 'Blocked page.md'), { recursive: true })
+        const blocked = await docs.saveDoc('Blocked page.md', 'The words that had nowhere to go.\n').then(() => 'saved', String)
+        const unsaved = docs.hasUnsaved()
+        const rescued = await docs.rescueUnsaved()
+        const rescuedFile = rescued ? (await readdir(rescued)).find((f) => f.startsWith('Blocked page')) : undefined
+        check(
+          "words that couldn't be saved are kept in Tasogare's own folder at quit",
+          blocked !== 'saved' && unsaved && !!rescuedFile && (await readFile(join(rescued!, rescuedFile), 'utf8')) === 'The words that had nowhere to go.\n' && !docs.hasUnsaved(),
+          { blocked, unsaved, rescued, rescuedFile }
+        )
+
+        // A restore that can't move an old file (one is open in another program) puts everything back.
+        const goodBackup = join(outDir, 'good-backup')
+        await mkdir(join(goodBackup, 'generated'), { recursive: true })
+        await writeFile(join(goodBackup, 'twilight.db'), 'the backup')
+        const stuck = join(outDir, 'restore-stuck')
+        await mkdir(join(stuck, 'generated'), { recursive: true })
+        await writeFile(join(stuck, 'twilight.db'), 'the chats as they were')
+        await writeFile(join(stuck, 'generated', 'lamp.png'), 'a picture')
+        await writeFile(join(stuck, 'restore.json'), JSON.stringify({ from: goodBackup }))
+        const holder = await open(join(stuck, 'generated', 'lamp.png'), 'r')
+        const stuckResult = applyPendingRestore(stuck)
+        await holder.close()
+        const stuckFiles = (await readdir(stuck)).sort().join()
+        check(
+          "a restore that can't move an old file puts everything back",
+          stuckResult === null && (await readFile(join(stuck, 'twilight.db'), 'utf8')) === 'the chats as they were' && existsSync(join(stuck, 'generated', 'lamp.png')) && stuckFiles === 'generated,twilight.db',
+          { stuckResult, stuckFiles }
+        )
+        // One cut off by a power cut: the old files are beside the new ones, and the note is still there.
+        const cut = join(outDir, 'restore-cut')
+        await mkdir(cut, { recursive: true })
+        await writeFile(join(cut, 'twilight.db.replaced'), 'the chats as they were')
+        await writeFile(join(cut, 'restore.json'), JSON.stringify({ from: join(outDir, 'no-such-backup') }))
+        applyPendingRestore(cut)
+        const cutFiles = (await readdir(cut)).join()
+        check('a restore cut off halfway is undone at the next start', cutFiles === 'twilight.db' && (await readFile(join(cut, 'twilight.db'), 'utf8')) === 'the chats as they were', cutFiles)
+
+        // A reply whose question was deleted after it comes back in sight, and the question goes back above it.
+        const c67 = chat.create(null).id
+        chat.updateSettings(c67, { providerId: 'mock', modelId: 'mock-a', library: false, choiceCards: false })
+        for (const t of ['Keeper sixty-seven', 'And then?']) {
+          chat.send(contents, c67, t)
+          await idle(c67)
+        }
+        const order = chat.view(c67).path.map((n) => n.id)
+        chat.deleteMessage(c67, order[3], 'single')
+        chat.deleteMessage(c67, order[2], 'single')
+        const gone = chat.listDeletions(c67)
+        chat.restoreDeletion(c67, gone.find((d) => d.role === 'assistant')!.id)
+        const replyBack = chat.view(c67).path.map((n) => n.id).join()
+        chat.restoreDeletion(c67, chat.listDeletions(c67)[0].id)
+        const bothBack = chat.view(c67).path.map((n) => n.id).join()
+        check('a reply restored while its message is still deleted shows, and the message goes back above it', replyBack === [order[0], order[1], order[3]].join() && bothBack === order.join(), { order, replyBack, bothBack })
+
+        // A reply being written is stored as it goes. Meanwhile an edit can't be taken: the box keeps the words.
+        await reloadUi()
+        const openEdit = `(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          document.querySelector('.rail-item[data-mode="chat"]')?.click()
+          await wait(200)
+          if (!document.querySelector('.tw-msg-user')?.textContent.includes('Keeper sixty-seven')) [...document.querySelectorAll('.tw-conv')].filter((r) => r.querySelector('.tw-conv-title')?.textContent.startsWith('Keeper sixty-seven')).at(-1)?.click()
+          for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.tw-msg-user'); ) await wait(25)
+          await wait(300)
+          document.querySelector('[aria-label="Edit"]')?.click()
+          for (let end = Date.now() + 2000; Date.now() < end && !document.querySelector('.edit-box textarea'); ) await wait(25)
+          return document.querySelector('.edit-box textarea')?.value ?? null
+        })()`
+        const editOpened = await js<string | null>(openEdit)
+        await js(`(() => {
+          const box = document.querySelector('.edit-box textarea')
+          if (!box) return
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'A long edit nobody wants to type twice')
+          box.dispatchEvent(new Event('input', { bubbles: true }))
+        })()`)
+        chat.send(contents, c67, 'SLOWSTREAM please')
+        await wait(3400)
+        const storedSoFar = [...db.loadNodes(c67).values()].at(-1)?.text ?? ''
+        const refusedEdit = await js<{ box: string | null; error: string }>(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          document.querySelector('.edit-box .tw-btn-primary')?.click()
+          await wait(400)
+          return { box: document.querySelector('.edit-box textarea')?.value ?? null, error: document.querySelector('.toast[role="alert"]')?.textContent ?? '' }
+        })()`)
+        chat.stop(c67)
+        await idle(c67)
+        check('a reply being written is stored as it goes, so a crash keeps what had come', storedSoFar.includes('tide'), storedSoFar.length)
+        check('an edit refused while a reply is being written stays in its box', editOpened === 'Keeper sixty-seven' && refusedEdit.box === 'A long edit nobody wants to type twice' && !!refusedEdit.error, { editOpened, refusedEdit })
+        await js(`document.querySelector('.rail-item[data-mode="write"]')?.click()`)
+        await wait(300)
+        const editAgain = await js<string | null>(openEdit)
+        check('a half-written edit is still there after visiting another section', editAgain === 'A long edit nobody wants to type twice', editAgain)
+        await js(`[...document.querySelectorAll('.edit-box button')].find((b) => b.textContent.trim() === 'Cancel')?.click()`)
+
+        // Branching a chat copies its replies, not what they cost.
+        const spent0 = usageStats('all').totals
+        chat.branchToNewChat(c67, order[3])
+        const spent1 = usageStats('all').totals
+        check("a branched chat's copied replies don't count as spent again", JSON.stringify(spent0) === JSON.stringify(spent1), { spent0, spent1 })
+
+        // A reply can't borrow the app's own styling, or slip a script past the cleaning.
+        const raw = chat.create(null).id
+        chat.updateSettings(raw, { providerId: 'mock', modelId: 'mock-a', library: false, choiceCards: false })
+        chat.send(contents, raw, 'RAWCLASS sixty-seven')
+        await idle(raw)
+        await reloadUi()
+        const rawShown = await js<{ shown: boolean; borrowed: number; own: string | null; ran: unknown; scripts: number }>(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent.startsWith('RAWCLASS'))?.click()
+          const md = () => [...document.querySelectorAll('.tw-msg-ai .md')].find((m) => m.textContent.includes('boo'))
+          for (let end = Date.now() + 4000; Date.now() < end && !md(); ) await wait(25)
+          const m = md()
+          const div = [...(m?.querySelectorAll('div') ?? [])].find((d) => d.textContent.trim() === 'boo')
+          return { shown: !!m, borrowed: m?.querySelectorAll('.backdrop, .palette').length ?? -1, own: div?.className ?? null, ran: window.__pwned ?? null, scripts: m?.querySelectorAll('[onload], script').length ?? -1 }
+        })()`)
+        check("a reply's own HTML can't borrow the app's styling or run anything", rawShown.shown && rawShown.borrowed === 0 && rawShown.scripts === 0 && rawShown.ran === null, rawShown)
+
+        // A command's Japanese output reads right, whatever the PC's old code page is.
+        const jp = await codeFiles.runCommand('e2e-jp', outDir, `Write-Output ([string][char]0x9EC4 + [char]0x660F)`)
+        check("a command's Japanese output reads right", jp.output === '黄昏', jp)
+
+        // Started again with --settings (the suite's hub does), the open window goes to Settings.
+        app.emit('second-instance', {}, ['Tasogare.exe', '--settings'], '')
+        const settingsShown = await js<boolean>(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.settings-nav-item'); ) await wait(25)
+          return !!document.querySelector('.settings-nav-item')
+        })()`)
+        check('starting Tasogare with --settings opens Settings in the open window', settingsShown)
+        // Two providers whose names come out alike stay two.
+        const ids0 = new Set(providers.getProviders().map((p) => p.id))
+        await js(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          const type = (el, v) => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v), el.dispatchEvent(new Event('input', { bubbles: true })))
+          ;[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Model providers'))?.click()
+          await wait(300)
+          for (const name of ['灯台', '港町']) {
+            document.querySelector('.provider-add')?.click()
+            await wait(150)
+            const boxes = document.querySelectorAll('.add-provider input')
+            if (boxes.length < 2) return
+            type(boxes[0], name)
+            type(boxes[1], 'http://127.0.0.1:${port}/v1')
+            await wait(50)
+            document.querySelector('.add-provider .tw-btn-primary')?.click()
+            for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.provider-add'); ) await wait(25)
+          }
+        })()`)
+        const added = providers.getProviders().filter((p) => !ids0.has(p.id))
+        check("a new provider never takes another one's place, whatever its name", added.length === 2 && added.map((p) => p.name).sort().join() === ['灯台', '港町'].sort().join(), added)
+        for (const p of added) providers.deleteProvider(p.id)
+
+        // A comparison half set up can be brought back after leaving it.
+        await reloadUi()
+        const aside = await js<{ toast: string; back: string | null }>(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+          const button = (t, root = document) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
+          document.querySelector('.rail-item[data-mode="judge"]')?.click()
+          for (let end = Date.now() + 3000; Date.now() < end && !button('New comparison'); ) await wait(25)
+          button('New comparison')?.click()
+          for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('textarea[placeholder="Paste passage A"]'); ) await wait(25)
+          const box = document.querySelector('textarea[placeholder="Paste passage A"]')
+          if (!box) return { toast: 'no box', back: null }
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'The lamp passage, half set up')
+          box.dispatchEvent(new Event('input', { bubbles: true }))
+          await wait(150)
+          document.querySelector('.judge-home-item')?.click()
+          await wait(300)
+          const info = [...document.querySelectorAll('.toast-info')].find((t) => t.textContent.includes('put aside'))
+          const toast = info && !document.querySelector('textarea[placeholder="Paste passage A"]') ? info.textContent : ''
+          if (info) button('Undo', info)?.click()
+          await wait(300)
+          return { toast, back: [...document.querySelectorAll('textarea')].map((t) => t.value).find((v) => v.startsWith('The lamp passage')) ?? null }
+        })()`)
+        check('a comparison half set up can be brought back after leaving it', /put aside/.test(aside.toast) && aside.back === 'The lamp passage, half set up', aside)
       }
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
