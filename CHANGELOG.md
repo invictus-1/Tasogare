@@ -2,6 +2,16 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.6
+
+A security update, from the first of the suite's monthly checks. Please install it.
+
+- **Pictures in replies can't phone home:** a picture link hidden in a reply could make Windows contact a stranger's computer, with words from the chat in its name. Replies now show such a picture's words only, and the window refuses every network address.
+- **The Code agent can't touch network paths:** a path on another computer is refused as it's written, before Windows looks for it. Links inside a project are followed only as long as they stay in it.
+- **Git warnings can't be dodged:** settings, hooks and repositories a downloaded folder brings along are found in more places, so "git status" asks first when it would run something.
+- **Safer restores:** MCP servers a backup brings from another PC stay off until you turn them on. llama.cpp and whisper.cpp only run from Tasogare's own folder, and are found again after you move your data.
+- **Electron 44.12.1,** with Chromium's latest fixes.
+
 ## 2.1.5
 
 - **An uninstaller that matches:** uninstalling Tasogare now has the same evening as installing it, and the sun goes all the way down. Your chats, documents, settings and saved API keys stay on the PC, as before. Tasogare is asked to close first, so it can save what's open.

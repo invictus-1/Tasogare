@@ -6,7 +6,7 @@ import { join, relative } from 'node:path'
 import { POWERSHELL, REG } from './winTools'
 import { cleanTranscript, VOICE_MODELS, type VoiceState } from '@shared/voice'
 import { kvGet, kvSet } from './db'
-import { fetchTo, findFile, getJson, unpack } from './localModels'
+import { fetchTo, findFile, getJson, ownProgram, unpack } from './localModels'
 
 // Offline voice (see shared/voice.ts). Reading aloud uses the voices Windows already has, through
 // System.Speech; dictation runs whisper.cpp on this PC. The only network use is fetching
@@ -224,7 +224,7 @@ export async function voiceState(): Promise<VoiceState> {
 /** Speech recorded in the window (a 16 kHz WAV), as text, by whisper.cpp on this PC. */
 export async function transcribe(wav: Uint8Array): Promise<string> {
   const s = settings()
-  const exe = whisperOverride?.command ?? s.whisper?.exe
+  const exe = whisperOverride?.command ?? ownProgram(s.whisper?.exe, join(voiceDir(), 'whisper.cpp'))
   if (!exe) throw new Error('Dictation needs whisper.cpp: get it in Settings → Voice.')
   const model = VOICE_MODELS.find((m) => m.file === s.model)
   const modelPath = model ? join(modelsDir(), model.file) : ''

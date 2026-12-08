@@ -1,7 +1,7 @@
 {
   "name": "tasogare",
   "productName": "Tasogare",
-  "version": "2.1.5",
+  "version": "2.1.6",
   "license": "SEE LICENSE IN LICENSE AND ADDITIONAL-TERMS.md",
   "description": "A fast, local-first desktop front end for language models, agents and writing.",
   "private": true,
@@ -38,7 +38,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "6.1.2",
-    "electron": "44.10.0",
+    "electron": "44.12.1",
     "electron-builder": "26.17.0",
     "electron-vite": "6.0.0",
     "markdown-it": "14.3.3",

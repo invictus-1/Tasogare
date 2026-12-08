@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { link, mkdir, open, readdir, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { logsFolder } from './logs'
-import { isAbsolute, join, parse } from 'node:path'
+import { dirname, isAbsolute, join, parse } from 'node:path'
 import * as chat from './chat'
 import { layoutBranchMap } from '@shared/branchMap'
 import { NO_SAMPLERS } from '@shared/confidence'
@@ -15,7 +15,7 @@ import { codeWebTools } from './code/llm'
 import { chunk, gather, libraryStatus, reindex as reindexLibrary, searchLibrary, setLibrarySettings } from './docLibrary'
 import { parseScoutCases, scout, testScout } from './scout'
 import * as local from './localModels'
-import { pickEngine } from './localModels'
+import { ownProgram, pickEngine } from './localModels'
 import { askContinuity, checkContinuity } from './writing'
 import { sentLabel } from '@shared/time'
 import * as voice from './voice'
@@ -2968,10 +2968,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -9390,6 +9390,47 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           traps[0] === "this folder's git settings name a program that git runs by itself" && traps[1] === 'this folder has git hooks, which run by themselves' && traps[2] === null && traps[3] === null,
           traps
         )
+        // The ways around that: a setting on its section's line, a hook that git status runs, a .git
+        // that is a file, a repository above or below, and one with no .git at all.
+        const gitMore = join(outDir, 'lock-git-more')
+        const repo = async (name: string, files: Record<string, string>): Promise<string> => {
+          for (const [rel, text] of Object.entries(files)) {
+            await mkdir(dirname(join(gitMore, name, rel)), { recursive: true })
+            await writeFile(join(gitMore, name, rel), text)
+          }
+          return join(gitMore, name)
+        }
+        const inline = await repo('inline', { '.git/config': '[core] fsmonitor = "./watch.exe"\n', 'src/a.txt': 'a' })
+        const hook = await repo('hook', { '.git/hooks/post-index-change': '#!/bin/sh\n', '.git/config': '[core]\n' })
+        const pointed = await repo('pointed', { '.git': 'gitdir: meta\n', 'meta/config': '[core]\n\tfsmonitor = x.exe\n' })
+        const far = await repo('far', { '.git': 'gitdir: //localhost/none/x\n' })
+        const bare = await repo('bare', { HEAD: 'ref: refs/heads/main\n', 'objects/x': '', 'refs/x': '', config: '[core] fsmonitor = x.exe\n' })
+        const plainRepo = await repo('plain', { '.git/config': '[core]\n\tbare = false\n\tfsmonitor = true\n[remote "origin"]\n\turl = https://example.com/x.git\n', 'sub/.git/config': '[core] fsmonitor = x.exe\n' })
+        const husky = await repo('husky', { '.git/config': '[core]\n\thooksPath = .husky/_\n', '.husky/_/pre-commit': '' })
+        const seen = [inline, join(inline, 'src'), hook, pointed, far, bare, plainRepo, husky].map((f) => (codeFiles.gitTraps(f, 'git status') ? 1 : 0)).join('')
+        const goes = [codeFiles.gitTraps(plainRepo, 'cd sub; git status'), codeFiles.gitTraps(husky, 'git commit -m x')].map((t) => (t ? 1 : 0)).join('')
+        check('git settings and hooks are found however the folder brings them, and an ordinary repository is left alone', seen === '11111100' && goes === '11', { seen, goes })
+        // A path on another computer is refused as it's written: asking whether it exists would already contact it.
+        const slow = Date.now()
+        const shares = ['//192.0.2.1/s/x', '\\\\192.0.2.1\\s\\x', 'a/../../../../../x'].map((rel) => {
+          try {
+            return codeFiles.inside(lock, rel)
+          } catch (e) {
+            return /outside the folder/.test((e as Error).message) ? 'refused' : (e as Error).message
+          }
+        })
+        check('a network path is refused without contacting it', shares.join() === 'refused,refused,refused' && Date.now() - slow < 500, { shares, ms: Date.now() - slow })
+        check('a whole path into the folder, and one that is not there yet, still work', codeFiles.inside(lock, join(lock, 'notes.txt')).endsWith('notes.txt') && codeFiles.inside(lock, 'new/deep/file.txt').endsWith('file.txt'))
+        await symlink(join(lock, 'keys'), join(lock, 'keys-link'), 'junction').catch(() => undefined)
+        check('a link that stays in the folder is followed', codeFiles.inside(lock, 'keys-link/id_rsa') === codeFiles.inside(lock, 'keys/id_rsa'))
+        check(
+          'a downloaded program is only run from Tasogare\'s own folder',
+          ownProgram('D:\\old\\llama.cpp\\b1\\llama-server.exe', 'C:\\data\\llama.cpp') === 'C:\\data\\llama.cpp\\b1\\llama-server.exe' &&
+            !ownProgram('\\\\host\\s\\x.exe', 'C:\\data\\llama.cpp') && !ownProgram('C:\\llama.cpp\\..\\x.exe', 'C:\\data\\llama.cpp')
+        )
+        // The window itself: no picture from a message, and no file from another computer.
+        const share = (await win.webContents.executeJavaScript(`Promise.all(['//localhost/c$', '//127.0.0.1/c$', 'file:////127.0.0.1/c$', 'file:///c:'].map((at) => new Promise((done) => { const i = new Image(); i.onload = () => done('loaded'); i.onerror = () => done('refused'); i.src = at + '/Windows/Web/Wallpaper/Windows/img0.jpg'; setTimeout(() => done('waiting'), 8000) })))`)) as string[]
+        check('the window loads nothing from a network share, only from this PC', share.join() === 'refused,refused,refused,loaded', share)
         check('a tool counts as the project\'s own only when it is in node_modules', codeFiles.hasTool(gitB, 'tsc') && !codeFiles.hasTool(lock, 'tsc'))
         await codeFiles.writeText(lock, 'hard.txt', 'changed\n')
         const linkedOut = await Promise.resolve()

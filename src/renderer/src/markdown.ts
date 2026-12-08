@@ -26,6 +26,10 @@ md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
   return self.renderToken(tokens, idx, options)
 }
 
+// No picture is ever loaded from a message: "//host/x.png" would make Windows look for that
+// computer, which tells its owner what the name says and can hand over your sign-in. Its words stay.
+md.renderer.rules.image = (tokens, idx) => escapeHtml(tokens[idx].content)
+
 md.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx]
   const lang = token.info.trim().split(/\s+/)[0] ?? ''

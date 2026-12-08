@@ -35,7 +35,8 @@ export default defineConfig({
     build: { minify: true }
   },
   renderer: {
-    build: { minify: true },
+    // Cleared first, or files from older builds would be packed too.
+    build: { minify: true, emptyOutDir: true },
     resolve: {
       alias: {
         '@': resolve('src/renderer/src'),

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs'
 import { createServer } from 'node:net'
 import { cpus, totalmem } from 'node:os'
-import { basename, dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { REG, TAR } from './winTools'
 import { fitFor, hasOptions, helpOptions, isSidecar, parseExtra, moeOf, quantOf, serverId, shardBase, THIS_PC, type Hardware, type HubModel, type HubVariant, type LoadedModel, type LocalDownload, type LocalModel, type LocalState, type LocalModelOptions } from '@shared/localModels'
 import { kvGet, kvSet } from './db'
@@ -517,7 +517,7 @@ async function cleanOptions(name: string, o: LocalModelOptions): Promise<LocalMo
 /** The settings the installed llama.cpp lists in its help, by every name each goes by; read once for each copy of it. */
 const helpCache = new Map<string, Promise<Map<string, string> | null>>()
 export function knownOptions(): Promise<Map<string, string> | null> {
-  const command = engineOverride?.command ?? settings().engine?.exe
+  const command = engineOverride?.command ?? engineProgram()
   if (!command) return Promise.resolve(null)
   const args = [...(engineOverride?.args ?? []), '--help']
   const key = [command, ...args].join('\u0000')
@@ -673,6 +673,18 @@ export async function installEngine(): Promise<void> {
   }
 }
 
+/**
+ * A downloaded program as the settings remember it, looked for in Tasogare's own folder: settings
+ * can come from someone else's backup, and data that was moved is somewhere else now.
+ */
+export function ownProgram(stored: string | undefined, folder: string): string | undefined {
+  const parts = (stored ?? '').split(/[\\/]/)
+  const at = parts.lastIndexOf(basename(folder))
+  const full = at < 0 ? '' : resolve(folder, ...parts.slice(at + 1))
+  return full.startsWith(folder + sep) ? full : undefined
+}
+const engineProgram = (): string | undefined => ownProgram(settings().engine?.exe, join(app.getPath('userData'), 'llama.cpp'))
+
 export async function findFile(dir: string, name: string): Promise<string | null> {
   for (const e of await fs.readdir(dir, { withFileTypes: true })) {
     const full = join(dir, e.name)
@@ -720,7 +732,7 @@ export async function startEngine(): Promise<void> {
     port = await freePort(39281)
     const presets = await writePresets()
     const args = ['--models-dir', modelsFolder(), ...(presets ? ['--models-preset', presets] : []), '--host', '127.0.0.1', '--port', String(port), '--models-max', '1']
-    const command = engineOverride?.command ?? s.engine?.exe ?? ''
+    const command = engineOverride?.command ?? engineProgram() ?? ''
     lastOutput = ''
     const child = spawn(command, [...(engineOverride?.args ?? []), ...args], { windowsHide: true, cwd: dirname(command), env: { ...process.env, ...engineOverride?.env, LLAMA_API_KEY: ENGINE_KEY } })
     engine = child

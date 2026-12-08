@@ -181,12 +181,23 @@ function renameFirmly(from: string, to: string): void {
 }
 const LOCAL = 'restore-window-settings.json'
 
-export async function stageRestore(backupPath: string): Promise<void> {
+/** `known`: the MCP servers set up here now, as mcp.how() writes them. */
+export async function stageRestore(backupPath: string, known: string[] = []): Promise<void> {
   if (!existsSync(join(backupPath, DB)) || !existsSync(join(backupPath, MANIFEST))) throw new Error("That folder isn't a Tasogare backup.")
   await createBackup('before-restore')
   // Left by an earlier restore that couldn't clear up after itself.
   for (const f of SWAPPED) await rm(join(app.getPath('userData'), `${f}.replaced`), { recursive: true, force: true })
-  await writeFile(join(app.getPath('userData'), PENDING), JSON.stringify({ from: backupPath }))
+  await writeFile(join(app.getPath('userData'), PENDING), JSON.stringify({ from: backupPath, known }))
+}
+
+/** The MCP servers this PC had when the waiting restore was asked for. */
+export function knownBeforeRestore(dataDir: string): string[] {
+  try {
+    const { known } = JSON.parse(readFileSync(join(dataDir, PENDING), 'utf8')) as { known?: string[] }
+    return Array.isArray(known) ? known : []
+  } catch {
+    return []
+  }
 }
 
 /**

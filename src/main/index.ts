@@ -49,7 +49,7 @@ import { runShowcase } from './showcase'
 import { runActShots } from './actShots'
 import { searchAll } from './search'
 import * as code from './code/agent'
-import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
+import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
 import { claudeFallbackOn, setClaudeFallback } from './providers/anthropic'
@@ -159,9 +159,13 @@ function isWebUrl(url: string): boolean {
 function lockDownNetwork(): void {
   const devOrigin = devUrl ? new URL(devUrl).host : null
   session.defaultSession.webRequest.onBeforeRequest(
-    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
+    { urls: ['<all_urls>'] },
     (details, callback) => {
-      const allowed = devOrigin !== null && new URL(details.url).host === devOrigin
+      const url = new URL(details.url)
+      // Only a file on one of this PC's drives is local: file://computer/share is the network too. The
+      // address as it came, because taking it apart drops the name "localhost".
+      if (!/^(https?|wss?|file):$/.test(url.protocol) || /^file:\/\/\/[a-z]:\//i.test(details.url)) return callback({})
+      const allowed = devOrigin !== null && url.host === devOrigin
       callback({ cancel: !allowed })
     }
   )
@@ -638,7 +642,7 @@ function registerIpc(): void {
     },
     restoreBackup: async (_e, path: string) => {
       if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')
-      await stageRestore(path)
+      await stageRestore(path, mcp.servers().map(mcp.how))
       restart()
     },
     moveData: async (e) => {
@@ -707,9 +711,13 @@ app.whenReady().then(() => {
   if (settling) return void settle()
   mark('appReady')
   // A restore you asked for goes in before the database opens.
+  const known = knownBeforeRestore(app.getPath('userData'))
   const restored = applyPendingRestore(app.getPath('userData'))
   db.openDatabase(join(app.getPath('userData'), 'twilight.db'))
-  if (restored) db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now() })
+  if (restored) {
+    db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now() })
+    mcp.switchOffUnknown(known)
+  }
   mark('databaseOpen')
   setCustomPrices(db.kvGet<CustomPrice[]>('prices') ?? [])
   serveBackground()

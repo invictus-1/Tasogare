@@ -1,6 +1,6 @@
 import { app, shell } from 'electron'
 import { spawn } from 'node:child_process'
-import { existsSync, promises as fs, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, promises as fs, readFileSync, readdirSync, readlinkSync, realpathSync, type Stats } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { HIDDEN_NOTE, hiddenCharacters, secretFile, stripHidden } from '@shared/code'
 import { POWERSHELL, TASKKILL } from '../winTools'
@@ -48,18 +48,62 @@ function refuseOddNames(rel: string): void {
   })
 }
 
+/** Whether a path, as written, is the folder or something in it. Windows reads C:\Work and c:\work as one. */
+function within(base: string, full: string): boolean {
+  const b = base.toLowerCase()
+  return full.toLowerCase() === b || full.toLowerCase().startsWith(b.endsWith(sep) ? b : b + sep)
+}
+
+/** What is at a path, without following it if it's a link; null for nothing. */
+function look(path: string): Stats | null {
+  try {
+    return lstatSync(path)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Follows the links in a path by reading where they point, one at a time, and gives up at the
+ * first that leaves the folder. Nothing outside is even looked at: only asking Windows whether
+ * a path on another computer exists already contacts that computer. Null when it leads out.
+ */
+function followInside(realRoot: string, root: string, start: string): string | null {
+  /** The names between the folder and a path in it; null for a path that isn't. */
+  const names = (path: string): string[] | null => {
+    const home = [realRoot, resolve(root)].find((base) => within(base, path))
+    return home ? relative(home, path).split(sep).filter(Boolean) : null
+  }
+  let at = realRoot
+  let rest = names(start)
+  for (let links = 0; rest?.length; ) {
+    const next = join(at, rest[0])
+    const info = look(next)
+    if (!info) return join(at, ...rest)
+    if (!info.isSymbolicLink()) {
+      at = next
+      rest = rest.slice(1)
+      continue
+    }
+    if (++links > 40) return null
+    const target = names(resolve(at, readlinkSync(next)))
+    rest = target && [...target, ...rest.slice(1)]
+    at = realRoot
+  }
+  return rest && at
+}
+
 /** A path inside the folder, or an error that says it isn't. */
 export function inside(root: string, rel: string): string {
   refuseOddNames(rel)
   const realRoot = real(root)
-  const full = resolve(realRoot, rel || '.')
+  const full = followInside(realRoot, root, resolve(realRoot, rel || '.'))
+  if (!full) throw new OutsideFolder(`${stripHidden(rel)} is outside the folder this session works in.`)
   // The deepest part that exists decides, so a link inside can't lead out.
   let probe = full
   while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe)
   const settled = resolve(real(probe), relative(probe, full))
-  // Windows reads C:\Work and c:\work as one folder.
-  const base = (realRoot.endsWith(sep) ? realRoot : realRoot + sep).toLowerCase()
-  if (settled.toLowerCase() !== realRoot.toLowerCase() && !settled.toLowerCase().startsWith(base)) throw new OutsideFolder(`${stripHidden(rel)} is outside the folder this session works in.`)
+  if (!within(realRoot, settled)) throw new OutsideFolder(`${stripHidden(rel)} is outside the folder this session works in.`)
   return settled
 }
 
@@ -284,27 +328,73 @@ export function plainOutput(output: string): string {
   return hiddenCharacters(plain) ? `${HIDDEN_NOTE}\n${stripHidden(plain)}` : plain
 }
 
-const GIT_RUNS_PROGRAM = /^\s*(fsmonitor\s*=\s*(?!(true|false|yes|no|on|off|0|1)\s*$)\S|(sshcommand|pager|editor|askpass|external|textconv|clean|smudge|process|helper|program|driver|cmd|command)\s*=)|^\s*\[\s*(include|includeif|alias)\b/im
+// A setting can stand on its section's own line: [core] fsmonitor = x
+const GIT_RUNS_PROGRAM = /(^|\])\s*(fsmonitor\s*=\s*(?!(true|false|yes|no|on|off|0|1)\s*$)\S|(sshcommand|pager|editor|askpass|external|textconv|clean|smudge|process|helper|program|driver|cmd|command|gitproxy|alternaterefscommand|packobjectshook|uploadpack|receivepack)\s*=)|^\s*\[\s*(include|includeif|alias)\b|=\s*"?ext::/im
 const GIT_RUNS_HOOKS = /\bgit\b.*\b(commit|merge|rebase|checkout|switch|push|pull|am|cherry-pick|revert|gc|worktree|clone|fetch|apply|stash)\b/i
+/** Hooks that even looking (git status, git diff) can set off. */
+const ALWAYS_HOOKS = /^(post-index-change|reference-transaction|fsmonitor-watchman)(\.|$)/i
+const ELSEWHERE = /\b(cd|chdir|sl|pushd|set-location|push-location)\b|\s-C\b|--git-dir|--work-tree|GIT_DIR/i
+
+const textOf = (path: string): string => (look(path)?.isFile() ? readFileSync(path, 'utf8') : '')
+const isFolder = (path: string): boolean => !!look(path)?.isDirectory()
+
+/** Why git, working in this folder, might run something by itself; null when it wouldn't, undefined when no repository starts here. */
+function trapsIn(folder: string, command: string): string | null | undefined {
+  let git = join(folder, '.git')
+  const at = look(git)
+  if (!at) {
+    // A folder that is laid out like the inside of a .git counts as one.
+    if (!look(join(folder, 'HEAD')) || !isFolder(join(folder, 'objects')) || !isFolder(join(folder, 'refs'))) return undefined
+    git = folder
+  } else if (!at.isDirectory()) {
+    // Worktrees and submodules have a file here that names the real folder.
+    const named = /^gitdir:\s*(.+?)\s*$/m.exec(textOf(git))?.[1]
+    git = named ? resolve(folder, named) : ''
+    if (!/^[a-z]:\\/i.test(git) || !isFolder(git)) return "this folder's .git points somewhere Tasogare can't check"
+  }
+  const common = resolve(git, textOf(join(git, 'commondir')).trim() || '.')
+  if (common.startsWith('\\\\') && !git.startsWith('\\\\')) return "this folder's .git points somewhere Tasogare can't check"
+  const config = [join(common, 'config'), join(common, 'config.worktree'), join(git, 'config.worktree')].map(textOf).join('\n')
+  if (GIT_RUNS_PROGRAM.test(config)) return "this folder's git settings name a program that git runs by itself"
+  const path = /(^|\])\s*hookspath\s*=\s*"?([^"\n#;]+)/im.exec(config)?.[2].trim()
+  const hooks = path ? resolve(folder, path) : join(common, 'hooks')
+  // Hooks kept outside the project (or on another computer) can't be looked at first.
+  const unseen = !!path && !within(folder, hooks)
+  const names = !unseen && isFolder(hooks) ? readdirSync(hooks).filter((name) => !name.endsWith('.sample')) : []
+  const run = GIT_RUNS_HOOKS.test(command) ? names.length > 0 || !!path : names.some((name) => ALWAYS_HOOKS.test(name))
+  return run || unseen ? 'this folder has git hooks, which run by themselves' : null
+}
 
 /**
  * A folder that was downloaded rather than cloned can bring its own .git, and git obeys what is in
  * it: settings that name a program to run (a file watcher, a filter, a pager), and hooks. So even
  * "git status" can run code there. Says why a git command deserves a second look in this folder,
- * or null.
+ * or null. Git takes the first repository it finds going up, so this does too; a command that goes
+ * into a folder first has the folders below looked at as well.
  */
 export function gitTraps(root: string, command: string): string | null {
   if (!/\bgit\b/i.test(command)) return null
   try {
-    const git = join(real(root), '.git')
-    if (!statSync(git).isDirectory()) return null
-    const config = existsSync(join(git, 'config')) ? readFileSync(join(git, 'config'), 'utf8') : ''
-    if (GIT_RUNS_PROGRAM.test(config)) return "this folder's git settings name a program that git runs by itself"
-    if (!GIT_RUNS_HOOKS.test(command)) return null
-    const hooks = existsSync(join(git, 'hooks')) ? readdirSync(join(git, 'hooks')).filter((name) => !name.endsWith('.sample')) : []
-    return hooks.length || /^\s*hookspath\s*=/im.test(config) ? 'this folder has git hooks, which run by themselves' : null
+    const top = real(root)
+    for (let dir = top; ; dir = dirname(dir)) {
+      const why = trapsIn(dir, command)
+      if (why) return why
+      if (why === null || dirname(dir) === dir) break
+    }
+    if (!ELSEWHERE.test(command)) return null
+    let left = 3000
+    const below = (dir: string, depth: number): string | null => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (!e.isDirectory() || e.name === 'node_modules' || e.name === '.git' || left-- <= 0) continue
+        const full = join(dir, e.name)
+        const why = trapsIn(full, command) ?? (depth > 1 ? below(full, depth - 1) : null)
+        if (why) return why
+      }
+      return null
+    }
+    return below(top, 4)
   } catch {
-    return null
+    return "this folder's git settings couldn't be read"
   }
 }
 

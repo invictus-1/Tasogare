@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.6 · December 2026
+- [x] **Security update** · Core — replies can't contact other computers, the Code agent refuses network paths, git warnings that can't be dodged
+
 ### 2.1.5 · December 2026
 - [x] **An uninstaller that matches** · Core — the sun goes all the way down, and your writing stays
 

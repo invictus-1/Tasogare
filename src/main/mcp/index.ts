@@ -27,6 +27,17 @@ export function servers(): McpServer[] {
   return kvGet<McpServer[]>(KEY) ?? []
 }
 
+/** What a server runs or reaches. */
+export const how = (s: McpServer): string => JSON.stringify([s.kind, s.command, s.args, s.cwd, s.url])
+
+/** After a restore: a server starts a program, so one this PC didn't have before stays off until you turn it on. */
+export function switchOffUnknown(known: string[]): void {
+  kvSet(
+    KEY,
+    servers().map((s) => (known.includes(how(s)) ? s : { ...s, enabled: false, allowedTools: [] }))
+  )
+}
+
 const secretName = (id: string, kind: 'env' | 'header', key: string): string => `mcp:${id}:${kind}:${key}`
 
 function statusOf(id: string): McpServerStatus {
@@ -91,7 +102,7 @@ export function saveServer(input: McpServerInput): McpServerView[] {
   }
   kvSet(KEY, old ? list.map((s) => (s.id === id ? server : s)) : [...list, server])
   // How it starts may have changed (allowing a tool doesn't change anything about the connection).
-  const how = (s: McpServer): string => JSON.stringify([s.kind, s.command, s.args, s.cwd, s.url, s.enabled, s.envKeys, s.headerKeys, s.name])
+  const setup = (s: McpServer): string => JSON.stringify([s.kind, s.command, s.args, s.cwd, s.url, s.enabled, s.envKeys, s.headerKeys, s.name])
   if (!old || how(old) !== how(server) || input.env || input.headers) {
     disconnect(id)
     status.delete(id)

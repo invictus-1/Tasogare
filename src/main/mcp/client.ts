@@ -127,6 +127,8 @@ export class McpClient {
     // Tasogare's own switches, plus what you set for it.
     const env: Record<string, string | undefined> = { ...process.env }
     for (const k of ['TWILIGHT_E2E', 'TWILIGHT_SELFTEST', 'TWILIGHT_SHOWCASE', 'ELECTRON_RUN_AS_NODE']) delete env[k]
+    // cmd.exe looks for "npx" in the working folder before anywhere else, unless it's told not to.
+    env.NoDefaultCurrentDirectoryInExePath = '1'
     Object.assign(env, o.env)
     const windows = process.platform === 'win32'
     // On Windows commands like npx are .cmd files, which only start through the shell.
