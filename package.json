@@ -1,7 +1,7 @@
 {
   "name": "tasogare",
   "productName": "Tasogare",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "license": "SEE LICENSE IN LICENSE AND ADDITIONAL-TERMS.md",
   "description": "A fast, local-first desktop front end for language models, agents and writing.",
   "private": true,
@@ -13,7 +13,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "postinstall": "electron-builder install-app-deps",
-    "dist": "electron-vite build && node scripts/notices.cjs && electron-builder --win --publish never && node installer/build.cjs",
+    "dist": "electron-vite build && node scripts/notices.cjs && node installer/build.cjs --window && electron-builder --win --publish never && node installer/build.cjs",
     "release": "node scripts/release.cjs"
   },
   "dependencies": {

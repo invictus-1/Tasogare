@@ -155,7 +155,7 @@ export function Bars({
       </div>
       <div className="ins-bars-plot" {...tipOn}>
         {ticks.map((t) => (
-          <span key={t} className="ins-bars-grid" style={{ bottom: `${(t / top) * 100}%` }} />
+          <span key={t} className="ins-bars-grid" style={{ bottom: `calc(22px + (100% - 22px) * ${t / top})` }} />
         ))}
         {data.map((d) => (
           <div key={d.key} className="ins-bar-col" data-tip={d.title}>

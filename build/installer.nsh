@@ -68,6 +68,33 @@ FunctionEnd
 
 !endif
 
+; Opened by a person, the uninstaller shows the animated window (installer/setup.cpp) and waits;
+; that window runs the uninstaller again, silently. Updates and /S never come this way. If the
+; window can't open (no WebView2), the classic pages follow.
+!if /FileExists "${BUILD_RESOURCES_DIR}\..\installer\.build\setup.exe"
+!macro customUnInit
+  ${IfNot} ${Silent}
+  ${AndIf} $installMode == "CurrentUser"
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\Uninstall Tasogare window.exe" "${BUILD_RESOURCES_DIR}\..\installer\.build\setup.exe"
+    ; Windows won't delete a folder someone is working in.
+    SetOutPath $TEMP
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\Uninstall Tasogare window.exe" --uninstall "$INSTDIR"' $0
+    ${IfNot} ${Errors}
+    ${AndIf} $0 == 0
+      Quit
+    ${EndIf}
+  ${EndIf}
+!macroend
+!endif
+
+; electron-builder keeps a copy of every installer for an updater Tasogare doesn't use (110 MB).
+!macro customInstall
+  Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  RMDir "$LOCALAPPDATA\tasogare-updater"
+!macroend
+
 ; A welcome page first; the page after it (who to install for) gets the dark treatment.
 !macro customWelcomePage
   !insertmacro MUI_PAGE_WELCOME

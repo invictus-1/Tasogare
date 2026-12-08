@@ -6,6 +6,9 @@
 //   [setup.exe][NSIS installer][metadata JSON][trailer]
 // Run with /S (as Tasogare's updater does) and the window never opens: the arguments go straight
 // to the NSIS installer. Without the WebView2 runtime, the classic installer pages open instead.
+//
+// The same program, with nothing appended, sits inside the NSIS uninstaller (build/installer.nsh),
+// which starts it with --uninstall <folder> when a person opens it. The removing is NSIS' own too.
 
 #ifndef UNICODE
 #define UNICODE
@@ -13,6 +16,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <tlhelp32.h>
 #include <dwmapi.h>
 #include <wrl.h>
 #include <atomic>
@@ -241,6 +245,8 @@ std::atomic<bool> g_installing{false};
 Payload g_payload;
 std::wstring g_version;
 uint64_t g_installedBytes = 0;
+std::wstring g_removing;  // the folder to uninstall from; empty when installing
+DWORD g_browser = 0;
 
 /** TWILIGHT_SETUP_DRYRUN=1 plays the whole window through without installing anything. */
 bool dryRun() {
@@ -320,6 +326,90 @@ void installWorker() {
   g_installing = false;
 }
 
+/** The running programs from the folder being removed, Tasogare first of all. */
+std::vector<DWORD> runningFrom(const std::wstring& dir) {
+  std::vector<DWORD> found;
+  HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (all == INVALID_HANDLE_VALUE) return found;
+  const std::wstring start = dir + L"\\";
+  PROCESSENTRY32W e{sizeof e};
+  for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
+    if (!p) continue;
+    wchar_t path[1024];
+    DWORD len = 1024;
+    if (QueryFullProcessImageNameW(p, 0, path, &len) && _wcsnicmp(path, start.c_str(), start.size()) == 0) found.push_back(e.th32ProcessID);
+    CloseHandle(p);
+  }
+  CloseHandle(all);
+  return found;
+}
+
+/** Asks Tasogare's windows to close, so it saves what's open, and waits a few seconds for it. */
+void closeTasogare() {
+  std::vector<DWORD> ids = runningFrom(g_removing);
+  if (ids.empty()) return;
+  EnumWindows(
+      [](HWND w, LPARAM l) -> BOOL {
+        DWORD owner = 0;
+        GetWindowThreadProcessId(w, &owner);
+        for (DWORD id : *reinterpret_cast<std::vector<DWORD>*>(l))
+          if (id == owner && IsWindowVisible(w)) PostMessageW(w, WM_CLOSE, 0, 0);
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&ids));
+  for (int i = 0; i < 20 && !runningFrom(g_removing).empty(); ++i) Sleep(200);
+}
+
+std::wstring ownFolder() {
+  wchar_t path[MAX_PATH];
+  GetModuleFileNameW(nullptr, path, MAX_PATH);
+  const std::wstring self = path;
+  return self.substr(0, self.find_last_of(L'\\'));
+}
+
+/**
+ * Runs the NSIS uninstaller silently, from a copy (it can't delete itself), the way NSIS' own
+ * updates do. It ends Tasogare if it's still open, and never touches chats, documents or settings.
+ */
+void uninstallWorker() {
+  if (dryRun()) {
+    for (int i = 0; i <= 40; ++i) {
+      postProgress(i / 42.0, i < 8 ? L"close" : L"remove");
+      Sleep(80);
+    }
+    post(L"{\"type\":\"done\"}");
+    g_installing = false;
+    return;
+  }
+  postProgress(0.03, L"close");
+  closeTasogare();
+  postProgress(0.1, L"remove");
+  const std::wstring copy = ownFolder() + L"\\remove.exe";
+  HANDLE process = nullptr;
+  if (CopyFileW((g_removing + L"\\Uninstall Tasogare.exe").c_str(), copy.c_str(), FALSE)) process = startInstaller(copy, L"/S /currentuser _?=" + g_removing);
+  if (!process) {
+    post(L"{\"type\":\"error\",\"message\":\"The uninstaller couldn't start.\"}");
+    g_installing = false;
+    return;
+  }
+  const double before = static_cast<double>(folderBytes(g_removing)) + 1;
+  const ULONGLONG started = GetTickCount64();
+  while (WaitForSingleObject(process, 120) == WAIT_TIMEOUT) {
+    const double seconds = (GetTickCount64() - started) / 1000.0;
+    const double gone = 0.1 + 0.85 * (1.0 - static_cast<double>(folderBytes(g_removing)) / before);
+    const double creep = 0.1 + 0.5 * (1.0 - std::exp(-seconds / 8.0));
+    postProgress(gone > creep ? gone : creep, L"remove");
+  }
+  DWORD code = 0;
+  GetExitCodeProcess(process, &code);
+  CloseHandle(process);
+  const bool left = GetFileAttributesW(g_removing.c_str()) != INVALID_FILE_ATTRIBUTES;
+  if (code == 0) post(left ? L"{\"type\":\"done\",\"left\":true}" : L"{\"type\":\"done\"}");
+  else post(L"{\"type\":\"error\",\"message\":\"Tasogare couldn't be removed. Close it if it's open, then try again.\"}");
+  g_installing = false;
+}
+
 void openTasogare() {
   std::wstring location = findInstalled().location;
   if (location.empty()) location = defaultLocation();
@@ -338,6 +428,7 @@ void sendInfo() {
   const Installed installed = findInstalled();
   std::wstring json = L"{\"type\":\"info\",\"version\":\"" + g_version + L"\"";
   if (!installed.version.empty()) json += L",\"installed\":\"" + installed.version + L"\"";
+  if (!g_removing.empty()) json += runningFrom(g_removing).empty() ? L",\"remove\":true" : L",\"remove\":true,\"running\":true";
   if (dryRun()) json += L",\"rehearse\":true";
   json += L"}";
   post(json);
@@ -345,7 +436,7 @@ void sendInfo() {
 
 void onMessage(const std::wstring& word) {
   if (word == L"ready") sendInfo();
-  else if (word == L"install" && !g_installing.exchange(true)) std::thread(installWorker).detach();
+  else if (word == L"install" && !g_installing.exchange(true)) std::thread(g_removing.empty() ? installWorker : uninstallWorker).detach();
   else if (word == L"open") {
     if (!dryRun()) openTasogare();
     DestroyWindow(g_hwnd);
@@ -379,7 +470,8 @@ bool g_classic = false;
 void createWebView() {
   wchar_t temp[MAX_PATH];
   GetTempPathW(MAX_PATH, temp);
-  const std::wstring data = std::wstring(temp) + L"TasogareSetup.WebView2";
+  // NSIS clears away the uninstaller's folder afterwards, and this with it.
+  const std::wstring data = g_removing.empty() ? std::wstring(temp) + L"TasogareSetup.WebView2" : ownFolder() + L"\\WebView2";
   const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
       nullptr, data.c_str(), nullptr,
       Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
@@ -397,6 +489,8 @@ void createWebView() {
               }
               g_controller = controller;
               g_controller->get_CoreWebView2(&g_webview);
+              UINT32 browser = 0;
+              if (SUCCEEDED(g_webview->get_BrowserProcessId(&browser))) g_browser = browser;
               ComPtr<ICoreWebView2Controller2> c2;
               if (SUCCEEDED(g_controller.As(&c2))) c2->put_DefaultBackgroundColor({255, 0x0b, 0x0d, 0x1c});
               ComPtr<ICoreWebView2Settings> settings;
@@ -481,7 +575,13 @@ bool silentRequested(std::wstring& rest) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   // Windows' own DLLs only: a setup run from Downloads must not pick up one lying beside it.
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
-  if (!readPayload(g_payload)) {
+  {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argc == 3 && wcscmp(argv[1], L"--uninstall") == 0) g_removing = argv[2];
+    LocalFree(argv);
+  }
+  if (g_removing.empty() && !readPayload(g_payload)) {
     MessageBoxW(nullptr, L"This installer is incomplete. Download it again from the releases page.", L"Tasogare Setup", MB_ICONERROR);
     return 1;
   }
@@ -499,7 +599,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   }
 
   std::wstring args;
-  if (silentRequested(args)) {
+  if (g_removing.empty() && silentRequested(args)) {
     // Silent: the updater's /S --updated --force-run (or a script's) go straight to NSIS.
     const std::wstring inner = tempInstallerPath(g_version);
     if (!extractPayload(g_payload, inner, [](double) {})) return 1;
@@ -533,7 +633,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   const int w = MulDiv(kWidth, dpi, 96), h = MulDiv(kHeight, dpi, 96);
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kClass, L"Tasogare Setup", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, work.left + (work.right - work.left - w) / 2,
+  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kClass, g_removing.empty() ? L"Tasogare Setup" : L"Uninstall Tasogare", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, work.left + (work.right - work.left - w) / 2,
                            work.top + (work.bottom - work.top - h) / 2, w, h, nullptr, nullptr, instance, nullptr);
   const DWORD round = 2;  // DWMWCP_ROUND
   DwmSetWindowAttribute(g_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof round);
@@ -541,10 +641,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
   ShowWindow(g_hwnd, show);
   UpdateWindow(g_hwnd);
+  SetForegroundWindow(g_hwnd);
   createWebView();
 
+  HANDLE browser = nullptr;
   MSG m;
   while (GetMessageW(&m, nullptr, 0, 0)) {
+    if (g_browser && !browser) browser = OpenProcess(SYNCHRONIZE, FALSE, g_browser);
     TranslateMessage(&m);
     DispatchMessageW(&m);
   }
@@ -552,5 +655,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   g_controller.Reset();
   CoUninitialize();
   ReleaseMutex(once);
+  if (!g_removing.empty()) {
+    // NSIS deletes this program's folder next, so the browser has to let go of it first.
+    if (browser) WaitForSingleObject(browser, 5000);
+    return g_classic ? 2 : 0;  // 2: NSIS shows its own pages
+  }
   return g_classic ? runClassic() : 0;
 }

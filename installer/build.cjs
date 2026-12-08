@@ -3,6 +3,8 @@
 // this after electron-builder. Needs Visual Studio's C++ tools (any edition with "Desktop
 // development with C++"); the WebView2 SDK is fetched once from nuget.org into installer/.vendor.
 // Without the C++ tools, the classic NSIS installer is published under the same name instead.
+// With --window it only compiles that program, before electron-builder runs: build/installer.nsh
+// puts it inside the uninstaller, which shows the same window (installer/.build/setup.exe).
 
 const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
@@ -27,7 +29,8 @@ const fail = (msg) => {
   process.exit(1)
 }
 
-if (!existsSync(core)) fail(`missing ${core}; electron-builder runs first (npm run dist).`)
+const windowOnly = process.argv.includes('--window')
+if (!windowOnly && !existsSync(core)) fail(`missing ${core}; electron-builder runs first (npm run dist).`)
 mkdirSync(work, { recursive: true })
 
 function folderBytes(dir) {
@@ -153,6 +156,11 @@ function writeLatest(file) {
 
 ;(async () => {
   const bat = vcvars()
+  if (windowOnly) {
+    if (!bat) return log('Visual Studio C++ tools not found; the uninstaller keeps its classic pages.')
+    await fetchWebView2()
+    return void compile(bat)
+  }
   if (!bat) {
     log('Visual Studio C++ tools not found; publishing the classic installer as Tasogare-Setup.')
     copyFileSync(core, target)

@@ -33,6 +33,12 @@ button { font: inherit; cursor: pointer; }
 body.installing .sun { translate: 0 6vh; animation: set 2.8s cubic-bezier(.3, .7, .2, 1) both, breathe 2.4s ease-in-out 2.8s infinite; }
 body.done .sun { translate: 0 0; box-shadow: 0 0 160px 50px #ffb48a44; }
 
+/* Uninstalling: the sun goes all the way down (--down, 0 to 1), and the stars stay. */
+body.removing .sun { translate: 0 calc(var(--down, 0) * 300px); transition: translate 700ms ease-out, box-shadow 1.6s ease; }
+.scene::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: linear-gradient(180deg, transparent 40%, #05060f 100%); transition: opacity 1.6s ease; }
+body.night .scene::after { opacity: .75; }
+body.night .sun { box-shadow: none; }
+
 .intro { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; margin-bottom: 24vh; }
 .tagline, .note, .progress-line { text-shadow: 0 1px 10px #0b0d1c, 0 0 2px #0b0d1c; }
 .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .3em; text-transform: uppercase; color: var(--dusk); animation: rise 700ms 1.4s both; }
@@ -95,7 +101,10 @@ body.done .sun { translate: 0 0; box-shadow: 0 0 160px 50px #ffb48a44; }
     <div class="actions">
       <div id="start" class="actions-body">
         <div class="row" style="flex-direction: column; gap: 12px">
-          <button class="primary" id="install" autofocus>Install Tasogare</button>
+          <div class="row">
+            <button class="primary" id="install" autofocus>Install Tasogare</button>
+            <button class="ghost" id="keep" hidden>Keep it</button>
+          </div>
           <span class="note" id="about">Installs for you on this PC. Your chats and documents are never touched.</span>
         </div>
       </div>
@@ -134,10 +143,11 @@ for (let i = 0; i < 64; i++) {
 }
 
 let state = 'start'
+let removing = false
 function show(next) {
   state = next
   for (const id of ['start', 'working', 'finished', 'failed']) $(id).hidden = id !== next
-  document.body.className = next === 'working' ? 'installing' : next === 'finished' ? 'done' : ''
+  document.body.className = removing ? (next === 'finished' ? 'removing night' : 'removing') : next === 'working' ? 'installing' : next === 'finished' ? 'done' : ''
   $('min').disabled = false
   $('close').disabled = next === 'working'
 }
@@ -145,9 +155,9 @@ function show(next) {
 function install() {
   if (state === 'working') return
   show('working')
-  $('eyebrow').textContent = 'Installing'
+  $('eyebrow').textContent = removing ? 'Uninstalling' : 'Installing'
   $('tagline').classList.remove('error')
-  $('tagline').textContent = 'Setting up the evening. This takes a few seconds.'
+  $('tagline').textContent = removing ? 'The sun is going down. This takes a few seconds.' : 'Setting up the evening. This takes a few seconds.'
   setProgress(0, 'Getting ready')
   send('install')
 }
@@ -156,17 +166,28 @@ let shown = 0
 function setProgress(value, phase) {
   shown = Math.max(shown, Math.min(1, value))
   $('fill').style.width = `${(shown * 100).toFixed(1)}%`
+  document.body.style.setProperty('--down', shown)
   $('percent').textContent = `${Math.round(shown * 100)}%`
   if (phase) $('phase').textContent = phase
 }
 
-const PHASES = { extract: 'Unpacking', clear: 'Clearing the old version', install: 'Installing', finish: 'Finishing' }
+const PHASES = { extract: 'Unpacking', clear: 'Clearing the old version', install: 'Installing', finish: 'Finishing', close: 'Closing Tasogare', remove: 'Removing' }
 
 host && host.addEventListener('message', (e) => {
   const m = e.data || {}
   if (m.type === 'info') {
     $('about').textContent = `Version ${m.version} · installs for you on this PC. Your chats and documents are never touched.`
-    if (m.installed) $('install').textContent = m.installed === m.version ? 'Reinstall Tasogare' : `Update to ${m.version}`
+    if (m.remove) {
+      removing = true
+      document.title = 'Uninstall 黄昏'
+      document.body.className = 'removing'
+      $('eyebrow').textContent = 'Uninstall'
+      $('tagline').textContent = m.running ? 'Remove Tasogare from this PC? It is open, and will be closed first.' : 'Remove Tasogare from this PC?'
+      $('install').textContent = 'Uninstall Tasogare'
+      $('keep').hidden = false
+      $('keep').focus()
+      $('about').textContent = 'Your chats, documents, settings and saved API keys stay on this PC.'
+    } else if (m.installed) $('install').textContent = m.installed === m.version ? 'Reinstall Tasogare' : `Update to ${m.version}`
     // A dry run (TWILIGHT_SETUP_DRYRUN) starts by itself once the evening has settled.
     if (m.rehearse) setTimeout(install, 3600)
   } else if (m.type === 'progress') {
@@ -175,6 +196,13 @@ host && host.addEventListener('message', (e) => {
     setProgress(1, 'Done')
     setTimeout(() => {
       show('finished')
+      if (removing) {
+        $('eyebrow').textContent = 'Good night'
+        $('tagline').textContent = m.left ? 'Tasogare is uninstalled. A few files in its folder were in use and stayed.' : 'Tasogare is uninstalled. Your writing is still here if you come back.'
+        $('open').hidden = true
+        $('closeDone').className = 'primary'
+        return $('closeDone').focus()
+      }
       $('eyebrow').textContent = 'Ready'
       $('tagline').textContent = 'Tasogare is installed. Its welcome will walk you through the rest.'
       $('open').focus()
@@ -182,7 +210,7 @@ host && host.addEventListener('message', (e) => {
   } else if (m.type === 'error') {
     show('failed')
     $('eyebrow').textContent = 'Something went wrong'
-    $('tagline').textContent = m.message || 'The install did not finish.'
+    $('tagline').textContent = m.message || 'That did not finish.'
     $('tagline').classList.add('error')
     $('retry').focus()
   }
@@ -191,6 +219,7 @@ host && host.addEventListener('message', (e) => {
 $('install').onclick = install
 $('retry').onclick = install
 $('open').onclick = () => send('open')
+$('keep').onclick = () => send('close')
 $('closeDone').onclick = () => send('close')
 $('closeFailed').onclick = () => send('close')
 $('close').onclick = () => send('close')

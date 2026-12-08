@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.5 · December 2026
+- [x] **An uninstaller that matches** · Core — the sun goes all the way down, and your writing stays
+
 ### 2.1.4 · December 2026
 - [x] **Nothing you wrote goes missing** · Writing — both versions kept when another program changes a document, failed saves tried again and put somewhere safe, half-written text still there when you come back
 - [x] **Replies kept as they come** · Chat — stored every few seconds while being written

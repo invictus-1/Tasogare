@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.5
+
+- **An uninstaller that matches:** uninstalling Tasogare now has the same evening as installing it, and the sun goes all the way down. Your chats, documents, settings and saved API keys stay on the PC, as before. Tasogare is asked to close first, so it can save what's open.
+- **110 MB less on your disk:** setup no longer keeps a copy of the installer that Tasogare never used, and removes the old one.
+- **Smaller fixes:** the dashed lines in the Usage and Insights charts match their numbers. Usage's model table keeps its Spend column in narrower windows, and Filter models stays inside its card. Skip setup is readable over the sun.
+
 ## 2.1.4
 
 A read-through of the whole app for lost words, holes and wrong numbers.

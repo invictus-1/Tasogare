@@ -391,6 +391,9 @@ body.resizing .resize-handle { pointer-events: auto; }
 .usage-chat:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-xs); }
 .usage-chat-trashed { color: var(--ink-muted); }
 .usage-chat-trashed .tw-badge { margin-left: var(--space-2); }
+.usage-models .ins-table-file { width: 100%; max-width: 0; }
+.usage-models .usage-provider { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
+.usage-models td:not(:first-child) { white-space: nowrap; }
 .usage-nocost { color: var(--ink-faint); }
 .shortcut-table { border-collapse: collapse; font-size: 13px; }
 .shortcut-table td { padding: 6px var(--space-3) 6px 0; border-top: 1px solid var(--line); }
@@ -953,10 +956,10 @@ body.resizing .resize-handle { pointer-events: auto; }
 
 .ins-bars { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); height: 260px; }
 .ins-bars-axis { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 22px; font-size: 11px; color: var(--ink-faint); text-align: right; font-variant-numeric: tabular-nums; }
-.ins-bars-axis span { transform: translateY(50%); }
-.ins-bars-axis span:first-child { transform: translateY(-2px); }
+/* No height of their own, so each number sits exactly on its line. */
+.ins-bars-axis span { height: 0; line-height: 0; }
 .ins-bars-plot { position: relative; display: flex; align-items: flex-end; gap: 6px; padding-bottom: 22px; }
-.ins-bars-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--line); margin-bottom: 22px; }
+.ins-bars-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--line); }
 .ins-bar-col { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .ins-bar { width: min(100%, 44px); min-height: 2px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--dusk), var(--iris)); opacity: .85; transition: opacity 120ms; transform-origin: bottom; animation: rm-grow-y 700ms cubic-bezier(.2, .8, .2, 1) both; }
 .ins-bar.now { background: linear-gradient(180deg, color-mix(in srgb, #fff 50%, var(--horizon)), var(--horizon)); opacity: 1; box-shadow: 0 0 18px -4px var(--horizon); }
@@ -1047,8 +1050,9 @@ body.resizing .resize-handle { pointer-events: auto; }
 .ach-toast > .tw-icon { color: var(--warning); }
 @media (prefers-reduced-motion: reduce) { .insights-page, .ins-bar { animation: none; } .ins-stat:hover { transform: none; } }
 
-.models-head-actions { display: inline-flex; align-items: center; gap: var(--space-1); }
-.models-head-actions input { margin-left: var(--space-2); }
+.models-head { flex-wrap: wrap; }
+.models-head-actions { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; }
+.models-head-actions input { margin-left: var(--space-2); min-width: 0; flex: 0 1 240px; }
 
 /* Composer: Tools menu and hover hints */
 .hint-wrap { position: relative; display: inline-flex; }
@@ -1341,7 +1345,7 @@ body.resizing .resize-handle { pointer-events: auto; }
 .wl-tagline { margin: 0; font-size: 18px; color: var(--ink-muted); animation: wl-rise 700ms 2s both; }
 .wl-intro-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-6); animation: wl-rise 700ms 2.4s both; }
 .wl-begin { height: 44px; padding: 0 var(--space-8); font-size: 15px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--iris), var(--dusk)); border: 0; box-shadow: 0 10px 40px -10px var(--dusk); }
-.wl-skip { color: var(--ink-faint); font-size: 13px; }
+.wl-skip { color: #fff; font-size: 13px; text-shadow: 0 0 3px #2a1a3a, 0 1px 8px #2a1a3a, 0 0 14px #2a1a3a; }
 .wl-panel { position: relative; z-index: 2; width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 120px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8); border-radius: 20px; background: color-mix(in srgb, var(--surface) 82%, transparent); border: 1px solid color-mix(in srgb, var(--line-strong) 40%, transparent); box-shadow: 0 30px 80px -20px #000000cc; backdrop-filter: blur(14px); animation: wl-rise 450ms cubic-bezier(.2, .8, .2, 1) both; }
 .wl-step { display: flex; flex-direction: column; gap: var(--space-4); }
 .wl-title { margin: 0; font-family: var(--font-serif); font-size: 32px; line-height: 40px; font-weight: 600; color: var(--ink); }
