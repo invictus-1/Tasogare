@@ -80,6 +80,7 @@ import { sinceCompaction } from './providers/compactionBlocks'
 import { locatePassage } from '@shared/passage'
 import { clockTime, moonPhase, seasonFor, weatherFor, WEATHER_SPELL_MS } from '@shared/sky'
 import { modelKey, pickModelDefaults } from '@shared/modelDefaults'
+import { storyChecks } from './storyChecks'
 
 // Dev-only end-to-end check, run with TWILIGHT_E2E=<output folder> (and a throwaway profile, see
 // selftest.ts). Starts a fake OpenAI-compatible model server in-process, then drives a chat,
@@ -845,6 +846,18 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
   }
   // Keep timers and frames running when the test window is behind others.
   win.webContents.setBackgroundThrottling(false)
+  const story = (): Promise<void> =>
+    storyChecks({
+      check,
+      js: (source) => win.webContents.executeJavaScript(source),
+      shot,
+      outDir,
+      node: NODE,
+      type: async (text) => {
+        win.webContents.focus()
+        await win.webContents.insertText(text)
+      }
+    })
 
   win.webContents.once('did-finish-load', async () => {
     let server: Server | undefined
@@ -855,6 +868,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       chat.setDefaults({ providerId: 'mock', modelId: 'mock-a', systemPrompt: 'You are a test.' })
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
+      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it.
+      if (process.env.TWILIGHT_E2E_ONLY === 'story') {
+        // Past the opening fade, so its screenshots show the page.
+        await new Promise((r) => setTimeout(r, 2500))
+        await story()
+        check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
+        return
+      }
       // Most checks leave for another section and come back to the chat they were in.
       await win.webContents.executeJavaScript(`localStorage.setItem('twilight.chatsOpenLast', '1')`)
 
@@ -10246,6 +10267,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         })()`)
         check('a comparison half set up can be brought back after leaving it', /put aside/.test(aside.toast) && aside.back === 'The lamp passage, half set up', aside)
       }
+
+      // 68. Story mode, in a file of its own with its stand-in for Claude Code.
+      await story()
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
     } catch (err) {

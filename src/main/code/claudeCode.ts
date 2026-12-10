@@ -1,0 +1,366 @@
+import { app } from 'electron'
+import { execFile, spawn } from 'node:child_process'
+import { existsSync, mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { Readable, Writable } from 'node:stream'
+import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
+import { billingProblem, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel } from '@shared/story'
+import type { ToolDef } from './llm'
+import { commandEnv } from './workspace'
+
+// Runs Story mode on the Claude Code installed on this PC, through Anthropic's Agent SDK. Claude
+// Code is used as it is and signs in by itself: Tasogare never sees or asks for a Claude sign-in.
+//
+// It is given nothing of its own to work with. Its built-in tools are off, so are its settings,
+// hooks, MCP servers, memory and CLAUDE.md files, and it runs in an empty folder of Tasogare's
+// rather than the story's, so nothing a folder brings along can start a program. What it can do is
+// call Tasogare's story tools, which check every call themselves.
+//
+// Who pays is decided by what its process is given, so that is settled before anything is sent: the
+// process starts without any key or provider setting from this PC (with yours, when you chose to
+// pay by key), it is asked how it is signed in, and only an answer that fits lets the message go.
+
+const OLDEST = [2, 1, 248]
+const SERVER = 'story'
+
+// ——— Finding it ———
+
+let override: { command: string; args: string[]; env: NodeJS.ProcessEnv } | null = null
+/** The suite's stand-in for Claude Code. */
+export function useTestClaudeCode(with_: typeof override): void {
+  override = with_
+  known = null
+}
+
+/**
+ * claude.exe by its full path: from PATH's absolute folders, where its own setup puts it, or npm's.
+ * A bare name would be looked for in the working folder first.
+ */
+export function findClaudeCode(): string | null {
+  if (override) return override.command
+  const folders = (process.env.PATH ?? '').split(';').map((p) => p.trim().replace(/^"|"$/g, '')).filter((p) => isAbsolute(p) && !p.startsWith('\\\\'))
+  const npm = process.env.APPDATA ? [join(process.env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin')] : []
+  return [...folders, join(homedir(), '.local', 'bin'), ...npm].map((dir) => join(dir, 'claude.exe')).find((file) => existsSync(file)) ?? null
+}
+
+function claudeVersion(path: string): Promise<string | null> {
+  return new Promise((done) =>
+    execFile(path, [...(override?.args ?? []), '--version'], { windowsHide: true, timeout: 20_000, env: engineEnv('plan') }, (err, out) => done(err ? null : (/\d+\.\d+\.\d+/.exec(String(out))?.[0] ?? null)))
+  )
+}
+
+const tooOld = (version: string): boolean => {
+  const v = version.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if (v[i] !== OLDEST[i]) return v[i] < OLDEST[i]
+  return false
+}
+
+// ——— Its process ———
+
+/**
+ * The environment Claude Code gets: this PC's, without anything named like a key and without any
+ * setting of its own or Anthropic's, which could change who is billed or where requests go.
+ */
+export function engineEnv(billing: StoryBilling, apiKey?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [name, value] of Object.entries(commandEnv())) if (!/^(ANTHROPIC|CLAUDE|AWS_|BEDROCK|VERTEX|FOUNDRY|CLOUD_ML|NODE_OPTIONS$|BUN_)/i.test(name)) env[name] = value
+  // Where Claude Code keeps its sign-in, when it isn't the usual place.
+  if (process.env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
+  Object.assign(env, {
+    CLAUDE_AGENT_SDK_CLIENT_APP: `tasogare/${app.getVersion()}`,
+    // An hour, so reading a scene doesn't let the cache lapse.
+    CLAUDE_CODE_PROMPT_CACHE_TTL: '1h',
+    ENABLE_TOOL_SEARCH: 'false',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+    CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1',
+    CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1',
+    // Updating Claude Code is yours to do.
+    DISABLE_AUTOUPDATER: '1'
+  })
+  if (billing === 'api' && apiKey) env.ANTHROPIC_API_KEY = apiKey
+  return { ...env, ...override?.env }
+}
+
+/** An empty folder of Tasogare's own to run in. */
+function engineFolder(): string {
+  const dir = join(app.getPath('userData'), 'story-engine')
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+function start(options: SpawnOptions, onError: (text: string) => void): SpawnedProcess {
+  const child = spawn(options.command, [...(override?.args ?? []), ...options.args], { cwd: options.cwd, env: options.env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], signal: options.signal })
+  child.stderr.setEncoding('utf8').on('data', onError)
+  // The process ending first would otherwise surface as an unhandled write error.
+  child.stdin.on('error', () => {})
+  return child as unknown as SpawnedProcess & { stdin: Writable; stdout: Readable }
+}
+
+interface Wire {
+  onmessage?: (m: { id?: string | number; method?: string; params?: Record<string, unknown> }) => void
+  start(): Promise<void>
+  send(m: unknown): Promise<void>
+}
+
+/** The story tools as the MCP server Claude Code talks to, inside this process: nothing listens on a port. */
+function storyServer(tools: (ToolDef & { readOnly?: boolean })[], call: (name: string, input: Record<string, unknown>, id: string) => Promise<{ content: string; error?: boolean }>): unknown {
+  return {
+    async connect(wire: Wire): Promise<void> {
+      wire.onmessage = (m) => {
+        if (m.id === undefined) return
+        const reply = (body: object): void => void Promise.resolve(wire.send({ jsonrpc: '2.0', id: m.id, ...body })).catch(() => {})
+        const params = m.params ?? {}
+        if (m.method === 'initialize') reply({ result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: SERVER, version: '1.0.0' } } })
+        else if (m.method === 'ping') reply({ result: {} })
+        else if (m.method === 'tools/list')
+          reply({
+            result: {
+              tools: tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                inputSchema: t.input_schema,
+                annotations: { readOnlyHint: !!t.readOnly, destructiveHint: false, openWorldHint: false },
+                // A long document comes back whole instead of being put in a file the model can't open.
+                _meta: { 'anthropic/maxResultSizeChars': 200_000 }
+              }))
+            }
+          })
+        else if (m.method === 'tools/call') {
+          const meta = (params._meta ?? {}) as Record<string, unknown>
+          void call(String(params.name), (params.arguments ?? {}) as Record<string, unknown>, String(meta['claudecode/toolUseId'] ?? m.id)).then(
+            (r) => reply({ result: { content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) } }),
+            (err) => reply({ result: { content: [{ type: 'text', text: String(err) }], isError: true } })
+          )
+        } else reply({ error: { code: -32601, message: 'Not supported' } })
+      }
+      await wire.start()
+    },
+    async close(): Promise<void> {}
+  }
+}
+
+interface Opened {
+  query: Query
+  account: StoryAccount
+  models: StoryModel[]
+  send(text: string): void
+  stderr(): string
+  close(): void
+}
+
+/** Starts Claude Code and waits until it has said how it is signed in. Nothing has been sent to a model yet. */
+async function open(options: { billing: StoryBilling; apiKey?: string; controller: AbortController } & Partial<Options>): Promise<Opened> {
+  const path = findClaudeCode()
+  if (!path) throw new Error('Claude Code isn\'t installed on this PC. Get it from claude.com/claude-code, then run "claude auth login" in a terminal.')
+  const { billing, apiKey, controller, ...rest } = options
+  let errors = ''
+  let give: (text: string | null) => void = () => {}
+  const words = new Promise<string | null>((r) => (give = r))
+  const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
+    const text = await words
+    if (text === null) return
+    yield { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null } as SDKUserMessage
+    // Held open while it works: answers to its tool calls go the same way.
+    await new Promise<void>((r) => (controller.signal.aborted ? r() : controller.signal.addEventListener('abort', () => r(), { once: true })))
+  })()
+  const { query } = await import('@anthropic-ai/claude-agent-sdk')
+  const q = query({
+    prompt,
+    options: {
+      cwd: engineFolder(),
+      env: engineEnv(billing, apiKey) as Record<string, string | undefined>,
+      pathToClaudeCodeExecutable: path,
+      spawnClaudeCodeProcess: (o) => start(o, (text) => (errors = (errors + text).slice(-4000))),
+      abortController: controller,
+      tools: [],
+      settingSources: [],
+      strictMcpConfig: true,
+      // Only what is allowed by name runs, and anything else is refused without asking.
+      permissionMode: 'dontAsk',
+      includePartialMessages: true,
+      // Words as you typed them: no @file or /command is acted on.
+      verbatimPrompts: true,
+      title: 'Tasogare story',
+      ...rest
+    } as Options
+  })
+  const close = (): void => {
+    give(null)
+    controller.abort()
+    try {
+      q.close()
+    } catch {
+      // Already gone.
+    }
+  }
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const init = await Promise.race([q.initializationResult(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("Claude Code didn't answer in time. Try again.")), 60_000)))])
+    const models = init.models
+      .filter((m) => m.value !== 'default')
+      .map((m) => ({ value: m.value, name: m.description.split(' · ')[0] || m.displayName, note: m.description.split(' · ')[1] ?? '', efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? [])] : [] }))
+    const { subscriptionType, apiKeySource, apiProvider } = init.account
+    return { query: q, account: { subscriptionType, apiKeySource, apiProvider }, models, send: give, stderr: () => errors, close }
+  } catch (err) {
+    close()
+    throw describe(err, errors)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function describe(err: unknown, stderr: string): Error {
+  const said = err instanceof Error ? err.message : String(err)
+  if (/no (conversation|message) found/i.test(`${said} ${stderr}`)) return new LostConversation(said)
+  const detail = stderr.trim().split('\n').filter(Boolean).at(-1)
+  return new Error(detail && !said.includes(detail) ? `${said} (${detail.slice(0, 300)})` : said)
+}
+
+/** Claude Code no longer has its copy of the conversation (it clears old ones after a while). */
+export class LostConversation extends Error {}
+
+// ——— How it stands, for the page ———
+
+let known: StoryEngineStatus | null = null
+
+/** Looks for Claude Code and asks how it is signed in. Sends nothing to a model and costs nothing. */
+export async function engineStatus(apiKey: boolean, refresh: boolean): Promise<StoryEngineStatus> {
+  if (known && !refresh) return { ...known, apiKey }
+  const status: StoryEngineStatus = { found: false, version: null, plan: null, apiKey, models: [], problem: null }
+  const path = findClaudeCode()
+  if (!path) return { ...status, problem: "Claude Code isn't installed on this PC." }
+  status.found = true
+  status.version = await claudeVersion(path)
+  if (status.version && tooOld(status.version)) return { ...status, problem: `Claude Code ${status.version} is too old for Story mode. Run "claude update" in a terminal.` }
+  try {
+    const opened = await open({ billing: 'plan', controller: new AbortController(), persistSession: false })
+    opened.close()
+    status.models = opened.models
+    status.plan = billingProblem('plan', opened.account) ? null : (opened.account.subscriptionType ?? null)
+  } catch (err) {
+    return { ...status, problem: err instanceof Error ? err.message : String(err) }
+  }
+  known = status
+  return status
+}
+
+// ——— A turn ———
+
+export interface StoryTurn {
+  system: string
+  text: string
+  model: string
+  effort: string
+  billing: StoryBilling
+  apiKey?: string
+  /** Claude Code's own copy of the conversation to go on with. */
+  resume: { session: string; at?: string; fork?: boolean } | null
+  tools: (ToolDef & { readOnly?: boolean })[]
+  call(name: string, input: Record<string, unknown>, id: string): Promise<{ content: string; error?: boolean }>
+  signal: AbortSignal
+  on: {
+    started(account: StoryAccount): void
+    /** A new stretch of reply, then its words. */
+    text(): void
+    delta(words: string): void
+    /** A tool call being written, then its arguments in pieces. */
+    tool(id: string, name: string): void
+    input(id: string, piece: string): void
+    /** Where the conversation stands now, to come back to. */
+    at(session: string, message: string): void
+    request(usage: { input: number; cacheRead: number; cacheWrite: number }): void
+    output(tokens: number): void
+    limit(limit: { percent: number; resetsAt: number | null; window: string }): void
+    compacted(): void
+  }
+}
+
+const WINDOWS: Record<string, string> = { five_hour: 'five-hour', seven_day: 'weekly', seven_day_opus: 'weekly Opus', seven_day_sonnet: 'weekly Sonnet' }
+
+/** Sends one message and runs until Claude has nothing left to do. Returns what it cost, and why it failed if it did. */
+export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: string | null }> {
+  const controller = new AbortController()
+  const names = turn.tools.map((t) => `mcp__${SERVER}__${t.name}`)
+  const opened = await open({
+    billing: turn.billing,
+    apiKey: turn.apiKey,
+    controller,
+    systemPrompt: { type: 'custom', prompt: turn.system, snapshot: true },
+    mcpServers: { [SERVER]: { type: 'sdk', name: SERVER, instance: storyServer(turn.tools, turn.call) } } as Options['mcpServers'],
+    allowedTools: names,
+    model: turn.model,
+    ...(turn.effort ? { effort: turn.effort as Options['effort'] } : {}),
+    ...(turn.resume ? { resume: turn.resume.session, ...(turn.resume.at ? { resumeSessionAt: turn.resume.at } : {}), ...(turn.resume.fork ? { forkSession: true } : {}) } : {})
+  })
+  let stopping: NodeJS.Timeout | undefined
+  const stop = (): void => {
+    void opened.query.interrupt().catch(() => {})
+    stopping ??= setTimeout(() => opened.close(), 4000)
+  }
+  try {
+    const problem = billingProblem(turn.billing, opened.account)
+    if (problem) return { cost: 0, error: problem }
+    if (turn.signal.aborted) return { cost: 0, error: null }
+    turn.on.started(opened.account)
+    turn.signal.addEventListener('abort', stop, { once: true })
+    opened.send(turn.text)
+    let refused: string | null = null
+    const calls = new Map<number, string>()
+    for await (const m of opened.query as AsyncIterable<SDKMessage>) {
+      if (m.type === 'system' && m.subtype === 'init') {
+        // Its own word on what it has and how it pays, checked against what it was given.
+        const extra = m.tools.filter((t) => !names.includes(t))
+        if (extra.length) return { cost: 0, error: `Claude Code started with tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.` }
+        const paid = billingProblem(turn.billing, { ...opened.account, apiKeySource: m.apiKeySource })
+        if (paid) return { cost: 0, error: paid }
+      } else if (m.type === 'system' && m.subtype === 'compact_boundary') turn.on.compacted()
+      else if (m.type === 'rate_limit_event') {
+        const l = m.rate_limit_info
+        if (l.utilization !== undefined) turn.on.limit({ percent: Math.round(l.utilization * 100), resetsAt: l.resetsAt ? l.resetsAt * 1000 : null, window: WINDOWS[l.rateLimitType ?? ''] ?? 'plan' })
+      } else if (m.type === 'stream_event') {
+        if (m.parent_tool_use_id) continue
+        const e = m.event
+        if (e.type === 'message_start') {
+          calls.clear()
+          const u = e.message.usage
+          turn.on.request({ input: u.input_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 })
+        } else if (e.type === 'content_block_start') {
+          if (e.content_block.type === 'text') turn.on.text()
+          else if (e.content_block.type === 'tool_use') {
+            calls.set(e.index, e.content_block.id)
+            turn.on.tool(e.content_block.id, e.content_block.name.replace(`mcp__${SERVER}__`, ''))
+          }
+        } else if (e.type === 'content_block_delta') {
+          if (e.delta.type === 'text_delta') turn.on.delta(e.delta.text)
+          else if (e.delta.type === 'input_json_delta' && calls.has(e.index)) turn.on.input(calls.get(e.index)!, e.delta.partial_json)
+        } else if (e.type === 'message_delta') {
+          turn.on.output(e.usage.output_tokens)
+          if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to write this. Rewind to your message to change it, or use another model.'
+        }
+      } else if (m.type === 'assistant' || m.type === 'user') {
+        if (!m.parent_tool_use_id && m.uuid && m.session_id) turn.on.at(m.session_id, m.uuid)
+        if (m.type === 'assistant' && m.error) refused = WORDS[m.error] ?? null
+      } else if (m.type === 'result') {
+        const failed = m.subtype !== 'success' ? m.errors.join(' ') || 'Claude Code stopped before it finished.' : m.is_error ? m.result : null
+        if (failed && /no (conversation|message) found/i.test(failed)) throw new LostConversation(failed)
+        return { cost: turn.billing === 'api' ? m.total_cost_usd : 0, error: turn.signal.aborted ? null : (refused ?? failed) }
+      }
+    }
+    return { cost: 0, error: turn.signal.aborted ? null : 'Claude Code closed before it finished.' }
+  } catch (err) {
+    if (turn.signal.aborted) return { cost: 0, error: null }
+    throw err instanceof LostConversation ? err : describe(err, opened.stderr())
+  } finally {
+    clearTimeout(stopping)
+    turn.signal.removeEventListener('abort', stop)
+    opened.close()
+  }
+}
+
+const WORDS: Record<string, string> = {
+  authentication_failed: 'Claude Code isn\'t signed in. Run "claude auth login" in a terminal, then send your message again.',
+  billing_error: "Anthropic wouldn't take the payment for this request. Check the account it is billed to.",
+  rate_limit: "You've reached your Claude limit for now. Send your message again when it resets, or switch this session to the API key."
+}

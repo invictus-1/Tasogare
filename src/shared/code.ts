@@ -3,6 +3,8 @@
 // decide what the agent may not do unseen: commands, edits and reads that deserve a second look,
 // and invisible characters.
 
+import type { StoryView } from './story'
+
 /**
  * How much the agent may do without asking: plan first (nothing changes until you approve the
  * plan), everything asks, edits go through, or nothing changes.
@@ -20,6 +22,8 @@ export interface CodeSessionSummary {
   title: string
   folder: string
   updatedAt: number
+  /** A Story mode session, rather than a coding one. */
+  story: boolean
   running: boolean
   /** Waiting on you: an approval or a question. */
   waiting: boolean
@@ -36,7 +40,13 @@ export type CodeEntry =
       kind: 'user'
       text: string
       /** Where the session stood before this message, so it can be rewound to here. */
-      checkpoint?: { messages: number; snapshots: number; entries: number }
+      checkpoint?: {
+        messages: number
+        snapshots: number
+        entries: number
+        /** Story mode: where Claude Code's own copy of the conversation stood. */
+        engine?: { session: string; at: string } | null
+      }
     }
   | { kind: 'assistant'; text: string }
   | {
@@ -54,6 +64,16 @@ export type CodeEntry =
     }
   | { kind: 'question'; question: string; answer: string | null }
   | { kind: 'note'; text: string }
+  | {
+      /** Story mode: a section of the story, shown as it is written. */
+      kind: 'scene'
+      id: string
+      text: string
+      status: 'writing' | 'draft' | 'saved' | 'declined' | 'stopped' | 'undone'
+      /** The chapter it was added to. */
+      chapter?: string
+      snapshot?: number
+    }
 
 /** What the agent is waiting for you to decide. */
 export interface CodePending {
@@ -96,9 +116,11 @@ export interface CodeSessionView {
   webAvailable: boolean
   /** The agent finished a plan in plan mode; it's waiting for you to run it. */
   planReady: boolean
+  /** What a Story mode session has besides; null for a coding one. */
+  story: StoryView | null
 }
 
-export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'list' }
+export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'scene'; sessionId: string; id: string; delta: string } | { kind: 'list' }
 
 /** Your answer to a pending approval or question. */
 export interface CodeResponse {

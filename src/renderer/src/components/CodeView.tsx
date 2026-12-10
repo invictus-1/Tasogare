@@ -4,6 +4,7 @@ import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
+import { StoryView } from './StoryView'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // The Code tab: one session's transcript, the agent's approvals and questions, and your messages.
@@ -30,7 +31,7 @@ function Diff({ lines }: { lines: DiffLine[] }) {
   )
 }
 
-function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
+export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false)
   const has = !!e.output || !!e.diff
   const mark = { running: '…', done: '✓', declined: '✕', error: '!', undone: '↶' }[e.status]
@@ -74,7 +75,7 @@ function Tasks({ tasks }: { tasks: CodeTask[] }) {
 }
 
 /** Your message, with Rewind to here (asks once more: it puts files back and cuts what came after). */
-function UserEntry({ text, index, onRewound, busy }: { text: string; index: number; onRewound: (text: string) => void; busy: boolean }) {
+export function UserEntry({ text, index, onRewound, busy }: { text: string; index: number; onRewound: (text: string) => void; busy: boolean }) {
   const [sure, setSure] = useState(false)
   return (
     <div className="code-user-row">
@@ -95,7 +96,7 @@ function UserEntry({ text, index, onRewound, busy }: { text: string; index: numb
 }
 
 /** The agent is waiting on you: approve or decline a change or command, or answer a question. */
-function PendingCard({ p }: { p: CodePending }) {
+export function PendingCard({ p }: { p: CodePending }) {
   const respond = useCode((s) => s.respond)
   const [text, setText] = useState('')
   if (p.kind === 'question') {
@@ -183,6 +184,11 @@ function PendingCard({ p }: { p: CodePending }) {
 const codeDrafts = new Map<string, string>()
 
 export function CodeView() {
+  const story = useCode((s) => s.story)
+  return story ? <StoryView /> : <CodingView />
+}
+
+function CodingView() {
   const current = useCode((s) => s.current)
   const models = useStore((s) => s.models)
   const toggleSidebar = useStore((s) => s.toggleSidebar)

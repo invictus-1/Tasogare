@@ -49,6 +49,8 @@ import { runShowcase } from './showcase'
 import { runActShots } from './actShots'
 import { searchAll } from './search'
 import * as code from './code/agent'
+import { storyStatus } from './code/story'
+import { ruleText } from './code/storyFolder'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
@@ -407,7 +409,7 @@ function registerIpc(): void {
     getImageConfig: () => imageConfig(),
     setImageConfig: (_e, config: ImageConfig | null) => setImageConfig(config),
     listCodeSessions: () => code.listSessions(),
-    newCodeSession: (e) => code.newSession(BrowserWindow.fromWebContents(e.sender)),
+    newCodeSession: (e, story?: boolean) => code.newSession(BrowserWindow.fromWebContents(e.sender), undefined, story === true),
     openCodeSession: (_e, id: string) => code.openSession(id),
     sendCode: (_e, id: string, text: string) => code.send(id, text),
     respondCode: (_e, id: string, pendingId: string, response: CodeResponse) => code.respond(id, pendingId, response),
@@ -416,6 +418,10 @@ function registerIpc(): void {
     setCodeOptions: (_e, id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }) => code.setOptions(id, patch),
     rewindCode: (_e, id: string, entryIndex: number) => code.rewind(id, entryIndex),
     deleteCodeSession: (_e, id: string) => code.deleteSession(id),
+    storyStatus: (_e, refresh?: boolean) => storyStatus(refresh === true),
+    setStoryOptions: (_e, id: string, patch: Parameters<typeof code.setStoryOptions>[1]) => code.setStoryOptions(id, patch),
+    agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),
+    storyRuleText: (_e, id: string, file: string) => ruleText(code.openSession(id).folder, file),
     getPrices: () => db.kvGet<CustomPrice[]>('prices') ?? [],
     setPrices: (_e, list: CustomPrice[]) => {
       db.kvSet('prices', list)

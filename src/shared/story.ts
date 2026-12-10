@@ -1,0 +1,235 @@
+// Story mode (in the Code tab): a model that works in a story folder, with writing tools and no
+// others. Types shared by the main process (src/main/code/story*.ts) and the interface, plus the
+// pieces that only read text: what each part of the folder may be used for, a document's sections,
+// what the index says to load first, a scene read out of a tool call while it is being written,
+// and whether a session is paid for the way you chose.
+
+/** Who pays for a session: your Claude plan (Claude Code's own sign-in), or an API key. */
+export type StoryBilling = 'plan' | 'api'
+
+export interface StoryModel {
+  value: string
+  name: string
+  note: string
+  efforts: string[]
+}
+
+/** The Claude Code on this PC, as Story mode finds it. */
+export interface StoryEngineStatus {
+  found: boolean
+  version: string | null
+  /** The plan it is signed in with ("Claude Max"), or null. */
+  plan: string | null
+  /** Tasogare has an Anthropic key saved. */
+  apiKey: boolean
+  models: StoryModel[]
+  /** Why it can't be used yet, in words for the page. */
+  problem: string | null
+}
+
+/** A file whose text becomes part of the rules the model works under. */
+export interface StoryRule {
+  file: string
+  characters: number
+  /** New to Tasogare, changed since you last agreed to it, or as you agreed to it. */
+  state: 'new' | 'changed' | 'same'
+}
+
+export interface StoryView {
+  billing: StoryBilling
+  /** What the last reply was really paid with; null before the first. */
+  paidBy: StoryBilling | null
+  plan: string | null
+  model: string
+  effort: string
+  /** Scenes, chapters and notes are saved without asking unless this is on. */
+  askSaves: boolean
+  rules: StoryRule[]
+  /** You have agreed to these rules, so messages can be sent. */
+  trusted: boolean
+  /** Rule files that changed since this session began (it keeps the ones it began with). */
+  changed: string[]
+  /** Documents loaded with the rules, for the whole session. */
+  loaded: { path: string; sections: string[]; characters: number }[]
+  /** Tokens in the conversation as of the last request. */
+  context: number
+  /** The last reply's share read from the cache, 0–1; null before the first. */
+  cached: number | null
+  /** Money spent by this session, with an API key. */
+  cost: number
+  /** Your last message, when it was stopped before anything was sent: it goes back in the box. */
+  unsent: string | null
+  /** The plan's nearest limit, when Claude Code reports one. */
+  limit: { percent: number; resetsAt: number | null; window: string } | null
+}
+
+// ——— The folder ———
+
+export type StoryArea = 'draft' | 'chapters' | 'free' | 'locked'
+
+const parts = (rel: string): string[] =>
+  rel
+    .toLowerCase()
+    .split(/[\\/]/)
+    .filter((p) => p && p !== '.')
+
+/**
+ * What may be done to a file (its path as the disk spells it, relative to the folder). Only what a
+ * session needs to write is open; everything else, your documents above all, is locked.
+ */
+export function storyArea(rel: string): StoryArea {
+  const p = parts(rel)
+  if (p.includes('..') || !/\.(md|txt)$/.test(p[p.length - 1] ?? '')) return 'locked'
+  if (p.length === 1) return p[0] === 'roster.md' || p[0] === 'index.md' ? 'free' : 'locked'
+  if (p.join('/') === 'scenes/current.md') return 'draft'
+  if (p[0] === 'chapters') return 'chapters'
+  return p[0] === 'scenes' || p[0] === 'state' ? 'free' : 'locked'
+}
+
+/** Notes the model keeps from the author (what happens next): never shown, in any form. */
+export function sealedFile(rel: string): boolean {
+  const p = parts(rel)
+  return p[0] === 'state' && (p[1] === 'archive' || /^(day-card|secret[^/]*)\.(md|txt)$/.test(p[1] ?? ''))
+}
+
+// ——— Documents ———
+
+/** A guide without the settings block some programs keep at its top. */
+export const withoutFrontmatter = (text: string): string => text.replace(/^﻿/, '').replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '').trimStart()
+
+export interface DocSection {
+  level: number
+  heading: string
+  /** The headings above it, outermost first. */
+  under: string[]
+  /** Its text with its heading, down to the next heading of its level or above. */
+  text: string
+}
+
+const plain = (heading: string): string => heading.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim()
+
+export function docSections(text: string): DocSection[] {
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  const heads: { at: number; level: number; heading: string }[] = []
+  let fenced = false
+  lines.forEach((line, at) => {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    const m = fenced ? null : /^(#{1,6})\s+(.+?)\s*#*$/.exec(line)
+    if (m) heads.push({ at, level: m[1].length, heading: plain(m[2]) })
+  })
+  return heads.map((h, i) => {
+    const end = heads.slice(i + 1).find((n) => n.level <= h.level)?.at ?? lines.length
+    const under: string[] = []
+    let level = h.level
+    for (let j = i - 1; j >= 0; j--)
+      if (heads[j].level < level) {
+        under.unshift(heads[j].heading)
+        level = heads[j].level
+      }
+    return { level: h.level, heading: h.heading, under, text: lines.slice(h.at, end).join('\n').trim() }
+  })
+}
+
+/** Every section with this heading (one per character, say); failing that, those whose heading holds it. */
+export function findSections(sections: DocSection[], heading: string): DocSection[] {
+  const want = plain(heading).toLowerCase()
+  if (!want) return []
+  const same = sections.filter((s) => s.heading.toLowerCase() === want)
+  if (same.length) return same
+  const holds = sections.filter((s) => s.heading.toLowerCase().includes(want))
+  // A match inside another match is already in its text.
+  return holds.filter((s) => !holds.some((o) => o !== s && o.level < s.level && o.text.includes(s.text)))
+}
+
+/**
+ * What an index.md asks to have read at the start: the files named under a heading that begins
+ * "Essential", whole, and those under "Read at session start", by the headings it names. A heading
+ * mentioned only to say it can wait ("search the PAST sections only when…") is left out.
+ */
+export function loadFirst(index: string): { path: string; sections: string[] }[] {
+  const found: { path: string; sections: string[] }[] = []
+  for (const s of docSections(index).filter((x) => x.level === 2)) {
+    const whole = /^essential/i.test(s.heading)
+    if (!whole && !/^read (at|first)/i.test(s.heading)) continue
+    for (const line of s.text.split('\n').slice(1)) {
+      const path = /`([^`]+\.(?:md|txt))`/i.exec(line)?.[1]
+      if (!path || found.some((f) => f.path === path)) continue
+      const sections = whole
+        ? []
+        : line
+            .slice(line.indexOf(path) + path.length)
+            .split(/(?<=[.;])\s+(?=[A-Z])/)
+            .filter((sentence) => !/\b(only (when|if)|on demand|search)\b/i.test(sentence))
+            .flatMap((sentence) => [...sentence.matchAll(/`(#{1,6}\s+[^`]+)`/g)].map((m) => plain(m[1])))
+      if (whole || sections.length) found.push({ path, sections })
+    }
+  }
+  return found
+}
+
+// ——— A scene while it is being written ———
+
+/**
+ * Reads the "text" of a tool call's arguments as they arrive in pieces, so a scene can be read
+ * while it is being written. The call's whole arguments still decide what is saved.
+ */
+export class SceneStream {
+  private head = ''
+  private open = false
+  private done = false
+  private escape = ''
+
+  /** The words this piece added. */
+  push(piece: string): string {
+    if (this.done) return ''
+    if (!this.open) {
+      this.head += piece
+      const start = /^\s*\{\s*"text"\s*:\s*"/.exec(this.head)
+      if (!start) return ''
+      this.open = true
+      piece = this.head.slice(start[0].length)
+      this.head = ''
+    }
+    let out = ''
+    for (const c of piece) {
+      if (this.escape) {
+        this.escape += c
+        if (this.escape[1] === 'u' && this.escape.length < 6) continue
+        try {
+          out += JSON.parse(`"${this.escape}"`) as string
+        } catch {
+          // Not an escape JSON knows; the finished arguments will say what it was.
+        }
+        this.escape = ''
+      } else if (c === '\\') this.escape = c
+      else if (c === '"') {
+        this.done = true
+        break
+      } else out += c
+    }
+    return out
+  }
+}
+
+// ——— Who pays ———
+
+/** What Claude Code says about how it is signed in. */
+export interface StoryAccount {
+  subscriptionType?: string
+  apiKeySource?: string
+  apiProvider?: string
+}
+
+/**
+ * Why a session may not start: Claude Code would be paid for another way than you chose. Anything
+ * it doesn't say plainly counts as a no, so a message is never sent on a guess. Null when it fits.
+ */
+export function billingProblem(want: StoryBilling, account: StoryAccount): string | null {
+  const source = account.apiKeySource && account.apiKeySource !== 'none' ? account.apiKeySource : null
+  if (account.apiProvider !== 'firstParty') return "Claude Code is set up to use another company's service, so nothing was sent. Set it back to Anthropic to use Story mode."
+  if (want === 'plan') {
+    if (source) return 'Claude Code would use an API key, which is billed separately, not your plan. Nothing was sent. Run "claude auth login" in a terminal and choose your Claude account, or switch this session to the API key.'
+    return account.subscriptionType ? null : 'Claude Code isn\'t signed in with a Claude plan, so nothing was sent. Run "claude auth login" in a terminal, or switch this session to the API key.'
+  }
+  return source === 'ANTHROPIC_API_KEY' ? null : "Claude Code didn't take the API key, so it might have used your plan. Nothing was sent."
+}

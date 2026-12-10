@@ -1,0 +1,6 @@
+{
+  "name": "tasogare-stand-in-claude-code",
+  "version": "0.3.341",
+  "private": true,
+  "description": "Empty. Takes the place of the Agent SDK's own 300 MB copy of Claude Code: Tasogare runs the copy already installed on the PC."
+}

@@ -1,0 +1,6 @@
+{
+  "name": "@modelcontextprotocol/sdk",
+  "version": "1.29.0",
+  "private": true,
+  "description": "Empty. The Agent SDK names the MCP SDK for a type only; its own copy is built in. The real one brings a web server along."
+}

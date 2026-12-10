@@ -6,8 +6,8 @@ const { join } = require('node:path')
 const root = join(__dirname, '..')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
-// Tools that build the app, and packages that only hold types, aren't in it.
-const TOOLS = /^(@types\/|@vitejs\/|electron|typescript$|vite$|@babel\/runtime$|json-schema-to-ts$|ts-algebra$|node-addon-api$|prebuild-install$|bindings$)/
+// Tools that build the app, packages that only hold types, and the empty stand-ins (scripts/stand-ins) aren't in it.
+const TOOLS = /^(@types\/|@vitejs\/|electron|typescript$|vite$|@babel\/runtime$|json-schema-to-ts$|ts-algebra$|node-addon-api$|prebuild-install$|bindings$|zod$|@modelcontextprotocol\/sdk$)/
 const found = new Map()
 const add = (name, from) => {
   if (TOOLS.test(name)) return

@@ -3,6 +3,7 @@
 import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
+import type { StoryBilling, StoryEngineStatus } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -811,7 +812,7 @@ export interface TwilightApi {
   // ——— Code ———
   listCodeSessions(): Promise<CodeSessionSummary[]>
   /** Asks for a project folder and starts a session in it; null if cancelled. */
-  newCodeSession(): Promise<CodeSessionView | null>
+  newCodeSession(story?: boolean): Promise<CodeSessionView | null>
   openCodeSession(id: string): Promise<CodeSessionView>
   sendCode(id: string, text: string): Promise<CodeSessionView>
   /** Your answer to the approval or question the agent is waiting on. */
@@ -823,6 +824,12 @@ export interface TwilightApi {
   /** Goes back to just before one of your messages (files put back, conversation cut); returns that message. */
   rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string }>
   deleteCodeSession(id: string): Promise<void>
+  /** The Claude Code on this PC: whether it can be used, how it is signed in, its models. Costs nothing to ask. */
+  storyStatus(refresh?: boolean): Promise<StoryEngineStatus>
+  setStoryOptions(id: string, patch: { billing?: StoryBilling; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
+  /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
+  agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>
+  storyRuleText(id: string, file: string): Promise<string | null>
   onCode(listener: (event: CodeEvent) => void): () => void
   /** Puts text on the clipboard from the main process (works whether or not the window has focus). */
   copyText(text: string): Promise<void>

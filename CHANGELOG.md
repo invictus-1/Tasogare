@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## Unreleased
+
+- **Story mode, in the Code tab:** write a story in a folder of your own documents. Claude reads what it needs, writes each section in the conversation as you watch, and adds it to the chapter. It runs the Claude Code already on your PC, through Anthropic's Agent SDK.
+- **Your plan or your API key, and you can see which:** Claude Code is asked how it is signed in before anything is sent, and if that isn't the way you chose to pay, nothing is. Keys and Claude settings on the PC are kept from it.
+- **Your documents are locked:** the model can write the draft, its notes and your chapters. It has no command line, no web and no way to delete. Changing a finished chapter always asks, chapters are copied to backups first, and every change can be undone. "Ask before saving" makes every save wait for you.
+- **The folder's rules are yours to agree to:** a writing guide (writer.md) and a workflow (AGENTS.md or CLAUDE.md) are followed only after you've seen them, and you're asked again when one changes. Everything else in the folder is read as story, never as orders.
+- **A cache that holds:** the rules and the documents listed as essential in index.md are sent once per session and stay the same, so later messages are read from the cache for an hour at a time. The page shows how much was, and asks before a change that would start it over.
+- **Secrets stay secret:** the model's notes on what happens next are never shown, only that they changed.
+
 ## 2.1.6
 
 A security update, from the first of the suite's monthly checks. Please install it.

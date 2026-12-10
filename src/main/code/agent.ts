@@ -10,6 +10,7 @@ import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
 import { step, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
+import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
 import * as ws from './workspace'
 
 // The Code tab's engine. A session is a folder, a model and a transcript. The agent works in
@@ -25,7 +26,7 @@ import * as ws from './workspace'
 
 const MAX_STEPS = 40
 
-interface Stored {
+export interface Stored {
   id: string
   title: string
   folder: string
@@ -61,6 +62,8 @@ interface Stored {
   unseen?: number
   /** For each always-allowed command, how many unasked edits there were when you last saw it. */
   allowedSeen?: Record<string, number>
+  /** Story mode (story.ts): what such a session keeps besides. */
+  story?: StoryState
 }
 
 interface Live {
@@ -265,7 +268,8 @@ export function view(s: Stored): CodeSessionView {
     instructions: s.instructions?.file ?? null,
     web: !!s.web,
     webAvailable: providerKind(s.providerId) === 'anthropic',
-    planReady: !!s.planFinished && s.mode === 'plan' && !l
+    planReady: !!s.planFinished && s.mode === 'plan' && !l,
+    story: storyView(s)
   }
 }
 
@@ -287,7 +291,7 @@ export function listSessions(): CodeSessionSummary[] {
     const s = sessions.get(id) ?? kvGet<Stored>(key(id))
     if (!s) return []
     const l = live.get(id)
-    return [{ id, title: s.title, folder: s.folder, updatedAt: s.updatedAt, running: !!l, waiting: !!l?.pending }]
+    return [{ id, title: s.title, folder: s.folder, updatedAt: s.updatedAt, story: !!s.story, running: !!l, waiting: !!l?.pending }]
   })
 }
 
@@ -296,10 +300,10 @@ export function openSession(id: string): CodeSessionView {
 }
 
 /** A new session in a folder (chosen with a dialog when none is given); null if cancelled. */
-export async function newSession(win: BrowserWindow | null, folder?: string): Promise<CodeSessionView | null> {
+export async function newSession(win: BrowserWindow | null, folder?: string, story = false): Promise<CodeSessionView | null> {
   let chosen = folder
   if (!chosen) {
-    const options: Electron.OpenDialogOptions = { title: 'Choose the project folder', properties: ['openDirectory'] }
+    const options: Electron.OpenDialogOptions = { title: story ? 'Choose the folder your story is in' : 'Choose the project folder', properties: ['openDirectory'] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     if (result.canceled || !result.filePaths[0]) return null
     chosen = result.filePaths[0]
@@ -308,16 +312,17 @@ export async function newSession(win: BrowserWindow | null, folder?: string): Pr
   const problem = folderProblem(chosen)
   if (problem) throw new Error(problem)
   const defaults = getDefaults()
-  const instructions = readInstructions(chosen)
+  const id = randomUUID()
+  const instructions = story ? null : readInstructions(chosen)
   const s: Stored = {
-    id: randomUUID(),
+    id,
     title: basename(chosen),
     folder: chosen,
     providerId: defaults.providerId,
     modelId: defaults.modelId,
     mode: 'ask',
     allowed: [],
-    system: systemPrompt(chosen, instructions),
+    system: story ? '' : systemPrompt(chosen, instructions),
     instructions: instructions && { file: instructions.file, hash: instructions.hash },
     promptVersion: PROMPT_VERSION,
     tasks: [],
@@ -328,7 +333,8 @@ export async function newSession(win: BrowserWindow | null, folder?: string): Pr
     tokens: { input: 0, output: 0, cacheRead: 0 },
     error: null,
     createdAt: Date.now(),
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
+    ...(story ? { story: await beginStory(id, chosen) } : {})
   }
   sessions.set(s.id, s)
   save(s)
@@ -348,8 +354,35 @@ export function setOptions(id: string, patch: { mode?: CodeMode; providerId?: st
   return view(s)
 }
 
+const idleStory = (id: string): Stored => {
+  const s = load(id)
+  if (live.has(id)) throw new Error('Stop the reply first, or wait for it.')
+  return s
+}
+
+/** A Story mode session's own choices: who pays, the model, how hard it thinks, and whether saves ask. */
+export function setStoryOptions(id: string, patch: Parameters<typeof setStory>[1]): CodeSessionView {
+  // Asking before saves can be changed at any moment; the rest belongs to the next message.
+  const s = Object.keys(patch).every((k) => k === 'askSaves') ? load(id) : idleStory(id)
+  setStory(s, patch)
+  push(s)
+  return view(s)
+}
+
+/** You agree to the folder's rules. With `restart`, a session under way takes up the changed ones. */
+export function agreeToRules(id: string, restart: boolean): CodeSessionView {
+  const s = idleStory(id)
+  if (restart) {
+    restartStory(s)
+    s.entries.push({ kind: 'note', text: "The folder's rules and documents were read again. The next reply costs more, as everything is sent afresh." })
+  } else trustStory(s)
+  push(s)
+  return view(s)
+}
+
 export async function deleteSession(id: string): Promise<void> {
   stop(id)
+  forgetStory(id)
   kvDelete(key(id))
   sessions.delete(id)
   kvSet('code.sessions', (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id))
@@ -385,9 +418,9 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   for (const snap of all ? open : open.slice(0, 1)) {
     const files = await ws.restore(id, snap.n, s.folder)
     snap.undone = true
-    for (const e of s.entries) if (e.kind === 'tool' && e.snapshot === snap.n) e.status = 'undone'
+    for (const e of s.entries) if ((e.kind === 'tool' || e.kind === 'scene') && e.snapshot === snap.n) e.status = 'undone'
     s.entries.push({ kind: 'note', text: `Undid: ${snap.label}` })
-    s.notes.push(`The user undid your change "${snap.label}"; ${files.join(', ')} ${files.length === 1 ? 'is' : 'are'} back as before it.`)
+    s.notes.push(`The ${s.story ? 'author' : 'user'} undid your change "${snap.label}"; ${files.join(', ')} ${files.length === 1 ? 'is' : 'are'} back as before it.`)
   }
   push(s)
   return view(s)
@@ -413,6 +446,13 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
   s.notes = []
   s.error = null
   s.planFinished = false
+  if (s.story) {
+    // The engine's copy goes back too: the next message goes on from there in a copy of its own,
+    // so what came before it is still read from the cache.
+    s.story.engine = cp.engine ?? null
+    s.story.fork = !!cp.engine
+    if (!cp.engine) renewStory(s)
+  }
   push(s)
   emit({ kind: 'list' })
   return { view: view(s), text: entry.text }
@@ -435,6 +475,7 @@ export function send(id: string, text: string): CodeSessionView {
   if (!existsSync(s.folder)) throw new Error("This session's folder is gone, so the agent has nowhere to work.")
   const problem = folderProblem(s.folder)
   if (problem) throw new Error(problem)
+  if (s.story) return sendStory(s, text)
   // Anything to tell the model (an undo, a change of mode, new project instructions) goes with
   // this message, so the transcript only grows and the cache holds.
   const told = [...s.notes]
@@ -475,6 +516,41 @@ export function send(id: string, text: string): CodeSessionView {
     if (sessions.get(id) === s) push(s)
     emit({ kind: 'list' })
   })
+  return view(s)
+}
+
+/** The same for a story: the engine keeps the conversation, so only your message goes. */
+function sendStory(s: Stored, text: string): CodeSessionView {
+  if (!storyView(s)?.trusted && !s.story!.engine) throw new Error("Read the folder's rules and agree to them first.")
+  const notes = s.notes
+  const before = [...s.entries]
+  s.notes = []
+  s.story!.unsent = null
+  s.entries.push({ kind: 'user', text, checkpoint: { messages: 0, snapshots: s.snapshots.length, entries: s.entries.length, engine: s.story!.engine } })
+  if (before.every((e) => e.kind !== 'user')) s.title = text.trim().split('\n')[0].slice(0, 60) || s.title
+  s.error = null
+  const controller = new AbortController()
+  live.set(s.id, { controller, pending: null })
+  push(s)
+  emit({ kind: 'list' })
+  void runStory(s, text, notes, before, controller.signal, { push: () => sessions.get(s.id) === s && push(s), emit, ask: (request) => ask(s, request) })
+    .catch((err) => {
+      if (!controller.signal.aborted) s.error = err instanceof Error ? err.message : String(err)
+      return false
+    })
+    .then((sent) => {
+      // Started and cut short, it is part of the conversation; stopped before that, it never was:
+      // your words go back in the box, and what was to be told goes with the next message.
+      if (sent || s.entries.length > before.length + 1) return
+      s.entries.splice(before.length)
+      s.notes = [...notes, ...s.notes]
+      s.story!.unsent = text
+    })
+    .finally(() => {
+      live.delete(s.id)
+      if (sessions.get(s.id) === s) push(s)
+      emit({ kind: 'list' })
+    })
   return view(s)
 }
 

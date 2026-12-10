@@ -1,0 +1,6 @@
+{
+  "name": "zod",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Empty. The Agent SDK names zod for the types of a helper Tasogare does not use."
+}

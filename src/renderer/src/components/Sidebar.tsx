@@ -666,11 +666,21 @@ function CodeSessionActions({ id, title }: { id: string; title: string }) {
 }
 
 function CodeList() {
-  const sessions = useCode((s) => s.sessions)
+  const story = useCode((s) => s.story)
+  const all = useCode((s) => s.sessions)
+  const sessions = all.filter((s) => s.story === story)
   const currentId = useCode((s) => s.current?.id)
   useEffect(() => void useCode.getState().init(), [])
   return (
     <div className="sidebar-list">
+      <div className="tw-seg code-kind" role="radiogroup" aria-label="What the Code tab is for">
+        <button role="radio" aria-checked={!story} aria-pressed={!story} onClick={() => void useCode.getState().setStory(false)}>
+          Code
+        </button>
+        <button role="radio" aria-checked={story} aria-pressed={story} title="Write a story in a folder of your own documents" onClick={() => void useCode.getState().setStory(true)}>
+          Story mode
+        </button>
+      </div>
       {sessions.map((c) => (
         <div
           key={c.id}
@@ -685,7 +695,7 @@ function CodeList() {
           <CodeSessionActions id={c.id} title={c.title} />
         </div>
       ))}
-      {sessions.length === 0 && <p className="sidebar-empty">No sessions yet.</p>}
+      {sessions.length === 0 && <p className="sidebar-empty">{story ? 'No stories yet.' : 'No sessions yet.'}</p>}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
+import type { StoryBilling, StoryEngineStatus } from '@shared/story'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -9,6 +10,13 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 interface CodeState {
   sessions: CodeSessionSummary[]
   current: CodeSessionView | null
+  /** Story mode is on: its sessions are listed, and a new one writes a story. */
+  story: boolean
+  engine: StoryEngineStatus | null
+  setStory(on: boolean): Promise<void>
+  checkEngine(refresh?: boolean): Promise<void>
+  setStoryOptions(patch: { billing?: StoryBilling; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
+  agreeToRules(restart?: boolean): Promise<void>
   init(): Promise<void>
   refresh(): Promise<void>
   open(id: string): Promise<void>
@@ -33,10 +41,36 @@ const guard = async (fn: () => Promise<void>): Promise<void> => {
 }
 
 let listening = false
+const STORY = 'twilight.storyMode'
 
 export const useCode = create<CodeState>((set, get) => ({
   sessions: [],
   current: null,
+  story: localStorage.getItem(STORY) === '1',
+  engine: null,
+
+  async setStory(on) {
+    localStorage.setItem(STORY, on ? '1' : '0')
+    set({ story: on })
+    if (!!get().current?.story === on) return
+    set({ current: null })
+    const next = get().sessions.find((x) => x.story === on)
+    if (next) await get().open(next.id)
+  },
+
+  checkEngine: (refresh) => guard(async () => set({ engine: await api.storyStatus(refresh) })),
+
+  setStoryOptions: (patch) =>
+    guard(async () => {
+      const current = get().current
+      if (current) set({ current: await api.setStoryOptions(current.id, patch) })
+    }),
+
+  agreeToRules: (restart) =>
+    guard(async () => {
+      const current = get().current
+      if (current) set({ current: await api.agreeToStoryRules(current.id, restart) })
+    }),
 
   async init() {
     if (!listening) {
@@ -52,11 +86,13 @@ export const useCode = create<CodeState>((set, get) => ({
           if (last?.kind === 'assistant') entries[entries.length - 1] = { ...last, text: last.text + event.delta }
           else entries.push({ kind: 'assistant', text: event.delta })
           set({ current: { ...current, entries } })
-        }
+        } else if (event.kind === 'scene' && current?.id === event.sessionId)
+          set({ current: { ...current, entries: current.entries.map((e) => (e.kind === 'scene' && e.id === event.id ? { ...e, text: e.text + event.delta } : e)) } })
       })
     }
     await get().refresh()
-    if (!get().current && get().sessions[0]) await get().open(get().sessions[0].id)
+    const first = get().sessions.find((x) => x.story === get().story)
+    if (!get().current && first) await get().open(first.id)
   },
 
   async refresh() {
@@ -66,11 +102,16 @@ export const useCode = create<CodeState>((set, get) => ({
     set({ sessions, current: current && !sessions.some((x) => x.id === current.id) ? null : current })
   },
 
-  open: (id) => guard(async () => set({ current: await api.openCodeSession(id) })),
+  open: (id) =>
+    guard(async () => {
+      const current = await api.openCodeSession(id)
+      // Opened from elsewhere, a session brings its own mode along.
+      set({ current, story: !!current.story })
+    }),
 
   create: () =>
     guard(async () => {
-      const view = await api.newCodeSession()
+      const view = await api.newCodeSession(get().story)
       if (view) set({ current: view })
       await get().refresh()
     }),
@@ -128,7 +169,7 @@ export const useCode = create<CodeState>((set, get) => ({
       await api.deleteCodeSession(id)
       if (get().current?.id === id) set({ current: null })
       await get().refresh()
-      const next = get().sessions[0]
+      const next = get().sessions.find((x) => x.story === get().story)
       if (!get().current && next) await get().open(next.id)
     })
 }))
