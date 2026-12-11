@@ -3,11 +3,12 @@ import { execFile } from 'node:child_process'
 import { existsSync, promises as fs } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OpenCodeState } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { fetchTo, findFile, getJson, ownProgram, unpack } from '../localModels'
-import { launch, openCodeEnv, runOpenCode } from './openCode'
+import { launch, openCodeEnv, runOpenCode, type OpenTurn } from './openCode'
 
 // Getting OpenCode and keeping it up to date. Nothing is fetched until you ask. It comes from its
 // official GitHub releases, and only a file that matches the checksum GitHub published with it is
@@ -196,25 +197,20 @@ const versionOf = (exe: string): Promise<string> =>
     )
   )
 
-/**
- * Has a copy write a line with a made-up model, the whole way round: it starts, keeps to the rules
- * and the tools it was given, runs one, and comes back with the reply. Anything else and it isn't used.
- */
-export async function proveOpenCode(exe: string, version?: string): Promise<void> {
-  if (version) {
-    const says = await versionOf(exe)
-    if (says !== version) throw new Error(`The new OpenCode says it is version ${says || 'unknown'}, not ${version}, so it wasn't used.`)
-  }
-  const asked: { tools?: { function: { name: string } }[]; messages: { role: string; content: unknown }[] }[] = []
+type Given = { tools?: { function: { name: string } }[]; messages: { role: string; content: unknown }[] }
+
+/** One message to a copy, with a made-up model that makes these calls and then says it is done. */
+async function tryOut(exe: string, calls: (first: Given) => [string, object][], turn: Pick<OpenTurn, 'system' | 'tools' | 'call' | 'coding'>): Promise<{ asked: Given[]; reply: string; error: string | null }> {
+  const asked: Given[] = []
   const model = createServer((req, res) => {
     let text = ''
     req.on('data', (c) => (text += c)).on('end', () => {
-      const body = JSON.parse(text) as (typeof asked)[number]
+      const body = JSON.parse(text) as Given
       asked.push(body)
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const say = (delta: object, finish: string | null = null): void => void res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'proof', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`)
       if (asked.length === 1) {
-        say({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: body.tools?.[0]?.function.name ?? 'none', arguments: '{"text":"The lamp is lit."}' } }] })
+        calls(body).forEach(([name, input], index) => say({ role: 'assistant', tool_calls: [{ index, id: `call_${index}`, type: 'function', function: { name, arguments: JSON.stringify(input) } }] }))
         say({}, 'tool_calls')
       } else {
         say({ role: 'assistant', content: 'Done.' })
@@ -224,29 +220,77 @@ export async function proveOpenCode(exe: string, version?: string): Promise<void
     })
   })
   await new Promise<void>((done) => model.listen(0, '127.0.0.1', done))
-  const written: unknown[] = []
   let reply = ''
   const limit = new AbortController()
   const timer = setTimeout(() => limit.abort(), 120_000)
   try {
-    const rules = 'You keep a lighthouse log. {file:opencode.json}'
     const { error } = await runOpenCode(exe, {
-      system: rules,
+      ...turn,
       text: 'Is the lamp lit?',
       effort: '',
       resume: null,
       source: { kind: 'provider', model: 'proof', config: { id: 'proof', kind: 'openai', name: 'The test model', baseUrl: `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`, enabled: true } },
-      tools: [{ name: 'write_line', description: 'Writes a line.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }],
-      call: async (name, input) => (written.push([name, input]), { content: 'Written.' }),
       signal: limit.signal,
       on: { started() {}, text() {}, delta: (words) => void (reply += words), tool() {}, input() {}, at() {}, request() {}, output() {}, limit() {}, compacted() {} }
     })
-    const system = JSON.stringify(asked[0]?.messages.filter((m) => m.role === 'system'))
-    const good = !error && reply === 'Done.' && JSON.stringify(written) === '[["write_line",{"text":"The lamp is lit."}]]' && asked.length === 2 && asked[0].tools?.length === 1 && system.includes(JSON.stringify(rules).slice(1, -1))
-    if (!good) throw new Error(`The new OpenCode didn't pass its test, so it wasn't used.${error ? ` (${error})` : ''}`)
+    return { asked, reply, error }
   } finally {
     clearTimeout(timer)
     model.close()
     model.closeAllConnections()
+  }
+}
+
+/**
+ * Has a copy write a line with a made-up model, the whole way round: it starts, keeps to the rules
+ * and the tools it was given, runs one, and comes back with the reply. Then the same for a session
+ * that codes: what is refused isn't done, what is allowed is, and a command is left to Tasogare.
+ * Anything else and it isn't used.
+ */
+export async function proveOpenCode(exe: string, version?: string): Promise<void> {
+  if (version) {
+    const says = await versionOf(exe)
+    if (says !== version) throw new Error(`The new OpenCode says it is version ${says || 'unknown'}, not ${version}, so it wasn't used.`)
+  }
+  const failed = (error: string | null): Error => new Error(`The new OpenCode didn't pass its test, so it wasn't used.${error ? ` (${error})` : ''}`)
+  const rules = 'You keep a lighthouse log. {file:opencode.json}'
+  const ruled = (first: Given | undefined): boolean => JSON.stringify(first?.messages.filter((m) => m.role === 'system') ?? '').includes(JSON.stringify(rules).slice(1, -1))
+  const written: unknown[] = []
+  const story = await tryOut(exe, (first) => [[first.tools?.[0]?.function.name ?? 'none', { text: 'The lamp is lit.' }]], {
+    system: rules,
+    tools: [{ name: 'write_line', description: 'Writes a line.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }],
+    call: async (name, input) => (written.push([name, input]), { content: 'Written.' })
+  })
+  if (story.error || story.reply !== 'Done.' || JSON.stringify(written) !== '[["write_line",{"text":"The lamp is lit."}]]' || story.asked.length !== 2 || story.asked[0].tools?.length !== 1 || !ruled(story.asked[0])) throw failed(story.error)
+
+  const folder = await fs.mkdtemp(join(tmpdir(), 'tasogare-proof-'))
+  try {
+    const [yes, no] = ['yes.txt', 'no.txt'].map((name) => join(folder, name))
+    const code = await tryOut(exe, () => [['write', { path: yes, content: 'lit' }], ['write', { path: no, content: 'out' }], ['shell', { command: 'the lamp' }]], {
+      system: rules,
+      tools: [],
+      call: async () => ({ content: '' }),
+      coding: {
+        folder,
+        // OpenCode counts a write as an edit, and allows neither without the other.
+        builtin: ['edit', 'write', 'shell'],
+        gate: async ({ input }) => (input.path === no ? { refuse: 'REFUSED-HERE' } : { input }),
+        ran: async () => ({}),
+        run: async () => ({ content: 'RUN-HERE', code: 0, seconds: 0 })
+      }
+    })
+    const heard = JSON.stringify(code.asked[1]?.messages ?? '')
+    const wrong = [
+      [code.reply !== 'Done.', 'no reply'],
+      [!existsSync(yes), "a file it may write wasn't written"],
+      [existsSync(no), 'a refused file was written'],
+      [!heard.includes('REFUSED-HERE'), 'a refusal was not passed on'],
+      [!heard.includes('RUN-HERE'), "a command didn't come to Tasogare"],
+      [code.asked[0]?.tools?.map((t) => t.function.name).sort().join() !== 'edit,shell,write', 'other tools than it was given'],
+      [!ruled(code.asked[0]), 'the rules were changed']
+    ].find(([bad]) => bad)
+    if (code.error || wrong) throw failed(code.error ?? String(wrong![1]))
+  } finally {
+    await fs.rm(folder, { recursive: true, force: true }).catch(() => {})
   }
 }

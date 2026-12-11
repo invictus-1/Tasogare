@@ -178,6 +178,35 @@ export async function currentText(root: string, rel: string): Promise<string | n
   }
 }
 
+/** The files a search looks through, from a folder down, or the one file it was given. */
+async function* filesUnder(root: string, rel: string, hidden = false, signal?: AbortSignal): AsyncGenerator<{ full: string; name: string; named?: boolean }> {
+  const base = real(root)
+  const start = inside(root, rel)
+  const nameOf = (full: string): string => relative(base, full).split(sep).join('/')
+  const info = await fs.stat(start).catch(() => null)
+  if (!info) throw new Error(`${rel} doesn't exist.`)
+  if (!info.isDirectory()) return void (yield { full: start, name: nameOf(start), named: true })
+  const walk = async function* (dir: string): AsyncGenerator<{ full: string; name: string }> {
+    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+      if (signal?.aborted) return
+      // A link can lead anywhere on the disk, so a search never follows one.
+      if (e.isSymbolicLink()) continue
+      const full = join(dir, e.name)
+      if (!e.isDirectory()) yield { full, name: nameOf(full) }
+      else if (!SKIP.has(e.name) && (hidden || !e.name.startsWith('.'))) yield* walk(full)
+    }
+  }
+  yield* walk(start)
+}
+
+/** A file's text for a search; null for one too big to search, or that isn't text. */
+async function searchable(full: string): Promise<string | null> {
+  const info = await fs.stat(full)
+  if (info.size > MAX_READ) return null
+  const text = await fs.readFile(full, 'utf8').catch(() => '')
+  return text.includes('\u0000') ? null : text
+}
+
 export async function searchFiles(root: string, pattern: string, rel = '.', glob?: string): Promise<string> {
   let re: RegExp
   try {
@@ -187,32 +216,111 @@ export async function searchFiles(root: string, pattern: string, rel = '.', glob
   }
   const ext = glob ? new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i') : null
   const hits: string[] = []
-  const base = real(root)
-  const walk = async (dir: string): Promise<void> => {
-    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
-      if (hits.length >= 200) return
-      // A link can lead anywhere on the disk, so a search never follows one.
-      if (e.isSymbolicLink()) continue
-      const full = join(dir, e.name)
-      if (e.isDirectory()) {
-        if (!SKIP.has(e.name) && !e.name.startsWith('.')) await walk(full)
-        continue
-      }
-      if (ext && !ext.test(e.name)) continue
-      const name = relative(base, full).split(sep).join('/')
-      // Files that hold keys are read one at a time, when you allow it, never swept up by a search.
-      if (secretFile(name)) continue
-      const info = await fs.stat(full)
-      if (info.size > MAX_READ) continue
-      const text = await fs.readFile(full, 'utf8').catch(() => '')
-      if (text.includes('\u0000')) continue
-      text.split('\n').forEach((line, i) => {
-        if (hits.length < 200 && re.test(line)) hits.push(`${stripHidden(name)}:${i + 1}: ${stripHidden(line).trim().slice(0, 200)}`)
-      })
+  for await (const { full, name } of filesUnder(root, rel)) {
+    if (hits.length >= 200) break
+    // Files that hold keys are read one at a time, when you allow it, never swept up by a search.
+    if ((ext && !ext.test(basename(full))) || secretFile(name)) continue
+    const text = await searchable(full)
+    text?.split('\n').forEach((line, i) => {
+      if (hits.length < 200 && re.test(line)) hits.push(`${stripHidden(name)}:${i + 1}: ${stripHidden(line).trim().slice(0, 200)}`)
+    })
+  }
+  return hits.length ? hits.join('\n') + (hits.length >= 200 ? '\n… stopped at 200 matches; narrow the search' : '') : 'No matches.'
+}
+
+// The two searches below are for an engine that would otherwise need a search program of its own.
+// They take what its tools take and answer in its words.
+
+const FOUND = 100
+
+/**
+ * A file pattern as a test on a path with forward slashes: ** for any folders, * and ? within a
+ * name, {a,b} and [abc]. One without a slash is tried on the name alone, whatever folder it is in.
+ */
+export function globTest(pattern: string): (name: string) => boolean {
+  const glob = pattern.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').slice(0, 400)
+  const quoted = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let re = ''
+  let depth = 0
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i]
+    if (c === '*') {
+      const stars = /^\*+/.exec(glob.slice(i))![0].length
+      i += stars - 1
+      if (stars === 1) re += '[^/]*'
+      else if (glob[i + 1] === '/') (re += '(?:[^/]*/)*'), i++
+      else re += '.*'
+    } else if (c === '?') re += '[^/]'
+    else if (c === '[' && glob.indexOf(']', i + 2) > 0) {
+      const end = glob.indexOf(']', i + 2)
+      const set = glob.slice(i + 1, end)
+      re += `[${/^[!^]/.test(set) ? '^' : ''}${set.replace(/^[!^]/, '').replace(/[[\]\\^]/g, '\\$&')}]`
+      i = end
+    } else if (c === '{') (re += '(?:'), depth++
+    else if (c === '}' && depth) (re += ')'), depth--
+    else if (c === ',' && depth) re += '|'
+    else re += quoted(c)
+  }
+  let test: RegExp
+  try {
+    // Windows reads names without minding capitals.
+    test = new RegExp(`^${re}$`, 'i')
+  } catch {
+    throw new Error(`${stripHidden(pattern)} isn't a file pattern that can be used.`)
+  }
+  return glob.includes('/') ? (name) => test.test(name) : (name) => test.test(name.slice(name.lastIndexOf('/') + 1))
+}
+
+const cut = (n: number): string => `\n\n(Results are truncated: showing first ${n} results. Consider using a more specific path or pattern.)`
+const upTo = (limit: unknown): number => Math.min(1000, Math.max(1, Math.floor(Number(limit)) || FOUND))
+
+/** The files whose names fit a pattern. */
+export async function findFiles(root: string, o: { pattern: string; path?: string; hidden?: boolean; limit?: unknown }, signal?: AbortSignal): Promise<string> {
+  const fits = globTest(o.pattern)
+  const limit = upTo(o.limit)
+  const start = inside(root, o.path || '.')
+  const found: string[] = []
+  for await (const { full } of filesUnder(root, o.path || '.', o.hidden, signal)) {
+    // A pattern is about what is below the folder it is given with.
+    if ((!o.hidden && basename(full).startsWith('.')) || !fits(relative(start, full).split(sep).join('/') || basename(full))) continue
+    if (found.length === limit) return found.join('\n') + cut(limit)
+    found.push(named(full))
+  }
+  return found.join('\n') || 'No files found'
+}
+
+/** The lines that fit a pattern, by file. Files that hold keys are left out, unless it is one you let it read. */
+export async function findLines(root: string, o: { pattern: string; path?: string; include?: string; literal?: boolean; caseSensitive?: boolean; limit?: unknown }, signal?: AbortSignal): Promise<string> {
+  // Search programs take their switches at the front of a pattern; here they go beside it.
+  const [, switches = '', rest] = /^(?:\(\?([ims]+)\))?([\s\S]*)$/.exec(o.pattern)!
+  let re: RegExp
+  try {
+    re = new RegExp(o.literal ? o.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : rest, o.caseSensitive === false || (!o.literal && switches.includes('i')) ? 'i' : '')
+  } catch (err) {
+    throw new Error(`Invalid regex pattern: ${(err as Error).message}`)
+  }
+  const fits = o.include ? globTest(o.include) : () => true
+  const limit = upTo(o.limit)
+  const start = inside(root, o.path || '.')
+  const lines: string[] = []
+  let found = 0
+  for await (const { full, name, named: asked } of filesUnder(root, o.path || '.', false, signal)) {
+    if (!asked && (secretFile(name) || !fits(relative(start, full).split(sep).join('/')))) continue
+    const text = await searchable(full)
+    let first = true
+    for (const [i, line] of (text ?? '').split('\n').entries()) {
+      const at = line.search(re)
+      if (at < 0) continue
+      if (found === limit) return [`Found ${found} matches`, ...lines].join('\n') + cut(limit)
+      if (first) lines.push(...(found ? [''] : []), `${named(full)}:`)
+      first = false
+      found++
+      // A long line is shown around what was found in it.
+      const from = Math.max(0, line.length > 500 ? at - 100 : 0)
+      lines.push(`  Line ${i + 1}: ${stripHidden(line.slice(from, from + 500)).trimEnd()}`)
     }
   }
-  await walk(inside(root, rel))
-  return hits.length ? hits.join('\n') + (hits.length >= 200 ? '\n… stopped at 200 matches; narrow the search' : '') : 'No matches.'
+  return found ? [`Found ${found} matches`, ...lines].join('\n') : 'No matches found'
 }
 
 // ——— Snapshots ———

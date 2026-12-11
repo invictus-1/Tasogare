@@ -57,12 +57,13 @@ export function systemPrompt(folder: string, instructions: { file: string; text:
 }
 
 /**
- * The rules an engine works under, after its own (Claude Code has a prompt and tools of its own,
- * so only what is different here is said).
+ * The rules an engine works under, after its own (Claude Code and OpenCode have a prompt and tools
+ * of their own, so only what is different here is said), and anything one of them has to know besides.
  */
-export function enginePrompt(folder: string, instructions: { file: string; text: string } | null): string {
+export function enginePrompt(folder: string, instructions: { file: string; text: string } | null, more: string[] = []): string {
   return [
     `You are working in the user's project folder "${basename(folder)}" on Windows, inside an app called Tasogare. Your file tools reach that folder and nothing outside it, and commands run there in PowerShell.`,
+    ...more,
     "Tasogare checks every call you make. Edits and commands may wait for the user to approve them; if they decline, take their reason into account and adjust, and don't try the same thing another way. Edits can be undone by the user, what a command does can't, so change files with the edit tools rather than with commands. To delete a file use delete_file, which can be undone too.",
     'Ask with ask_user when a request is ambiguous or a step could surprise them. For work of three steps or more, keep a task list with update_tasks so the user can follow along.',
     'When you finish, say briefly what you changed and how you checked it, and anything left to do.',

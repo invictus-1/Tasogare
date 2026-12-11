@@ -19,8 +19,10 @@ import { TAR } from './winTools'
 // OpenCode, which speaks its API and keeps its conversations on disk, and a made-up model in both
 // wire formats, which does what is written in the message ("CALLS [...]"). With TWILIGHT_OPENCODE
 // set to a real opencode.exe, the same checks run on that too, still with the made-up model.
+// Sessions that code have checks of their own (openCoderChecks.ts), with the same stand-ins: for
+// those this one loads Tasogare's plugin and uses tools of its own as the plugin lets it.
 
-const FAKE_OPENCODE = String.raw`
+export const FAKE_OPENCODE = String.raw`
 const fs = require('fs'), path = require('path'), http = require('http'), { randomUUID } = require('crypto')
 const home = process.env.FAKE_OPENCODE_HOME
 const read = (name, or) => { try { return JSON.parse(fs.readFileSync(path.join(home, name), 'utf8')) } catch { return or } }
@@ -38,30 +40,76 @@ const load = (id) => { try { return JSON.parse(fs.readFileSync(file(id), 'utf8')
 const keep = (s) => fs.writeFileSync(file(s.id), JSON.stringify(s))
 const listeners = new Set()
 const tell = (type, data) => { for (const l of listeners) l.write('data: ' + JSON.stringify({ id: randomUUID(), type, data }) + '\n\n') }
-const tools = config.mcp?.servers?.story
+const [server, tools] = Object.entries(config.mcp?.servers ?? {})[0] ?? []
 let n = 0
 const mcp = async (method, params) => {
   const res = await fetch(tools.url, { method: 'POST', headers: { 'content-type': 'application/json', ...tools.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method, params }) })
   return (await res.json()).result
 }
-const system = () => [config.agents.story.system, "Today's date is " + randomUUID(), 'Here is some useful information about the environment you are running in:\n<env>\n  Working directory: C:\\Users\\someone\\PC-MARK\n</env>'].join('\n\n')
+const about = () => ["Today's date is " + randomUUID(), 'Here is some useful information about the environment you are running in:\n<env>\n  Working directory: C:\\Users\\someone\\PC-MARK\n</env>'].join('\n\n')
 let stop = null
+
+// ——— For a session that codes: the plugin, and tools as OpenCode has them ———
+const hooks = {}, hook = (name, f) => (hooks[name] ??= []).push(f)
+const put = (name, change) => ({ name, description: name, inputSchema: { type: 'object', properties: {} }, asks: 'edit', execute: async (i) => { change(i); return { output: 'ok', content: 'Edited ' + i.path } } })
+const own = config.plugins ? Object.fromEntries([
+  { name: 'read', description: 'read', inputSchema: { type: 'object', properties: {} }, asks: 'read', execute: async (i) => ({ output: {}, content: fs.readFileSync(i.path, 'utf8') }) },
+  put('edit', (i) => fs.writeFileSync(i.path, fs.readFileSync(i.path, 'utf8').split(i.oldString).join(i.newString))),
+  put('write', (i) => { fs.mkdirSync(path.dirname(i.path), { recursive: true }); fs.writeFileSync(i.path, i.content) }),
+  { name: 'webfetch', description: 'webfetch', inputSchema: { type: 'object', properties: {} }, asks: 'webfetch', execute: async (i) => ({ output: {}, content: 'A page at ' + i.url }) },
+  ...['shell', 'glob', 'grep'].map((name) => ({ name, description: name, inputSchema: { type: 'object', properties: {} }, asks: name, execute: async () => ({ output: {}, content: 'NOT-HERE' }) })),
+  { name: 'worktree', description: 'never asked for', inputSchema: {}, asks: 'worktree', execute: async () => ({ output: {}, content: '' }) }
+].map((t) => [t.name, t])) : null
+const waiting = new Map()
+// A tool the plugin has taken over asks for nothing.
+const leave = (s, id, action) => new Promise((done) => { const at = 'per_' + randomUUID(); waiting.set(at, done); tell('permission.asked', { id: at, sessionID: s.id, action, resources: ['x'], source: { type: 'tool', messageID: 'm', id } }) })
+const loaded = (async () => {
+  for (const p of mode.noPlugin ? [] : config.plugins ?? []) {
+    const main = path.join(p.package, JSON.parse(fs.readFileSync(path.join(p.package, 'package.json'), 'utf8')).main)
+    const plugin = (await import(require('url').pathToFileURL(main).href)).default
+    await plugin.setup({
+      options: p.options,
+      tool: { hook: async (name, f) => hook(name, f), transform: async (f) => f({ update: (name, change) => { const t = own[name], was = t.execute; change(t); if (t.execute !== was) t.asks = null } }) },
+      session: { hook: async (name, f) => hook(name, f) },
+      shell: { hook: async (name, f) => hook(name, f) }
+    })
+  }
+})()
+async function useOwn(s, m, c) {
+  const e = { tool: c.name, id: c.id, sessionID: s.id, input: c.input }
+  let after
+  try {
+    for (const f of hooks['execute.before'] ?? []) await f(e)
+    const t = own[c.name]
+    if (!t) throw new Error('No such tool')
+    if (t.asks) { const r = await leave(s, c.id, t.asks); if (r.decision !== 'once') throw new Error(r.message ?? 'Permission denied') }
+    after = { ...e, status: 'completed', result: await t.execute(e.input, { id: c.id, sessionID: s.id }) }
+  } catch (err) { after = { ...e, status: 'error', error: { message: err.message } } }
+  for (const f of hooks['execute.after'] ?? []) await f(after)
+  const said = after.status === 'error' ? 'Error: ' + after.error.message : [after.result.content].flat().map((x) => x.text ?? x).join('\n')
+  m.calls.push({ ...c, result: said })
+  tell(after.status === 'error' ? 'session.tool.failed' : 'session.tool.success', { sessionID: s.id, assistantMessageID: m.id, id: c.id })
+}
 
 async function step(s, provider) {
   const claude = provider.package.endsWith('anthropic')
   const { tools: list } = await mcp('tools/list', {})
-  const offered = [...list.map((t) => ({ ...t, name: 'story_' + t.name })), ...(mode.extraTool ? [{ name: 'shell', description: 'x', inputSchema: {} }] : [])]
+  await loaded
+  const offered = [...Object.values(own ?? {}), ...list.map((t) => ({ ...t, name: server + '_' + t.name })), ...(mode.extraTool ? [{ name: 'shell', description: 'x', inputSchema: {} }] : [])]
+  const e = { system: [config.agents[server].system ?? 'You are an agent. OWN-PROMPT-MARK', about()].map((text) => ({ type: 'text', text })), messages: own ? [{ metadata: { instruction: true }, role: 'user', content: 'NEARBY-NOTES' }] : [], options: {}, tools: Object.fromEntries(offered.map((t) => [t.name, t])) }
+  for (const f of hooks.context ?? []) await f(e)
+  const kept = Object.values(e.tools), system = e.system.map((p) => p.text).join('\n\n')
   const body = { model: mode.otherModel ?? s.model.id, stream: true }
   if (claude) {
-    body.system = [{ type: 'text', text: system(), cache_control: { type: 'ephemeral', ttl: '1h' } }]
-    body.tools = offered.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
-    body.messages = s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: [{ type: 'text', text: m.text }] }] : [
+    body.system = [{ type: 'text', text: system, cache_control: { type: 'ephemeral', ttl: '1h' } }]
+    body.tools = kept.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
+    body.messages = [...e.messages.map(({ metadata, ...m }) => m), ...s.messages].flatMap((m) => !m.type ? [m] : m.type === 'user' ? [{ role: 'user', content: [{ type: 'text', text: m.text }] }] : [
       { role: 'assistant', content: [...(m.text ? [{ type: 'text', text: m.text }] : []), ...m.calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input }))] },
       ...(m.calls.length ? [{ role: 'user', content: m.calls.map((c) => ({ type: 'tool_result', tool_use_id: c.id, content: c.result })) }] : [])])
     if (s.model.variant) body.output_config = { effort: provider.models[s.model.id].variants.find((v) => v.id === s.model.variant).settings.effort }
   } else {
-    body.tools = offered.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }))
-    body.messages = [{ role: 'system', content: system() }, ...s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: m.text }] : [
+    body.tools = kept.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }))
+    body.messages = [{ role: 'system', content: system }, ...e.messages.map(({ metadata, ...m }) => m), ...s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: m.text }] : [
       { role: 'assistant', content: m.text || null, ...(m.calls.length ? { tool_calls: m.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input) } })) } : {}) },
       ...m.calls.map((c) => ({ role: 'tool', tool_call_id: c.id, content: c.result }))])]
   }
@@ -115,14 +163,15 @@ async function step(s, provider) {
   }
   if (finish === 'refusal') throw new Error('The provider blocked this.')
   s.messages.push(m)
-  for (const c of Object.values(open)) await use(s, m, { id: c.id, name: c.name, input: JSON.parse(c.args) })
+  await Promise.all(Object.values(open).map((c) => use(s, m, { id: c.id, name: c.name, input: JSON.parse(c.args) })))
   keep(s)
   tell('session.step.ended', { sessionID: s.id, assistantMessageID: m.id, finish, cost: 0, tokens })
   return m.calls.length > 0
 }
 async function use(s, m, c) {
   tell('session.tool.called', { sessionID: s.id, assistantMessageID: m.id, id: c.id, input: c.input })
-  const r = await mcp('tools/call', { name: c.name.replace('story_', ''), arguments: c.input, _meta: { progressToken: 1 } })
+  if (own && !c.name.startsWith(server + '_')) return useOwn(s, m, c)
+  const r = await mcp('tools/call', { name: c.name.replace(server + '_', ''), arguments: c.input, _meta: { progressToken: 1 } })
   m.calls.push({ ...c, result: r.content[0].text })
   tell(r.isError ? 'session.tool.failed' : 'session.tool.success', { sessionID: s.id, assistantMessageID: m.id, id: c.id })
 }
@@ -131,9 +180,9 @@ async function byClaude(s, text) {
   const m = { id: 'msg_' + randomUUID(), type: 'assistant', text: 'By way of Claude Code.', calls: [] }
   tell('session.step.started', { sessionID: s.id, assistantMessageID: m.id })
   for (const [name, input] of JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(text)?.[1] ?? '[]')) {
-    const id = 'toolu_' + randomUUID()
-    tell('session.tool.input.started', { sessionID: s.id, assistantMessageID: m.id, id, name: 'story_' + name })
-    await use(s, m, { id, name: 'story_' + name, input })
+    const id = 'toolu_' + randomUUID(), full = own?.[name] ? name : server + '_' + name
+    tell('session.tool.input.started', { sessionID: s.id, assistantMessageID: m.id, id, name: full })
+    await use(s, m, { id, name: full, input })
   }
   tell('session.text.started', { sessionID: s.id, assistantMessageID: m.id })
   tell('session.text.delta', { sessionID: s.id, assistantMessageID: m.id, delta: m.text })
@@ -145,6 +194,7 @@ async function run(s, text) {
   stop = new AbortController()
   try {
     if (mode.die) process.exit(3)
+    await loaded
     await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } })
     if (s.model.providerID === 'claude-agent') await byClaude(s, text)
     else while (await step(s, config.providers[s.model.providerID]));
@@ -154,7 +204,7 @@ async function run(s, text) {
     else tell('session.execution.failed', { sessionID: s.id, error: { message: e.message } })
   }
 }
-const server = http.createServer((req, res) => {
+const web = http.createServer((req, res) => {
   let text = ''
   req.on('data', (c) => (text += c)).on('end', () => {
     const reply = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(data === undefined ? '' : JSON.stringify(data)) }
@@ -168,6 +218,7 @@ const server = http.createServer((req, res) => {
     if (!s) return reply(404, { message: 'Session not found' })
     if (req.method === 'DELETE') { fs.unlinkSync(file(id)); return reply(204) }
     if (!act) return reply(200, { data: s })
+    if (act === 'permission') { const at = url.pathname.split('/')[5]; waiting.get(at)?.(body); return reply(waiting.delete(at) ? 204 : 404) }
     if (act === 'model') { s.model = body.model; keep(s); return reply(204) }
     if (act === 'interrupt') { stop?.abort(); return reply(200, { data: { interrupted: true } }) }
     if (act === 'fork') { const f = { ...s, id: 'ses_' + randomUUID(), messages: s.messages.slice(0, s.messages.findIndex((m) => m.id === body.before)) }; keep(f); return reply(200, { data: { id: f.id } }) }
@@ -183,20 +234,20 @@ const server = http.createServer((req, res) => {
     void run(s, body.text)
   })
 })
-server.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ url: 'http://127.0.0.1:' + server.address().port })))
+web.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ url: 'http://127.0.0.1:' + web.address().port })))
 process.stdin.resume().on('end', () => process.exit(0))
 `
 
 const KEY = 'dummy-lamp-key'
 const SCENE = 'Rowan counted the wicks.\n\n"Nine," Wren said, \\ and the 灯台 was lit.'
 
-interface Asked {
+export interface Asked {
   headers: Record<string, string | string[] | undefined>
   body: { model: string; system?: { text: string }[]; messages: { role: string; content: unknown }[]; tools?: { name?: string; function?: { name: string } }[]; output_config?: { effort?: string } }
   /** Everything the cache goes by, without the marks that say where it is kept. */
   text: string
 }
-interface Model {
+export interface Model {
   at: string
   asked: Asked[]
   mode: { status?: number; refuse?: boolean; slow?: boolean }
@@ -204,7 +255,7 @@ interface Model {
 }
 
 /** The made-up model, at an address like a provider's. */
-async function madeUpModel(): Promise<Model> {
+export async function madeUpModel(): Promise<Model> {
   const asked: Asked[] = []
   const mode: Model['mode'] = {}
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -215,7 +266,7 @@ async function madeUpModel(): Promise<Model> {
         res.on('error', () => {})
         if (req.method === 'GET') {
           res.writeHead(200, { 'content-type': 'application/json' })
-          return res.end(JSON.stringify({ data: [{ id: 'claude-opus-5-5', display_name: 'Opus 5.5', type: 'model' }, { id: 'lamp-1' }, { id: 'lamp-small', context_length: 12_000 }], has_more: false }))
+          return res.end(JSON.stringify({ data: [{ id: 'claude-opus-5-5', display_name: 'Opus 5.5', type: 'model' }, { id: 'lamp-1' }, { id: 'gpt-9-lamp' }, { id: 'lamp-small', context_length: 12_000 }], has_more: false }))
         }
         const body = JSON.parse(text) as Asked['body']
         const bare = JSON.stringify([body.tools, body.system, body.messages]).replace(/,?"cache_control":\{[^}]*\}/g, '')
@@ -235,31 +286,45 @@ async function madeUpModel(): Promise<Model> {
         // What you last wrote, and how many of its calls have been answered since.
         const parts = body.messages.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type: string; text?: string }[]).map((p) => ({ role: p.type === 'tool_result' ? 'tool' : m.role, text: p.text ?? '' })) : [{ role: m.role, text: String(m.content ?? '') }]))
         const last = parts.map((p) => p.role).lastIndexOf('user')
-        const list = JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(parts[last].text)?.[1] ?? '[]') as [string, object][]
-        const next = list[parts.slice(last).filter((p) => p.role === 'tool').length]
+        // Each is one call, or a list of them to make at once.
+        const list = (JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(parts[last].text)?.[1] ?? '[]') as ([string, object] | [string, object][])[]).map((c) => (Array.isArray(c[0]) ? c : [c]) as [string, object][])
+        let answered = parts.slice(last).filter((p) => p.role === 'tool').length
+        while (list.length && answered >= list[0].length) answered -= list.shift()!.length
+        const now = list[0] ?? []
+        const next = now[0]
+        const offered = (body.tools ?? []).map((t) => t.function?.name ?? t.name)
+        const full = (name: string): string => (offered.includes(`story_${name}`) ? `story_${name}` : name)
         res.writeHead(200, { 'content-type': 'text/event-stream' })
         const say = (o: object): void => void res.write(`${claude ? `event: ${(o as { type: string }).type}\n` : ''}data: ${JSON.stringify(o)}\n\n`)
         const id = `${claude ? 'toolu' : 'call'}_${asked.length}`
         const whole = next ? JSON.stringify(next[1]) : /structured summary in the requested format/.test(parts[last].text) ? '## Objective\n\nKeep the lamp lit. SUMMARY-MARK' : 'Done: the lamp is lit.'
         const cuts = Array.from({ length: Math.ceil(whole.length / 9) }, (_, i) => whole.slice(i * 9, i * 9 + 9))
+        // All but the first, which is written out in pieces below.
+        const others = now.slice(1).map(([name, input], i) => ({ index: i + 1, id: `${id}_${i + 1}`, name: full(name), args: JSON.stringify(input) }))
         if (claude) {
           say({ type: 'message_start', message: { id: `msg_${asked.length}`, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 3, cache_read_input_tokens: read, cache_creation_input_tokens: rest, output_tokens: 1 } } })
-          say({ type: 'content_block_start', index: 0, content_block: next ? { type: 'tool_use', id, name: `story_${next[0]}`, input: {} } : { type: 'text', text: '' } })
+          say({ type: 'content_block_start', index: 0, content_block: next ? { type: 'tool_use', id, name: full(next[0]), input: {} } : { type: 'text', text: '' } })
           for (const c of cuts) {
             say({ type: 'content_block_delta', index: 0, delta: next ? { type: 'input_json_delta', partial_json: c } : { type: 'text_delta', text: c } })
             if (mode.slow) await wait(80)
           }
           say({ type: 'content_block_stop', index: 0 })
+          for (const o of others) {
+            say({ type: 'content_block_start', index: o.index, content_block: { type: 'tool_use', id: o.id, name: o.name, input: {} } })
+            say({ type: 'content_block_delta', index: o.index, delta: { type: 'input_json_delta', partial_json: o.args } })
+            say({ type: 'content_block_stop', index: o.index })
+          }
           say({ type: 'message_delta', delta: { stop_reason: mode.refuse ? 'refusal' : next ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 40 } })
           say({ type: 'message_stop' })
           return res.end()
         }
         const chunk = (delta: object, finish: string | null = null): void => say({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
-        if (next) chunk({ role: 'assistant', tool_calls: [{ index: 0, id, type: 'function', function: { name: `story_${next[0]}`, arguments: '' } }] })
+        if (next) chunk({ role: 'assistant', tool_calls: [{ index: 0, id, type: 'function', function: { name: full(next[0]), arguments: '' } }] })
         for (const c of cuts) {
           chunk(next ? { tool_calls: [{ index: 0, function: { arguments: c } }] } : { role: 'assistant', content: c })
           if (mode.slow) await wait(80)
         }
+        for (const o of others) chunk({ tool_calls: [{ index: o.index, id: o.id, type: 'function', function: { name: o.name, arguments: o.args } }] })
         chunk({}, next ? 'tool_calls' : 'stop')
         say({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [], usage: { prompt_tokens: read + rest, completion_tokens: 40, total_tokens: read + rest + 40, prompt_tokens_details: { cached_tokens: read } } })
         return res.end('data: [DONE]\n\n')
@@ -278,8 +343,8 @@ async function madeUpModel(): Promise<Model> {
   }
 }
 
-const namesOf = (a: Asked): string[] => (a.body.tools ?? []).map((t) => t.function?.name ?? t.name ?? '')
-const systemOf = (a: Asked): string => (a.body.system ? a.body.system.map((s) => s.text).join('\n') : a.body.messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n'))
+export const namesOf = (a: Asked): string[] => (a.body.tools ?? []).map((t) => t.function?.name ?? t.name ?? '')
+export const systemOf = (a: Asked): string => (a.body.system ? a.body.system.map((s) => s.text).join('\n') : a.body.messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n'))
 const scenes = (v: CodeSessionView): Extract<CodeEntry, { kind: 'scene' }>[] => v.entries.filter((e): e is Extract<CodeEntry, { kind: 'scene' }> => e.kind === 'scene')
 const calls = (words: string, list: [string, object][]): string => `${words} CALLS ${JSON.stringify(list)}`
 
@@ -422,7 +487,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
     await publish('2.5.1')
     await press('Get OpenCode', '.story-opencode')
     await until(() => !openCodeState().busy && (!!openCodeState().installed || !/checksum/.test(openCodeState().problem ?? 'checksum')), 'the first copy')
-    check('opencode: a good one shows it works with a made-up model, then is used', openCodeState().installed === '2.5.1' && (await starts()).length === 1 && model.asked.length === 0 && (await ui(`/OpenCode 2\\.5\\.1/.test(document.querySelector('.story-opencode')?.textContent ?? '')`)), openCodeState())
+    check('opencode: a good one shows it works with a made-up model, then is used', openCodeState().installed === '2.5.1' && (await starts()).length === 2 && model.asked.length === 0 && (await ui(`/OpenCode 2\\.5\\.1/.test(document.querySelector('.story-opencode')?.textContent ?? '')`)), openCodeState())
     await publish('2.6.0')
     await mode({ version: '2.6.0', extraTool: true })
     await installOpenCode()
@@ -619,9 +684,10 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
     const copies = (): number => readdirSync(join(env(start, 'XDG_DATA_HOME'), 'fake')).length
     const had = copies()
     for (const s of mine) await code.deleteSession(s)
-    // What is left is from the tests each new copy went through.
-    await until(() => copies() <= 3, "OpenCode's copies to go").catch(() => {})
-    check("opencode: deleting a story deletes OpenCode's copies of it", had > 6 && copies() <= 3, { had, left: copies() })
+    // What is left is from the tests each new copy went through: two each, or the one it failed.
+    const tests = 5
+    await until(() => copies() <= tests, "OpenCode's copies to go").catch(() => {})
+    check("opencode: deleting a story deletes OpenCode's copies of it", had > tests + 3 && copies() <= tests, { had, left: copies() })
   } finally {
     for (const s of mine) if (code.listSessions().some((x) => x.id === s)) await code.deleteSession(s)
     useTestOpenCode(null)

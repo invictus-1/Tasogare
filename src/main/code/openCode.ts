@@ -1,11 +1,11 @@
 import { app } from 'electron'
 import { spawn } from 'node:child_process'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { costOf } from '@shared/pricing'
 import type { StoryModel } from '@shared/story'
 import type { ModelInfo, ProviderConfig } from '@shared/types'
@@ -13,7 +13,9 @@ import { ANTHROPIC_DEFAULT_URL } from '../providers/anthropic'
 import { isLocal, patientFetch } from '../providers/openai'
 import { engineEnv, findClaudeCode, LostConversation, type StoryTurn } from './claudeCode'
 import type { ToolDef } from './llm'
+import plugin from './openCodePlugin.js?raw'
 import { commandEnv } from './workspace'
+import { POWERSHELL } from '../winTools'
 
 // Runs Story mode on OpenCode, the other engine beside Claude Code (claudeCode.ts). It works with
 // any provider set up in Tasogare, the models on this PC among them, or with a Claude plan through
@@ -28,22 +30,45 @@ import { commandEnv } from './workspace'
 // takes: the story tools on one side of it, the model on the other. So your API key never gets to
 // OpenCode, a request with anything in it that doesn't belong is stopped before it leaves, and a
 // scene can be read here as it is written (OpenCode itself tells of a call only once it is whole).
+//
+// A session that codes (coder.ts) has OpenCode's own instructions and tools instead, and stays in
+// the same empty folder: the project's is never its own, so it finds no settings, plugins or notes
+// there, and runs no git in it. Each call comes to Tasogare first, through a plugin of ours
+// (openCodePlugin.js), and goes back with the exact path it may use. Commands and searches are run
+// here, so it starts no program either. Its permissions are set to ask about everything else, and
+// the answer is yes only for a call that has been through the plugin.
 
-const SERVER = 'story'
-const AGENT = 'story'
 const PROVIDER = 'tasogare'
 export const CLAUDE_AGENT = 'claude-agent'
-const named = (tool: string): string => `${SERVER}_${tool}`
-const plain = (tool: string): string => (tool.startsWith(`${SERVER}_`) ? tool.slice(SERVER.length + 1) : tool)
+/** What Tasogare's tools and the agent are called in a conversation. */
+const called = (turn: Pick<OpenTurn, 'coding'>): string => (turn.coding ? 'tasogare' : 'story')
+const named = (turn: Pick<OpenTurn, 'coding'>, tool: string): string => `${called(turn)}_${tool}`
+const plain = (tool: string): string => tool.replace(/^(story|tasogare)_/, '')
+/** OpenCode's own tools that Tasogare runs in its place. */
+const RUN_HERE = ['shell', 'glob', 'grep']
+/** What it may ask leave for, with a call that has been checked. */
+const MAY_ASK = ['read', 'edit', 'webfetch', 'external_directory']
+// Looked at again wherever a page sends it on to; the first address is checked in coder.ts.
+const LOCAL = ['localhost', '*.localhost', '*.local', '0.*', '10.*', '127.*', '169.254.*', '192.168.*', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`), '[*'].flatMap((host) => [`http*://${host}`, `http*://${host}/*`, `http*://${host}:*`])
+const SHELL_TOOL =
+  "Runs a command in Windows PowerShell 5.1 and returns its output. Every command begins in the project folder; to work in a folder below it, change to it inside the command. `workdir` and `background` can't be used: nothing is left running. A command is stopped after 2 minutes unless `timeout` (in milliseconds, 600000 at most) gives it longer. Prefer the dedicated tools for reading, searching and changing files."
 
 /** What the story is written with: a provider's model, or Claude through OpenCode's own method. */
 export type OpenSource =
   | { kind: 'provider'; config: ProviderConfig; apiKey?: string; model: string; info?: ModelInfo }
   | { kind: 'claude'; model: string; models: StoryModel[]; accountFolder: string | null; plan: string | null }
 
-export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'effort' | 'resume' | 'tools' | 'call' | 'signal' | 'on'> {
+export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'effort' | 'resume' | 'tools' | 'call' | 'coding' | 'signal' | 'on'> {
   source: OpenSource
 }
+
+/**
+ * What OpenCode is told a provider's model is called. It gives models named gpt-5 and up a patch
+ * tool in place of edit and write; Tasogare shows you an edit before it is made, which it can only
+ * work out for the other two, so a coding session has the name spelled another way on OpenCode's
+ * side of the door.
+ */
+const wired = (turn: Pick<OpenTurn, 'coding' | 'source'>): string => (turn.coding && turn.source.kind === 'provider' ? turn.source.model.replace(/gpt-/gi, 'gpt_') : turn.source.model)
 
 // ——— The program ———
 
@@ -95,6 +120,7 @@ export function openCodeEnv(configFile: string, password: string, claude: { acco
     OPENCODE_PASSWORD: password,
     OPENCODE_CONFIG: configFile,
     OPENCODE_CONFIG_PROJECT_DISABLE: '1',
+    OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_CLAUDE_CODE: '1',
     OPENCODE_DISABLE_MODELS_FETCH: '1',
     OPENCODE_FILEWATCHER_DISABLE: '1'
@@ -111,9 +137,24 @@ export function openCodeEnv(configFile: string, password: string, claude: { acco
  */
 export const settingsText = (config: object): string => JSON.stringify(config).replace(/"(?:[^"\\]|\\.)*"/g, (value) => value.replace(/\{/g, '\\u007b'))
 
-function settings(turn: OpenTurn, door: Door): object {
-  const { source } = turn
+/**
+ * A long result, which OpenCode keeps whole in a file of its own and has the model read there. Only
+ * those: their names are made up by OpenCode and can't be guessed.
+ */
+export function keptResult(path: string): string | null {
+  try {
+    const full = realpathSync.native(path)
+    return dirname(full).toLowerCase() === realpathSync.native(join(root(), 'home', 'data', 'opencode', 'tool-output')).toLowerCase() && /^tool_\w{16,64}$/.test(basename(full)) ? full : null
+  } catch {
+    return null
+  }
+}
+
+function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
+  const { source, coding } = turn
   const provider = source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER
+  const server = called(turn)
+  const own = turn.tools.map((t) => named(turn, t.name))
   return {
     update: 'disable',
     warming: false,
@@ -121,22 +162,32 @@ function settings(turn: OpenTurn, door: Door): object {
     formatter: false,
     // A summary written ahead of time costs tokens whether or not it is used.
     compaction: { auto: true, background: false },
-    default_agent: AGENT,
-    model: `${provider}/${source.model}`,
-    providers: { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door) },
+    default_agent: server,
+    model: `${provider}/${wired(turn)}`,
+    providers: { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door, wired(turn)) },
     // Said twice, as what an agent may use and as what nothing may.
     permissions: [
       { action: '*', resource: '*', effect: 'deny' },
-      { action: named('*'), resource: '*', effect: 'allow' }
+      { action: named(turn, '*'), resource: '*', effect: 'allow' },
+      ...(coding ? [...MAY_ASK, ...RUN_HERE].map((action) => ({ action, resource: '*', effect: 'ask' })) : []),
+      ...(coding ? LOCAL.map((resource) => ({ action: 'webfetch', resource, effect: 'deny' })) : [])
     ],
     policies: [
       { action: 'provider.use', resource: '*', effect: 'deny' },
       { action: 'provider.use', resource: provider, effect: 'allow' },
       { action: 'tool.use', resource: '*', effect: 'deny' },
-      { action: 'tool.use', resource: `${named('*')}:*`, effect: 'allow' }
+      { action: 'tool.use', resource: `${named(turn, '*')}:*`, effect: 'allow' },
+      ...(coding ? [...coding.builtin, 'external_directory'].map((tool) => ({ action: 'tool.use', resource: `${tool}:*`, effect: 'allow' })) : [])
     ],
-    agents: { [AGENT]: { mode: 'primary', description: 'Writes a story', system: turn.system } },
-    mcp: { servers: { [SERVER]: { type: 'remote', url: `${door.url}/tools`, oauth: false, codemode: false, protocol: 'legacy', headers: { Authorization: `Bearer ${door.toolsKey}` } } } }
+    agents: { [server]: coding ? { mode: 'primary', description: 'Works in a project' } : { mode: 'primary', description: 'Writes a story', system: turn.system } },
+    ...(coding
+      ? {
+          websearch: false,
+          shell: POWERSHELL,
+          plugins: [{ package: pluginFolder, options: { url: `${door.url}/coding`, key: door.codingKey, rules: turn.system, tools: [...coding.builtin, ...own], own, runs: RUN_HERE, shell: SHELL_TOOL } }]
+        }
+      : {}),
+    mcp: { servers: { [server]: { type: 'remote', url: `${door.url}/tools`, oauth: false, codemode: false, protocol: 'legacy', headers: { Authorization: `Bearer ${door.toolsKey}` } } } }
   }
 }
 
@@ -153,7 +204,7 @@ function claudeProvider(source: Extract<OpenSource, { kind: 'claude' }>): object
 
 const isOpenRouter = (config: ProviderConfig): boolean => /openrouter\.ai/i.test(config.baseUrl ?? '')
 
-function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'provider' }>, door: Door): object {
+function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'provider' }>, door: Door, id: string): object {
   const claude = config.kind === 'anthropic'
   const context = info?.contextWindow
   return {
@@ -169,7 +220,7 @@ function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'prov
       ...(claude ? { cache: { ttl: '1h' } } : {})
     },
     models: {
-      [model]: {
+      [id]: {
         name: info?.name ?? model,
         ...(context ? { limit: { context, output: Math.min(info.options?.maxOutput ?? 32_000, Math.floor(context / 2)) } } : {}),
         ...(claude
@@ -193,6 +244,9 @@ interface Door {
   url: string
   toolsKey: string
   modelKey: string
+  codingKey: string
+  /** Whether a call of OpenCode's own tools has been checked and may run. */
+  passed(id: string): boolean
   /** What the model's service last said when it refused; it says more than OpenCode's version of it. */
   failure(): string | null
   /** What the service itself says this turn cost, when it does. */
@@ -255,6 +309,8 @@ const json = (res: ServerResponse, status: number, body?: object): void => {
 async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Promise<Door> {
   const toolsKey = secret()
   const modelKey = secret()
+  const codingKey = secret()
+  const passed = new Set<string>()
   const state = { failure: null as string | null, failures: 0, spent: null as number | null }
   let turnOfCalls: Promise<unknown> = Promise.resolve()
 
@@ -262,7 +318,7 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
     const m = JSON.parse(await bodyOf(req)) as { id?: string | number; method?: string; params?: Record<string, unknown> }
     if (m.id === undefined) return json(res, 202)
     const reply = (result: object): void => json(res, 200, { jsonrpc: '2.0', id: m.id, result })
-    if (m.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: SERVER, version: '1.0.0' } })
+    if (m.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: called(turn), version: '1.0.0' } })
     if (m.method === 'ping') return reply({})
     if (m.method === 'tools/list') return reply({ tools: turn.tools.map((t: ToolDef & { readOnly?: boolean }) => ({ name: t.name, description: t.description, inputSchema: t.input_schema, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: false, openWorldHint: false } })) })
     if (m.method !== 'tools/call') return json(res, 200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Not supported' } })
@@ -276,15 +332,33 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
     reply({ content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) })
   }
 
+  /** The plugin's side of it: a call before it runs, one to run here, and what came of one. */
+  const coding = async (what: string, req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const x = JSON.parse(await bodyOf(req)) as { tool?: string; id: string; session?: string; input?: unknown; result?: { content?: unknown }; error?: string }
+    const id = String(x.id)
+    if (what === 'call') {
+      passed.delete(id)
+      const out = await turn.coding!.gate({ id, name: String(x.tool), input: (x.input ?? {}) as Record<string, unknown>, helper: false, session: String(x.session) })
+      if ('input' in out) passed.add(id)
+      return json(res, 200, out)
+    }
+    if (what === 'run') return json(res, 200, passed.delete(id) && turn.coding!.run ? await turn.coding!.run(id) : { error: "Tasogare didn't let this run." })
+    const { output, note } = await turn.coding!.ran(id, x.error === undefined ? { response: x.result } : { error: String(x.error) })
+    passed.delete(id)
+    const clean = (output as { content?: unknown } | undefined)?.content
+    const parts = typeof clean === 'string' ? [{ type: 'text', text: clean }] : Array.isArray(clean) ? clean : null
+    json(res, 200, parts ? { content: [...(note ? [{ type: 'text', text: note }] : []), ...parts] } : {})
+  }
+
   const server = createServer((req, res) => {
     const at = (server.address() as AddressInfo).port
     const key = String(req.headers.authorization ?? '').replace(/^Bearer /, '') || String(req.headers['x-api-key'] ?? '')
-    const side = req.url === '/tools' ? 'tools' : /^\/model\/v1\/(messages|chat\/completions)$/.test(req.url ?? '') ? 'model' : null
+    const side = req.url === '/tools' ? 'tools' : /^\/model\/v1\/(messages|chat\/completions)$/.test(req.url ?? '') ? 'model' : turn.coding && /^\/coding\/(call|run|ran)$/.test(req.url ?? '') ? 'coding' : null
     // Only the program it was opened for, which knows the key. A web page could otherwise knock too.
-    if (!side || req.headers.origin || req.headers.host !== `127.0.0.1:${at}` || !same(key, side === 'tools' ? toolsKey : modelKey)) return void json(res, 404)
+    if (!side || req.headers.origin || req.headers.host !== `127.0.0.1:${at}` || !same(key, { tools: toolsKey, model: modelKey, coding: codingKey }[side])) return void json(res, 404)
     if (req.method !== 'POST') return void json(res, 405)
     res.on('error', () => {})
-    void (side === 'tools' ? tools(req, res) : relay(turn, calls, req, res, state, stopped)).catch((err) => {
+    void (side === 'tools' ? tools(req, res) : side === 'coding' ? coding(req.url!.split('/').pop()!, req, res) : relay(turn, calls, req, res, state, stopped)).catch((err) => {
       if (res.headersSent) res.destroy()
       else json(res, 500, { error: { message: String(err) } })
     })
@@ -294,6 +368,8 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     toolsKey,
     modelKey,
+    codingKey,
+    passed: (id) => passed.has(id),
     failure: () => state.failure,
     spent: () => state.spent,
     close: () => {
@@ -308,7 +384,7 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
 // out with the rules as they were written and nothing else. One without them (OpenCode's own, for a
 // summary) keeps its words, less what is about this PC.
 const ABOUT_THE_PC = /\s*Here is some useful information about the environment you are running in:\s*<env>[\s\S]*?<\/env>/g
-const onlyRules = (text: string, rules: string): string => (text.includes(rules) ? rules : text.replace(ABOUT_THE_PC, '') || text)
+const onlyRules = (text: string, rules: string | null): string => (rules && text.includes(rules) ? rules : text.replace(ABOUT_THE_PC, '') || text)
 
 /** OpenCode marks Claude's cache at another company's address for five minutes; a scene takes longer to read. */
 function keepAnHour(value: unknown): void {
@@ -335,17 +411,20 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
     json(res, status, { type: 'error', error: { type: 'invalid_request_error', message } })
   }
   const body = JSON.parse(await bodyOf(req)) as Wired
-  const ours = new Set(turn.tools.map((t) => named(t.name)))
+  const ours = new Set([...turn.tools.map((t) => named(turn, t.name)), ...(turn.coding?.builtin ?? [])])
   const extra = (body.tools ?? []).map((t) => t.function?.name ?? t.name ?? '').filter((name) => !ours.has(name))
   if (extra.length) return refuse(400, `OpenCode offered tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.`)
-  if (body.model !== source.model) return refuse(400, `OpenCode asked for another model (${String(body.model).slice(0, 80)}), so it was stopped.`)
+  if (body.model !== wired(turn)) return refuse(400, `OpenCode asked for another model (${String(body.model).slice(0, 80)}), so it was stopped.`)
   // After a few refusals in a row OpenCode would go on asking for a long time.
   if (state.failures >= 3) return refuse(400, state.failure ?? 'The model did not answer.')
 
-  const rules = turn.system.trim()
+  body.model = source.model
+
+  // A session that codes keeps OpenCode's own instructions before its rules, as the plugin left them.
+  const rules = turn.coding ? null : turn.system.trim()
   if (typeof body.system === 'string') body.system = onlyRules(body.system, rules)
   else if (body.system) {
-    const ruled = body.system.find((part) => part.text?.includes(rules))
+    const ruled = rules && body.system.find((part) => part.text?.includes(rules))
     if (ruled) body.system = [{ ...ruled, text: rules }]
     else for (const part of body.system) if (part.text) part.text = onlyRules(part.text, rules)
   }
@@ -633,12 +712,18 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
   let stop = (): void => {}
   try {
     const file = join(dir, 'opencode.json')
-    await writeFile(file, settingsText(settings(turn, door)))
+    const pluginFolder = join(dir, 'gate')
+    if (turn.coding) {
+      await mkdir(pluginFolder)
+      await writeFile(join(pluginFolder, 'index.js'), plugin)
+      await writeFile(join(pluginFolder, 'package.json'), JSON.stringify({ name: 'tasogare-gate', version: '1.0.0', type: 'module', main: './index.js', exports: { '.': './index.js', './server': './index.js' } }))
+    }
+    await writeFile(file, settingsText(settings(turn, door, pluginFolder)))
     running = await start(program, file, source.kind === 'claude' ? { accountFolder: source.accountFolder } : null)
     const live = running
     if (turn.signal.aborted) return { cost: 0, error: null }
 
-    const model = { providerID: source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER, id: source.model, ...(turn.effort ? { variant: turn.effort } : {}) }
+    const model = { providerID: source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER, id: wired(turn), ...(turn.effort ? { variant: turn.effort } : {}) }
     let session: string
     if (turn.resume) {
       session = turn.resume.session
@@ -651,7 +736,7 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
         if (err instanceof Answered && err.status === 404) throw new LostConversation(err.message)
         throw err
       }
-    } else session = (await live.call<{ data: { id: string } }>('POST', '/api/session', { title: 'Tasogare story', agent: AGENT, model })).data.id
+    } else session = (await live.call<{ data: { id: string } }>('POST', '/api/session', { title: turn.coding ? 'Tasogare' : 'Tasogare story', agent: called(turn), model })).data.id
 
     let cost = 0
     let failed: string | null = null
@@ -664,6 +749,11 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
         if (e.data?.sessionID !== session) return
         const d = e.data as Record<string, never>
         if (e.type === 'session.step.started') on.at(session, d.assistantMessageID)
+        else if (e.type === 'permission.asked') {
+          const yes = !!turn.coding && MAY_ASK.includes(d.action) && door.passed((d.source as { id?: string } | undefined)?.id ?? '')
+          // With a reason the turn goes on; without one OpenCode ends it.
+          void live.call('POST', `/api/session/${session}/permission/${d.id}/reply`, yes ? { decision: 'once' } : { decision: 'reject', message: "Tasogare didn't see this call first, so it was not done." }).catch(() => {})
+        }
         else if (e.type === 'session.text.started') on.text()
         else if (e.type === 'session.text.delta') on.delta(d.delta)
         else if (e.type === 'session.tool.called') {

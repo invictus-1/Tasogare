@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { basename, join } from 'node:path'
 import { SECRET_GLOBS, secretFile, type CodeEntry, type CodePending, type CodeSessionView } from '@shared/code'
 import * as code from './code/agent'
-import { useTestClaudeCode } from './code/claudeCode'
+import { findClaudeCode, useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { kvDelete } from './db'
 import * as providers from './providers'
@@ -27,7 +27,7 @@ type Call = [string, object]
 type Tool = Extract<CodeEntry, { kind: 'tool' }>
 
 /** A model in Claude's wire format that makes the calls written in the last message to it, a step at a time. */
-async function madeUpModel(): Promise<{ at: string; asked: string[]; stop(): void }> {
+export async function madeUpClaude(): Promise<{ at: string; asked: string[]; stop(): void }> {
   const asked: string[] = []
   const server = createServer(async (req, res) => {
     let raw = ''
@@ -127,7 +127,10 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
   }
 
   const before = { key: getSecret('provider:anthropic'), config: process.env.CLAUDE_CONFIG_DIR }
-  const model = await madeUpModel()
+  const model = await madeUpClaude()
+  // The story's stand-in, put back at the end.
+  const standInBefore = useTestClaudeCode(null)
+  check('coding: the suite can only reach a Claude Code it was given', findClaudeCode() === null)
   try {
     // ——— Files that hold keys stay out of a search ———
     const named = ['.env', '.env.local', 'id_rsa', 'server.pem', 'cert.key', '.npmrc', 'credentials.json', 'secrets.yml', '.secrets', 'secret.toml', '.git-credentials']
@@ -395,7 +398,7 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
     model.stop()
     for (const x of mine) await code.deleteSession(x).catch(() => {})
     kvDelete('code.choices')
-    useTestClaudeCode(null)
+    useTestClaudeCode(standInBefore)
     if (before.config) process.env.CLAUDE_CONFIG_DIR = before.config
     else delete process.env.CLAUDE_CONFIG_DIR
     if (before.key) setSecret('provider:anthropic', before.key)

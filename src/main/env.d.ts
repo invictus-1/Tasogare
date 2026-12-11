@@ -1,1 +1,6 @@
 /// <reference types="electron-vite/node" />
+
+declare module '*.js?raw' {
+  const text: string
+  export default text
+}

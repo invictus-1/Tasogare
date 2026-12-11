@@ -2108,6 +2108,10 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 /* In the narrowest windows the choices get a row of their own, clear of the window's buttons, and
    so do the settings under the message box. */
 .code-view { container: story / inline-size; }
+@container story (max-width: 720px) {
+  .code-view:not(.story-view) .chat-head .code-modes button { padding: 0 6px; }
+  .code-view:not(.story-view) .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
+}
 @container story (max-width: 620px) {
   .code-view .chat-head { height: auto; flex-wrap: wrap; gap: 0 var(--space-1); padding: 0 var(--space-2) var(--space-2); }
   .code-view .chat-head .tw-btn-icon { margin: calc((var(--titlebar) - 28px) / 2) 0; }

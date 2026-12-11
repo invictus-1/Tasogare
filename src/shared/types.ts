@@ -821,7 +821,7 @@ export interface TwilightApi {
   /** Undoes the newest change still in place, or every one. */
   undoCode(id: string, all: boolean): Promise<CodeSessionView>
   /** What runs a coding session: Tasogare's own agent or Claude Code, and how Claude Code is paid and set. */
-  setCodeAgent(id: string, patch: { agent?: 'own' | 'claude'; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<CodeSessionView>
+  setCodeAgent(id: string, patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<CodeSessionView>
   setCodeOptions(id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }): Promise<CodeSessionView>
   /** Goes back to just before one of your messages (files put back, conversation cut); returns that message. */
   rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string }>

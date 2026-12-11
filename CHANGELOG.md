@@ -16,6 +16,9 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Claude Code in the Code tab:** choose what does the work beside the message box: Tasogare's own agent, or the Claude Code on your PC, on your plan or an API key. It brings its own tools, searches and helpers, and you can change over in the middle of a session: each is told what the other did.
 - **The same questions, whoever is at work:** every edit and command Claude Code or one of its helpers makes goes through the Code tab's own checks first, in the same Plan, Ask first, Accept edits and Read only modes. It can't read or write outside the project, files that hold keys are kept out of its searches and only read if you say so, and a page whose address you didn't write is shown to you before it is opened. If a check fails or is never answered, the answer is no. Undo and Rewind work as they always have.
 - **A project can't bring its own orders:** hooks and settings a folder holds for Claude Code are never run.
+- **OpenCode in the Code tab:** the third choice for what does the work, with any provider in Settings, a model on this PC, or a Claude plan through OpenCode's own method. Its edits, commands and pages go through the same questions, modes, Undo and Rewind as the others.
+- **OpenCode never opens your project as its own:** it works from an empty folder and reaches yours only through Tasogare, so settings, plugins, hooks and servers a project holds for it are never loaded. Commands and searches are run by Tasogare itself, after you've said yes. If Tasogare's part in it is missing or doesn't answer, it can do nothing.
+- **Pages on your own network stay closed** to Claude Code and OpenCode in the Code tab, so an address in a document can't reach a router or another program on the PC.
 - **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
 
 ## 2.1.6

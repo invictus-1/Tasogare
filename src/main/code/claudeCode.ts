@@ -29,10 +29,12 @@ const SERVER = 'story'
 
 let override: { command: string; args: string[]; env: NodeJS.ProcessEnv } | null = null
 /** The suite's stand-in for Claude Code. */
-export function useTestClaudeCode(with_: typeof override): void {
+export function useTestClaudeCode(with_: typeof override): typeof override {
+  const before = override
   override = with_
   known.clear()
   limits.clear()
+  return before
 }
 
 /**
@@ -41,6 +43,8 @@ export function useTestClaudeCode(with_: typeof override): void {
  */
 export function findClaudeCode(): string | null {
   if (override) return override.command
+  // The suite never reaches the real one, or your sign-in, unless a check names it with a folder of its own.
+  if (process.env.TWILIGHT_E2E) return null
   const folders = (process.env.PATH ?? '').split(';').map((p) => p.trim().replace(/^"|"$/g, '')).filter((p) => isAbsolute(p) && !p.startsWith('\\\\'))
   const npm = process.env.APPDATA ? [join(process.env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin')] : []
   return [...folders, join(homedir(), '.local', 'bin'), ...npm].map((dir) => join(dir, 'claude.exe')).find((file) => existsSync(file)) ?? null
@@ -324,6 +328,8 @@ export interface CodingTurn {
   gate(call: EngineCall): Promise<{ input: Record<string, unknown> } | { refuse: string }>
   /** It ran, or failed. An output that comes back takes the place of its result, with a note beside it. */
   ran(id: string, outcome: { response?: unknown; error?: string }): Promise<{ output?: unknown; note?: string }>
+  /** Does a checked call here, for an engine that leaves it to Tasogare (OpenCode's commands and searches). */
+  run?(id: string): Promise<{ content?: string; code?: number | null; seconds?: number; error?: string }>
 }
 
 // For a session that codes. Commands go to PowerShell, whose ways the checks know, begin in the

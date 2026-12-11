@@ -180,6 +180,14 @@ export function secretFile(rel: string): boolean {
   return tail === '.docker/config.json' || tail === '.kube/config'
 }
 
+/** Whether a web address leads to this PC or the network it is on, rather than out to the web. */
+export function localAddress(url: URL): boolean {
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  // No name with a colon in it is anything but a number, and those are left out whole.
+  if (host.includes(':') || !host.includes('.')) return true
+  return /\.(localhost|local|lan|internal|home\.arpa)$/.test(host) || /^(0|10|127)(\.\d+){3}$|^(192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(\.\d+){2}$/.test(host)
+}
+
 /**
  * The same files as patterns that leave them out of a search, for an engine that searches by
  * itself. They take out a little more than secretFile does (a .env.example), never less.

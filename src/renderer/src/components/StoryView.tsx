@@ -1,13 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CodeEntry, CodeSessionView } from '@shared/code'
-import { sizeLabel } from '@shared/localModels'
-import { usesPlan, type OpenCodeState, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { usesPlan, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { useStore } from '../store'
 import { PendingCard, ToolEntry, UserEntry } from './CodeView'
-import { Accounts, CLAUDE_AGENT, EFFORTS, engineProblem, tokens } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
 import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
@@ -102,72 +101,6 @@ type Way = keyof typeof WAYS
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
 type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0]; why?: string }
 
-/** Tasogare's own copy of OpenCode: getting it, keeping it up to date, and going back. */
-function OpenCodePanel({ state, inUse, onUse, onClose }: { state: OpenCodeState | null; inUse: boolean; onUse: () => void; onClose: () => void }) {
-  const [checked, setChecked] = useState(false)
-  const busy = state?.busy ?? null
-  return (
-    <section
-      className="story-accounts story-opencode"
-      aria-label="OpenCode"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.stopPropagation()
-        onClose()
-      }}
-    >
-      <div className="story-accounts-head">
-        <b>OpenCode{state?.installed ? ` ${state.installed}` : ''}</b>
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
-        </button>
-      </div>
-      <p className="field-note">
-        A second way to run Story mode, with any provider in Settings, the models on this PC, or a Claude plan. It gets the same story tools and nothing else. Tasogare keeps its own copy, apart from any OpenCode you installed yourself.
-      </p>
-      {busy ? (
-        <p className="field-note" role="status">
-          <span className="tw-spin" /> {busy.what === 'test' ? 'Testing it with a made-up model' : `Downloading${busy.total ? `, ${sizeLabel(busy.done)} of ${sizeLabel(busy.total)}` : ''}`}
-        </p>
-      ) : (
-        <div className="story-account-row">
-          {!state?.installed && (
-            <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
-              Get OpenCode
-            </button>
-          )}
-          {state?.installed && !inUse && (
-            <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={onUse}>
-              Use OpenCode
-            </button>
-          )}
-          {state?.installed && state.latest && (
-            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
-              Update to {state.latest}
-            </button>
-          )}
-          {state?.installed && !state.latest && (
-            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().loadOpenCode(true).then(() => setChecked(true))}>
-              Check for updates
-            </button>
-          )}
-          {state?.previous && (
-            <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().goBackOpenCode()}>
-              Use {state.previous} instead
-            </button>
-          )}
-          <span className="field-note">{state?.installed ? (checked && !state.latest ? 'Up to date' : '') : 'About 140 MB from its official releases on GitHub, checked before it is opened.'}</span>
-        </div>
-      )}
-      {state?.problem && !busy && (
-        <p className="field-note story-opencode-problem" role="alert">
-          {state.problem}
-        </p>
-      )}
-    </section>
-  )
-}
-
 const drafts = new Map<string, string>()
 
 export function StoryView() {
@@ -213,15 +146,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [change, setChange] = useState<Change | null>(null)
   const [accounts, setAccounts] = useState(false)
   const [panel, setPanel] = useState(false)
-  const openCode = useCode((s) => s.openCode)
-  useEffect(() => {
-    void useCode.getState().loadOpenCode()
-    // Once a day at most, and only when there is a copy to keep up to date.
-    void (async () => {
-      if ((await window.twilight.openCodeState()).installed) useCode.setState({ openCode: await window.twilight.checkOpenCode() })
-    })().catch(() => {})
-    if (!useStore.getState().models.length) void useStore.getState().refreshModels()
-  }, [])
+  const openCode = useOpenCode(true)
   // Each account has its own sign-in and its own models.
   useEffect(() => {
     if (useCode.getState().engine?.account !== story.account) void useCode.getState().checkEngine()
@@ -252,22 +177,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const models = engine?.models ?? []
   const byOpenCode = story.runner === 'opencode'
   const way: Way = byOpenCode ? 'opencode' : story.billing
-  // What OpenCode can write with: Claude by its own method, then every model shown in Settings.
-  const listed = useStore((s) => s.models).filter((m) => !m.hidden)
-  const providers = useStore((s) => s.providers).filter((p) => p.enabled && listed.some((m) => m.providerId === p.id))
-  const claudeModels = engine?.found ? models : []
-  const chosen = story.open ? `${story.open.provider}::${story.open.model}` : ''
-  const openModel = story.open && story.open.provider !== CLAUDE_AGENT ? listed.find((m) => m.providerId === story.open!.provider && m.id === story.open!.model) : undefined
-  const model = models.find((m) => m.value === (byOpenCode ? story.open?.model : story.model))
-  const effortsOf = byOpenCode && story.open?.provider !== CLAUDE_AGENT ? (openModel?.options?.efforts ?? []) : (model?.efforts ?? [])
+  const openModel = openModelOf(story, useStore((s) => s.models), models)
+  const model = models.find((m) => m.value === story.model)
+  const effortsOf = byOpenCode ? (openModel?.efforts ?? []) : (model?.efforts ?? [])
   const effort = byOpenCode ? (story.open?.effort ?? '') : story.effort
-  const chooseOpen = (value: string): void => {
-    const at = value.indexOf('::')
-    const [provider, id] = [value.slice(0, at), value.slice(at + 2)]
-    const name = provider === CLAUDE_AGENT ? models.find((m) => m.value === id)?.name : listed.find((m) => m.providerId === provider && m.id === id)?.name
-    // Another model may not know this level, so it starts on its own default.
-    choose(name ?? id, { open: { provider, model: id, effort: '' } })
-  }
   const chooseWay = (to: Way): void => {
     setAccounts(false)
     if (to === way) return
@@ -326,30 +239,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           ))}
         </div>
         {byOpenCode ? (
-          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={chosen} onChange={(e) => chooseOpen(e.target.value)}>
-            {!story.open && <option value="">Choose a model</option>}
-            {story.open && !openModel && !(story.open.provider === CLAUDE_AGENT && model) && <option value={chosen}>{story.open.model}</option>}
-            {claudeModels.length > 0 && (
-              <optgroup label="Claude plan, through OpenCode">
-                {claudeModels.map((m) => (
-                  <option key={m.value} value={`${CLAUDE_AGENT}::${m.value}`} title={m.note}>
-                    {m.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {providers.map((p) => (
-              <optgroup key={p.id} label={p.name}>
-                {listed
-                  .filter((m) => m.providerId === p.id)
-                  .map((m) => (
-                    <option key={m.id} value={`${p.id}::${m.id}`}>
-                      {m.name}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
+          <OpenModelSelect engine={story} models={models} disabled={current.running} onChoose={(name, open) => choose(name, { open })} />
         ) : (
           <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
             {!model && <option value={story.model}>{story.model}</option>}
@@ -455,6 +345,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {panel && !current.running && (
           <OpenCodePanel
+            about="A second way to run Story mode, with any provider in Settings, the models on this PC, or a Claude plan. It gets the same story tools and nothing else."
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}

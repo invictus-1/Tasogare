@@ -14,6 +14,7 @@ import { storyWords } from './code/storyTools'
 import { kvGet } from './db'
 import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
+import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 
 // Section 68 of the end-to-end suite (e2e.ts): Story mode, with a stand-in for Claude Code that
@@ -740,6 +741,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— Claude Code for coding (coderChecks.ts) ———
     await coderChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— OpenCode for coding (openCoderChecks.ts) ———
+    await openCoderChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

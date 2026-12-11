@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { signInAdvice, usesPlan, type EngineView, type OpenCodeState, type StoryEngineStatus } from '@shared/story'
+import { sizeLabel } from '@shared/localModels'
+import { signInAdvice, usesPlan, type EngineView, type OpenChoice, type OpenCodeState, type StoryEngineStatus, type StoryModel } from '@shared/story'
+import type { ModelInfo } from '@shared/types'
 import { useCode } from '../codeStore'
+import { useStore } from '../store'
 
 // What Story mode and the Code tab share when another program runs the session: whether it can
-// run, and the Claude accounts to choose between.
+// run, the Claude accounts to choose between, and OpenCode with the models it can use.
 
 export const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
 export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
@@ -22,6 +25,134 @@ export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, 
   if (usesPlan(st) && !engine.plan) return signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', st.account)
   if (!usesPlan(st) && !engine.apiKey) return 'There is no Anthropic API key in Settings → Model providers.'
   return null
+}
+
+/** Tasogare's copy of OpenCode as it stands, kept up to date while a session uses it. */
+export function useOpenCode(wanted: boolean): OpenCodeState | null {
+  useEffect(() => {
+    if (!wanted) return
+    void useCode.getState().loadOpenCode()
+    // Once a day at most, and only when there is a copy to keep up to date.
+    void (async () => {
+      if ((await window.twilight.openCodeState()).installed) useCode.setState({ openCode: await window.twilight.checkOpenCode() })
+    })().catch(() => {})
+    if (!useStore.getState().models.length) void useStore.getState().refreshModels()
+  }, [wanted])
+  return useCode((s) => s.openCode)
+}
+
+/** The model a session on OpenCode uses, whichever kind it is. */
+export function openModelOf({ open }: EngineView, listed: ModelInfo[], claude: StoryModel[]): { name: string; efforts: string[]; local: boolean } | null {
+  if (open?.provider === CLAUDE_AGENT) return claude.flatMap((m) => (m.value === open.model ? [{ name: m.name, efforts: m.efforts, local: false }] : []))[0] ?? null
+  return listed.flatMap((m) => (!m.hidden && m.providerId === open?.provider && m.id === open.model ? [{ name: m.name, efforts: m.options?.efforts ?? [], local: !!m.local }] : []))[0] ?? null
+}
+
+/** What OpenCode can work with: Claude by its own method, then every model shown in Settings. */
+export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine: EngineView; models: StoryModel[]; disabled: boolean; onChoose: (name: string, open: OpenChoice) => void }) {
+  const found = useCode((s) => s.engine?.found)
+  const all = useStore((s) => s.models)
+  const listed = all.filter((m) => !m.hidden)
+  const providers = useStore((s) => s.providers).filter((p) => p.enabled && listed.some((m) => m.providerId === p.id))
+  const { open } = engine
+  const chosen = open ? `${open.provider}::${open.model}` : ''
+  const choose = (value: string): void => {
+    const at = value.indexOf('::')
+    // Another model may not know this level of effort, so it starts on its own default.
+    const next = { provider: value.slice(0, at), model: value.slice(at + 2), effort: '' }
+    onChoose(openModelOf({ ...engine, open: next }, all, models)?.name ?? next.model, next)
+  }
+  return (
+    <select className="code-model no-drag" aria-label="Model" disabled={disabled} value={chosen} onChange={(e) => choose(e.target.value)}>
+      {!open && <option value="">Choose a model</option>}
+      {open && !openModelOf(engine, all, found ? models : []) && <option value={chosen}>{open.model}</option>}
+      {found && models.length > 0 && (
+        <optgroup label="Claude plan, through OpenCode">
+          {models.map((m) => (
+            <option key={m.value} value={`${CLAUDE_AGENT}::${m.value}`} title={m.note}>
+              {m.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {providers.map((p) => (
+        <optgroup key={p.id} label={p.name}>
+          {listed
+            .filter((m) => m.providerId === p.id)
+            .map((m) => (
+              <option key={m.id} value={`${p.id}::${m.id}`}>
+                {m.name}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
+
+/** Tasogare's own copy of OpenCode: getting it, keeping it up to date, and going back. */
+export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: string; state: OpenCodeState | null; inUse: boolean; onUse: () => void; onClose: () => void }) {
+  const [checked, setChecked] = useState(false)
+  const busy = state?.busy ?? null
+  return (
+    <section
+      className="story-accounts story-opencode"
+      aria-label="OpenCode"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onClose()
+      }}
+    >
+      <div className="story-accounts-head">
+        <b>OpenCode{state?.installed ? ` ${state.installed}` : ''}</b>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
+          Done
+        </button>
+      </div>
+      <p className="field-note">
+        {about} Tasogare keeps its own copy, apart from any OpenCode you installed yourself.
+      </p>
+      {busy ? (
+        <p className="field-note" role="status">
+          <span className="tw-spin" /> {busy.what === 'test' ? 'Testing it with a made-up model' : `Downloading${busy.total ? `, ${sizeLabel(busy.done)} of ${sizeLabel(busy.total)}` : ''}`}
+        </p>
+      ) : (
+        <div className="story-account-row">
+          {!state?.installed && (
+            <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
+              Get OpenCode
+            </button>
+          )}
+          {state?.installed && !inUse && (
+            <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={onUse}>
+              Use OpenCode
+            </button>
+          )}
+          {state?.installed && state.latest && (
+            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
+              Update to {state.latest}
+            </button>
+          )}
+          {state?.installed && !state.latest && (
+            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().loadOpenCode(true).then(() => setChecked(true))}>
+              Check for updates
+            </button>
+          )}
+          {state?.previous && (
+            <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().goBackOpenCode()}>
+              Use {state.previous} instead
+            </button>
+          )}
+          <span className="field-note">{state?.installed ? (checked && !state.latest ? 'Up to date' : '') : 'About 140 MB from its official releases on GitHub, checked before it is opened.'}</span>
+        </div>
+      )}
+      {state?.problem && !busy && (
+        <p className="field-note story-opencode-problem" role="alert">
+          {state.problem}
+        </p>
+      )}
+    </section>
+  )
 }
 
 /** Your Claude accounts, the one in use, and how to sign in to another. */

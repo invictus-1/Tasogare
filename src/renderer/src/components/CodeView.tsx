@@ -5,7 +5,7 @@ import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
-import { Accounts, EFFORTS, engineProblem, tokens } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
 import { StoryView } from './StoryView'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
@@ -206,9 +206,13 @@ function CodingView() {
   const status = useCode((s) => s.engine)
   const accounts = useCode((s) => s.accounts)
   const [choosing, setChoosing] = useState(false)
+  const [panel, setPanel] = useState(false)
   const [change, setChange] = useState<{ id: string; label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setAgent']>[0]; why?: string } | null>(null)
   useEffect(() => void useCode.getState().init(), [])
   const engine = current?.engine ?? null
+  const byOpenCode = engine?.runner === 'opencode'
+  // Looked at from the start, so the menu knows whether there is a copy to use.
+  const openCode = useOpenCode(!!current)
   // Claude Code is only asked about once a session uses it.
   useEffect(() => {
     if (!engine) return
@@ -249,9 +253,11 @@ function CodingView() {
     )
   }
   const shownModels = models.filter((m) => !m.hidden)
-  const problem = engine && engineProblem(status, engine, null)
+  const problem = engine && engineProblem(status, engine, openCode)
   const claudeModels = status?.models ?? []
   const claudeModel = claudeModels.find((m) => m.value === engine?.model)
+  const openModel = byOpenCode ? openModelOf(engine, models, claudeModels) : null
+  const efforts = (byOpenCode ? openModel?.efforts : claudeModel?.efforts) ?? []
   const plan = !!engine && usesPlan(engine)
   const signedIn = engine && status?.account === engine.account ? status : null
   const asking = change?.id === id ? change : null
@@ -263,9 +269,14 @@ function CodingView() {
   const chooseAgent = (to: string): void => {
     setChoosing(false)
     setChange(null)
-    if (to === 'own') void useCode.getState().setAgent({ agent: 'own' })
-    else if (!engine) void useCode.getState().setAgent({ agent: 'claude', billing: to as 'plan' | 'api' })
-    else choose(to === 'plan' ? 'your Claude plan' : 'your API key', { billing: to as 'plan' | 'api' })
+    if (to === 'opencode' && !openCode?.installed) return setPanel(true)
+    setPanel(false)
+    if (to === 'own') return void useCode.getState().setAgent({ agent: 'own' })
+    const patch = to === 'opencode' ? { agent: 'opencode' as const } : { agent: 'claude' as const, billing: to as 'plan' | 'api' }
+    if (!engine) void useCode.getState().setAgent(patch)
+    // Each engine keeps its own copy of the conversation, unlike a change of payer.
+    else if (byOpenCode !== (to === 'opencode')) choose(to === 'opencode' ? 'OpenCode' : 'Claude Code', patch, `${to === 'opencode' ? 'OpenCode' : 'Claude Code'} keeps its own copy of the conversation, so the session goes on there from the recent part.`)
+    else choose(to === 'plan' ? 'your Claude plan' : 'your API key', patch)
   }
   const send = (): void => {
     if (!text.trim() || current.running || problem) return
@@ -294,7 +305,7 @@ function CodingView() {
           className="code-chip code-web no-drag"
           aria-pressed={current.web && current.webAvailable}
           disabled={!current.webAvailable}
-          title={current.webAvailable ? "Claude's web search and page reading, for this session. Pages can hold text written for an agent; what it does still asks you first." : 'Web search needs a Claude model'}
+          title={byOpenCode ? 'Opening web pages, for this session. Pages can hold text written for an agent; what it does still asks you first. OpenCode has no web search here.' : current.webAvailable ? "Claude's web search and page reading, for this session. Pages can hold text written for an agent; what it does still asks you first." : 'Web search needs a Claude model'}
           onClick={() => void useCode.getState().setOptions({ web: !current.web })}
         >
           <GlobeIcon size={13} />
@@ -307,7 +318,9 @@ function CodingView() {
             </button>
           ))}
         </div>
-        {engine ? (
+        {byOpenCode ? (
+          <OpenModelSelect engine={engine} models={claudeModels} disabled={current.running} onChoose={(name, open) => choose(name, { open })} />
+        ) : engine ? (
           <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={engine.model} onChange={(e) => choose(claudeModels.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
             {!claudeModel && <option value={engine.model}>{engine.model}</option>}
             {claudeModels.map((m) => (
@@ -445,6 +458,15 @@ function CodingView() {
             </button>
           </p>
         )}
+        {panel && !current.running && (
+          <OpenCodePanel
+            about="Another agent to code with, using any provider in Settings, the models on this PC, or a Claude plan. It brings its own tools; what it does goes through the same checks, and asks you the same way."
+            state={openCode}
+            inUse={byOpenCode}
+            onClose={() => setPanel(false)}
+            onUse={() => chooseAgent('opencode')}
+          />
+        )}
         {choosing && plan && !current.running && (
           <Accounts
             inUse={engine!.account}
@@ -472,9 +494,9 @@ function CodingView() {
             <select
               className="code-model code-agent"
               aria-label="Agent"
-              title="What does the work. Claude Code brings its own tools and helpers; what it does goes through the same checks, and asks you the same way."
+              title="What does the work. Claude Code and OpenCode bring their own tools; what they do goes through the same checks, and asks you the same way."
               disabled={current.running}
-              value={engine ? engine.billing : 'own'}
+              value={byOpenCode ? 'opencode' : engine ? engine.billing : 'own'}
               onChange={(e) => chooseAgent(e.target.value)}
             >
               <option value="own">Tasogare's agent</option>
@@ -482,6 +504,7 @@ function CodingView() {
               <option value="api" disabled={status?.apiKey === false}>
                 Claude Code, API key
               </option>
+              <option value="opencode">{openCode?.installed ? 'OpenCode' : 'Get OpenCode'}</option>
             </select>
             {engine && plan && (
               <button
@@ -492,6 +515,16 @@ function CodingView() {
                 onClick={() => setChoosing(!choosing)}
               >
                 {[accounts.length > 1 && (accounts.find((a) => a.id === engine.account)?.name ?? 'Choose an account'), signedIn?.plan ?? engine.plan ?? 'Claude plan'].filter(Boolean).join(' · ')}
+              </button>
+            )}
+            {byOpenCode && !plan && engine.open && (
+              <span className={`code-chip story-paid story-paid-${openModel?.local ? 'plan' : 'api'}`} title={openModel?.local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider'}>
+                {openModel?.local ? 'This PC' : 'API key'}
+              </span>
+            )}
+            {byOpenCode && (
+              <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
+                {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
               </button>
             )}
             <span className="field-note code-usage">
@@ -508,10 +541,10 @@ function CodingView() {
                 `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
             </span>
             <span className="tw-spacer" />
-            {engine && !!claudeModel?.efforts.length && (
-              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it acts" disabled={current.running} value={engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? 'Default'} effort`, { effort: e.target.value })}>
+            {engine && efforts.length > 0 && (
+              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it acts" disabled={current.running} value={byOpenCode ? (engine.open?.effort ?? '') : engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
                 <option value="">Default effort</option>
-                {claudeModel.efforts.map((x) => (
+                {efforts.map((x) => (
                   <option key={x} value={x}>
                     {EFFORTS[x] ?? x}
                   </option>
