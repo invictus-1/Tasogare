@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { link, mkdir, open, readdir, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
-import { logsFolder } from './logs'
+import { listLogDays, logsFolder, logsSince, readableLogs, readLogDay, sealOldLogs } from './logs'
 import { dirname, isAbsolute, join, parse } from 'node:path'
 import * as chat from './chat'
 import { layoutBranchMap } from '@shared/branchMap'
@@ -35,6 +35,7 @@ import { commandRisk, editRisk, hiddenCharacters, HIDDEN_NOTE, lineDiff, secretF
 import { writeText as writeWorkspaceText } from './code/workspace'
 import * as codeFiles from './code/workspace'
 import { POWERSHELL } from './winTools'
+import { editGate } from './code/gate'
 import * as db from './db'
 import * as docs from './docs'
 import { extractChoices } from '@shared/choices'
@@ -468,6 +469,20 @@ function codeAgentReply(messages: { role: string; content: string | null }[], re
     send({ choices: [{ delta: { content: 'Read past the noise.' } }] })
     send({ choices: [{ delta: {}, finish_reason: 'stop' }] })
     return void res.end('data: [DONE]\n\n')
+  }
+  // A reply written slowly, to watch the page while it grows; it ends when stopped.
+  if (request.includes('CODESLOW') && !script.length) {
+    void (async () => {
+      for (let i = 0; i < 400 && !res.destroyed; i++) {
+        send({ choices: [{ delta: { content: i % 8 === 7 ? 'tide\n' : 'tide ' } }] })
+        await new Promise((r) => setTimeout(r, 20))
+      }
+      if (!res.destroyed) {
+        send({ choices: [{ delta: {}, finish_reason: 'stop' }] })
+        res.end('data: [DONE]\n\n')
+      }
+    })()
+    return
   }
   if (request.includes('CODEBROKEN')) {
     send({ choices: [{ delta: { content: 'Starting.' } }] })
@@ -1200,12 +1215,49 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
       // 11c. Request logs: chat and writing runs land in today's file, with no keys in it.
       await new Promise((r) => setTimeout(r, 300))
-      const logFiles = (await readdir(logsFolder())).filter((f) => f.endsWith('.jsonl'))
-      const lines = logFiles.length ? (await readFile(join(logsFolder(), logFiles[logFiles.length - 1]), 'utf8')).trim().split('\n') : []
-      const entries = lines.map((l) => JSON.parse(l) as { kind: string; prompt?: string; response?: string; instruction?: string })
+      const logFiles = (await readdir(logsFolder())).filter((f) => f.endsWith('.tlog'))
+      const onDisk = logFiles.length ? await readFile(join(logsFolder(), logFiles[logFiles.length - 1]), 'utf8') : ''
+      const today11 = (await listLogDays())[0]
+      const read11 = today11 ? await readLogDay(today11.day) : { entries: [], unreadable: 0 }
+      const entries = read11.entries as { kind: string; prompt?: string; response?: string; instruction?: string }[]
       check('chat turns logged', entries.some((e) => e.kind === 'chat' && e.prompt === 'Hello' && e.response?.includes('replying to')), entries.length)
       check('writing runs logged', entries.some((e) => e.kind === 'writing' && e.instruction?.startsWith('Tighten')))
-      check('logs never contain keys', !lines.some((l) => /api[_-]?key|sk-ant/i.test(l)))
+      check('logs never contain keys', !entries.some((e) => /api[_-]?key|sk-ant/i.test(JSON.stringify(e))))
+      check(
+        'the log files are encrypted: nothing in them can be read without Tasogare, and Tasogare reads every line',
+        onDisk.length > 0 && !/Hello|replying|Tighten|"kind"/.test(onDisk) && read11.unreadable === 0 && today11.entries === entries.length,
+        { files: logFiles, unreadable: read11.unreadable }
+      )
+      {
+        // Logs from before: a plain file is encrypted into its day, read back, and only then put away.
+        const oldDay = '2026-01-02'
+        const oldLines = [{ time: '2026-01-02T10:00:00.000Z', kind: 'chat', prompt: 'OLD-WREN', response: 'OLD-ROWAN' }, { time: '2026-01-02T11:00:00.000Z', kind: 'writing', instruction: 'OLD-TIGHTEN' }]
+        await writeFile(join(logsFolder(), `${oldDay}.jsonl`), oldLines.map((l) => JSON.stringify(l)).join('\n') + '\n')
+        const sealed = await sealOldLogs()
+        const names = await readdir(logsFolder())
+        const back = await readLogDay(oldDay)
+        const raw = await readFile(join(logsFolder(), `${oldDay}.tlog`), 'utf8')
+        check(
+          'logs written before encryption are encrypted, read back the same, and the plain file is put away',
+          sealed === 1 && !names.includes(`${oldDay}.jsonl`) && JSON.stringify(back.entries) === JSON.stringify(oldLines) && !raw.includes('OLD-'),
+          { sealed, names, back }
+        )
+        // A damaged line costs only itself.
+        await writeFile(join(logsFolder(), `${oldDay}.tlog`), raw + 'bm90IGEgbG9nIGxpbmU=\n')
+        const damaged = await readLogDay(oldDay)
+        check('a damaged line in a log is counted and the rest still read', damaged.entries.length === 2 && damaged.unreadable === 1, damaged.unreadable)
+        // Export: the last hour, day, week, month, year or all of it, by each entry's own time.
+        const at = Date.parse('2026-01-02T11:30:00.000Z')
+        const spans = await Promise.all((['hour', 'day', 'all'] as const).map((r) => logsSince(r, at)))
+        const hour = spans[0].map((e) => e.kind).join()
+        const day = spans[1].filter((e) => String(e.time).startsWith('2026-01-02')).length
+        const text = readableLogs(spans[1].filter((e) => String(e.time).startsWith('2026-01-02')))
+        check(
+          'exporting takes the entries of the time asked for, and the readable form shows each one in full',
+          hour === 'writing' && day === 2 && spans[2].length >= 2 + entries.length && text.includes('--- prompt ---\nOLD-WREN') && text.includes('chat') && !text.includes('"time"'),
+          { hour, day, all: spans[2].length }
+        )
+      }
 
       // 12. Document folders are real folders; moves never overwrite; paths stay inside.
       await docs.createDocFolder('Book/Part 1')
@@ -2998,6 +3050,31 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.settings-nav-item'); ) await new Promise((r) => setTimeout(r, 25))
       })()`)
 
+      // The request logs are read in Settings, a day at a time, each entry opened to read in full.
+      const logsUi = await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        ;[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Data'))?.click()
+        for (let end = Date.now() + 3000; Date.now() < end && ![...document.querySelectorAll('.tw-btn')].some((b) => b.textContent === 'Read logs'); ) await wait(25)
+        ;[...document.querySelectorAll('.tw-btn')].find((b) => b.textContent === 'Read logs')?.click()
+        for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.log-entry'); ) await wait(25)
+        const days = document.querySelectorAll('.log-reader option').length
+        const chatEntry = [...document.querySelectorAll('.log-entry')].find((d) => d.querySelector('summary')?.textContent.includes('chat'))
+        chatEntry?.querySelector('summary')?.click()
+        await wait(200)
+        return {
+          days,
+          entries: document.querySelectorAll('.log-entry').length,
+          opened: chatEntry?.querySelector('.log-field-text')?.textContent?.length ?? 0,
+          ranges: [...document.querySelectorAll('.log-actions option')].map((o) => o.textContent).join(),
+          exportBtn: [...document.querySelectorAll('.log-actions .tw-btn')].some((b) => b.textContent === 'Export…')
+        }
+      })()`)
+      check(
+        'Settings reads the request logs a day at a time, opens an entry in full, and offers an export of any span',
+        logsUi.days >= 2 && logsUi.entries > 0 && logsUi.opened > 0 && logsUi.ranges === 'Last hour,Last day,Last week,Last month,Last year,All time' && logsUi.exportBtn,
+        logsUi
+      )
+
       // 31. The Roadmap page draws ROADMAP.md: planned cards, ideas, and the shipped timeline.
       // Wide enough for the Roadmap's side panel, for this page only.
       const size31 = win.getSize()
@@ -4522,6 +4599,22 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })`)
       check('the context meter shows tokens against the window', /\/ 8\.0k$/.test(meterUi.meter ?? ''), meterUi.meter)
       check('code blocks are highlighted', meterUi.hl >= 3, meterUi.hl)
+      // A long block's head, with Copy on it, stays at the top while you scroll down through it.
+      const stuck = await js<{ head: number; view: number; block: number } | null>(`(async () => {
+        const block = document.querySelector('.tw-codeblock')
+        const code = block?.querySelector('pre code')
+        let el = block?.parentElement
+        while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement
+        if (!block || !code || !el) return null
+        const was = code.textContent
+        code.textContent = Array.from({ length: 300 }, (_, i) => 'line ' + i).join('\\n')
+        el.scrollTop += block.getBoundingClientRect().top - el.getBoundingClientRect().top + 1500
+        await new Promise((r) => setTimeout(r, 100))
+        const out = { head: block.querySelector('.tw-codeblock-head').getBoundingClientRect().top, view: el.getBoundingClientRect().top, block: block.getBoundingClientRect().top }
+        code.textContent = was
+        return out
+      })()`)
+      check("a long code block's Copy button stays in view as you scroll through it", !!stuck && stuck.block < stuck.view - 1000 && Math.abs(stuck.head - stuck.view) < 2, stuck)
       check('every reply offers Branch into a new chat', meterUi.branchBtns >= 2, meterUi.branchBtns)
       await js(`document.activeElement?.blur()`)
 
@@ -6935,6 +7028,33 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await codeWait('done')
       const noted42 = String(log.at(-1)?.messages.at(-1)?.content ?? '')
       check('the agent is told what you undid', noted42.startsWith('<note>') && noted42.includes('undid your change "edited notes.txt"') && noted42.endsWith('CODEPLAIN thanks'), noted42)
+
+      // While a reply is written the page follows it, until you scroll up: then it stays where you are.
+      code.send(cs.id, 'CODESLOW tide')
+      const follow42 = await js<{ followed: boolean; kept: number; grew: boolean; client: number; tall: number; waited: number } | null>(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        const el = document.querySelector('.code-view .code-scroll')
+        if (!el) return null
+        // A short page, so the reply runs past its bottom early on.
+        el.style.flex = 'none'
+        el.style.height = '220px'
+        const began = Date.now()
+        for (let end = Date.now() + 8000; Date.now() < end && el.scrollHeight < el.clientHeight + 150; ) await wait(50)
+        await wait(200)
+        const followed = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 120)
+        el.dispatchEvent(new Event('scroll'))
+        const at = el.scrollTop
+        const tall = el.scrollHeight
+        await wait(800)
+        const out = { followed, kept: Math.abs(el.scrollTop - at), grew: el.scrollHeight > tall, client: el.clientHeight, tall, waited: Date.now() - began }
+        el.style.flex = ''
+        el.style.height = ''
+        return out
+      })()`)
+      code.stop(cs.id)
+      await codeWait('done')
+      check('a reply being written is followed down, and scrolling up while it runs keeps your place', !!follow42 && follow42.followed && follow42.grew && follow42.kept < 2, follow42)
 
       // Accept edits: no approvals for changes, and Undo all puts every file back.
       await click42('Accept edits', '.code-modes')
@@ -9498,6 +9618,27 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           [stripHidden(selectors), hiddenCharacters(selectors)]
         )
         const env = Object.keys(codeFiles.commandEnv({ PATH: 'x', TWILIGHT_E2E: 'x', GITHUB_TOKEN: 'x', MY_SECRET: 'x', DB_PASSWORD: 'x', API_KEY: 'x', DATABASE_URL: 'x', HOME: 'x' })).sort()
+        {
+          // A file you change while its edit waits for you: the question is taken away, or, if it
+          // changed just before you clicked yes, the edit is still not made.
+          const fake = { mode: 'ask', folder: outDir, folders: [], entries: [] as { kind: string; text?: string }[] } as unknown as Parameters<typeof editGate>[0]
+          let shown = 0
+          let gone = false
+          let sameNow = true
+          setTimeout(() => (sameNow = false), 300)
+          const away = await editGate(fake, { path: 'lamp.txt', before: 'a', after: 'b', diff: [], same: async () => sameNow }, (_r, withdraw) => {
+            shown++
+            return new Promise((res) => withdraw?.addEventListener('abort', () => ((gone = true), res({ approve: false }))))
+          })
+          const late = await editGate(fake, { path: 'lamp.txt', before: 'a', after: 'b', diff: [], same: async () => false }, async () => ({ approve: true }))
+          const kept = await editGate(fake, { path: 'lamp.txt', before: 'a', after: 'b', diff: [], same: async () => true }, async () => ({ approve: true }))
+          const notes = (fake as unknown as { entries: { kind: string; text?: string }[] }).entries.filter((e) => e.kind === 'note').length
+          check(
+            'an edit whose file you change while it waits is taken away and not made, and one changed as you click yes is not made either',
+            shown === 1 && gone && !!away?.content.includes('changed lamp.txt') && !!late?.content.includes('changed lamp.txt') && kept === null && notes === 2,
+            { shown, gone, away, late, kept, notes }
+          )
+        }
         check('a command is not given environment values that look like keys, and git is told not to start a file watcher', env.join() === 'GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0,HOME,PATH' && codeFiles.commandEnv({}).GIT_CONFIG_KEY_0 === 'core.fsmonitor', env)
         const plain = codeFiles.plainOutput('\u001b[31mred\u001b[0m a\u200bb')
         check("a command's output loses its colour codes and invisible characters, and says so", plain === `${HIDDEN_NOTE}\nred ab`, plain)

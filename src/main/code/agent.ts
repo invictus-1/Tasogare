@@ -698,7 +698,7 @@ function sendCoder(s: Stored, text: string, files: CodeFile[]): CodeSessionView 
   )
 }
 
-const hostOf = (s: Stored): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request) => ask(s, request) })
+const hostOf = (s: Stored): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request, withdraw) => ask(s, request, withdraw) })
 
 /** A message to an engine, which keeps the conversation itself, so only your words and what is new go. */
 function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[], notes: string[], run: (before: CodeEntry[], notes: string[], signal: AbortSignal) => Promise<boolean>): CodeSessionView {
@@ -816,16 +816,26 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
 }
 
 /** Waits for your decision on an approval or a question. */
-function ask(s: Stored, request: Omit<CodePending, 'id'>): Promise<CodeResponse> {
+function ask(s: Stored, request: Omit<CodePending, 'id'>, withdraw?: AbortSignal): Promise<CodeResponse> {
   const l = live.get(s.id)!
   return new Promise((resolve) => {
-    l.pending = {
+    const pending: NonNullable<typeof l.pending> = {
       request: { ...request, id: randomUUID() },
       resolve: (r) => {
-        l.pending = null
+        if (l.pending === pending) l.pending = null
+        withdraw?.removeEventListener('abort', away)
         resolve(r)
       }
     }
+    // Taken away: the card goes, and whoever asked is told no.
+    function away(): void {
+      if (l.pending !== pending) return
+      pending.resolve({ approve: false })
+      push(s)
+      emit({ kind: 'list' })
+    }
+    l.pending = pending
+    withdraw?.addEventListener('abort', away)
     push(s)
     emit({ kind: 'list' })
   })
@@ -838,7 +848,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
   const path = str(i.path) || '.'
   // The folder the path is in: the project's, or one you added.
   const root = (): string => ws.placeOf(s, path).root
-  const asks: Ask = (request) => ask(s, request)
+  const asks: Ask = (request, withdraw) => ask(s, request, withdraw)
   const entry: Extract<CodeEntry, { kind: 'tool' }> = { kind: 'tool', id: call.id, tool: call.name, title: call.name, status: 'running' }
   const finish = (status: typeof entry.status, content: string, error = false): { content: string; error?: boolean } => {
     entry.status = status
@@ -904,10 +914,9 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         entry.title = `${before === null ? 'Create' : 'Edit'} ${path}`
         entry.diff = diff
         s.entries.push(entry)
-        const no = await editGate(s, { path, before, after, diff }, asks)
-        if (no) return finish('declined', no.content, no.error)
         // What was shown is what is written: a file that changed while you looked is left as it is.
-        if ((await ws.currentText(root(), path)) !== before) return finish('error', `${path} changed while the user was looking at this change, so it wasn't made. Read it again and redo the change.`, true)
+        const no = await editGate(s, { path, before, after, diff, same: async () => (await ws.currentText(root(), path)) === before }, asks)
+        if (no) return finish('declined', no.content, no.error)
         const n = s.snapshots.length + 1
         await ws.snapshot(s.id, n, s, [path])
         await ws.writeText(root(), path, after)

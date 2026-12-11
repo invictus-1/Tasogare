@@ -44,7 +44,7 @@ export interface EngineState {
 export interface SessionHost {
   push(): void
   emit(event: CodeEvent): void
-  ask(request: Omit<CodePending, 'id'>): Promise<CodeResponse>
+  ask(request: Omit<CodePending, 'id'>, withdraw?: AbortSignal): Promise<CodeResponse>
 }
 
 const CLAUDE = 'anthropic'

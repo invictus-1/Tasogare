@@ -255,10 +255,21 @@ function CodingView() {
   }, [unsent])
   const count = current?.entries.length ?? 0
   const lastText = current?.entries.at(-1)?.kind === 'assistant' ? (current.entries.at(-1) as { text: string }).text.length : 0
+  const lastKind = current?.entries.at(-1)?.kind
+  // The page follows what is being written only while you are at the bottom: scroll up and it
+  // stays where you are. Your own message, a question for you or another session brings it back.
+  const pinned = useRef(true)
+  const onScroll = (): void => {
+    const el = scroller.current
+    if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
+  useLayoutEffect(() => {
+    pinned.current = true
+  }, [id, current?.pending?.id, lastKind === 'user' ? count : -1])
   useLayoutEffect(() => {
     const el = scroller.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [count, lastText, current?.pending?.id])
+    if (el && pinned.current) el.scrollTop = el.scrollHeight
+  }, [id, count, lastText, current?.pending?.id])
 
   if (!current) {
     return (
@@ -401,7 +412,7 @@ function CodingView() {
           Undo all
         </button>
       </header>
-      <div className="code-scroll" ref={scroller}>
+      <div className="code-scroll" ref={scroller} onScroll={onScroll}>
         <div className="code-thread">
           {current.entries.length === 0 && (
             <div className="code-intro">

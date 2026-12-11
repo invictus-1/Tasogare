@@ -268,7 +268,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         const after = edit ? ws.applyEdit(before!, plainLines(str(i.old_string)), plainLines(str(i.new_string)), i.replace_all === true) : plainLines(str(i.content))
         entry.diff = lineDiff(before ?? '', after)
         show(`${before === null ? 'Create' : 'Edit'} ${at.path}`)
-        const no = await editGate(s, { path: at.path, before, after, diff: entry.diff }, host.ask)
+        const no = await editGate(s, { path: at.path, before, after, diff: entry.diff, same: async () => (await ws.currentText(at.root, at.full)) === raw }, host.ask)
         if (no) return no
         if (signal.aborted) return { content: STOPPED }
         const n = s.snapshots.length + 1

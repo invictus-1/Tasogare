@@ -645,10 +645,17 @@ function LookPreview() {
 
 /** Request logs, the safety net for your words: shown with the rest of your data. */
 function RequestLogsCard() {
-  const [logs, setLogs] = useState<{ enabled: boolean; folder: string } | null>(null)
+  const [logs, setLogs] = useState<{ enabled: boolean; folder: string; encrypted: boolean } | null>(null)
+  const [reading, setReading] = useState(false)
+  const [range, setRange] = useState<LogRange>('day')
+  const [exported, setExported] = useState<string | null>(null)
   useEffect(() => {
     void window.twilight.getRequestLogs().then(setLogs)
   }, [])
+  const exportLogs = async (): Promise<void> => {
+    const r = await window.twilight.exportRequestLogs(range)
+    setExported(r.saved ? `Saved ${r.entries} ${r.entries === 1 ? 'entry' : 'entries'}.` : r.entries ? null : 'Nothing was logged in that time.')
+  }
   return (
     <>
       {logs && (
@@ -666,18 +673,101 @@ function RequestLogsCard() {
             Keep request logs
           </label>
           <p className="field-note">
-            Every prompt and reply, from chats, writing tools and the Judge, is added to a daily file. Nothing is ever removed from them. API keys are
-            never written. Deleted chats wait in the Trash; deleted messages in “Recently deleted” in each chat.
+            Every prompt and reply, from chats, writing tools and the Judge, is added to a daily file. The files are encrypted, so only Tasogare, on
+            this Windows account, can read them. Nothing is ever removed from them, and API keys are never written. Deleted chats wait in the Trash;
+            deleted messages in “Recently deleted” in each chat.
           </p>
-          <div className="field-inline">
-            <span className="folder-path log-path">{logs.folder}</span>
-            <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.openLogsFolder()}>
-              Open folder
+          {!logs.encrypted && <p className="field-note">Windows can't protect the key on this PC, so no logs are kept.</p>}
+          <div className="field-inline log-actions">
+            <button className="tw-btn tw-btn-sm" aria-expanded={reading} onClick={() => setReading(!reading)}>
+              {reading ? 'Close logs' : 'Read logs'}
+            </button>
+            <select aria-label="How far back to export" value={range} onChange={(e) => setRange(e.target.value as LogRange)}>
+              {LOG_RANGES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button className="tw-btn tw-btn-sm" onClick={() => void exportLogs()}>
+              Export…
             </button>
           </div>
+          {exported && <p className="field-note">{exported}</p>}
+          {reading && <LogReader />}
         </div>
       )}
     </>
+  )
+}
+
+type LogRange = 'hour' | 'day' | 'week' | 'month' | 'year' | 'all'
+const LOG_RANGES: [LogRange, string][] = [
+  ['hour', 'Last hour'],
+  ['day', 'Last day'],
+  ['week', 'Last week'],
+  ['month', 'Last month'],
+  ['year', 'Last year'],
+  ['all', 'All time']
+]
+type LogEntry = Record<string, unknown> & { time?: string }
+const LONG_FIELDS = ['system', 'prompt', 'request', 'instruction', 'passage', 'response']
+
+/** The logs, a day at a time, read by Tasogare: each entry folded to its time and what it was until you open it. */
+function LogReader() {
+  const [days, setDays] = useState<{ day: string; entries: number }[] | null>(null)
+  const [day, setDay] = useState<string | null>(null)
+  const [read, setRead] = useState<{ entries: LogEntry[]; unreadable: number } | null>(null)
+  useEffect(() => {
+    void window.twilight.listRequestLogDays().then((d) => {
+      setDays(d)
+      setDay(d[0]?.day ?? null)
+    })
+  }, [])
+  useEffect(() => {
+    setRead(null)
+    if (day) void window.twilight.readRequestLogDay(day).then(setRead)
+  }, [day])
+  if (!days) return null
+  if (!days.length) return <p className="field-note">No logs yet.</p>
+  return (
+    <div className="log-reader">
+      <select aria-label="Day" value={day ?? ''} onChange={(e) => setDay(e.target.value)}>
+        {days.map((d) => (
+          <option key={d.day} value={d.day}>
+            {d.day} · {d.entries} {d.entries === 1 ? 'entry' : 'entries'}
+          </option>
+        ))}
+      </select>
+      {read && read.unreadable > 0 && <p className="field-note">{read.unreadable} could not be read: written on another PC or Windows account, or damaged.</p>}
+      {read && (
+        <div className="log-entries">
+          {[...read.entries].reverse().map((e, i) => (
+            <LogItem key={`${e.time ?? ''}-${i}`} entry={e} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function LogItem({ entry }: { entry: LogEntry }) {
+  const [open, setOpen] = useState(false)
+  const when = typeof entry.time === 'string' ? new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  const what = [entry.kind, entry.model, entry.title].filter((x) => typeof x === 'string' && x).join(' · ')
+  return (
+    <details className="log-entry" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>
+        <span className="log-time">{when}</span> {what}
+      </summary>
+      {open &&
+        LONG_FIELDS.filter((k) => typeof entry[k] === 'string' && entry[k]).map((k) => (
+          <div key={k} className="log-field">
+            <div className="log-field-name">{k}</div>
+            <div className="log-field-text">{String(entry[k])}</div>
+          </div>
+        ))}
+    </details>
   )
 }
 

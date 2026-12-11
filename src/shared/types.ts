@@ -590,9 +590,14 @@ export interface TwilightApi {
   /** Permanent: only for chats already in the trash. */
   deleteForever(id: string): Promise<void>
   emptyTrash(): Promise<void>
-  getRequestLogs(): Promise<{ enabled: boolean; folder: string }>
+  getRequestLogs(): Promise<{ enabled: boolean; folder: string; encrypted: boolean }>
   setRequestLogs(enabled: boolean): Promise<void>
-  openLogsFolder(): Promise<void>
+  /** The days there are request logs for, newest first. */
+  listRequestLogDays(): Promise<{ day: string; entries: number }[]>
+  /** One day's request log, read by Tasogare; `unreadable` counts lines it couldn't open. */
+  readRequestLogDay(day: string): Promise<{ entries: (Record<string, unknown> & { time?: string })[]; unreadable: number }>
+  /** Saves the logs of the last hour, day, week, month or year, or all of them, where you choose. False if nothing was saved. */
+  exportRequestLogs(range: 'hour' | 'day' | 'week' | 'month' | 'year' | 'all'): Promise<{ saved: boolean; entries: number }>
   updateChatSettings(id: string, patch: Partial<ChatSettings>, pane?: Pane): Promise<ConversationView>
   send(id: string, text: string, target?: SendTarget, attachments?: Attachment[]): Promise<ConversationView>
   /** Opens a file picker; returns the chosen text files' contents. */

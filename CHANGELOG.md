@@ -51,6 +51,10 @@ Each version's section becomes its release notes on the releases page (`npm run 
   - OpenCode starts no language servers, sends a sign-in's renewals nowhere, and the door it talks through strips anything that would let a provider reach a server or another model.
   - Copy on a code block copies only the code you see, and an MCP server's arguments can't be read by Windows as a second command.
   - Pictures from a provider are kept only if they are pictures, and plain http is only for servers on this PC.
+- **Request logs are encrypted:** each day's file can be read only by Tasogare, on your Windows account. Read them in Settings > Data, a day at a time, or export the last hour, day, week, month, year or all of them as readable text. Logs from before are encrypted the first time Tasogare starts, and the plain files go to the Recycle Bin.
+- **An edit you change the file under** is taken back: if you change a file while its edit is waiting for you, the question goes away and the edit isn't made, whichever agent asked.
+- **Scroll up while a reply is written** and the Code tab stays where you are. It follows again when you're back at the bottom.
+- **A long code block keeps Copy in view** as you scroll through it.
 
 ## 2.1.6
 

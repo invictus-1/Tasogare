@@ -299,11 +299,29 @@ function registerIpc(): void {
     restoreConversation: (_e, id: string) => db.restoreConversation(id),
     deleteForever: (_e, id: string) => db.deleteConversationForever(id),
     emptyTrash: () => db.listTrash().forEach((c) => db.deleteConversationForever(c.id)),
-    getRequestLogs: () => ({ enabled: logs.loggingEnabled(), folder: logs.logsFolder() }),
+    getRequestLogs: () => ({ enabled: logs.loggingEnabled(), folder: logs.logsFolder(), encrypted: logs.canEncrypt() }),
     setRequestLogs: (_e, enabled: boolean) => db.kvSet('requestLogs', enabled),
-    openLogsFolder: async () => {
-      await mkdir(logs.logsFolder(), { recursive: true })
-      await shell.openPath(logs.logsFolder())
+    listRequestLogDays: () => logs.listLogDays(),
+    readRequestLogDay: (_e, day: string) => logs.readLogDay(String(day)),
+    exportRequestLogs: async (e, range: logs.LogRange) => {
+      if (!['hour', 'day', 'week', 'month', 'year', 'all'].includes(range)) return { saved: false, entries: 0 }
+      const entries = await logs.logsSince(range)
+      if (!entries.length) return { saved: false, entries: 0 }
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const name = range === 'all' ? 'all' : `last ${range}`
+      const options: Electron.SaveDialogOptions = {
+        title: 'Export request logs',
+        defaultPath: `Tasogare request logs (${name}).txt`,
+        filters: [
+          { name: 'Readable text', extensions: ['txt'] },
+          { name: 'JSON Lines', extensions: ['jsonl'] }
+        ]
+      }
+      const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) return { saved: false, entries: entries.length }
+      const text = /\.jsonl$/i.test(result.filePath) ? entries.map((x) => JSON.stringify(x)).join('\n') + '\n' : logs.readableLogs(entries)
+      await writeFile(result.filePath, text, 'utf8')
+      return { saved: true, entries: entries.length }
     },
     createConversation: (_e, folderId?: string | null, personaId?: string | null, reuseId?: string | null) =>
       chat.create(folderId ?? null, personaId ?? null, reuseId ?? null),
@@ -762,6 +780,8 @@ app.whenReady().then(() => {
     keepKnownExtras(known)
   }
   mark('databaseOpen')
+  // Logs written before they were encrypted are encrypted now, in the background.
+  void logs.sealOldLogs().catch((err) => console.error('Encrypting old request logs failed:', err))
   setCustomPrices(db.kvGet<CustomPrice[]>('prices') ?? [])
   serveBackground()
   // Tests keep their documents in the throwaway profile, never in the real Documents folder.

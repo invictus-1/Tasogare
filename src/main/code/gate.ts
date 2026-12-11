@@ -7,7 +7,8 @@ import * as ws from './workspace'
 // tools of its own (coder.ts) go through the same checks, so the Code tab's modes and promises
 // hold whichever is at work.
 
-export type Ask = (request: Omit<CodePending, 'id'>) => Promise<CodeResponse>
+/** Puts a question to you. If `withdraw` fires before you answer, the question is taken away. */
+export type Ask = (request: Omit<CodePending, 'id'>, withdraw?: AbortSignal) => Promise<CodeResponse>
 
 /** Why something isn't done, for the model; `error` when the mode rules it out, rather than you. */
 export interface Refusal {
@@ -43,8 +44,15 @@ export function keyInView(s: Stored, why: string): void {
 }
 
 /** A change to a file: by the mode, by you, or let through. */
-export async function editGate(s: Stored, change: { path: string; before: string | null; after: string; diff: DiffLine[] }, ask: Ask): Promise<Refusal | null> {
-  const { path, before, after, diff } = change
+export async function editGate(s: Stored, change: { path: string; before: string | null; after: string; diff: DiffLine[]; same: () => Promise<boolean> }, ask: Ask): Promise<Refusal | null> {
+  const { path, before, after, diff, same } = change
+  // What you approve has to be what is written, so a file you change while the question waits
+  // takes the question away, and a change in the moment before you click is caught after it.
+  const moved: Refusal = { content: `The user changed ${path} while this change was waiting for them, so it wasn't made. Read the file again and redo the change if it's still needed.`, error: true }
+  const changedNote = (): Refusal => {
+    s.entries.push({ kind: 'note', text: `${path} changed while the change to it was waiting, so the change wasn't made.` })
+    return moved
+  }
   if (s.mode === 'read') return { content: 'This session is read-only: describe the change instead of making it.', error: true }
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   // Some files are run or obeyed without anyone asking (a git hook, an editor's tasks, npm's
@@ -54,8 +62,31 @@ export async function editGate(s: Stored, change: { path: string; before: string
     s.unseen = (s.unseen ?? 0) + 1
     return null
   }
-  const r = await ask({ kind: before === null ? 'write' : 'edit', title: `${before === null ? 'Create' : 'Edit'} ${path}`, path, diff, risk: risk ?? undefined })
+  const withdraw = new AbortController()
+  let changed = false
+  let looking = false
+  const watch = setInterval(() => {
+    if (looking) return
+    looking = true
+    void same()
+      .then((ok) => {
+        if (!ok && !withdraw.signal.aborted) {
+          changed = true
+          withdraw.abort()
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => (looking = false))
+  }, 700)
+  let r: CodeResponse
+  try {
+    r = await ask({ kind: before === null ? 'write' : 'edit', title: `${before === null ? 'Create' : 'Edit'} ${path}`, path, diff, risk: risk ?? undefined }, withdraw.signal)
+  } finally {
+    clearInterval(watch)
+  }
+  if (changed) return changedNote()
   if (!r.approve) return { content: declined(r) }
+  if (!(await same().catch(() => false))) return changedNote()
   if (r.always && !risk) s.mode = 'edits'
   return null
 }

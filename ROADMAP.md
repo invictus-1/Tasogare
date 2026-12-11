@@ -285,6 +285,7 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [~] **Choices in Story mode** · Code — a reply can end in a card of ways the story could go
 - [~] **llama.cpp updates** · Models — a newer build shown and installed when you ask, tried first, with the one before kept
 - [~] **Security review of Story mode and coding** · Code — patterns and documents that can't freeze the app, more risky commands caught, edits made only to the file you saw, no way to your own network
+- [~] **Encrypted request logs** · Core — readable only in Tasogare, a day at a time, and exported for any span
 - [~] **Sign-ins through OpenCode** · Code — a ChatGPT, GitHub Copilot, SuperGrok or Google AI plan in place of an API key, for stories and for coding
 - [~] **Each engine's own extras** · Code — skills, helpers, MCP servers, hooks and OpenCode's plugins, turned on folder by folder once you've seen them
 - [~] **Folders and files on the way** · Code — add another folder to a session or attach files to a message, with any of the three agents

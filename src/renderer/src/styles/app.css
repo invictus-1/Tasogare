@@ -208,8 +208,9 @@ h1, h2, h3 { margin: 0; }
 .md th { background: var(--surface-raised); font-weight: 600; }
 .md .task-list-item { list-style: none; margin-left: calc(var(--space-6) * -1 + 4px); }
 .md .footnotes { font-size: 12px; color: var(--ink-muted); }
-.tw-codeblock { background: var(--night); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
-.tw-codeblock-head { display: flex; justify-content: space-between; align-items: center; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-faint); font-family: var(--font-mono); }
+/* clip, not hidden: hidden would make the block a scroller of its own, and the head couldn't stay in view. */
+.tw-codeblock { background: var(--night); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: clip; }
+.tw-codeblock-head { display: flex; justify-content: space-between; align-items: center; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-faint); font-family: var(--font-mono); position: sticky; top: 0; z-index: 1; background: var(--night); border-radius: var(--radius-md) var(--radius-md) 0 0; }
 .tw-codeblock-tools { display: inline-flex; gap: 2px; }
 .tw-codeblock-btn { background: none; border: 0; color: var(--ink-muted); font-size: 12px; padding: 2px var(--space-2); border-radius: var(--radius-xs); cursor: pointer; font-family: var(--font-sans); }
 .tw-codeblock-btn:hover { background: var(--surface-hover); color: var(--ink); }
@@ -701,6 +702,17 @@ body.resizing .resize-handle { pointer-events: auto; }
 .field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible, .field-inline input:focus-visible, .story-account-add input:focus-visible { box-shadow: var(--focus-ring); }
 .field :disabled { opacity: 0.6; }
 .field-inline { display: flex; gap: var(--space-2); align-items: center; }
+/* Request logs: what you can do with them, and the reader, a day at a time. */
+.log-actions { flex-wrap: wrap; }
+.log-reader { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.log-entries { display: flex; flex-direction: column; gap: 2px; width: 100%; max-height: 480px; overflow-y: auto; }
+.log-entry { border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); }
+.log-entry[open] { background: var(--surface-hover); }
+.log-entry summary { cursor: pointer; font-size: 13px; color: var(--ink-muted); }
+.log-time { font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); }
+.log-field { margin-top: var(--space-2); }
+.log-field-name { font-size: 12px; color: var(--ink-faint); }
+.log-field-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--ink); }
 .field-inline input { flex: 1; }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: 13px; }
 .check input { accent-color: var(--iris); width: 16px; height: 16px; }
