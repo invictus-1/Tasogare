@@ -3,7 +3,7 @@
 import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
-import type { StoryBilling, StoryEngineStatus, StoryLogin } from './story'
+import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -830,7 +830,12 @@ export interface TwilightApi {
   storyAccounts(): Promise<StoryLogin[]>
   addStoryAccount(name: string): Promise<StoryLogin[]>
   removeStoryAccount(id: string): Promise<StoryLogin[]>
-  setStoryOptions(id: string, patch: { billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
+  /** OpenCode, the other engine Story mode can run on: the copy Tasogare keeps, and newer ones. */
+  openCodeState(): Promise<OpenCodeState>
+  checkOpenCode(now?: boolean): Promise<OpenCodeState>
+  installOpenCode(): Promise<void>
+  goBackOpenCode(): Promise<OpenCodeState>
+  setStoryOptions(id: string, patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>
   storyRuleText(id: string, file: string): Promise<string | null>

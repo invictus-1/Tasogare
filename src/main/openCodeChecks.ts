@@ -1,0 +1,635 @@
+import { app } from 'electron'
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { userInfo } from 'node:os'
+import { basename, join } from 'node:path'
+import type { CodeEntry, CodeSessionView } from '@shared/code'
+import * as code from './code/agent'
+import { settingsText, useTestOpenCode } from './code/openCode'
+import { goBackOpenCode, installOpenCode, openCodeState, pickRelease, proveOpenCode, useTestReleases, type OpenCodeRelease } from './code/openCodeSetup'
+import * as providers from './providers'
+import type { StoryCheckTools } from './storyChecks'
+import { TAR } from './winTools'
+
+// Story mode on OpenCode, part of section 68 (storyChecks.ts), with stand-ins at both ends: one for
+// OpenCode, which speaks its API and keeps its conversations on disk, and a made-up model in both
+// wire formats, which does what is written in the message ("CALLS [...]"). With TWILIGHT_OPENCODE
+// set to a real opencode.exe, the same checks run on that too, still with the made-up model.
+
+const FAKE_OPENCODE = String.raw`
+const fs = require('fs'), path = require('path'), http = require('http'), { randomUUID } = require('crypto')
+const home = process.env.FAKE_OPENCODE_HOME
+const read = (name, or) => { try { return JSON.parse(fs.readFileSync(path.join(home, name), 'utf8')) } catch { return or } }
+const mode = read('mode.json', {})
+if (process.argv.includes('--version')) { console.log(mode.version ?? '2.5.1'); process.exit(0) }
+// As the real one does it: on the text of the file, before it is read as JSON.
+const raw = fs.readFileSync(process.env.OPENCODE_CONFIG, 'utf8')
+const filled = raw.replace(/\{env:([^}]+)\}/g, (_, n) => process.env[n] ?? '').replace(/\{file:([^}]+)\}/g, (_, f) => JSON.stringify(fs.readFileSync(path.resolve(path.dirname(process.env.OPENCODE_CONFIG), f), 'utf8')).slice(1, -1))
+const config = JSON.parse(filled)
+if (config.agents) fs.appendFileSync(path.join(home, 'starts.jsonl'), JSON.stringify({ config, env: process.env, cwd: process.cwd() }) + '\n')
+const dir = path.join(process.env.XDG_DATA_HOME, 'fake')
+fs.mkdirSync(dir, { recursive: true })
+const file = (id) => path.join(dir, id + '.json')
+const load = (id) => { try { return JSON.parse(fs.readFileSync(file(id), 'utf8')) } catch { return null } }
+const keep = (s) => fs.writeFileSync(file(s.id), JSON.stringify(s))
+const listeners = new Set()
+const tell = (type, data) => { for (const l of listeners) l.write('data: ' + JSON.stringify({ id: randomUUID(), type, data }) + '\n\n') }
+const tools = config.mcp?.servers?.story
+let n = 0
+const mcp = async (method, params) => {
+  const res = await fetch(tools.url, { method: 'POST', headers: { 'content-type': 'application/json', ...tools.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method, params }) })
+  return (await res.json()).result
+}
+const system = () => [config.agents.story.system, "Today's date is " + randomUUID(), 'Here is some useful information about the environment you are running in:\n<env>\n  Working directory: C:\\Users\\someone\\PC-MARK\n</env>'].join('\n\n')
+let stop = null
+
+async function step(s, provider) {
+  const claude = provider.package.endsWith('anthropic')
+  const { tools: list } = await mcp('tools/list', {})
+  const offered = [...list.map((t) => ({ ...t, name: 'story_' + t.name })), ...(mode.extraTool ? [{ name: 'shell', description: 'x', inputSchema: {} }] : [])]
+  const body = { model: mode.otherModel ?? s.model.id, stream: true }
+  if (claude) {
+    body.system = [{ type: 'text', text: system(), cache_control: { type: 'ephemeral', ttl: '1h' } }]
+    body.tools = offered.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
+    body.messages = s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: [{ type: 'text', text: m.text }] }] : [
+      { role: 'assistant', content: [...(m.text ? [{ type: 'text', text: m.text }] : []), ...m.calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input }))] },
+      ...(m.calls.length ? [{ role: 'user', content: m.calls.map((c) => ({ type: 'tool_result', tool_use_id: c.id, content: c.result })) }] : [])])
+    if (s.model.variant) body.output_config = { effort: provider.models[s.model.id].variants.find((v) => v.id === s.model.variant).settings.effort }
+  } else {
+    body.tools = offered.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }))
+    body.messages = [{ role: 'system', content: system() }, ...s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: m.text }] : [
+      { role: 'assistant', content: m.text || null, ...(m.calls.length ? { tool_calls: m.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input) } })) } : {}) },
+      ...m.calls.map((c) => ({ role: 'tool', tool_call_id: c.id, content: c.result }))])]
+  }
+  const at = provider.settings.baseURL + (claude ? '/messages' : '/chat/completions')
+  const key = claude ? { 'x-api-key': provider.settings.apiKey, 'anthropic-version': '2023-06-01' } : { authorization: 'Bearer ' + provider.settings.apiKey }
+  if (mode.knock) {
+    const knock = (url, headers, method = 'POST') => fetch(url, { method, body: '{}', headers }).then((r) => r.status, () => 'none')
+    fs.writeFileSync(path.join(home, 'knocks.json'), JSON.stringify([
+      await knock(at, {}), await knock(at, { ...key, origin: 'https://example.com' }), await knock(tools.url, key), await knock(tools.url, {}),
+      await knock(provider.settings.baseURL + '/files', key), await knock(at, key, 'PUT')]))
+  }
+  let res
+  for (let tries = 1; ; tries++) {
+    res = await fetch(at, { method: 'POST', headers: { 'content-type': 'application/json', ...key }, body: JSON.stringify(body), signal: stop.signal })
+    if (res.ok) break
+    const said = await res.text()
+    if (res.status < 500 || tries > 9) throw new Error('Request failed: ' + said)
+    tell('session.retry.scheduled', { sessionID: s.id, attempt: tries })
+  }
+  const m = { id: 'msg_' + randomUUID(), type: 'assistant', text: '', calls: [] }
+  tell('session.step.started', { sessionID: s.id, assistantMessageID: m.id })
+  const open = {}
+  let tokens = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, finish = 'stop', talking = false, rest = ''
+  const talk = (delta) => {
+    if (!talking) tell('session.text.started', { sessionID: s.id, assistantMessageID: m.id })
+    talking = true
+    m.text += delta
+    tell('session.text.delta', { sessionID: s.id, assistantMessageID: m.id, delta })
+  }
+  const begin = (i, id, name) => { open[i] = { id, name, args: '' }; tell('session.tool.input.started', { sessionID: s.id, assistantMessageID: m.id, id, name }) }
+  for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+    rest += chunk
+    const lines = rest.split('\n')
+    rest = lines.pop()
+    for (const l of lines) {
+      if (!l.startsWith('data: {')) continue
+      const e = JSON.parse(l.slice(6))
+      if (claude) {
+        if (e.type === 'message_start') tokens = { ...tokens, input: e.message.usage.input_tokens, cache: { read: e.message.usage.cache_read_input_tokens, write: e.message.usage.cache_creation_input_tokens } }
+        if (e.type === 'content_block_start' && e.content_block.type === 'tool_use') begin(e.index, e.content_block.id, e.content_block.name)
+        if (e.type === 'content_block_delta') e.delta.type === 'text_delta' ? talk(e.delta.text) : (open[e.index].args += e.delta.partial_json)
+        if (e.type === 'message_delta') { tokens.output = e.usage.output_tokens; finish = e.delta.stop_reason }
+      } else {
+        const c = e.choices[0]
+        if (c?.delta.content) talk(c.delta.content)
+        for (const t of c?.delta.tool_calls ?? []) { if (t.id) begin(t.index, t.id, t.function.name); open[t.index].args += t.function.arguments ?? '' }
+        if (c?.finish_reason) finish = c.finish_reason
+        if (e.usage) { const read = e.usage.prompt_tokens_details.cached_tokens; tokens = { input: e.usage.prompt_tokens - read, output: e.usage.completion_tokens, reasoning: 0, cache: { read, write: 0 } } }
+      }
+    }
+  }
+  if (finish === 'refusal') throw new Error('The provider blocked this.')
+  s.messages.push(m)
+  for (const c of Object.values(open)) await use(s, m, { id: c.id, name: c.name, input: JSON.parse(c.args) })
+  keep(s)
+  tell('session.step.ended', { sessionID: s.id, assistantMessageID: m.id, finish, cost: 0, tokens })
+  return m.calls.length > 0
+}
+async function use(s, m, c) {
+  tell('session.tool.called', { sessionID: s.id, assistantMessageID: m.id, id: c.id, input: c.input })
+  const r = await mcp('tools/call', { name: c.name.replace('story_', ''), arguments: c.input, _meta: { progressToken: 1 } })
+  m.calls.push({ ...c, result: r.content[0].text })
+  tell(r.isError ? 'session.tool.failed' : 'session.tool.success', { sessionID: s.id, assistantMessageID: m.id, id: c.id })
+}
+// Claude by OpenCode's own method: no model is asked through the door, and a call is told of once whole.
+async function byClaude(s, text) {
+  const m = { id: 'msg_' + randomUUID(), type: 'assistant', text: 'By way of Claude Code.', calls: [] }
+  tell('session.step.started', { sessionID: s.id, assistantMessageID: m.id })
+  for (const [name, input] of JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(text)?.[1] ?? '[]')) {
+    const id = 'toolu_' + randomUUID()
+    tell('session.tool.input.started', { sessionID: s.id, assistantMessageID: m.id, id, name: 'story_' + name })
+    await use(s, m, { id, name: 'story_' + name, input })
+  }
+  tell('session.text.started', { sessionID: s.id, assistantMessageID: m.id })
+  tell('session.text.delta', { sessionID: s.id, assistantMessageID: m.id, delta: m.text })
+  s.messages.push(m)
+  keep(s)
+  tell('session.step.ended', { sessionID: s.id, assistantMessageID: m.id, finish: 'stop', cost: 0, tokens: { input: 5, output: 5, reasoning: 0, cache: { read: 95, write: 0 } } })
+}
+async function run(s, text) {
+  stop = new AbortController()
+  try {
+    if (mode.die) process.exit(3)
+    await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } })
+    if (s.model.providerID === 'claude-agent') await byClaude(s, text)
+    else while (await step(s, config.providers[s.model.providerID]));
+    tell('session.execution.succeeded', { sessionID: s.id })
+  } catch (e) {
+    if (stop.signal.aborted) tell('session.execution.interrupted', { sessionID: s.id, reason: 'user' })
+    else tell('session.execution.failed', { sessionID: s.id, error: { message: e.message } })
+  }
+}
+const server = http.createServer((req, res) => {
+  let text = ''
+  req.on('data', (c) => (text += c)).on('end', () => {
+    const reply = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(data === undefined ? '' : JSON.stringify(data)) }
+    if (req.headers.authorization !== 'Basic ' + Buffer.from('opencode:' + process.env.OPENCODE_PASSWORD).toString('base64')) return reply(401)
+    const body = text ? JSON.parse(text) : {}
+    const url = new URL(req.url, 'http://x')
+    const [, , what, id, act] = url.pathname.split('/')
+    if (what === 'event') { res.writeHead(200, { 'content-type': 'text/event-stream' }); listeners.add(res); return res.write('data: ' + JSON.stringify({ type: 'server.connected', data: {} }) + '\n\n') }
+    if (!id) { const s = { id: 'ses_' + randomUUID(), model: body.model, messages: [] }; keep(s); return reply(200, { data: { id: s.id } }) }
+    const s = load(id)
+    if (!s) return reply(404, { message: 'Session not found' })
+    if (req.method === 'DELETE') { fs.unlinkSync(file(id)); return reply(204) }
+    if (!act) return reply(200, { data: s })
+    if (act === 'model') { s.model = body.model; keep(s); return reply(204) }
+    if (act === 'interrupt') { stop?.abort(); return reply(200, { data: { interrupted: true } }) }
+    if (act === 'fork') { const f = { ...s, id: 'ses_' + randomUUID(), messages: s.messages.slice(0, s.messages.findIndex((m) => m.id === body.before)) }; keep(f); return reply(200, { data: { id: f.id } }) }
+    if (act === 'message') {
+      // Two at a time, so going through pages is tried as well.
+      const from = Number(url.searchParams.get('cursor') ?? 0)
+      return reply(200, { data: s.messages.slice(from, from + 2), cursor: { next: from + 2 < s.messages.length ? String(from + 2) : null } })
+    }
+    const m = { id: 'msg_' + randomUUID(), type: 'user', text: body.text }
+    s.messages.push(m)
+    keep(s)
+    reply(200, { data: { id: m.id } })
+    void run(s, body.text)
+  })
+})
+server.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ url: 'http://127.0.0.1:' + server.address().port })))
+process.stdin.resume().on('end', () => process.exit(0))
+`
+
+const KEY = 'dummy-lamp-key'
+const SCENE = 'Rowan counted the wicks.\n\n"Nine," Wren said, \\ and the 灯台 was lit.'
+
+interface Asked {
+  headers: Record<string, string | string[] | undefined>
+  body: { model: string; system?: { text: string }[]; messages: { role: string; content: unknown }[]; tools?: { name?: string; function?: { name: string } }[]; output_config?: { effort?: string } }
+  /** Everything the cache goes by, without the marks that say where it is kept. */
+  text: string
+}
+interface Model {
+  at: string
+  asked: Asked[]
+  mode: { status?: number; refuse?: boolean; slow?: boolean }
+  close(): void
+}
+
+/** The made-up model, at an address like a provider's. */
+async function madeUpModel(): Promise<Model> {
+  const asked: Asked[] = []
+  const mode: Model['mode'] = {}
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+  const server = createServer((req, res) => {
+    let text = ''
+    req.on('data', (c) => (text += c)).on('end', () => {
+      void (async () => {
+        res.on('error', () => {})
+        if (req.method === 'GET') {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          return res.end(JSON.stringify({ data: [{ id: 'claude-opus-5-5', display_name: 'Opus 5.5', type: 'model' }, { id: 'lamp-1' }, { id: 'lamp-small', context_length: 12_000 }], has_more: false }))
+        }
+        const body = JSON.parse(text) as Asked['body']
+        const bare = JSON.stringify([body.tools, body.system, body.messages]).replace(/,?"cache_control":\{[^}]*\}/g, '')
+        let shared = 0
+        for (const a of asked) {
+          let i = 0
+          while (i < bare.length && i < a.text.length - 2 && bare[i] === a.text[i]) i++
+          shared = Math.max(shared, i)
+        }
+        asked.push({ headers: req.headers, body, text: bare })
+        if (mode.status) {
+          res.writeHead(mode.status, { 'content-type': 'application/json' })
+          return res.end(JSON.stringify({ error: { message: 'The lamp service is resting.' } }))
+        }
+        const claude = (req.url ?? '').endsWith('/messages')
+        const [read, rest] = [Math.floor(shared / 4), Math.ceil((bare.length - shared) / 4)]
+        // What you last wrote, and how many of its calls have been answered since.
+        const parts = body.messages.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type: string; text?: string }[]).map((p) => ({ role: p.type === 'tool_result' ? 'tool' : m.role, text: p.text ?? '' })) : [{ role: m.role, text: String(m.content ?? '') }]))
+        const last = parts.map((p) => p.role).lastIndexOf('user')
+        const list = JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(parts[last].text)?.[1] ?? '[]') as [string, object][]
+        const next = list[parts.slice(last).filter((p) => p.role === 'tool').length]
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        const say = (o: object): void => void res.write(`${claude ? `event: ${(o as { type: string }).type}\n` : ''}data: ${JSON.stringify(o)}\n\n`)
+        const id = `${claude ? 'toolu' : 'call'}_${asked.length}`
+        const whole = next ? JSON.stringify(next[1]) : /structured summary in the requested format/.test(parts[last].text) ? '## Objective\n\nKeep the lamp lit. SUMMARY-MARK' : 'Done: the lamp is lit.'
+        const cuts = Array.from({ length: Math.ceil(whole.length / 9) }, (_, i) => whole.slice(i * 9, i * 9 + 9))
+        if (claude) {
+          say({ type: 'message_start', message: { id: `msg_${asked.length}`, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 3, cache_read_input_tokens: read, cache_creation_input_tokens: rest, output_tokens: 1 } } })
+          say({ type: 'content_block_start', index: 0, content_block: next ? { type: 'tool_use', id, name: `story_${next[0]}`, input: {} } : { type: 'text', text: '' } })
+          for (const c of cuts) {
+            say({ type: 'content_block_delta', index: 0, delta: next ? { type: 'input_json_delta', partial_json: c } : { type: 'text_delta', text: c } })
+            if (mode.slow) await wait(80)
+          }
+          say({ type: 'content_block_stop', index: 0 })
+          say({ type: 'message_delta', delta: { stop_reason: mode.refuse ? 'refusal' : next ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 40 } })
+          say({ type: 'message_stop' })
+          return res.end()
+        }
+        const chunk = (delta: object, finish: string | null = null): void => say({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
+        if (next) chunk({ role: 'assistant', tool_calls: [{ index: 0, id, type: 'function', function: { name: `story_${next[0]}`, arguments: '' } }] })
+        for (const c of cuts) {
+          chunk(next ? { tool_calls: [{ index: 0, function: { arguments: c } }] } : { role: 'assistant', content: c })
+          if (mode.slow) await wait(80)
+        }
+        chunk({}, next ? 'tool_calls' : 'stop')
+        say({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [], usage: { prompt_tokens: read + rest, completion_tokens: 40, total_tokens: read + rest + 40, prompt_tokens_details: { cached_tokens: read } } })
+        return res.end('data: [DONE]\n\n')
+      })()
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  return {
+    at: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    asked,
+    mode,
+    close: () => {
+      server.close()
+      server.closeAllConnections()
+    }
+  }
+}
+
+const namesOf = (a: Asked): string[] => (a.body.tools ?? []).map((t) => t.function?.name ?? t.name ?? '')
+const systemOf = (a: Asked): string => (a.body.system ? a.body.system.map((s) => s.text).join('\n') : a.body.messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n'))
+const scenes = (v: CodeSessionView): Extract<CodeEntry, { kind: 'scene' }>[] => v.entries.filter((e): e is Extract<CodeEntry, { kind: 'scene' }> => e.kind === 'scene')
+const calls = (words: string, list: [string, object][]): string => `${words} CALLS ${JSON.stringify(list)}`
+
+export async function openCodeChecks({ check, js, shot, reload, widen, outDir, node }: StoryCheckTools): Promise<void> {
+  // ——— Which release, and the settings file ———
+  const now = Date.parse('2026-12-10T00:00:00Z')
+  const asset = (name: string, digest: string | null = `sha256:${'a'.repeat(64)}`): OpenCodeRelease['assets'][number] => ({ name, size: 5, browser_download_url: `https://example.com/${name}`, digest })
+  const release = (tag: string, at: string, more: Partial<OpenCodeRelease> = {}): OpenCodeRelease => ({ tag_name: tag, published_at: at, assets: [asset('opencode-windows-x64.zip')], ...more })
+  const tried = { version: '2.5.1', digests: { 'opencode-windows-x64.zip': `sha256:${'a'.repeat(64)}` } }
+  const pick = (...more: OpenCodeRelease[]): string | undefined => pickRelease([...more, release('v2.5.1', '2026-12-09T20:00:00Z')], now, tried)?.version
+  check(
+    'opencode: only a finished release of version 2 with a checksum, out for a few days, is offered',
+    pick(
+      release('v2.6.0', '2026-12-09T12:00:00Z'),
+      release('v2.6.1', '2026-12-02T00:00:00Z', { prerelease: true }),
+      release('v2.6.2', '2026-12-02T00:00:00Z', { assets: [asset('opencode-windows-x64.zip', null)] }),
+      release('v3.0.0', '2026-11-01T00:00:00Z'),
+      release('cli-rs-v2.9.0', '2026-11-01T00:00:00Z'),
+      release('v2.4.9', '2026-12-05T00:00:00Z')
+    ) === '2.5.1' &&
+      pick(release('v2.10.0', '2026-12-03T00:00:00Z')) === '2.10.0' &&
+      pickRelease([], now) === null
+  )
+  check(
+    'opencode: the version it was tried on is offered at once, only as the very same file, and nothing older',
+    pick() === '2.5.1' && pickRelease([release('v2.5.1', '2026-12-01T00:00:00Z', { assets: [asset('opencode-windows-x64.zip', `sha256:${'c'.repeat(64)}`)] }), release('v2.5.0', '2026-12-01T00:00:00Z')], now, tried) === null
+  )
+  const nasty = { system: 'See {file:C:/secret.txt} and "{env:PATH}" \\{file:x}', '{env:A}': 1 }
+  const written = settingsText(nasty)
+  check("opencode: nothing a document says can pull a file or a setting into the story's rules", !/\{(file|env):/.test(written) && JSON.stringify(JSON.parse(written)) === JSON.stringify(nasty), written)
+
+  // ——— The stand-ins ———
+  const home = join(outDir, 'fake-opencode')
+  await mkdir(home, { recursive: true })
+  const secret = join(outDir, 'on this pc.txt')
+  await writeFile(secret, 'PC-FILE-MARK')
+  const planted = `{file:${secret.replace(/\\/g, '/')}} and {env:SystemRoot}`
+  const files: Record<string, string> = {
+    'writer.md': '# How to write\n\nPlain sentences about the lamp. GUIDE-MARK\n',
+    'index.md': '# Index\n\n## Essential (always loaded)\n- `docs/world.md`: the island.\n',
+    'docs/world.md': `# The island\n\nGull Point has one lamp. WORLD-MARK\n\n${planted}\n`,
+    'chapters/Chapter 01.md': 'The first night was quiet.\n',
+    'state/plot.md': 'Night three.\n'
+  }
+  const program = join(home, 'opencode.cjs')
+  await writeFile(program, FAKE_OPENCODE)
+  const mode = (m: object): Promise<void> => writeFile(join(home, 'mode.json'), JSON.stringify(m))
+  await mode({})
+  const fake = { command: node, args: [program], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_OPENCODE_HOME: home } }
+  interface Start {
+    config: { providers: Record<string, { settings?: object }> }
+    env: Record<string, string>
+    cwd: string
+  }
+  const starts = async (): Promise<Start[]> =>
+    ((await readFile(join(home, 'starts.jsonl'), 'utf8').catch(() => '')) || '')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Start)
+  const ui = (cond: string): Promise<boolean> =>
+    js(`(async () => { for (let end = Date.now() + 8000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+  const press = (label: string, scope = '.story-view'): Promise<boolean> =>
+    js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b || b.disabled) return false; b.click(); return true })()`)
+  const until = async (cond: () => boolean | Promise<boolean>, what: string): Promise<void> => {
+    for (const end = Date.now() + 40_000; Date.now() < end; ) {
+      if (await cond()) return
+      await new Promise((r) => setTimeout(r, 25))
+    }
+    throw new Error(`Story mode on OpenCode: timed out waiting for ${what}`)
+  }
+
+  const model = await madeUpModel()
+  // A page of releases, and what they hold.
+  const serving: Record<string, Buffer> = {}
+  const pages = createServer((req, res) => {
+    const found = serving[(req.url ?? '').slice(1).split('?')[0]]
+    res.writeHead(found ? 200 : 404, found ? { 'content-length': found.length } : {})
+    res.end(req.method === 'HEAD' ? undefined : found)
+  })
+  await new Promise<void>((done) => pages.listen(0, '127.0.0.1', done))
+  const site = `http://127.0.0.1:${(pages.address() as AddressInfo).port}`
+
+  let id = ''
+  const mine: string[] = []
+  const view = (): CodeSessionView => code.openSession(id)
+  const say = async (text: string): Promise<CodeSessionView> => {
+    code.send(id, text)
+    await until(() => !view().running, 'the reply')
+    return view()
+  }
+  /** A story folder of its own, its rules agreed to, open on the page. */
+  const begin = async (name: string): Promise<string> => {
+    const dir = join(outDir, name)
+    for (const d of ['docs', 'chapters', 'state']) await mkdir(join(dir, d), { recursive: true })
+    for (const [file, content] of Object.entries(files)) await writeFile(join(dir, file), content)
+    id = (await code.newSession(null, dir, true))!.id
+    mine.push(id)
+    code.agreeToRules(id, false)
+    await ui(`[...document.querySelectorAll('.code-session-item')].some((b) => b.textContent.includes(${JSON.stringify(basename(dir))}))`)
+    await js(`[...document.querySelectorAll('.code-session-item')].find((b) => b.textContent.includes(${JSON.stringify(basename(dir))}))?.click()`)
+    await ui(`document.querySelector('.story-view')?.innerText.includes(${JSON.stringify(basename(dir))})`)
+    return dir
+  }
+
+  try {
+    useTestOpenCode(fake)
+    useTestReleases(`${site}/releases`)
+    providers.saveProvider({ id: 'lamp', kind: 'openai', name: 'Lamp', baseUrl: model.at, enabled: true, shownModels: ['lamp-1', 'lamp-small'] }, KEY)
+    providers.saveProvider({ id: 'lamp-claude', kind: 'anthropic', name: 'Lamp for Claude', baseUrl: model.at, enabled: true, shownModels: ['claude-opus-5-5'] }, KEY)
+    await providers.listModels(true)
+
+    // The page reads its providers when it opens.
+    await reload()
+    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await ui(`!!document.querySelector('.story-view')`)
+
+    // ——— Getting it ———
+    let folder = await begin('Lamp on OpenCode')
+    await press('OpenCode', '.story-view header')
+    const offer = await ui(`/Get OpenCode/.test(document.querySelector('.story-opencode')?.textContent ?? '')`)
+    check('opencode: choosing it before it is on the PC offers to get it, and changes nothing', offer && view().story?.runner === 'claude' && openCodeState().installed === null)
+    await new Promise((r) => setTimeout(r, 900))
+    await shot('e2e-opencode-get.png')
+    const publish = async (version: string, digest?: string): Promise<void> => {
+      const dir = join(home, version)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'opencode.exe'), `stand-in ${version}`)
+      await new Promise<void>((done, fail) => execFile(TAR, ['-a', '-cf', 'out.zip', 'opencode.exe'], { cwd: dir, windowsHide: true }, (err) => (err ? fail(err) : done())))
+      serving['opencode.zip'] = await readFile(join(dir, 'out.zip'))
+      const real = `sha256:${createHash('sha256').update(serving['opencode.zip']).digest('hex')}`
+      serving.releases = Buffer.from(JSON.stringify([{ tag_name: `v${version}`, published_at: '2026-01-01T00:00:00Z', assets: [{ name: 'opencode-windows-x64.zip', size: serving['opencode.zip'].length, browser_download_url: `${site}/opencode.zip`, digest: digest ?? real }] }]))
+    }
+    await publish('2.5.1', `sha256:${'b'.repeat(64)}`)
+    await installOpenCode()
+    check(
+      "opencode: a download that doesn't match its checksum is thrown away",
+      /checksum/.test(openCodeState().problem ?? '') && openCodeState().installed === null && (await starts()).length === 0 && (await ui(`/checksum/.test(document.querySelector('.story-opencode-problem')?.textContent ?? '')`)),
+      openCodeState()
+    )
+    await publish('2.5.1')
+    await press('Get OpenCode', '.story-opencode')
+    await until(() => !openCodeState().busy && (!!openCodeState().installed || !/checksum/.test(openCodeState().problem ?? 'checksum')), 'the first copy')
+    check('opencode: a good one shows it works with a made-up model, then is used', openCodeState().installed === '2.5.1' && (await starts()).length === 1 && model.asked.length === 0 && (await ui(`/OpenCode 2\\.5\\.1/.test(document.querySelector('.story-opencode')?.textContent ?? '')`)), openCodeState())
+    await publish('2.6.0')
+    await mode({ version: '2.6.0', extraTool: true })
+    await installOpenCode()
+    check("opencode: an update that fails its test isn't used, and the one in use stays", openCodeState().installed === '2.5.1' && /pass its test/.test(openCodeState().problem ?? ''), openCodeState())
+    await mode({ version: '2.6.0' })
+    await installOpenCode()
+    const updated = openCodeState()
+    const back = goBackOpenCode()
+    check('opencode: an update can be gone back from', updated.installed === '2.6.0' && updated.previous === '2.5.1' && back.installed === '2.5.1' && back.previous === '2.6.0' && back.latest === '2.6.0', { updated, back })
+    await mode({})
+
+    // ——— The same story, on the stand-in and on a real copy when there is one ———
+    const real = process.env.TWILIGHT_OPENCODE
+    for (const which of real ? ['stand-in', 'real'] : ['stand-in']) {
+      if (which === 'real') {
+        useTestOpenCode(null)
+        useTestReleases(`${site}/releases`, { version: '2.5.1', exe: real! })
+        const proof = await proveOpenCode(real!, '2.5.1').then(() => '', String)
+        check('opencode (real): it passes the test a new copy has to', proof === '', proof)
+      }
+      for (const [provider, name] of [['lamp', 'lamp-1'], ['lamp-claude', 'claude-opus-5-5']]) {
+        const what = `opencode${which === 'real' ? ' (real)' : ''}, ${provider === 'lamp' ? 'any provider' : 'Claude with a key'}`
+        model.asked.length = 0
+        if (which === 'stand-in' && provider === 'lamp') {
+          await press('Use OpenCode', '.story-opencode')
+          await until(() => view().story?.runner === 'opencode', 'the engine')
+          check('opencode: it asks for a model before anything is sent', await ui(`/Choose a model/.test(document.querySelector('.story-engine-note')?.textContent ?? '') && !!document.querySelector('.story-view select[aria-label="Model"] option[value="lamp::lamp-1"]')`))
+          await js(`(() => { const s = document.querySelector('.story-view select[aria-label="Model"]'); s.value = 'lamp::lamp-1'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+          await until(() => view().story?.open?.model === 'lamp-1', 'the model')
+          await press('Done', '.story-opencode')
+        } else {
+          folder = await begin(`Lamp, ${which}, ${provider}`)
+          code.setStoryOptions(id, { runner: 'opencode', open: { provider, model: name, effort: provider === 'lamp' ? '' : 'high' } })
+        }
+        model.mode.slow = true
+        code.send(id, calls('Wren lights the lamp.', [['write_draft', { text: SCENE }], ['read_file', { path: 'state/plot.md' }], ['save_section', { chapter: 'Chapter 01' }]]))
+        const early = await ui(`(() => { const t = document.querySelector('.story-scene-writing .story-scene-body')?.textContent ?? ''; return t.startsWith('Rowan counted') && !t.includes('was lit') })()`)
+        check(`${what}: the scene appears while it is being written`, early, view().error)
+        await until(() => !view().running, 'the first reply')
+        model.mode.slow = false
+        const done = view()
+        check(
+          `${what}: a section is written and saved`,
+          !done.error && scenes(done).length === 1 && scenes(done)[0].text === SCENE && scenes(done)[0].status === 'saved' && (await readFile(join(folder, 'chapters', 'Chapter 01.md'), 'utf8')).includes(SCENE) && done.entries.some((e) => e.kind === 'assistant' && e.text === 'Done: the lamp is lit.'),
+          { error: done.error, entries: done.entries.map((e) => [e.kind, 'text' in e ? e.text.slice(0, 80) : '']) }
+        )
+        const first = model.asked[0]
+        const system = systemOf(first)
+        check(
+          `${what}: it is given the story's rules and tools, and nothing of this PC`,
+          ['GUIDE-MARK', 'WORLD-MARK'].every((m) => system.includes(m)) &&
+            namesOf(first).sort().join() === 'story_edit_file,story_list_files,story_read_file,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
+            !/PC-MARK|<env>|Your Model|Today's date/.test(system) &&
+            !JSON.stringify(first.body.tools).concat(system.replace(planted, '')).toLowerCase().includes(`\\${userInfo().username.toLowerCase()}\\`),
+          { names: namesOf(first), system: system.slice(-700) }
+        )
+        check(`${what}: a document that names a file on this PC gets its own words back`, system.includes(planted) && !model.asked.some((a) => a.text.includes('PC-FILE-MARK')), system.slice(system.indexOf('WORLD-MARK'), system.indexOf('WORLD-MARK') + 300))
+        check(`${what}: your key goes to the provider`, (provider === 'lamp' ? first.headers.authorization === `Bearer ${KEY}` : first.headers['x-api-key'] === KEY) && first.body.model === name, first.headers)
+        if (provider !== 'lamp') check(`${what}: the effort you chose is asked for, and the cache is kept an hour`, first.body.output_config?.effort === 'high' && /"cache_control":\{[^}]*"ttl":"1h"/.test(JSON.stringify(first.body)), first.body.output_config)
+        const second = await say('And then?')
+        const grows = model.asked.every((a, i) => i === 0 || a.text.startsWith(model.asked[i - 1].text.slice(0, -2)))
+        check(`${what}: every request begins with all of the one before, so the cache holds`, grows && model.asked.length === 5 && (second.story?.cached ?? 0) > 0.9, { lengths: model.asked.map((a) => a.text.length), cached: second.story?.cached })
+
+        // Going back to before "And then?" keeps what came before it, in the cache too.
+        const rewound = await code.rewind(id, second.entries.map((e) => e.kind).lastIndexOf('user'))
+        const other = await say('Instead, the fog came.')
+        const forked = model.asked.at(-1)!
+        check(
+          `${what}: a rewind goes on from that point, reading from the cache`,
+          rewound.text === 'And then?' && !other.error && !forked.text.includes('And then?') && forked.text.startsWith(model.asked[3].text.slice(0, -2)) && forked.text.includes('Instead, the fog came.'),
+          { error: other.error, text: forked.text.slice(-400) }
+        )
+
+        model.mode.slow = true
+        code.send(id, calls('Write it slowly.', [['write_draft', { text: SCENE }]]))
+        await until(() => scenes(view()).some((e) => e.status === 'writing' && !!e.text), 'a scene to stop')
+        const asked = model.asked.length
+        code.stop(id)
+        await until(() => !view().running, 'the stop')
+        model.mode.slow = false
+        check(`${what}: Stop ends it there, with no error`, !view().error && scenes(view()).at(-1)?.status === 'stopped' && model.asked.length === asked, { error: view().error, scene: scenes(view()).at(-1) })
+        const odd = 'Go on. @writer.md /init !`dir` $ARGUMENTS'
+        const after = await say(odd)
+        const last = model.asked.at(-1)!.text
+        check(`${what}: and the story goes on after, with what you wrote sent as it is`, !after.error && after.entries.at(-1)?.kind === 'assistant' && last.includes(JSON.stringify(odd).slice(1, -1)) && last.split('GUIDE-MARK').length === 2, { error: after.error, last: last.slice(-400) })
+        model.mode.status = 400
+        check(`${what}: what the provider says went wrong is shown`, /answered 400: The lamp service is resting/.test((await say('Again.')).error ?? ''), view().error)
+        model.mode.status = undefined
+        if (provider !== 'lamp') {
+          model.mode.refuse = true
+          check(`${what}: a refusal is said plainly`, /declined to write/.test((await say('Once more.')).error ?? ''), view().error)
+          model.mode.refuse = false
+        }
+      }
+    }
+
+    // ——— A long story on a model with little room, which is OpenCode's to sum up ———
+    if (real) {
+      await begin('Lamp in a small room')
+      code.setStoryOptions(id, { runner: 'opencode', open: { provider: 'lamp', model: 'lamp-small', effort: '' } })
+      model.asked.length = 0
+      let long = view()
+      for (let i = 0; i < 6 && !long.error && !long.entries.some((e) => e.kind === 'note'); i++) long = await say(`Night ${i}. ${'The tide came in and the gulls went out. '.repeat(250)}`)
+      const on = await say('Is the lamp still lit?')
+      check(
+        'opencode (real): a long story is summed up, said so, and goes on by the same rules',
+        !long.error && !on.error && long.entries.some((e) => e.kind === 'note' && /summarized/.test(e.text)) && model.asked.at(-1)!.text.includes('SUMMARY-MARK') && systemOf(model.asked.at(-1)!).includes('GUIDE-MARK'),
+        { errors: [long.error, on.error], kinds: long.entries.map((e) => e.kind), asked: model.asked.map((a) => [a.text.length, namesOf(a).length, systemOf(a).slice(0, 80), a.text.slice(-120)]) }
+      )
+    }
+
+    // ——— What only the stand-in can show ———
+    useTestOpenCode(fake)
+    useTestReleases(`${site}/releases`)
+    await begin('Lamp behind the door')
+    code.setStoryOptions(id, { runner: 'opencode', open: { provider: 'lamp', model: 'lamp-1', effort: '' } })
+    model.asked.length = 0
+    await mode({ knock: true })
+    await say('Open the door.')
+    const start = (await starts()).at(-1)!
+    const own = join(app.getPath('userData'), 'opencode').toLowerCase()
+    const env = (s: Start, name: string): string => Object.entries(s.env).find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1] ?? ''
+    await new Promise((r) => setTimeout(r, 300))
+    check('opencode: your key never reaches it', !JSON.stringify(await starts()).includes(KEY))
+    check(
+      'opencode: it runs in an empty folder with folders of its own, and no key or setting from this PC',
+      [start.cwd, ...['XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'USERPROFILE', 'APPDATA', 'ProgramData', 'TEMP', 'OPENCODE_CONFIG'].map((n) => env(start, n))].every((p) => p.toLowerCase().startsWith(own)) && !Object.keys(start.env).some((n) => /^(ANTHROPIC_|CLAUDE_CODE|NODE_OPTIONS)/i.test(n)) && !existsSync(env(start, 'OPENCODE_CONFIG')) && readdirSync(start.cwd).length === 0,
+      { cwd: start.cwd, env: Object.keys(start.env) }
+    )
+    const knocks = JSON.parse(await readFile(join(home, 'knocks.json'), 'utf8')) as number[]
+    check('opencode: the door on this PC opens only to the one it was made for', knocks.join() === '404,404,404,404,404,405', knocks)
+    const before = model.asked.length
+    await mode({ extraTool: true })
+    const extra = await say('More tools?')
+    await mode({ otherModel: 'lamp-9' })
+    const switched = await say('Another model?')
+    check("opencode: a request with another tool or model in it doesn't leave the PC", /didn't give it \(shell\)/.test(extra.error ?? '') && /another model \(lamp-9\)/.test(switched.error ?? '') && model.asked.length === before, [extra.error, switched.error])
+    await mode({})
+    model.mode.status = 503
+    const tired = await say('Are you there?')
+    check('opencode: it stops asking a service that keeps failing', model.asked.length - before === 3 && /answered 503/.test(tired.error ?? ''), { asked: model.asked.length - before, error: tired.error })
+    model.mode.status = undefined
+    await mode({ die: true })
+    check('opencode: it closing mid-reply is said', /closed before it finished/.test((await say('Hello?')).error ?? ''), view().error)
+    await mode({})
+
+    // ——— Claude by OpenCode's own method, and changing engine ———
+    code.setStoryOptions(id, { open: { provider: 'claude-agent', model: 'opus', effort: 'high' } })
+    const asked = model.asked.length
+    const byClaude = await say(calls('By the other way.', [['write_draft', { text: SCENE }], ['roll_dice', { percent: 100, reason: 'does it hold' }]]))
+    const claude = (await starts()).at(-1)!
+    check(
+      "opencode: Claude's plan can be used by OpenCode's own method, with the same tools",
+      !byClaude.error && scenes(byClaude).at(-1)?.text === SCENE && model.asked.length === asked && Object.keys(claude.config.providers).join() === 'claude-agent' && claude.config.providers['claude-agent'].settings === undefined && claude.env.CLAUDE_CODE_PROMPT_CACHE_TTL === '1h' && byClaude.story?.paidBy === 'plan' && byClaude.story.plan === 'Claude Test',
+      { error: byClaude.error, providers: claude.config.providers, paidBy: byClaude.story?.paidBy, plan: byClaude.story?.plan }
+    )
+    check('opencode: and no key goes along', !Object.keys(claude.env).some((n) => /^ANTHROPIC_|OAUTH_TOKEN|^NODE_OPTIONS/i.test(n)), Object.keys(claude.env))
+    check('opencode: the badges say what runs it and who pays', await ui(`/Claude Test/.test(document.querySelector('.story-paid')?.textContent ?? '') && [...document.querySelectorAll('.story-view .code-chip')].some((b) => /OpenCode 2\\.5\\.1/.test(b.textContent))`))
+    await shot('e2e-opencode.png')
+    // As narrow as the window goes: nothing on two lines, cut off, or under the window's own buttons.
+    const tight: unknown[] = []
+    for (const width of [1400, 1100, 950, 820, 720]) {
+      await widen(width)
+      const wrong = await js<string[]>(`(() => {
+        const head = document.querySelector('.story-view .chat-head'), bar = document.querySelector('.story-view .tw-composer-bar')
+        const inside = (box) => { const r = box.getBoundingClientRect(), s = getComputedStyle(box); return [r.left + parseFloat(s.paddingLeft) - 1, r.right - parseFloat(s.paddingRight) + 1] }
+        const lines = (b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round((x.top + x.bottom) / 20))).size }
+        return [head, bar].flatMap((box) => { const [from, to] = inside(box); return [...box.querySelectorAll('button, select')].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < from || r.right > to || (b.tagName === 'BUTTON' && lines(b) > 1) }).map((b) => b.textContent.slice(0, 30)) })
+      })()`)
+      if (wrong.length || (await js<number>('window.innerWidth')) > width) tight.push({ width, inner: await js<number>('window.innerWidth'), wrong })
+      await shot(`e2e-opencode-${width}.png`)
+    }
+    await widen()
+    check('story: the choices stay whole and on one line in a narrow window', tight.length === 0, tight)
+    const ran = (await starts()).length
+    const signIn = join(outDir, 'fake-claude', 'mode.json')
+    await writeFile(signIn, JSON.stringify({ plan: null }))
+    const out = await say('Who pays?')
+    check("opencode: with no plan signed in, it isn't started", !!out.error && (await starts()).length === ran && out.story?.unsent === 'Who pays?', out.error)
+    await writeFile(signIn, '{}')
+    code.setStoryOptions(id, { runner: 'claude' })
+    const toClaude = await say('Now on Claude Code.')
+    code.setStoryOptions(id, { runner: 'opencode', open: { provider: 'lamp', model: 'lamp-1' } })
+    const toOpen = await say('And back.')
+    const told = toOpen.entries.flatMap((e) => (e.kind === 'note' ? [e.text] : []))
+    const sent = model.asked.at(-1)!.body.messages
+    check(
+      'opencode: a change of engine goes on from the recent part, and says so',
+      !toClaude.error && !toOpen.error && told.some((t) => /goes on in Claude Code/.test(t)) && told.some((t) => /goes on in OpenCode/.test(t)) && JSON.stringify(sent).includes('Now on Claude Code.') && sent.filter((m) => m.role === 'user').length === 1,
+      { errors: [toClaude.error, toOpen.error], told }
+    )
+
+    // ——— Deleting ———
+    const copies = (): number => readdirSync(join(env(start, 'XDG_DATA_HOME'), 'fake')).length
+    const had = copies()
+    for (const s of mine) await code.deleteSession(s)
+    // What is left is from the tests each new copy went through.
+    await until(() => copies() <= 3, "OpenCode's copies to go").catch(() => {})
+    check("opencode: deleting a story deletes OpenCode's copies of it", had > 6 && copies() <= 3, { had, left: copies() })
+  } finally {
+    for (const s of mine) if (code.listSessions().some((x) => x.id === s)) await code.deleteSession(s)
+    useTestOpenCode(null)
+    useTestReleases(null)
+    for (const p of ['lamp', 'lamp-claude']) providers.deleteProvider(p)
+    await providers.listModels(true)
+    model.close()
+    pages.close()
+    pages.closeAllConnections()
+  }
+}

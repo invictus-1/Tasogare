@@ -10,6 +10,7 @@ import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
 import { step, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
+import { onOpenCode } from './openCodeSetup'
 import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
 import * as ws from './workspace'
 
@@ -250,6 +251,8 @@ function emit(event: CodeEvent): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('twilight:code', event)
 }
 
+onOpenCode(() => emit({ kind: 'opencode' }))
+
 export function view(s: Stored): CodeSessionView {
   const l = live.get(s.id)
   return {
@@ -384,7 +387,8 @@ export function agreeToRules(id: string, restart: boolean): CodeSessionView {
 
 export async function deleteSession(id: string): Promise<void> {
   stop(id)
-  forgetStory(id)
+  const forgotten = sessions.get(id) ?? kvGet<Stored>(key(id))
+  if (forgotten?.story) forgetStory(forgotten)
   kvDelete(key(id))
   sessions.delete(id)
   kvSet('code.sessions', (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id))

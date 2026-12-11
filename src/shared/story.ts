@@ -7,11 +7,45 @@
 /** Who pays for a session: your Claude plan (Claude Code's own sign-in), or an API key. */
 export type StoryBilling = 'plan' | 'api'
 
+/** What runs a session: the Claude Code on this PC, or OpenCode. */
+export type StoryRunner = 'claude' | 'opencode'
+
+/** What OpenCode writes with: a provider's model, or Claude by its own method ("claude-agent"). */
+export interface OpenChoice {
+  provider: string
+  model: string
+  effort: string
+}
+
+/** Tasogare's own copy of OpenCode. */
+export interface OpenCodeState {
+  /** The version in use, or null before the first download. */
+  installed: string | null
+  /** The one before it, which can be gone back to. */
+  previous: string | null
+  /** A newer one than the one in use. */
+  latest: string | null
+  busy: { what: 'download' | 'test'; done: number; total: number } | null
+  problem: string | null
+}
+
 export interface StoryModel {
   value: string
   name: string
   note: string
   efforts: string[]
+}
+
+/**
+ * A model's name and what Claude Code says about it. It writes them in two ways: "Opus 5.5" with a
+ * description beside it, or "Opus" with "Opus 5.5 · For everyday work" as the description.
+ */
+export function storyModelName(m: { value: string; displayName: string; description: string; resolvedModel?: string }): { name: string; note: string } {
+  const [first, ...rest] = m.description.split(' · ')
+  if (rest.length && /\d/.test(first)) return { name: first, note: rest.join(' · ') }
+  if (/\d/.test(m.displayName)) return { name: m.displayName, note: m.description }
+  const id = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/.exec(m.resolvedModel ?? m.value)
+  return { name: id ? `${id[1][0].toUpperCase()}${id[1].slice(1)} ${id[2]}${id[3] ? `.${id[3]}` : ''}` : m.displayName || m.value, note: m.description }
 }
 
 /** A Claude account Claude Code can be run with. */
@@ -48,8 +82,11 @@ export interface StoryRule {
 }
 
 export interface StoryView {
+  runner: StoryRunner
+  /** What OpenCode writes with; null until you have chosen. */
+  open: OpenChoice | null
   billing: StoryBilling
-  /** The Claude account it runs with. */
+  /** The Claude account it runs with, when it is Claude's plan that is used. */
   account: string
   /** What the last reply was really paid with; null before the first. */
   paidBy: StoryBilling | null
@@ -69,7 +106,7 @@ export interface StoryView {
   context: number
   /** The last reply's share read from the cache, 0–1; null before the first. */
   cached: number | null
-  /** Money spent by this session, with an API key. */
+  /** Money spent by this session, with an API key, as far as the model's price is known. */
   cost: number
   /** Your last message, when it was stopped before anything was sent: it goes back in the box. */
   unsent: string | null
@@ -231,6 +268,9 @@ export class SceneStream {
 }
 
 // ——— Who pays ———
+
+/** Whether a session is paid for by a Claude plan, whichever engine runs Claude Code for it. */
+export const usesPlan = (s: Pick<StoryView, 'runner' | 'billing' | 'open'>): boolean => (s.runner === 'claude' ? s.billing === 'plan' : s.open?.provider === 'claude-agent')
 
 /** Advice to sign in, for the account it is about: the plain command would sign in to the main one. */
 export const signInAdvice = (text: string, account: string): string =>

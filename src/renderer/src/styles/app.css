@@ -2098,6 +2098,28 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .code-kind { display: flex; margin: 0 var(--space-2) var(--space-2); }
 .code-kind button { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .story-view .chat-title { flex-shrink: 1; }
+/* The title gives way before the choices do, which stay on one line each. */
+.story-pay { flex: none; }
+.story-pay button { white-space: nowrap; }
+.story-view .chat-head .code-model { flex: 0 1 auto; min-width: 88px; }
+.story-view .chat-head .tw-btn { flex: none; }
+@container (max-width: 1240px) { .story-view .code-folder { display: none; } }
+@container (max-width: 540px) { .story-view .chat-title { display: none; } }
+/* In the narrowest windows the choices get a row of their own, clear of the window's buttons, and
+   so do the settings under the message box. */
+.story-view { container: story / inline-size; }
+@container story (max-width: 620px) {
+  .story-view .chat-head { height: auto; flex-wrap: wrap; row-gap: 0; padding: 0 var(--space-2) var(--space-2); }
+  .story-view .chat-head .tw-btn-icon { margin: calc((var(--titlebar) - 28px) / 2) 0; }
+  .story-view .chat-title { display: block; flex: 1 1 calc(100% - 190px); margin-right: 142px; }
+  .story-view .chat-head .tw-spacer { display: none; }
+  .story-view .chat-head .code-model { flex: 1 1 88px; }
+  .story-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
+  .story-view .tw-composer-bar { flex-wrap: wrap; }
+  .story-view .tw-composer-bar .code-usage { order: -1; flex: 1 0 100%; }
+  .story-view .tw-composer-bar .code-usage:empty { display: none; }
+  .story-view .tw-composer-bar .tw-send { margin-left: auto; }
+}
 .story-view .empty-sub { max-width: 56ch; text-align: center; }
 .story-effort { max-width: 130px; flex: none; }
 .story-view .tw-send, .story-view .tw-composer-bar .code-chip { flex: none; }

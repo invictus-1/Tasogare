@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
-import type { StoryBilling, StoryEngineStatus, StoryLogin } from '@shared/story'
+import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from '@shared/story'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -14,12 +14,18 @@ interface CodeState {
   story: boolean
   engine: StoryEngineStatus | null
   accounts: StoryLogin[]
+  /** Tasogare's copy of OpenCode; null until it has been asked about. */
+  openCode: OpenCodeState | null
   loadAccounts(): Promise<void>
   addAccount(name: string): Promise<StoryLogin | null>
   removeAccount(id: string): Promise<void>
+  /** Reads how OpenCode stands; `check` looks for a newer one now. */
+  loadOpenCode(check?: boolean): Promise<void>
+  installOpenCode(): Promise<void>
+  goBackOpenCode(): Promise<void>
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
-  setStoryOptions(patch: { billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
+  setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
   init(): Promise<void>
   refresh(): Promise<void>
@@ -53,6 +59,11 @@ export const useCode = create<CodeState>((set, get) => ({
   story: localStorage.getItem(STORY) === '1',
   engine: null,
   accounts: [],
+  openCode: null,
+
+  loadOpenCode: (check) => guard(async () => set({ openCode: check ? await api.checkOpenCode(true) : await api.openCodeState() })),
+  installOpenCode: () => guard(() => api.installOpenCode()),
+  goBackOpenCode: () => guard(async () => set({ openCode: await api.goBackOpenCode() })),
 
   async setStory(on) {
     localStorage.setItem(STORY, on ? '1' : '0')
@@ -112,6 +123,7 @@ export const useCode = create<CodeState>((set, get) => ({
       api.onCode((event) => {
         const current = get().current
         if (event.kind === 'list') void get().refresh()
+        else if (event.kind === 'opencode') void get().loadOpenCode()
         else if (event.kind === 'view' && current?.id === event.view.id) set({ current: event.view })
         else if (event.kind === 'text' && current?.id === event.sessionId) {
           const entries = [...current.entries]

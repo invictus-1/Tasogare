@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
-import { billingProblem, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
+import { billingProblem, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
 import type { ToolDef } from './llm'
 import { commandEnv } from './workspace'
 
@@ -203,7 +203,7 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
     const init = await Promise.race([q.initializationResult(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("Claude Code didn't answer in time. Try again.")), 60_000)))])
     const models = init.models
       .filter((m) => m.value !== 'default')
-      .map((m) => ({ value: m.value, name: m.description.split(' · ')[0] || m.displayName, note: m.description.split(' · ')[1] ?? '', efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? [])] : [] }))
+      .map((m) => ({ value: m.value, ...storyModelName(m), efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? [])] : [] }))
     const { subscriptionType, apiKeySource, apiProvider, email } = init.account
     return { query: q, email: email ?? null, account: { subscriptionType, apiKeySource, apiProvider }, models, send: give, stderr: () => errors, close }
   } catch (err) {
@@ -264,6 +264,20 @@ export async function engineStatus(apiKey: boolean, refresh: boolean, account: s
   }
   known.set(account, status)
   return status
+}
+
+/**
+ * Asks Claude Code how it is signed in just before another program runs it (OpenCode), as that one
+ * doesn't say. Returns the plan, or why it may not go ahead.
+ */
+export async function planNow(account: string, accountFolder: string | null): Promise<{ plan: string | null; problem: string | null }> {
+  const opened = await open({ billing: 'plan', accountFolder, controller: new AbortController(), persistSession: false })
+  opened.close()
+  const seen = known.get(account)
+  const problem = billingProblem('plan', opened.account)
+  const plan = problem ? null : (opened.account.subscriptionType ?? null)
+  if (seen) Object.assign(seen, { email: opened.email, plan })
+  return { plan, problem }
 }
 
 // ——— A turn ———

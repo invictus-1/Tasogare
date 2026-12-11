@@ -52,6 +52,7 @@ import * as code from './code/agent'
 import { addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { storyStatus } from './code/story'
 import { ruleText } from './code/storyFolder'
+import { checkOpenCode, goBackOpenCode, installOpenCode, openCodeState } from './code/openCodeSetup'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
@@ -423,6 +424,10 @@ function registerIpc(): void {
     storyAccounts: () => listAccounts(),
     addStoryAccount: (_e, name: string) => addAccount(name),
     removeStoryAccount: (_e, id: string) => removeAccount(id),
+    openCodeState: () => openCodeState(),
+    checkOpenCode: (_e, now?: boolean) => checkOpenCode(now === true),
+    installOpenCode: () => installOpenCode(),
+    goBackOpenCode: () => goBackOpenCode(),
     setStoryOptions: (_e, id: string, patch: Parameters<typeof code.setStoryOptions>[1]) => code.setStoryOptions(id, patch),
     agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),
     storyRuleText: (_e, id: string, file: string) => ruleText(code.openSession(id).folder, file),

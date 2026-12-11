@@ -4,7 +4,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { secretFile, type CodeEntry, type CodeSessionView } from '@shared/code'
-import { billingProblem, docSections, findSections, loadFirst, SceneStream, sealedFile, storyArea } from '@shared/story'
+import { billingProblem, docSections, findSections, loadFirst, SceneStream, sealedFile, storyArea, storyModelName } from '@shared/story'
 import * as code from './code/agent'
 import { accountFolder, addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { engineEnv, useTestClaudeCode } from './code/claudeCode'
@@ -12,6 +12,7 @@ import { storyStatus } from './code/story'
 import { ruleText } from './code/storyFolder'
 import { storyWords } from './code/storyTools'
 import { kvGet } from './db'
+import { openCodeChecks } from './openCodeChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 
 // Section 68 of the end-to-end suite (e2e.ts): Story mode, with a stand-in for Claude Code that
@@ -60,7 +61,7 @@ const source = mode.source ?? (key ? 'ANTHROPIC_API_KEY' : undefined)
 const MODELS = [
   { value: 'default', displayName: 'Default', description: 'Opus 5.5 · Recommended', supportsEffort: true, supportedEffortLevels: ['low', 'high'] },
   { value: 'opus', displayName: 'Opus', description: 'Opus 5.5 · For everyday work', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
-  { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.5 · Quick answers' }
+  { value: 'haiku', displayName: 'Haiku 5.5', description: 'Quick answers' }
 ]
 
 const past = arg('--resume')
@@ -207,11 +208,14 @@ export interface StoryCheckTools {
   js<T>(code: string): Promise<T>
   shot(name: string): Promise<void>
   type(text: string): Promise<void>
+  reload(): Promise<void>
+  /** Makes the window this wide, or with nothing as wide as it was. */
+  widen(width?: number): Promise<void>
   outDir: string
   node: string
 }
 
-export async function storyChecks({ check, js, shot, type, outDir, node }: StoryCheckTools): Promise<void> {
+export async function storyChecks({ check, js, shot, type, reload, widen, outDir, node }: StoryCheckTools): Promise<void> {
   // ——— The parts that only read text ———
   check(
     'story: only the draft, notes, roster, index and chapters are open to the model',
@@ -318,6 +322,14 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
 
     const status = await storyStatus(true)
     check('story: Claude Code is asked how it is signed in without sending it a message', status.found && status.version === '2.1.332' && status.plan === 'Claude Test' && status.problem === null && (await requests()).length === 0, status)
+    const listed = [
+      { value: 'fable', displayName: 'Fable 5.2', description: 'For your toughest challenges', resolvedModel: 'claude-fable-5-2' },
+      { value: 'claude-fable-5-2[1m]', displayName: 'Fable', description: 'Fable 5.2 · Most capable' },
+      { value: 'haiku', displayName: 'Haiku', description: 'Quick answers', resolvedModel: 'claude-haiku-4-5-20251001' },
+      { value: 'claude-sonnet-5', displayName: 'Sonnet', description: 'Routine tasks · and more' },
+      { value: 'odd', displayName: 'Odd one', description: '' }
+    ].map((m) => storyModelName(m).name)
+    check('story: a model goes by its name, not its description, however Claude Code writes it', listed.join() === 'Fable 5.2,Fable 5.2,Haiku 4.5,Sonnet 5,Odd one', listed)
     check('story: the models it offers are listed by name', status.models.map((m) => `${m.name}/${m.efforts.length}`).join() === 'Opus 5.5/3,Haiku 5.5/0', status.models)
     await mode({ version: '2.1.200 (Claude Code)' })
     check('story: a Claude Code too old for it says so', /too old/.test((await storyStatus(true)).problem ?? ''))
@@ -544,7 +556,7 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     await writeFile(join(home, `${renewed.session}.json`), '')
     const lost = await say('Are you there?')
     const recapped = (await requests()).at(-1)!
-    check('story: a conversation Claude Code has cleared goes on from the recent part', lost.error === null && recapped.session !== renewed.session && recapped.message.includes('With the new rules.') && recapped.message.endsWith('Are you there?') && lost.entries.some((e) => e.kind === 'note' && /cleared its copy/.test(e.text)), { error: lost.error, message: recapped.message.slice(0, 300) })
+    check('story: a conversation Claude Code has cleared goes on from the recent part', lost.error === null && recapped.session !== renewed.session && recapped.message.includes('With the new rules.') && recapped.message.endsWith('Are you there?') && lost.entries.some((e) => e.kind === 'note' && /no longer had its copy/.test(e.text)), { error: lost.error, message: recapped.message.slice(0, 300) })
 
     // ——— Who pays ———
     const count = (await requests()).length
@@ -661,6 +673,9 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     await mode({ compact: true })
     check('story: a summarized conversation is noted', (await say('Long now.')).entries.some((e) => e.kind === 'note' && /earlier part was summarized/.test(e.text)))
     await mode({})
+
+    // ——— The other engine (openCodeChecks.ts) ———
+    await openCodeChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

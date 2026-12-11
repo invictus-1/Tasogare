@@ -44,8 +44,8 @@ export type CodeEntry =
         messages: number
         snapshots: number
         entries: number
-        /** Story mode: where Claude Code's own copy of the conversation stood. */
-        engine?: { session: string; at: string; account?: string } | null
+        /** Story mode: where the engine's own copy of the conversation stood. */
+        engine?: { session: string; at: string; account?: string; runner?: 'claude' | 'opencode' } | null
       }
     }
   | { kind: 'assistant'; text: string }
@@ -120,7 +120,7 @@ export interface CodeSessionView {
   story: StoryView | null
 }
 
-export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'scene'; sessionId: string; id: string; delta: string } | { kind: 'list' }
+export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'scene'; sessionId: string; id: string; delta: string } | { kind: 'list' } | { kind: 'opencode' }
 
 /** Your answer to a pending approval or question. */
 export interface CodeResponse {

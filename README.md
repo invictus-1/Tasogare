@@ -204,7 +204,7 @@ npm run typecheck
 
 ### How it's built
 
-- `src/main` — the Electron main process. Owns the SQLite database (`db.ts`), API keys (`secrets.ts`, encrypted with Windows DPAPI via `safeStorage`), providers (`providers/`), the chat engine (`chat.ts`), the Code tab's agent and Story mode (`code/`), the MCP client (`mcp/`), the document library (`docLibrary.ts`, SQLite FTS5 plus optional embeddings), Models on this PC (`localModels.ts`, llama.cpp run for you), Writer insights and Story analysis (`insights.ts`, `insightsAi.ts`), Wrapped (`wrapped.ts`) and backups (`backups.ts`, `location.ts`). All network traffic to models happens here.
+- `src/main` — the Electron main process. Owns the SQLite database (`db.ts`), API keys (`secrets.ts`, encrypted with Windows DPAPI via `safeStorage`), providers (`providers/`), the chat engine (`chat.ts`), the Code tab's agent and Story mode with its two engines, Claude Code and OpenCode (`code/`), the MCP client (`mcp/`), the document library (`docLibrary.ts`, SQLite FTS5 plus optional embeddings), Models on this PC (`localModels.ts`, llama.cpp run for you), Writer insights and Story analysis (`insights.ts`, `insightsAi.ts`), Wrapped (`wrapped.ts`) and backups (`backups.ts`, `location.ts`). All network traffic to models happens here.
 - `src/preload` — the typed bridge (`window.twilight`) between the interface and the main process.
 - `src/renderer` — the React interface. It never touches the network: every web request from it is blocked.
 - `src/shared` — types and logic shared by both sides.

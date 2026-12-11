@@ -846,6 +846,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
   }
   // Keep timers and frames running when the test window is behind others.
   win.webContents.setBackgroundThrottling(false)
+  let usual: number[] | null = null
   const story = (): Promise<void> =>
     storyChecks({
       check,
@@ -853,6 +854,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       shot,
       outDir,
       node: NODE,
+      reload: reloadUi,
+      widen: async (width) => {
+        const [w, h] = (usual ??= win.getSize())
+        win.setSize(width ?? w, h)
+        await new Promise((r) => setTimeout(r, 400))
+      },
       type: async (text) => {
         win.webContents.focus()
         await win.webContents.insertText(text)

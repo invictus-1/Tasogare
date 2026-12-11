@@ -1,0 +1,731 @@
+import { app } from 'electron'
+import { spawn } from 'node:child_process'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { costOf } from '@shared/pricing'
+import type { StoryModel } from '@shared/story'
+import type { ModelInfo, ProviderConfig } from '@shared/types'
+import { ANTHROPIC_DEFAULT_URL } from '../providers/anthropic'
+import { isLocal, patientFetch } from '../providers/openai'
+import { engineEnv, findClaudeCode, LostConversation, type StoryTurn } from './claudeCode'
+import type { ToolDef } from './llm'
+import { commandEnv } from './workspace'
+
+// Runs Story mode on OpenCode, the other engine beside Claude Code (claudeCode.ts). It works with
+// any provider set up in Tasogare, the models on this PC among them, or with a Claude plan through
+// OpenCode's own way of running Claude Code.
+//
+// Tasogare keeps a copy of OpenCode to itself (openCodeSetup.ts) and starts it for each message, in
+// an empty folder, with data and settings folders of its own: an OpenCode you installed yourself
+// and whatever it is set up with are neither used nor touched. It is given one agent, whose rules
+// are the story's, and no tools but Tasogare's story tools, which check every call themselves.
+//
+// It reaches the world through one door, which Tasogare opens on this PC for as long as a message
+// takes: the story tools on one side of it, the model on the other. So your API key never gets to
+// OpenCode, a request with anything in it that doesn't belong is stopped before it leaves, and a
+// scene can be read here as it is written (OpenCode itself tells of a call only once it is whole).
+
+const SERVER = 'story'
+const AGENT = 'story'
+const PROVIDER = 'tasogare'
+export const CLAUDE_AGENT = 'claude-agent'
+const named = (tool: string): string => `${SERVER}_${tool}`
+const plain = (tool: string): string => (tool.startsWith(`${SERVER}_`) ? tool.slice(SERVER.length + 1) : tool)
+
+/** What the story is written with: a provider's model, or Claude through OpenCode's own method. */
+export type OpenSource =
+  | { kind: 'provider'; config: ProviderConfig; apiKey?: string; model: string; info?: ModelInfo }
+  | { kind: 'claude'; model: string; models: StoryModel[]; accountFolder: string | null; plan: string | null }
+
+export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'effort' | 'resume' | 'tools' | 'call' | 'signal' | 'on'> {
+  source: OpenSource
+}
+
+// ——— The program ———
+
+let override: { command: string; args: string[]; env: NodeJS.ProcessEnv } | null = null
+/** The suite's stand-in for OpenCode. */
+export function useTestOpenCode(with_: typeof override): void {
+  override = with_
+}
+/** What to start for a copy of OpenCode. */
+export const launch = (exe: string, args: string[]): [string, string[]] => (override ? [override.command, [...override.args, ...args]] : [exe, args])
+
+const root = (): string => join(app.getPath('userData'), 'opencode')
+
+/** The folders it lives in, all of them Tasogare's own. */
+function folders(): { home: string; work: string; runs: string } {
+  const made = { home: join(root(), 'home'), work: join(root(), 'work'), runs: join(root(), 'runs') }
+  for (const dir of [...Object.values(made), ...['data', 'config', 'state', 'cache', 'temp', 'system'].map((d) => join(made.home, d))]) mkdirSync(dir, { recursive: true })
+  return made
+}
+
+/**
+ * The environment it gets: nothing named like a key, none of its own settings from this PC, and
+ * every folder it would look for settings in pointing at Tasogare's. Only Claude Code, when it is
+ * to run that, needs to know your real one, as that is where its sign-in is.
+ */
+export function openCodeEnv(configFile: string, password: string, claude: { accountFolder: string | null } | null): NodeJS.ProcessEnv {
+  const { home } = folders()
+  const env: NodeJS.ProcessEnv = {}
+  const from = claude ? engineEnv('plan', undefined, claude.accountFolder) : commandEnv()
+  for (const [name, value] of Object.entries(from)) if (!/^(OPENCODE|XDG_|NODE_OPTIONS$|BUN_|OTEL_)/i.test(name) && (claude || !/^(ANTHROPIC|CLAUDE|OPENAI|AWS_|GOOGLE|AZURE)/i.test(name))) env[name] = value
+  const set = (name: string, value: string): void => {
+    // Windows takes names in any case, so one already there under another spelling goes first.
+    for (const n of Object.keys(env)) if (n.toLowerCase() === name.toLowerCase()) delete env[n]
+    env[name] = value
+  }
+  set('XDG_DATA_HOME', join(home, 'data'))
+  set('XDG_CONFIG_HOME', join(home, 'config'))
+  set('XDG_STATE_HOME', join(home, 'state'))
+  set('XDG_CACHE_HOME', join(home, 'cache'))
+  set('TEMP', join(home, 'temp'))
+  set('TMP', join(home, 'temp'))
+  // Where it looks for settings a company puts on a PC, and for yours.
+  set('ProgramData', join(home, 'system'))
+  set('OPENCODE_TEST_HOME', home)
+  if (!claude) for (const name of ['USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA']) set(name, home)
+  // The door is on this PC, so a proxy has no part in it.
+  set('NO_PROXY', '127.0.0.1')
+  Object.assign(env, {
+    OPENCODE_PASSWORD: password,
+    OPENCODE_CONFIG: configFile,
+    OPENCODE_CONFIG_PROJECT_DISABLE: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    OPENCODE_DISABLE_MODELS_FETCH: '1',
+    OPENCODE_FILEWATCHER_DISABLE: '1'
+  })
+  const path = claude && findClaudeCode()
+  if (path) env.OPENCODE_CLAUDE_PATH = path
+  return { ...env, ...override?.env }
+}
+
+/**
+ * Its settings file. OpenCode fills in {env:NAME} and {file:path} wherever they stand in the file's
+ * text, so a document that held one could have pulled any file on this PC into the story's rules.
+ * No brace inside a value is left as a brace: it reads the same, and nothing is filled in.
+ */
+export const settingsText = (config: object): string => JSON.stringify(config).replace(/"(?:[^"\\]|\\.)*"/g, (value) => value.replace(/\{/g, '\\u007b'))
+
+function settings(turn: OpenTurn, door: Door): object {
+  const { source } = turn
+  const provider = source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER
+  return {
+    update: 'disable',
+    warming: false,
+    snapshots: false,
+    formatter: false,
+    // A summary written ahead of time costs tokens whether or not it is used.
+    compaction: { auto: true, background: false },
+    default_agent: AGENT,
+    model: `${provider}/${source.model}`,
+    providers: { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door) },
+    // Said twice, as what an agent may use and as what nothing may.
+    permissions: [
+      { action: '*', resource: '*', effect: 'deny' },
+      { action: named('*'), resource: '*', effect: 'allow' }
+    ],
+    policies: [
+      { action: 'provider.use', resource: '*', effect: 'deny' },
+      { action: 'provider.use', resource: provider, effect: 'allow' },
+      { action: 'tool.use', resource: '*', effect: 'deny' },
+      { action: 'tool.use', resource: `${named('*')}:*`, effect: 'allow' }
+    ],
+    agents: { [AGENT]: { mode: 'primary', description: 'Writes a story', system: turn.system } },
+    mcp: { servers: { [SERVER]: { type: 'remote', url: `${door.url}/tools`, oauth: false, codemode: false, protocol: 'legacy', headers: { Authorization: `Bearer ${door.toolsKey}` } } } }
+  }
+}
+
+const efforts = (names: string[], of: (name: string) => object): object[] => names.map((id) => ({ id, settings: of(id) }))
+
+function claudeProvider(source: Extract<OpenSource, { kind: 'claude' }>): object {
+  const known = source.models.some((m) => m.value === source.model) ? source.models : [...source.models, { value: source.model, name: source.model, note: '', efforts: [] }]
+  return {
+    // One folder, never a list of them: with several OpenCode would change accounts by itself.
+    ...(source.accountFolder ? { settings: { configDir: source.accountFolder } } : {}),
+    models: Object.fromEntries(known.map((m) => [m.value, { name: m.name, variants: efforts(m.efforts, (effort) => ({ effort })) }]))
+  }
+}
+
+const isOpenRouter = (config: ProviderConfig): boolean => /openrouter\.ai/i.test(config.baseUrl ?? '')
+
+function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'provider' }>, door: Door): object {
+  const claude = config.kind === 'anthropic'
+  const context = info?.contextWindow
+  return {
+    name: config.name,
+    package: claude ? '@opencode/ai/providers/anthropic' : '@opencode/ai/providers/openai-compatible',
+    settings: {
+      baseURL: `${door.url}/model/v1`,
+      apiKey: door.modelKey,
+      // A model on this PC can read a long story for many minutes before its first word.
+      headerTimeout: false,
+      chunkTimeout: false,
+      // An hour, so reading a scene doesn't let the cache lapse.
+      ...(claude ? { cache: { ttl: '1h' } } : {})
+    },
+    models: {
+      [model]: {
+        name: info?.name ?? model,
+        ...(context ? { limit: { context, output: Math.min(info.options?.maxOutput ?? 32_000, Math.floor(context / 2)) } } : {}),
+        ...(claude
+          ? {}
+          : {
+              compatibility: {
+                maxTokensField: /api\.openai\.com/i.test(config.baseUrl ?? '') ? 'max_completion_tokens' : 'max_tokens',
+                // Claude behind someone else's address still needs its cache marked.
+                ...(isOpenRouter(config) && /claude/i.test(model) ? { cacheFormat: 'anthropic' } : {})
+              }
+            }),
+        variants: efforts(info?.options?.efforts ?? [], (effort) => (claude ? { effort } : { reasoningEffort: effort }))
+      }
+    }
+  }
+}
+
+// ——— The door ———
+
+interface Door {
+  url: string
+  toolsKey: string
+  modelKey: string
+  /** What the model's service last said when it refused; it says more than OpenCode's version of it. */
+  failure(): string | null
+  /** What the service itself says this turn cost, when it does. */
+  spent(): number | null
+  close(): void
+}
+
+/** The calls the model has made that OpenCode hasn't brought here yet: it leaves out which is which. */
+class Calls {
+  private open: { id: string; name: string; args: string }[] = []
+  private seen = new Set<string>()
+
+  add(id: string, name: string, args: unknown): void {
+    if (this.seen.has(id)) return
+    this.seen.add(id)
+    this.open.push({ id, name, args: inOrder(args) })
+  }
+
+  async take(name: string, args: unknown): Promise<string> {
+    const want = inOrder(args)
+    // The news of a call and the call itself come by different ways, so either can be first.
+    for (let tries = 0; tries < 40; tries++) {
+      const at = this.open.findIndex((c) => c.name === name && c.args === want)
+      if (at >= 0) return this.open.splice(at, 1)[0].id
+      await new Promise((r) => setTimeout(r, 25))
+    }
+    const at = this.open.findIndex((c) => c.name === name)
+    return at >= 0 ? this.open.splice(at, 1)[0].id : `call_${randomUUID()}`
+  }
+}
+
+function inOrder(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(inOrder).join()}]`
+  if (value && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${JSON.stringify(k)}:${inOrder(v)}`).join()}}`
+  return JSON.stringify(value) ?? 'null'
+}
+
+const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+const secret = (): string => randomBytes(32).toString('base64url')
+
+function bodyOf(req: IncomingMessage): Promise<string> {
+  return new Promise((done, fail) => {
+    const parts: Buffer[] = []
+    let size = 0
+    req.on('data', (part: Buffer) => {
+      size += part.length
+      if (size > 64 * 1024 * 1024) req.destroy(new Error('Too large'))
+      else parts.push(part)
+    })
+    req.on('end', () => done(Buffer.concat(parts).toString('utf8')))
+    req.on('error', fail)
+  })
+}
+
+const json = (res: ServerResponse, status: number, body?: object): void => {
+  res.writeHead(status, { 'content-type': 'application/json' })
+  res.end(body && JSON.stringify(body))
+}
+
+async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Promise<Door> {
+  const toolsKey = secret()
+  const modelKey = secret()
+  const state = { failure: null as string | null, failures: 0, spent: null as number | null }
+  let turnOfCalls: Promise<unknown> = Promise.resolve()
+
+  const tools = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const m = JSON.parse(await bodyOf(req)) as { id?: string | number; method?: string; params?: Record<string, unknown> }
+    if (m.id === undefined) return json(res, 202)
+    const reply = (result: object): void => json(res, 200, { jsonrpc: '2.0', id: m.id, result })
+    if (m.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: SERVER, version: '1.0.0' } })
+    if (m.method === 'ping') return reply({})
+    if (m.method === 'tools/list') return reply({ tools: turn.tools.map((t: ToolDef & { readOnly?: boolean }) => ({ name: t.name, description: t.description, inputSchema: t.input_schema, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: false, openWorldHint: false } })) })
+    if (m.method !== 'tools/call') return json(res, 200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Not supported' } })
+    const name = String(m.params?.name)
+    const input = (m.params?.arguments ?? {}) as Record<string, unknown>
+    const id = await calls.take(name, input)
+    // One at a time, in the order they came: a save relies on the draft before it.
+    const run = turnOfCalls.then(() => turn.call(name, input, id)).catch((err) => ({ content: String(err), error: true }))
+    turnOfCalls = run
+    const r = await run
+    reply({ content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) })
+  }
+
+  const server = createServer((req, res) => {
+    const at = (server.address() as AddressInfo).port
+    const key = String(req.headers.authorization ?? '').replace(/^Bearer /, '') || String(req.headers['x-api-key'] ?? '')
+    const side = req.url === '/tools' ? 'tools' : /^\/model\/v1\/(messages|chat\/completions)$/.test(req.url ?? '') ? 'model' : null
+    // Only the program it was opened for, which knows the key. A web page could otherwise knock too.
+    if (!side || req.headers.origin || req.headers.host !== `127.0.0.1:${at}` || !same(key, side === 'tools' ? toolsKey : modelKey)) return void json(res, 404)
+    if (req.method !== 'POST') return void json(res, 405)
+    res.on('error', () => {})
+    void (side === 'tools' ? tools(req, res) : relay(turn, calls, req, res, state, stopped)).catch((err) => {
+      if (res.headersSent) res.destroy()
+      else json(res, 500, { error: { message: String(err) } })
+    })
+  })
+  await new Promise<void>((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    toolsKey,
+    modelKey,
+    failure: () => state.failure,
+    spent: () => state.spent,
+    close: () => {
+      server.close()
+      server.closeAllConnections()
+    }
+  }
+}
+
+// After the story's rules OpenCode adds the model's name, the day's date and the folders it runs in.
+// Those hold your Windows name, and a new date would empty the cache at midnight, so a request goes
+// out with the rules as they were written and nothing else. One without them (OpenCode's own, for a
+// summary) keeps its words, less what is about this PC.
+const ABOUT_THE_PC = /\s*Here is some useful information about the environment you are running in:\s*<env>[\s\S]*?<\/env>/g
+const onlyRules = (text: string, rules: string): string => (text.includes(rules) ? rules : text.replace(ABOUT_THE_PC, '') || text)
+
+/** OpenCode marks Claude's cache at another company's address for five minutes; a scene takes longer to read. */
+function keepAnHour(value: unknown): void {
+  if (!value || typeof value !== 'object') return
+  for (const [name, inner] of Object.entries(value)) {
+    if (name === 'cache_control' && inner) (inner as { ttl?: string }).ttl = '1h'
+    else keepAnHour(inner)
+  }
+}
+
+interface Wired {
+  model?: string
+  system?: string | { type: string; text?: string }[]
+  messages?: { role: string; content: unknown }[]
+  tools?: { name?: string; function?: { name?: string } }[]
+  usage?: unknown
+}
+
+/** Sends a request on to the model with your key, if it is one Tasogare can answer for, and reads along with the reply. */
+async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: ServerResponse, state: { failure: string | null; failures: number; spent: number | null }, stopped: AbortSignal): Promise<void> {
+  const source = turn.source as Extract<OpenSource, { kind: 'provider' }>
+  const refuse = (status: number, message: string): void => {
+    state.failure = message
+    json(res, status, { type: 'error', error: { type: 'invalid_request_error', message } })
+  }
+  const body = JSON.parse(await bodyOf(req)) as Wired
+  const ours = new Set(turn.tools.map((t) => named(t.name)))
+  const extra = (body.tools ?? []).map((t) => t.function?.name ?? t.name ?? '').filter((name) => !ours.has(name))
+  if (extra.length) return refuse(400, `OpenCode offered tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.`)
+  if (body.model !== source.model) return refuse(400, `OpenCode asked for another model (${String(body.model).slice(0, 80)}), so it was stopped.`)
+  // After a few refusals in a row OpenCode would go on asking for a long time.
+  if (state.failures >= 3) return refuse(400, state.failure ?? 'The model did not answer.')
+
+  const rules = turn.system.trim()
+  if (typeof body.system === 'string') body.system = onlyRules(body.system, rules)
+  else if (body.system) {
+    const ruled = body.system.find((part) => part.text?.includes(rules))
+    if (ruled) body.system = [{ ...ruled, text: rules }]
+    else for (const part of body.system) if (part.text) part.text = onlyRules(part.text, rules)
+  }
+  for (const m of body.messages ?? []) if (m.role === 'system' && typeof m.content === 'string') m.content = onlyRules(m.content, rules)
+
+  const { config, apiKey } = source
+  const claude = config.kind === 'anthropic'
+  const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'text/event-stream' }
+  let url: string
+  if (claude) {
+    url = `${(config.baseUrl?.trim() || ANTHROPIC_DEFAULT_URL).replace(/\/+$/, '').replace(/\/v1$/, '')}/v1/messages`
+    headers['anthropic-version'] = String(req.headers['anthropic-version'] ?? '2023-06-01')
+    if (req.headers['anthropic-beta']) headers['anthropic-beta'] = String(req.headers['anthropic-beta'])
+    if (apiKey) headers['x-api-key'] = apiKey
+  } else {
+    url = `${(config.baseUrl ?? '').replace(/\/+$/, '')}/chat/completions`
+    if (apiKey) headers.authorization = `Bearer ${apiKey}`
+    if (isOpenRouter(config)) {
+      body.usage = { include: true }
+      keepAnHour(body)
+    }
+  }
+
+  const gone = new AbortController()
+  const leave = (): void => gone.abort()
+  res.on('close', leave)
+  stopped.addEventListener('abort', leave, { once: true })
+  try {
+    const answer = await patientFetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: gone.signal })
+    if (!answer.ok || !answer.body) {
+      const said = await answer.text().catch(() => '')
+      state.failures++
+      state.failure = `${config.name} answered ${answer.status}${said ? `: ${reason(said)}` : '.'}`
+      const retry = answer.headers.get('retry-after')
+      res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'application/json', ...(retry ? { 'retry-after': retry } : {}) })
+      res.end(said)
+      return
+    }
+    state.failures = 0
+    state.failure = null
+    res.writeHead(200, { 'content-type': answer.headers.get('content-type') ?? 'text/event-stream', 'cache-control': 'no-cache' })
+    const read = claude ? claudeReader(turn, calls, state) : openaiReader(turn, calls, state)
+    const reader = answer.body.getReader()
+    const decoder = new TextDecoder()
+    let rest = ''
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!res.write(value)) await new Promise<void>((go) => (res.once('drain', go), res.once('close', go)))
+      rest += decoder.decode(value, { stream: true })
+      const lines = rest.split('\n')
+      rest = lines.pop()!
+      for (const line of lines) {
+        const data = line.startsWith('data:') ? line.slice(5).trim() : ''
+        if (!data || data === '[DONE]') continue
+        try {
+          read(JSON.parse(data) as never)
+        } catch {
+          // Not for this side to judge: OpenCode reads the same line and says what is wrong with it.
+        }
+      }
+    }
+    res.end()
+  } catch (err) {
+    if (!gone.signal.aborted) {
+      state.failures++
+      const cause = (err as Error).cause as Error | undefined
+      state.failure = `${config.name} couldn't be reached${cause?.message ? `: ${cause.message}` : '.'}`
+    }
+    if (res.headersSent) res.destroy()
+    else json(res, 502, { error: { message: state.failure ?? 'Stopped.' } })
+  } finally {
+    stopped.removeEventListener('abort', leave)
+  }
+}
+
+function reason(said: string): string {
+  try {
+    const e = JSON.parse(said) as { error?: { message?: string } | string; message?: string }
+    const text = typeof e.error === 'string' ? e.error : (e.error?.message ?? e.message)
+    if (text) return text.slice(0, 400)
+  } catch {
+    // Not every service answers in JSON.
+  }
+  return said.slice(0, 300)
+}
+
+const REFUSED = 'The model declined to write this. Rewind to your message to change it, or use another model.'
+type ReadState = { failure: string | null; spent: number | null }
+
+/** Follows a call from its first piece, so a scene is on the page while it is being written. */
+function callReader(turn: OpenTurn, calls: Calls): { begin(key: number, id: string, name: string): void; piece(key: number, words: string): void; end(key: number): void; endAll(): void } {
+  const open = new Map<number, { id: string; name: string; args: string }>()
+  const end = (key: number): void => {
+    const call = open.get(key)
+    if (!call) return
+    open.delete(key)
+    try {
+      calls.add(call.id, call.name, call.args ? JSON.parse(call.args) : {})
+    } catch {
+      // Cut short: OpenCode tells the model so, and it is never run.
+    }
+  }
+  return {
+    begin(key, id, name) {
+      open.set(key, { id, name: plain(name), args: '' })
+      turn.on.tool(id, plain(name))
+    },
+    piece(key, words) {
+      const call = open.get(key)
+      if (!call || !words) return
+      call.args += words
+      turn.on.input(call.id, words)
+    },
+    end,
+    endAll: () => [...open.keys()].forEach(end)
+  }
+}
+
+function claudeReader(turn: OpenTurn, calls: Calls, state: ReadState) {
+  const reading = callReader(turn, calls)
+  return (e: { type: string; index?: number; content_block?: { type: string; id?: string; name?: string }; delta?: { type?: string; partial_json?: string; stop_reason?: string } }): void => {
+    if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') reading.begin(e.index ?? 0, e.content_block.id ?? '', e.content_block.name ?? '')
+    else if (e.type === 'content_block_delta' && e.delta?.type === 'input_json_delta') reading.piece(e.index ?? 0, e.delta.partial_json ?? '')
+    else if (e.type === 'content_block_stop') reading.end(e.index ?? 0)
+    else if (e.type === 'message_delta' && e.delta?.stop_reason === 'refusal') state.failure = REFUSED
+  }
+}
+
+function openaiReader(turn: OpenTurn, calls: Calls, state: ReadState) {
+  const reading = callReader(turn, calls)
+  const begun = new Set<number>()
+  return (e: { choices?: { delta?: { tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string | null }[]; usage?: { cost?: number } }): void => {
+    const choice = e.choices?.[0]
+    for (const part of choice?.delta?.tool_calls ?? []) {
+      const key = part.index ?? 0
+      if (part.id && part.function?.name && !begun.has(key)) {
+        begun.add(key)
+        reading.begin(key, part.id, part.function.name)
+      }
+      reading.piece(key, part.function?.arguments ?? '')
+    }
+    if (choice?.finish_reason) reading.endAll()
+    if (choice?.finish_reason === 'content_filter') state.failure = REFUSED
+    if (typeof e.usage?.cost === 'number') state.spent = (state.spent ?? 0) + e.usage.cost
+  }
+}
+
+// ——— OpenCode itself ———
+
+interface Happening {
+  type: string
+  data: { sessionID?: string; [key: string]: unknown }
+}
+
+interface Running {
+  call<T>(method: string, path: string, body?: object): Promise<T>
+  /** Everything it says, from now on; `ended` when it stops saying it. */
+  follow(tell: (e: Happening) => void, ended: () => void): Promise<void>
+  words(): string
+  stop(): void
+}
+
+class Answered extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
+/** Starts OpenCode as a server only Tasogare can talk to. It ends when Tasogare does. */
+async function start(program: string, configFile: string, claude: { accountFolder: string | null } | null): Promise<Running> {
+  const password = secret()
+  const child = spawn(...launch(program, ['serve', '--stdio']), { cwd: folders().work, env: openCodeEnv(configFile, password, claude), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  let said = ''
+  let out = ''
+  child.stdin.on('error', () => {})
+  child.stderr.setEncoding('utf8').on('data', (text: string) => (said = (said + text).slice(-4000)))
+  const stop = (): void => {
+    child.stdin.end()
+    setTimeout(() => child.exitCode === null && child.kill(), 3000).unref()
+  }
+  const url = await new Promise<string>((done, fail) => {
+    const timer = setTimeout(() => {
+      stop()
+      fail(new Error("OpenCode didn't start in time. Try again."))
+    }, 60_000)
+    child.stdout.setEncoding('utf8').on('data', (text: string) => {
+      out = (out + text).slice(-4000)
+      const at = /\{"url":"(http:\/\/127\.0\.0\.1:\d+)"\}/.exec(out)?.[1]
+      if (!at) return
+      clearTimeout(timer)
+      done(at)
+    })
+    child.on('error', (err) => {
+      clearTimeout(timer)
+      fail(new Error(`OpenCode couldn't start: ${err.message}`))
+    })
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      const lines = said.trim().split('\n')
+      const last = lines.find((l) => /error/i.test(l)) ?? lines.at(-1)
+      fail(Object.assign(new Error(`OpenCode stopped as it started${last ? `: ${last.slice(0, 300)}` : '.'}`), { exitCode: code }))
+    })
+  })
+  const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
+  // Not fetch(): that gives up on a quiet line after five minutes, and an approval can wait for longer.
+  const ask = (method: string, path: string, body?: object): Promise<IncomingMessage> =>
+    new Promise((done, fail) => {
+      const req = httpRequest(`${url}${path}`, { method, headers: { authorization, 'content-type': 'application/json' }, agent: false }, done)
+      req.on('error', fail)
+      req.end(body && JSON.stringify(body))
+    })
+  return {
+    async call<T>(method: string, path: string, body?: object): Promise<T> {
+      const res = await ask(method, path, body)
+      const text = await bodyOf(res)
+      if ((res.statusCode ?? 500) >= 300) throw new Answered(res.statusCode ?? 500, reason(text) || `OpenCode answered ${res.statusCode}.`)
+      return (text ? JSON.parse(text) : null) as T
+    },
+    async follow(tell, ended) {
+      const res = await ask('GET', '/api/event')
+      if (res.statusCode !== 200) throw new Error(`OpenCode answered ${res.statusCode}.`)
+      let rest = ''
+      let told = false
+      const end = (): void => {
+        if (!told) ended()
+        told = true
+      }
+      await new Promise<void>((ready) => {
+        res.setEncoding('utf8').on('data', (text: string) => {
+          rest += text
+          let at: number
+          while ((at = rest.indexOf('\n\n')) >= 0) {
+            const data = rest.slice(0, at).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('\n')
+            rest = rest.slice(at + 2)
+            // The first thing it says is that it is listening.
+            ready()
+            if (data) tell(JSON.parse(data) as Happening)
+          }
+        })
+        res.on('close', () => (ready(), end())).on('error', () => (ready(), end()))
+      })
+    },
+    words: () => said,
+    stop
+  }
+}
+
+interface Kept {
+  id: string
+  type: string
+}
+
+/** The first message of yours after a point in a conversation: going back there means leaving it out. */
+async function nextAfter(running: Running, session: string, point: string): Promise<string | null> {
+  let passed = false
+  for (let cursor = ''; ; ) {
+    const page = await running.call<{ data: Kept[]; cursor?: { next?: string | null } }>('GET', `/api/session/${session}/message?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : '&order=asc'}`)
+    for (const m of page.data) {
+      if (passed && m.type === 'user') return m.id
+      if (m.id === point) passed = true
+    }
+    if (!page.cursor?.next || !page.data.length) {
+      if (!passed) throw new LostConversation('OpenCode no longer has that point in the conversation.')
+      return null
+    }
+    cursor = page.cursor.next
+  }
+}
+
+// ——— A turn ———
+
+/** Sends one message and runs until the model has nothing left to do. Returns what it cost, and why it failed if it did. */
+export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ cost: number; error: string | null }> {
+  const { source, on } = turn
+  const calls = new Calls()
+  const over = new AbortController()
+  const door = await openDoor(turn, calls, over.signal)
+  const dir = await mkdtemp(join(folders().runs, 'run-'))
+  let running: Running | null = null
+  let stopping: NodeJS.Timeout | undefined
+  let stop = (): void => {}
+  try {
+    const file = join(dir, 'opencode.json')
+    await writeFile(file, settingsText(settings(turn, door)))
+    running = await start(program, file, source.kind === 'claude' ? { accountFolder: source.accountFolder } : null)
+    const live = running
+    if (turn.signal.aborted) return { cost: 0, error: null }
+
+    const model = { providerID: source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER, id: source.model, ...(turn.effort ? { variant: turn.effort } : {}) }
+    let session: string
+    if (turn.resume) {
+      session = turn.resume.session
+      try {
+        await live.call('GET', `/api/session/${session}`)
+        const before = turn.resume.fork && turn.resume.at ? await nextAfter(live, session, turn.resume.at) : null
+        if (before) session = (await live.call<{ data: { id: string } }>('POST', `/api/session/${session}/fork`, { before })).data.id
+        await live.call('POST', `/api/session/${session}/model`, { model })
+      } catch (err) {
+        if (err instanceof Answered && err.status === 404) throw new LostConversation(err.message)
+        throw err
+      }
+    } else session = (await live.call<{ data: { id: string } }>('POST', '/api/session', { title: 'Tasogare story', agent: AGENT, model })).data.id
+
+    let cost = 0
+    let failed: string | null = null
+    let cutShort = false
+    const names = new Map<string, string>()
+    let finish: (how: string) => void = () => {}
+    const finished = new Promise<string>((r) => (finish = r))
+    await live.follow(
+      (e) => {
+        if (e.data?.sessionID !== session) return
+        const d = e.data as Record<string, never>
+        if (e.type === 'session.step.started') on.at(session, d.assistantMessageID)
+        else if (e.type === 'session.text.started') on.text()
+        else if (e.type === 'session.text.delta') on.delta(d.delta)
+        else if (e.type === 'session.tool.called') {
+          // With Claude's own method this is the first that is heard of a call.
+          const name = plain(names.get(d.id) ?? '')
+          if (source.kind === 'claude') on.tool(d.id, name)
+          calls.add(d.id, name, d.input)
+        } else if (e.type === 'session.tool.input.started') names.set(d.id, d.name)
+        else if (e.type === 'session.step.ended') {
+          const t = d.tokens as { input: number; output: number; reasoning: number; cache: { read: number; write: number } }
+          on.request({ input: t.input, cacheRead: t.cache.read, cacheWrite: t.cache.write })
+          on.output(t.output + t.reasoning)
+          cutShort = d.finish === 'length'
+          if (source.kind === 'provider') cost += costOf(source.model, { input: t.input, output: t.output + t.reasoning, cacheRead: t.cache.read, cacheWrite: t.cache.write, ms: 0, cacheTtl: '1h' }, isLocal(source.config.baseUrl ?? '')) ?? 0
+        } else if (e.type === 'session.compaction.ended') on.compacted()
+        else if (e.type === 'session.execution.failed') {
+          failed = (d.error as { message?: string } | undefined)?.message ?? 'OpenCode stopped before it finished.'
+          finish('failed')
+        } else if (e.type === 'session.execution.succeeded' || e.type === 'session.execution.interrupted') finish(e.type.split('.').pop()!)
+      },
+      () => finish('closed')
+    )
+    stop = (): void => {
+      void live.call('POST', `/api/session/${session}/interrupt`).catch(() => {})
+      stopping ??= setTimeout(() => finish('interrupted'), 4000)
+    }
+    if (turn.signal.aborted) return { cost: 0, error: null }
+    on.started(source.kind === 'claude' && source.plan ? { subscriptionType: source.plan } : {})
+    turn.signal.addEventListener('abort', stop, { once: true })
+    const { data } = await live.call<{ data: { id: string } }>('POST', `/api/session/${session}/prompt`, { text: turn.text })
+    on.at(session, data.id)
+    const how = await finished
+    if (turn.signal.aborted) return { cost: door.spent() ?? cost, error: null }
+    const error = how === 'succeeded' ? (door.failure() === REFUSED ? REFUSED : cutShort ? 'The reply ran out of room before it finished.' : null) : how === 'closed' ? 'OpenCode closed before it finished.' : (door.failure() ?? failed ?? 'OpenCode stopped before it finished.')
+    return { cost: door.spent() ?? cost, error }
+  } catch (err) {
+    if (turn.signal.aborted) return { cost: 0, error: null }
+    throw err
+  } finally {
+    clearTimeout(stopping)
+    turn.signal.removeEventListener('abort', stop)
+    over.abort()
+    running?.stop()
+    door.close()
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+/** Deletes OpenCode's copies of conversations that were deleted here. */
+export async function forgetConversations(program: string, sessions: string[]): Promise<void> {
+  const dir = await mkdtemp(join(folders().runs, 'run-'))
+  let running: Running | null = null
+  try {
+    const file = join(dir, 'opencode.json')
+    await writeFile(file, settingsText({ update: 'disable', permissions: [{ action: '*', resource: '*', effect: 'deny' }] }))
+    running = await start(program, file, null)
+    for (const id of sessions)
+      await running.call('DELETE', `/api/session/${id}`).catch((err) => {
+        if (!(err instanceof Answered) || err.status !== 404) throw err
+      })
+  } finally {
+    running?.stop()
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}

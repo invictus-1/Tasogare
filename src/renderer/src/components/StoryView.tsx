@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CodeEntry, CodeSessionView } from '@shared/code'
-import { signInAdvice, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { sizeLabel } from '@shared/localModels'
+import { signInAdvice, usesPlan, type OpenCodeState, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
@@ -10,7 +11,8 @@ import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopI
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
-// the tools. Claude Code on this PC does the writing, on your plan or with your API key.
+// the tools. Claude Code on this PC does the writing, on your plan or with your API key, or
+// OpenCode does, with any provider you've set up.
 
 const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
 const words = (characters: number): string => `about ${tokens(Math.round(characters / 4))} tokens`
@@ -95,15 +97,23 @@ function Loaded({ story }: { story: Story }) {
   )
 }
 
-function engineProblem(engine: StoryEngineStatus | null, story: Story): string | null {
+const CLAUDE_AGENT = 'claude-agent'
+
+function engineProblem(engine: StoryEngineStatus | null, story: Story, openCode: OpenCodeState | null): string | null {
+  if (story.runner === 'opencode') {
+    if (openCode && !openCode.installed) return "OpenCode isn't on this PC yet. Get it from the button below."
+    if (!story.open) return 'Choose a model for OpenCode at the top.'
+    if (story.open.provider !== CLAUDE_AGENT) return null
+  }
   if (!engine || engine.account !== story.account) return null
   if (engine.problem) return engine.problem
-  if (story.billing === 'plan' && !engine.plan) return signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', story.account)
-  if (story.billing === 'api' && !engine.apiKey) return 'There is no Anthropic API key in Settings → Model providers.'
+  if (usesPlan(story) && !engine.plan) return signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', story.account)
+  if (!usesPlan(story) && !engine.apiKey) return 'There is no Anthropic API key in Settings → Model providers.'
   return null
 }
 
-const PAY = { plan: 'Claude plan', api: 'API key' } as const
+const WAYS = { plan: 'Claude plan', api: 'API key', opencode: 'OpenCode' } as const
+type Way = keyof typeof WAYS
 
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
 type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0]; why?: string }
@@ -193,6 +203,72 @@ function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose: (id: 
   )
 }
 
+/** Tasogare's own copy of OpenCode: getting it, keeping it up to date, and going back. */
+function OpenCodePanel({ state, inUse, onUse, onClose }: { state: OpenCodeState | null; inUse: boolean; onUse: () => void; onClose: () => void }) {
+  const [checked, setChecked] = useState(false)
+  const busy = state?.busy ?? null
+  return (
+    <section
+      className="story-accounts story-opencode"
+      aria-label="OpenCode"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onClose()
+      }}
+    >
+      <div className="story-accounts-head">
+        <b>OpenCode{state?.installed ? ` ${state.installed}` : ''}</b>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
+          Done
+        </button>
+      </div>
+      <p className="field-note">
+        A second way to run Story mode, with any provider in Settings, the models on this PC, or a Claude plan. It gets the same story tools and nothing else. Tasogare keeps its own copy, apart from any OpenCode you installed yourself.
+      </p>
+      {busy ? (
+        <p className="field-note" role="status">
+          <span className="tw-spin" /> {busy.what === 'test' ? 'Testing it with a made-up model' : `Downloading${busy.total ? `, ${sizeLabel(busy.done)} of ${sizeLabel(busy.total)}` : ''}`}
+        </p>
+      ) : (
+        <div className="story-account-row">
+          {!state?.installed && (
+            <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
+              Get OpenCode
+            </button>
+          )}
+          {state?.installed && !inUse && (
+            <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={onUse}>
+              Use OpenCode
+            </button>
+          )}
+          {state?.installed && state.latest && (
+            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
+              Update to {state.latest}
+            </button>
+          )}
+          {state?.installed && !state.latest && (
+            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().loadOpenCode(true).then(() => setChecked(true))}>
+              Check for updates
+            </button>
+          )}
+          {state?.previous && (
+            <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().goBackOpenCode()}>
+              Use {state.previous} instead
+            </button>
+          )}
+          <span className="field-note">{state?.installed ? (checked && !state.latest ? 'Up to date' : '') : 'About 140 MB from its official releases on GitHub, checked before it is opened.'}</span>
+        </div>
+      )}
+      {state?.problem && !busy && (
+        <p className="field-note story-opencode-problem" role="alert">
+          {state.problem}
+        </p>
+      )}
+    </section>
+  )
+}
+
 const drafts = new Map<string, string>()
 
 export function StoryView() {
@@ -221,7 +297,7 @@ export function StoryView() {
         </button>
         {engine?.problem && (
           <p className="field-note story-engine-note" role="status">
-            {engine.problem}{' '}
+            {engine.problem} You can also use OpenCode, with any provider, once a folder is open.{' '}
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
               Check again
             </button>
@@ -236,6 +312,16 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [, redraw] = useState(0)
   const [change, setChange] = useState<Change | null>(null)
   const [accounts, setAccounts] = useState(false)
+  const [panel, setPanel] = useState(false)
+  const openCode = useCode((s) => s.openCode)
+  useEffect(() => {
+    void useCode.getState().loadOpenCode()
+    // Once a day at most, and only when there is a copy to keep up to date.
+    void (async () => {
+      if ((await window.twilight.openCodeState()).installed) useCode.setState({ openCode: await window.twilight.checkOpenCode() })
+    })().catch(() => {})
+    if (!useStore.getState().models.length) void useStore.getState().refreshModels()
+  }, [])
   // Each account has its own sign-in and its own models.
   useEffect(() => {
     if (useCode.getState().engine?.account !== story.account) void useCode.getState().checkEngine()
@@ -262,9 +348,35 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   }, [current.entries.length, length, current.pending?.id])
 
   const begun = story.context > 0
-  const problem = engineProblem(engine, story)
+  const problem = engineProblem(engine, story, openCode)
   const models = engine?.models ?? []
-  const model = models.find((m) => m.value === story.model)
+  const byOpenCode = story.runner === 'opencode'
+  const way: Way = byOpenCode ? 'opencode' : story.billing
+  // What OpenCode can write with: Claude by its own method, then every model shown in Settings.
+  const listed = useStore((s) => s.models).filter((m) => !m.hidden)
+  const providers = useStore((s) => s.providers).filter((p) => p.enabled && listed.some((m) => m.providerId === p.id))
+  const claudeModels = engine?.found ? models : []
+  const chosen = story.open ? `${story.open.provider}::${story.open.model}` : ''
+  const openModel = story.open && story.open.provider !== CLAUDE_AGENT ? listed.find((m) => m.providerId === story.open!.provider && m.id === story.open!.model) : undefined
+  const model = models.find((m) => m.value === (byOpenCode ? story.open?.model : story.model))
+  const effortsOf = byOpenCode && story.open?.provider !== CLAUDE_AGENT ? (openModel?.options?.efforts ?? []) : (model?.efforts ?? [])
+  const effort = byOpenCode ? (story.open?.effort ?? '') : story.effort
+  const chooseOpen = (value: string): void => {
+    const at = value.indexOf('::')
+    const [provider, id] = [value.slice(0, at), value.slice(at + 2)]
+    const name = provider === CLAUDE_AGENT ? models.find((m) => m.value === id)?.name : listed.find((m) => m.providerId === provider && m.id === id)?.name
+    // Another model may not know this level, so it starts on its own default.
+    choose(name ?? id, { open: { provider, model: id, effort: '' } })
+  }
+  const chooseWay = (to: Way): void => {
+    setAccounts(false)
+    if (to === way) return
+    if (to === 'opencode' && !openCode?.installed) return setPanel(true)
+    setPanel(false)
+    // Each engine keeps its own copy of the conversation, unlike a change of payer.
+    const other = byOpenCode !== (to === 'opencode')
+    choose(WAYS[to], to === 'opencode' ? { runner: 'opencode' } : { runner: 'claude', billing: to }, other ? `${to === 'opencode' ? 'OpenCode' : 'Claude Code'} keeps its own copy of the conversation, so the story goes on there from the recent part, and your rules and documents are sent in full once.` : undefined)
+  }
   // Another model or payer starts with an empty cache, so a story under way asks first.
   const choose = (label: string, patch: Change['patch'], why?: string): void => {
     if (begun) setChange({ label, patch, why })
@@ -279,7 +391,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       if (!sent && !drafts.get(id)) setText(text)
     })
   }
-  const paid = story.paidBy ?? story.billing
+  const plan = usesPlan(story)
+  const paid = story.paidBy ?? (plan ? 'plan' : 'api')
+  const local = byOpenCode && !!openModel?.local
   // With one account there is nothing to tell apart.
   const known = useCode((s) => s.accounts)
   useEffect(() => void useCode.getState().loadAccounts(), [])
@@ -296,29 +410,56 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           {current.folder.split(/[\\/]/).pop()}
         </span>
         <span className="tw-spacer" />
-        <div className="tw-seg no-drag story-pay" role="radiogroup" aria-label="What pays for this session">
-          {(['plan', 'api'] as const).map((b) => (
+        <div className="tw-seg no-drag story-pay" role="radiogroup" aria-label="How this session reaches the model">
+          {(['plan', 'api', 'opencode'] as const).map((b) => (
             <button
               key={b}
               role="radio"
-              aria-checked={story.billing === b}
-              aria-pressed={story.billing === b}
+              aria-checked={way === b}
+              aria-pressed={way === b}
               disabled={current.running || (b === 'api' && engine?.apiKey === false)}
-              title={b === 'plan' ? "Uses your Claude plan's limits, through Claude Code's own sign-in" : engine?.apiKey === false ? 'Add an Anthropic key in Settings → Model providers first' : 'Billed to your Anthropic API key'}
-              onClick={() => story.billing !== b && choose(PAY[b], { billing: b })}
+              title={b === 'opencode' ? 'Runs on OpenCode instead of Claude Code, with any provider or a model on this PC' : b === 'plan' ? "Uses your Claude plan's limits, through Claude Code's own sign-in" : engine?.apiKey === false ? 'Add an Anthropic key in Settings → Model providers first' : 'Billed to your Anthropic API key'}
+              onClick={() => chooseWay(b)}
             >
-              {PAY[b]}
+              {WAYS[b]}
             </button>
           ))}
         </div>
-        <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
-          {!model && <option value={story.model}>{story.model}</option>}
-          {models.map((m) => (
-            <option key={m.value} value={m.value} title={m.note}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+        {byOpenCode ? (
+          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={chosen} onChange={(e) => chooseOpen(e.target.value)}>
+            {!story.open && <option value="">Choose a model</option>}
+            {story.open && !openModel && !(story.open.provider === CLAUDE_AGENT && model) && <option value={chosen}>{story.open.model}</option>}
+            {claudeModels.length > 0 && (
+              <optgroup label="Claude plan, through OpenCode">
+                {claudeModels.map((m) => (
+                  <option key={m.value} value={`${CLAUDE_AGENT}::${m.value}`} title={m.note}>
+                    {m.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {providers.map((p) => (
+              <optgroup key={p.id} label={p.name}>
+                {listed
+                  .filter((m) => m.providerId === p.id)
+                  .map((m) => (
+                    <option key={m.id} value={`${p.id}::${m.id}`}>
+                      {m.name}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        ) : (
+          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
+            {!model && <option value={story.model}>{story.model}</option>}
+            {models.map((m) => (
+              <option key={m.value} value={m.value} title={m.note}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
         <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" disabled={current.running || current.undoable.length === 0} title={current.undoable.length ? `Undo: ${current.undoable.at(-1)!.label}` : 'Nothing to undo'} onClick={() => void useCode.getState().undo(false)}>
           <UndoIcon size={14} />
           Undo
@@ -412,7 +553,15 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </button>
           </p>
         )}
-        {accounts && story.billing === 'plan' && !current.running && (
+        {panel && !current.running && (
+          <OpenCodePanel
+            state={openCode}
+            inUse={byOpenCode}
+            onClose={() => setPanel(false)}
+            onUse={() => chooseWay('opencode')}
+          />
+        )}
+        {accounts && plan && !current.running && (
           <Accounts
             inUse={story.account}
             onClose={() => setAccounts(false)}
@@ -438,14 +587,19 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <div className="tw-composer-bar">
             <button
               className={`code-chip story-paid story-paid-${paid}`}
-              disabled={current.running || story.billing !== 'plan'}
+              disabled={current.running || !plan}
               aria-expanded={accounts}
-              title={`${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${story.billing === 'plan' ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
+              title={byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
               onClick={() => setAccounts(!accounts)}
             >
               <BookIcon size={13} />
-              {paid === 'plan' ? [accountName, (engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan'].filter(Boolean).join(' · ') : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+              {paid === 'plan' ? [accountName, (engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan'].filter(Boolean).join(' · ') : local ? 'This PC' : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
             </button>
+            {byOpenCode && (
+              <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
+                {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
+              </button>
+            )}
             <span className="field-note code-usage">
               {[
                 story.limit && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
@@ -456,10 +610,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 .join(' · ')}
             </span>
             <span className="tw-spacer" />
-            {!!model?.efforts.length && (
-              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it writes" disabled={current.running} value={story.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? 'Default'} effort`, { effort: e.target.value })}>
+            {effortsOf.length > 0 && (
+              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it writes" disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
                 <option value="">Default effort</option>
-                {model.efforts.map((x) => (
+                {effortsOf.map((x) => (
                   <option key={x} value={x}>
                     {EFFORTS[x] ?? x}
                   </option>
