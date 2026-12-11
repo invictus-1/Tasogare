@@ -311,7 +311,27 @@ export async function findFiles(root: string, o: { pattern: string; path?: strin
     if (found.length === limit) return found.join('\n') + cut(limit)
     found.push(named(full))
   }
-  return found.join('\n') || 'No files found'
+  return [...found, ...(await emptyFolders(root, o.path || '.', o.pattern, signal))].join('\n') || 'No files found'
+}
+
+/**
+ * The folders with nothing in them, for a search that asks for everything: it finds files only, so
+ * without this a folder of empty folders would look empty itself.
+ */
+export async function emptyFolders(root: string, rel: string, pattern: string, signal?: AbortSignal): Promise<string[]> {
+  if (!/^(\.\/)?(\*\*\/)*\*+(\.\*)?$/.test(pattern.trim().replace(/\\/g, '/'))) return []
+  const start = inside(root, rel)
+  const empty: string[] = []
+  const walk = async (dir: string): Promise<void> => {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null)
+    if (entries?.length === 0 && dir !== start) empty.push(`${named(dir)}${sep} (an empty folder)`)
+    for (const e of entries ?? []) {
+      if (signal?.aborted || empty.length >= 50) return
+      if (e.isDirectory() && !e.isSymbolicLink() && !SKIP.has(e.name) && !e.name.startsWith('.')) await walk(join(dir, e.name))
+    }
+  }
+  await walk(start)
+  return empty
 }
 
 /** The lines that fit a pattern, by file. Files that hold keys are left out, unless it is one you let it read. */

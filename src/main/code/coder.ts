@@ -447,19 +447,28 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       // One that was refused, or done here, has had its say.
       if (!entry || entry.status !== 'running') return {}
       const change = changes.get(id)
+      const call = made.get(id)
       // Before the file is looked at again, as a hook may tidy what was written.
       const said = error === undefined ? await after(id, response) : ''
+      let answer = response
+      const found = (response as { filenames?: unknown } | null)?.filenames
+      if (error === undefined && call?.name === 'Glob' && Array.isArray(found)) {
+        const at = place(str(call.input.path) || '.')
+        const empty = await ws.emptyFolders(at.root, at.full, str(call.input.pattern), signal).catch(() => [])
+        if (empty.length) answer = { ...(response as object), filenames: [...found, ...empty], numFiles: found.length + empty.length }
+      }
       if (change) {
         await settle(entry, change, error)
         changes.delete(id)
       } else {
         entry.status = error === undefined ? 'done' : 'error'
-        entry.output = error === undefined ? shownResult(entry.tool, response) : ws.plainOutput(error).slice(0, MAX_SHOWN)
+        entry.output = error === undefined ? shownResult(entry.tool, answer) : ws.plainOutput(error).slice(0, MAX_SHOWN)
       }
       host.push()
-      const clean = error === undefined ? cleaned(response) : null
+      const clean = error === undefined ? cleaned(answer) : null
+      const output = clean ?? (answer === response ? null : answer)
       const note = [clean !== null && HIDDEN_NOTE, said].filter(Boolean).join('\n\n')
-      return { ...(clean === null ? {} : { output: clean }), ...(note ? { note } : {}) }
+      return { ...(output === null ? {} : { output }), ...(note ? { note } : {}) }
     },
     async end() {
       // Cut short between your yes and the work: nothing is left to undo that never was.

@@ -156,6 +156,7 @@ export async function addedChecks({ check, js, shot, reload, widen, outDir, node
         own ? ['edit_file', { path, old_text: from, new_text: to }] : opened ? [theirs('edit'), { path, oldString: from, newString: to }] : ['Edit', { file_path: path, old_string: from, new_string: to }]
       const write = (path: string, content: string): Call => (own ? ['write_file', { path, content }] : opened ? [theirs('write'), { path, content }] : ['Write', { file_path: path, content }])
       const find = (path: string): Call => (own ? ['search_files', { pattern: 'wick', path }] : opened ? [theirs('grep'), { pattern: 'wick', path }] : ['Grep', { pattern: 'wick', path, output_mode: 'content' }])
+      const every = (path: string): Call => (own ? ['list_files', { path }] : opened ? [theirs('glob'), { pattern: '**/*', path }] : ['Glob', { pattern: '**/*', path }])
       const start = async (): Promise<void> => {
         id = (await code.newSession(null, folder))!.id
         mine.push(id)
@@ -178,6 +179,12 @@ export async function addedChecks({ check, js, shot, reload, widen, outDir, node
       const notes = (t: string): number => t.split('the user lets you work in this folder now').length - 1
       check(`${what}: what is in it is read and searched without asking`, looked.v.error === null && !looked.asked.length && looked.did.length === 2 && looked.did.every((e) => e.status === 'done') && told.includes('oil = low'), { error: looked.v.error, did: looked.did, asked: looked.asked })
       check(`${what}: the agent is told of it in a note, and its notes for agents aren't taken as yours`, notes(told) > 0 && !told.includes('PLANTED-RULE'))
+      check(`${what}: the agent is told commands may act there too`, told.includes('may act on what is in this folder too'))
+      const bare = join(boat, 'loft')
+      await mkdir(join(bare, 'An empty room'), { recursive: true })
+      from = (await seen()).length
+      const empties = await run('What is in the loft?', [every(bare)])
+      check(`${what}: a folder with only an empty folder in it isn't called empty`, empties.v.error === null && empties.did[0]?.status === 'done' && (await since(from)).includes('An empty room'), empties.did)
       const changed = await run('Fill it.', [edit(log, 'oil = low', 'oil = full'), write(join(boat, 'new', 'mark.txt'), 'made\n')], [true, true])
       const last = (await seen()).at(-1) ?? ''
       check(
