@@ -220,7 +220,9 @@ function folderProblem(folder: string): string | null {
   const data = path('userData')
   if (within(data) || holds(data)) return "That is where Tasogare keeps its own data, keys included, so the agent doesn't work there."
   if (holds(path('appData')) || holds(known(process.env.LOCALAPPDATA))) return "That is where programs keep their settings and sign-ins, so the agent doesn't work there."
-  if (home && ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker'].some((name) => within(join(home, name)))) return "That folder holds keys and sign-ins, so the agent doesn't work there."
+  // Claude Code's own folders: `.claude`, and one per further account (claudeAccounts.ts).
+  const signIns = home && here.startsWith(ended(home)) && /^\.claude(-[^\\/]*)?[\\/]/.test(here.slice(ended(home).length))
+  if (signIns || (home && ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker'].some((name) => within(join(home, name))))) return "That folder holds keys and sign-ins, so the agent doesn't work there."
   return null
 }
 

@@ -45,7 +45,7 @@ export type CodeEntry =
         snapshots: number
         entries: number
         /** Story mode: where Claude Code's own copy of the conversation stood. */
-        engine?: { session: string; at: string } | null
+        engine?: { session: string; at: string; account?: string } | null
       }
     }
   | { kind: 'assistant'; text: string }
@@ -172,7 +172,7 @@ export function secretFile(rel: string): boolean {
   if (/^id_(rsa|dsa|ecdsa|ed25519)/.test(name)) return !name.endsWith('.pub')
   if (/\.(pem|key|pfx|p12|jks|keystore|kdbx|ppk)$/.test(name)) return true
   if (/^(\.npmrc|\.netrc|_netrc|\.pypirc|\.git-credentials|\.htpasswd|\.pgpass|\.dockercfg)$/.test(name)) return true
-  if (/^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt|env|xml|properties))?$/.test(name)) return true
+  if (/^\.?(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt|env|xml|properties))?$/.test(name)) return true
   const tail = parts.slice(-2).join('/')
   return tail === '.docker/config.json' || tail === '.kube/config'
 }

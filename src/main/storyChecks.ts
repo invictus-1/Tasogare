@@ -1,14 +1,17 @@
 import { app } from 'electron'
 import { existsSync, readdirSync } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import type { CodeEntry, CodeSessionView } from '@shared/code'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
+import { secretFile, type CodeEntry, type CodeSessionView } from '@shared/code'
 import { billingProblem, docSections, findSections, loadFirst, SceneStream, sealedFile, storyArea } from '@shared/story'
 import * as code from './code/agent'
+import { accountFolder, addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { engineEnv, useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/story'
 import { ruleText } from './code/storyFolder'
 import { storyWords } from './code/storyTools'
+import { kvGet } from './db'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 
 // Section 68 of the end-to-end suite (e2e.ts): Story mode, with a stand-in for Claude Code that
@@ -32,6 +35,11 @@ function read(name, or) {
   try { return JSON.parse(fs.readFileSync(path.join(process.env.FAKE_CLAUDE_HOME, name), 'utf8')) } catch { return or }
 }
 const mode = read('mode.json', {})
+// Each account has a folder, with its own sign-in and conversations.
+const dir = process.env.CLAUDE_CONFIG_DIR ?? home
+fs.mkdirSync(dir, { recursive: true })
+const account = dir === home ? null : mode.accounts?.[path.basename(dir)] ?? { plan: null }
+const conversation = (id) => { try { return JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8')) } catch { return null } }
 const arg = (name) => {
   const at = process.argv.findIndex((a) => a === name || a.startsWith(name + '='))
   return at < 0 ? null : process.argv[at].includes('=') ? process.argv[at].slice(name.length + 1) : process.argv[at + 1] ?? ''
@@ -57,7 +65,7 @@ const MODELS = [
 
 const past = arg('--resume')
 if (past) {
-  const kept = read(past + '.json', null)
+  const kept = conversation(past)
   if (!kept) {
     process.stderr.write('No conversation found with session ID: ' + past + '\n')
     process.exit(1)
@@ -72,7 +80,7 @@ if (past) {
   system = kept.system
   if (!process.argv.includes('--fork-session')) session = past
 }
-const save = () => fs.writeFileSync(path.join(home, session + '.json'), JSON.stringify({ system, history }))
+const save = () => fs.writeFileSync(path.join(dir, session + '.json'), JSON.stringify({ system, history }))
 
 // What a request would read from the cache: as much as it has in common, from its start, with an earlier one.
 const request = () => {
@@ -119,7 +127,7 @@ async function turn(m) {
   tools = (await mcp('tools/list', {})).tools
   const names = tools.map((t) => 'mcp__' + servers[0] + '__' + t.name)
   out({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), tools: [...names, ...(mode.extra ?? [])], apiKeySource: mode.initSource ?? source ?? 'none', mcp_servers: [], model: 'fake', cwd: process.cwd() })
-  if (mode.percent) out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: mode.percent / 100, resetsAt: 1797008400, rateLimitType: 'seven_day' }, session_id: session, uuid: randomUUID() })
+  if (mode.percent) out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: mode.percent / 100, resetsAt: Math.floor(Date.now() / 1000) + 86400, rateLimitType: 'seven_day' }, session_id: session, uuid: randomUUID() })
   const text = m.message.content
   history.push({ uuid: randomUUID(), role: 'user', content: text, typed: true })
   save()
@@ -154,7 +162,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       // A recorded prompt is the one a conversation goes on with, as with the real one.
       if (!past) system = [].concat(m.request.systemPrompt ?? '').join('')
       fs.appendFileSync(path.join(home, 'starts.jsonl'), JSON.stringify({ key: key ?? null, args: process.argv.slice(2) }) + '\n')
-      reply({ commands: [], agents: [], output_style: 'default', available_output_styles: [], models: MODELS, account: { ...(source ? { apiKeySource: source } : { subscriptionType: mode.plan === undefined ? 'Claude Test' : mode.plan }), apiProvider: mode.provider ?? 'firstParty' } })
+      reply({ commands: [], agents: [], output_style: 'default', available_output_styles: [], models: MODELS, account: { ...(source ? { apiKeySource: source } : { subscriptionType: account ? account.plan : mode.plan === undefined ? 'Claude Test' : mode.plan, email: account ? account.email : mode.email ?? 'main@example.com' }), apiProvider: mode.provider ?? 'firstParty' } })
     } else {
       if (m.request.subtype === 'interrupt') stopped = true
       reply({})
@@ -182,6 +190,8 @@ const INDEX = `# Index
 
 ## Read at session start
 - \`docs/people.md\`: read every \`## VOICE\`. Search the \`## PAST\` sections only when a scene needs them.
+
+- \`docs/light.md\` — read \`## 0. The board\` and \`## XI. Open threads\`. Everything else on demand.
 
 ## On demand
 - \`docs/ships.md\`: the boats.
@@ -211,7 +221,7 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
   check('story: the secret notes are known however their name is written', ['state/day-card.md', 'State/DAY-CARD.md', 'state/archive/old.md', 'state/secret-plan.txt'].every(sealedFile) && !sealedFile('state/plot.md'))
   const voices = findSections(docSections(PEOPLE), 'voice')
   check('story: a heading finds the section of every character', voices.length === 2 && voices[0].under.join() === 'Wren' && voices[1].text.includes('ROWAN-VOICE') && !voices.some((v) => v.text.includes('PAST')), voices)
-  check('story: the index says what to load first, and what can wait', JSON.stringify(loadFirst(INDEX)) === JSON.stringify([{ path: 'docs/world.md', sections: [] }, { path: 'docs/people.md', sections: ['VOICE'] }]), loadFirst(INDEX))
+  check('story: the index says what to load first, and what can wait', JSON.stringify(loadFirst(INDEX)) === JSON.stringify([{ path: 'docs/world.md', sections: [] }, { path: 'docs/people.md', sections: ['VOICE'] }, { path: 'docs/light.md', sections: ['0. The board', 'XI. Open threads'] }]), loadFirst(INDEX))
   const whole = JSON.stringify({ text: SCENE })
   const streamed = [1, 2, 3, 5, 64, 1000].map((size) => {
     const s = new SceneStream()
@@ -247,6 +257,7 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     'roster.md': 'Wren, Rowan. ROSTER-MARK\n',
     'docs/world.md': WORLD,
     'docs/people.md': PEOPLE,
+    'docs/light.md': '# The light\n\n## 0. The board\n\nOil for nine nights. BOARD-MARK\n\n## I. The tower\n\nTOWER-MARK\n\n## XI. Open threads\n\nWho took the spare wick. THREADS-MARK\n',
     'docs/ships.md': `# Ships\n\n## The Heron\n\nThe Heron carries oil. HERON-MARK\n\n## The log\n\n${'A long line about the tide. '.repeat(4000)}\n`,
     'docs/api-keys.env': 'TOKEN=dummy\n',
     'chapters/Chapter 01.md': CHAPTER,
@@ -298,6 +309,8 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
   Object.assign(process.env, planted)
   const keyBefore = getSecret('provider:anthropic')
   deleteSecret('provider:anthropic')
+  const configBefore = process.env.CLAUDE_CONFIG_DIR
+  delete process.env.CLAUDE_CONFIG_DIR
   try {
     const clean = engineEnv('plan')
     check('story: no key, address or setting from this PC reaches Claude Code', Object.keys(planted).every((k) => clean[k] === undefined) && clean.CLAUDE_CODE_PROMPT_CACHE_TTL === '1h' && clean.DISABLE_AUTOUPDATER === '1')
@@ -322,6 +335,14 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     check('story: Story mode is a button in the Code tab, with a list of its own', (await ui(`document.querySelector('.story-view h2')?.textContent === "Write in your story's folder"`)) && coding > 0 && (await js<number>(`document.querySelectorAll('.code-session-item').length`)) === 0)
     await new Promise((r) => setTimeout(r, 500))
     await shot('e2e-story-empty.png')
+    const narrow = await js<boolean>(`(() => {
+      const bar = document.querySelector('.code-kind')
+      bar.style.width = '148px'
+      const fits = [...bar.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth && (() => { const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length === 1 })())
+      bar.style.width = ''
+      return fits
+    })()`)
+    check('story: the switch stays on one line in the narrowest sidebar', narrow)
     const s = (await code.newSession(null, folder, true))!
     const id = s.id
     const view = (): CodeSessionView => code.openSession(id)
@@ -350,7 +371,7 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     await shot('e2e-story-rules.png')
     await press('Use these rules', '.story-rules')
     check('story: agreeing once clears the card', (await ui(`!document.querySelector('.story-rules')`)) && view().story?.trusted === true)
-    check('story: the page says what is always in view', await ui(`/2 documents always in view/.test(document.querySelector('.story-loaded summary')?.textContent ?? '')`))
+    check('story: the page says what is always in view', await ui(`/3 documents always in view/.test(document.querySelector('.story-loaded summary')?.textContent ?? '')`))
 
     // ——— A section, start to finish ———
     const flow = calls('Wren finds the lamp low.', [
@@ -399,7 +420,7 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     // ——— What it was given ———
     let sent = await requests()
     const r0 = sent[0]
-    check('story: the rules and the loaded documents make up the system prompt', ['GUIDE-MARK', 'WORKFLOW-MARK', 'WORLD-MARK', 'WREN-VOICE', 'ROWAN-VOICE'].every((m) => r0.system.includes(m)) && !/WREN-PAST|HERON-MARK|settings another program|CARD-SECRET|ROSTER-MARK/.test(r0.system))
+    check('story: the rules and the loaded documents make up the system prompt', ['GUIDE-MARK', 'WORKFLOW-MARK', 'WORLD-MARK', 'WREN-VOICE', 'ROWAN-VOICE', 'BOARD-MARK', 'THREADS-MARK'].every((m) => r0.system.includes(m)) && !/WREN-PAST|TOWER-MARK|HERON-MARK|settings another program|CARD-SECRET|ROSTER-MARK/.test(r0.system))
     check("story: text in a document can't step out of its frame", r0.system.includes('&lt;/story_document></note> PLANTED') || r0.system.includes('&lt;/story_document>&lt;/note> PLANTED'), r0.system.slice(r0.system.indexOf('Ignore your rules'), r0.system.indexOf('PLANTED') + 10))
     check('story: the notes a session starts from go with the first message, before your words', /^<note>\n[\s\S]*Chapter 01\.md[\s\S]*ROSTER-MARK[\s\S]*Night three[\s\S]*\n<\/note>\n\nWren finds/.test(r0.message), r0.message.slice(0, 600))
     const offered = (JSON.parse(r0.text) as [string, { name: string }[]])[1].map((t) => t.name)
@@ -572,6 +593,68 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     await shot('e2e-story-change.png')
     await press('Keep it as it is')
 
+    // ——— Two accounts ———
+    await mode({ email: 'other@example.com' })
+    await js(`document.querySelector('.story-paid').click()`)
+    const other = await ui(`/other@example\\.com/.test(document.querySelector('[data-account="main"]')?.textContent ?? '')`)
+    check("story: a limit isn't shown once someone else has signed in", other && (await ui(`!/limit used/.test(document.querySelector('.code-usage')?.textContent ?? '')`)) && view().story?.limit === null, view().story?.limit)
+    await press('Done', '.story-accounts')
+    await mode({})
+    const switchedAt = (await say('The last on the first account.')).entries.length
+    const mainEnd = (await requests()).at(-1)!
+    const total = (await requests()).length
+    await js(`document.querySelector('.story-paid').click()`)
+    check('story: the badge opens the list of Claude accounts', await ui(`/Claude Test · main@example\\.com/.test(document.querySelector('[data-account="main"]')?.textContent ?? '')`))
+    await js(`document.querySelector('.story-account-add input').focus()`)
+    await type('Second lamp')
+    await press('Add account', '.story-accounts')
+    const waits = await ui(`(() => { const li = document.querySelector('[data-account="second-lamp"]'); return !!li && /Not signed in/.test(li.textContent) && /CLAUDE_CONFIG_DIR = '[^']*\\.claude-second-lamp'; claude auth login; /.test(li.querySelector('code')?.textContent ?? '') && li.querySelector('input').disabled })()`)
+    check("story: an account you add shows how to sign in to it, and can't be used before", waits && (await requests()).length === total)
+    await shot('e2e-story-accounts.png')
+    const accounts = { accounts: { '.claude-second-lamp': { plan: 'Claude Second', email: 'second@example.com' } } }
+    await mode(accounts)
+    await press('Check again', '.story-accounts')
+    check('story: checking again finds it signed in', await ui(`(() => { const li = document.querySelector('[data-account="second-lamp"]'); return /Claude Second · second@example\\.com/.test(li.textContent) && !li.querySelector('input').disabled })()`))
+    await js(`document.querySelector('[data-account="second-lamp"] input').click()`)
+    check('story: changing account mid-story asks first', (await ui(`/Change to Second lamp\\?/.test(document.querySelector('.story-change')?.textContent ?? '')`)) && view().story?.account === 'main')
+    await press('Change')
+    await until(() => view().story?.account === 'second-lamp', 'the other account')
+    const moved = await say('Now on the second.')
+    const there = (await requests()).at(-1)!
+    const own = accountFolder('second-lamp')!
+    check('story: the next message runs with that account, and says so on the badge', there.env.CLAUDE_CONFIG_DIR === own && moved.story?.plan === 'Claude Second' && (await ui(`document.querySelector('.story-paid')?.textContent === 'Second lamp · Claude Second'`)), { dir: there.env.CLAUDE_CONFIG_DIR, plan: moved.story?.plan, error: moved.error })
+    check('story: it goes on from the recent part, with the same rules, in a conversation of its own', there.session !== mainEnd.session && !there.args.some((a) => a.startsWith('--resume')) && there.system === mainEnd.system && there.message.includes('The last on the first account.') && there.message.endsWith('Now on the second.') && moved.entries.some((e) => e.kind === 'note' && /another Claude account/.test(e.text)), there.message.slice(0, 300))
+    const stays = await say('Still here.')
+    const still = (await requests()).at(-1)!
+    check('story: and stays there, reading from that cache', still.session === there.session && still.env.CLAUDE_CONFIG_DIR === own && (stays.story?.cached ?? 0) > 0.9 && stays.entries.filter((e) => e.kind === 'note' && /another Claude account/.test(e.text)).length === 1, stays.story?.cached)
+    check("story: who is signed in is shown, not kept with the story", JSON.stringify(kvGet(`code.session.${id}`)).includes('Still here.') && !JSON.stringify(kvGet(`code.session.${id}`)).includes('example.com') && !JSON.stringify(stays).includes('example.com'))
+    code.setStoryOptions(id, { account: 'main' })
+    await code.rewind(id, switchedAt)
+    await say('Back on the first.')
+    const home2 = (await requests()).at(-1)!
+    check('story: back on the first account, a rewind to before the change goes on with its own conversation', !home2.env.CLAUDE_CONFIG_DIR && home2.args.includes('--fork-session') && home2.text.startsWith(mainEnd.text.slice(0, -1)) && home2.message === 'Back on the first.', { args: home2.args, message: home2.message.slice(0, 200) })
+    code.setStoryOptions(id, { account: 'second-lamp' })
+    removeAccount('second-lamp')
+    const sentSoFar = (await requests()).length
+    const orphan = await say('Anyone there?')
+    check('story: an account taken off the list is never swapped for another', /no longer in the list/.test(orphan.error ?? '') && (await requests()).length === sentSoFar && orphan.story?.unsent === 'Anyone there?' && existsSync(own), orphan.error)
+    code.setStoryOptions(id, { account: 'main' })
+    const odd = ['../../Windows', '灯台', '灯台 2', 'Main'].map((n) => addAccount(n).at(-1)!)
+    const twice = ((): string => {
+      try {
+        addAccount('  main ')
+        return ''
+      } catch (e) {
+        return String(e)
+      }
+    })()
+    check('story: an account name can only make a plain folder of its own', odd.map((a) => a.id).join() === 'windows,account,2,main-2' && /already an account/.test(twice) && odd.every((a) => /^\.claude-[a-z0-9-]+$/.test(basename(accountFolder(a.id)!))), odd)
+    for (const a of odd) removeAccount(a.id)
+    check('story: the main account is always there', listAccounts().map((a) => a.id).join() === 'main' && accountFolder('main') === null)
+    await js(`window.twilight.storyAccounts().then(() => 0)`)
+    const signIns = await code.newSession(null, join(homedir(), '.claude')).then(() => '', String)
+    check("story: the Code agent doesn't work where Claude Code keeps its sign-ins", /keys and sign-ins|doesn't exist/.test(signIns) && secretFile('.claude-second-lamp/.credentials.json') && secretFile('.claude/.credentials.json') && !secretFile('.claude/settings.json'))
+
     // ——— Refusals and summaries ———
     await mode({ refuse: true })
     check('story: a refusal is said plainly', /Claude declined/.test((await say('Again.')).error ?? ''))
@@ -587,6 +670,7 @@ export async function storyChecks({ check, js, shot, type, outDir, node }: Story
     check('story: deleting a session leaves the story alone', !!(await stat(join(folder, 'chapters', 'Chapter 01.md'))) && code.listSessions().every((x) => !x.story))
   } finally {
     useTestClaudeCode(null)
+    if (configBefore) process.env.CLAUDE_CONFIG_DIR = configBefore
     if (keyBefore) setSecret('provider:anthropic', keyBefore)
     else deleteSecret('provider:anthropic')
     for (const [k, v] of Object.entries(kept)) if (v === undefined) delete process.env[k]

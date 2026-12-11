@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CodeEntry, CodeSessionView } from '@shared/code'
-import type { StoryEngineStatus, StoryView as Story } from '@shared/story'
+import { signInAdvice, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
@@ -96,9 +96,9 @@ function Loaded({ story }: { story: Story }) {
 }
 
 function engineProblem(engine: StoryEngineStatus | null, story: Story): string | null {
-  if (!engine) return null
+  if (!engine || engine.account !== story.account) return null
   if (engine.problem) return engine.problem
-  if (story.billing === 'plan' && !engine.plan) return 'Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.'
+  if (story.billing === 'plan' && !engine.plan) return signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', story.account)
   if (story.billing === 'api' && !engine.apiKey) return 'There is no Anthropic API key in Settings → Model providers.'
   return null
 }
@@ -106,7 +106,92 @@ function engineProblem(engine: StoryEngineStatus | null, story: Story): string |
 const PAY = { plan: 'Claude plan', api: 'API key' } as const
 
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
-type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0] }
+type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0]; why?: string }
+
+/** Your Claude accounts, the one in use, and how to sign in to another. */
+function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose: (id: string, name: string) => void; onClose: () => void }) {
+  const accounts = useCode((s) => s.accounts)
+  const [found, setFound] = useState<Record<string, StoryEngineStatus | string>>({})
+  const [name, setName] = useState('')
+  const ask = async (id: string, refresh: boolean): Promise<void> => {
+    setFound(({ [id]: _, ...rest }) => rest)
+    const status = await window.twilight.storyStatus(refresh, id).catch((err) => String(err))
+    setFound((f) => ({ ...f, [id]: status }))
+    if (id === inUse) void useCode.getState().checkEngine()
+  }
+  useEffect(() => void useCode.getState().loadAccounts(), [])
+  useEffect(() => {
+    for (const a of accounts) if (!found[a.id]) void ask(a.id, true)
+  }, [accounts])
+  const add = async (): Promise<void> => {
+    if (name.trim() && (await useCode.getState().addAccount(name))) setName('')
+  }
+  return (
+    <section
+      className="story-accounts"
+      aria-label="Claude accounts"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onClose()
+      }}
+    >
+      <div className="story-accounts-head">
+        <b>Claude accounts</b>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
+          Done
+        </button>
+      </div>
+      <ul>
+        {accounts.map((a) => {
+          const s = found[a.id]
+          const status = typeof s === 'object' ? s : null
+          return (
+            <li key={a.id} data-account={a.id}>
+              <div className="story-account-row">
+                <label>
+                  <input type="radio" name="story-account" checked={inUse === a.id} disabled={!status?.plan} onChange={() => onChoose(a.id, a.name)} />
+                  {a.name}
+                </label>
+                <span className="field-note">{!s ? 'Checking…' : status ? (status.problem ?? (status.plan ? [status.plan, status.email].filter(Boolean).join(' · ') : 'Not signed in')) : String(s)}</span>
+                <span className="tw-spacer" />
+                {a.id !== 'main' && a.id !== inUse && (
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Takes it off this list. Claude Code stays signed in to it." onClick={() => void useCode.getState().removeAccount(a.id)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              {status && !status.plan && !status.problem && (
+                <div className="story-account-how">
+                  <span className="field-note">To sign in, run this in PowerShell and follow Claude Code's own page. Then check again.</span>
+                  <code>{a.signIn}</code>
+                  <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.copyText(a.signIn)}>
+                    Copy
+                  </button>
+                  <button className="tw-btn tw-btn-sm" onClick={() => void ask(a.id, true)}>
+                    Check again
+                  </button>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <form
+        className="story-account-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void add()
+        }}
+      >
+        <input value={name} maxLength={40} placeholder="Name for another account" aria-label="Name for another account" onChange={(e) => setName(e.target.value)} />
+        <button className="tw-btn tw-btn-sm" type="submit" disabled={!name.trim()}>
+          Add account
+        </button>
+      </form>
+    </section>
+  )
+}
 
 const drafts = new Map<string, string>()
 
@@ -150,6 +235,11 @@ export function StoryView() {
 function Session({ current, story, engine, toggleSidebar }: { current: CodeSessionView; story: Story; engine: StoryEngineStatus | null; toggleSidebar: () => void }) {
   const [, redraw] = useState(0)
   const [change, setChange] = useState<Change | null>(null)
+  const [accounts, setAccounts] = useState(false)
+  // Each account has its own sign-in and its own models.
+  useEffect(() => {
+    if (useCode.getState().engine?.account !== story.account) void useCode.getState().checkEngine()
+  }, [story.account])
   const id = current.id
   const text = drafts.get(id) ?? ''
   const setText = (t: string): void => {
@@ -176,8 +266,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const models = engine?.models ?? []
   const model = models.find((m) => m.value === story.model)
   // Another model or payer starts with an empty cache, so a story under way asks first.
-  const choose = (label: string, patch: Change['patch']): void => {
-    if (begun) setChange({ label, patch })
+  const choose = (label: string, patch: Change['patch'], why?: string): void => {
+    if (begun) setChange({ label, patch, why })
     else void useCode.getState().setStoryOptions(patch)
   }
   const ready = story.trusted || begun
@@ -190,6 +280,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     })
   }
   const paid = story.paidBy ?? story.billing
+  // With one account there is nothing to tell apart.
+  const known = useCode((s) => s.accounts)
+  useEffect(() => void useCode.getState().loadAccounts(), [])
+  const accountName = known.length > 1 ? (known.find((a) => a.id === story.account)?.name ?? 'Choose an account') : ''
   return (
     <main className="chat code-view story-view">
       <header className="chat-head drag">
@@ -283,7 +377,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       {change && (
         <div className="code-plan-bar story-change" role="group" aria-label={`Change to ${change.label}`}>
           <span>
-            Change to {change.label}? The next reply sends the whole session again ({tokens(story.context)} tokens) instead of reading it from the cache.
+            Change to {change.label}? {change.why ?? `The next reply sends the whole session again (${tokens(story.context)} tokens) instead of reading it from the cache.`}
           </span>
           <button
             className="tw-btn tw-btn-primary tw-btn-sm"
@@ -318,6 +412,16 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </button>
           </p>
         )}
+        {accounts && story.billing === 'plan' && !current.running && (
+          <Accounts
+            inUse={story.account}
+            onClose={() => setAccounts(false)}
+            onChoose={(account, name) => {
+              setAccounts(false)
+              choose(name, { account }, 'Each account keeps its own conversations, so the story goes on there from the recent part, and your rules and documents are sent in full once.')
+            }}
+          />
+        )}
         <div className="tw-composer">
           <textarea
             rows={3}
@@ -332,10 +436,16 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             }}
           />
           <div className="tw-composer-bar">
-            <span className={`code-chip story-paid story-paid-${paid}`} title={story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}>
+            <button
+              className={`code-chip story-paid story-paid-${paid}`}
+              disabled={current.running || story.billing !== 'plan'}
+              aria-expanded={accounts}
+              title={`${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${story.billing === 'plan' ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
+              onClick={() => setAccounts(!accounts)}
+            >
               <BookIcon size={13} />
-              {paid === 'plan' ? (story.plan ?? engine?.plan ?? 'Claude plan') : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
-            </span>
+              {paid === 'plan' ? [accountName, (engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan'].filter(Boolean).join(' · ') : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+            </button>
             <span className="field-note code-usage">
               {[
                 story.limit && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,

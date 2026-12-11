@@ -14,8 +14,20 @@ export interface StoryModel {
   efforts: string[]
 }
 
+/** A Claude account Claude Code can be run with. */
+export interface StoryLogin {
+  id: string
+  name: string
+  /** The line that signs in to it, for a terminal. */
+  signIn: string
+}
+
 /** The Claude Code on this PC, as Story mode finds it. */
 export interface StoryEngineStatus {
+  /** The account it was asked about. */
+  account: string
+  /** Who is signed in there, to tell two accounts apart; shown, never kept. */
+  email: string | null
   found: boolean
   version: string | null
   /** The plan it is signed in with ("Claude Max"), or null. */
@@ -37,6 +49,8 @@ export interface StoryRule {
 
 export interface StoryView {
   billing: StoryBilling
+  /** The Claude account it runs with. */
+  account: string
   /** What the last reply was really paid with; null before the first. */
   paidBy: StoryBilling | null
   plan: string | null
@@ -141,6 +155,13 @@ export function findSections(sections: DocSection[], heading: string): DocSectio
   return holds.filter((s) => !holds.some((o) => o !== s && o.level < s.level && o.text.includes(s.text)))
 }
 
+/** A line's sentences. A full stop inside `## 0. The board` is part of the heading, not an end. */
+function sentences(line: string): string[] {
+  const outside = line.replace(/`[^`]*`/g, (code) => '_'.repeat(code.length))
+  const cuts = [...outside.matchAll(/(?<=[.;])\s+(?=\S)/g)].map((m) => m.index)
+  return [0, ...cuts].map((from, i) => line.slice(from, cuts[i]))
+}
+
 /**
  * What an index.md asks to have read at the start: the files named under a heading that begins
  * "Essential", whole, and those under "Read at session start", by the headings it names. A heading
@@ -156,9 +177,7 @@ export function loadFirst(index: string): { path: string; sections: string[] }[]
       if (!path || found.some((f) => f.path === path)) continue
       const sections = whole
         ? []
-        : line
-            .slice(line.indexOf(path) + path.length)
-            .split(/(?<=[.;])\s+(?=[A-Z])/)
+        : sentences(line.slice(line.indexOf(path) + path.length + 1))
             .filter((sentence) => !/\b(only (when|if)|on demand|search)\b/i.test(sentence))
             .flatMap((sentence) => [...sentence.matchAll(/`(#{1,6}\s+[^`]+)`/g)].map((m) => plain(m[1])))
       if (whole || sections.length) found.push({ path, sections })
@@ -212,6 +231,10 @@ export class SceneStream {
 }
 
 // ——— Who pays ———
+
+/** Advice to sign in, for the account it is about: the plain command would sign in to the main one. */
+export const signInAdvice = (text: string, account: string): string =>
+  account === 'main' ? text : text.replace('Run "claude auth login" in a terminal', 'Sign in to this account with the line under the account button')
 
 /** What Claude Code says about how it is signed in. */
 export interface StoryAccount {

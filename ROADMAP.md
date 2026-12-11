@@ -277,7 +277,7 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [x] **Installer** · Core — Windows installer and portable zip, with Tasogare artwork
 
 ## Next
-- [~] **Story mode** · Code — write a story in a folder of your own documents with Claude Code, on your plan or an API key: sections written as you watch, documents locked, chapters backed up
+- [~] **Story mode** · Code — write a story in a folder of your own documents with Claude Code, on your plan (one Claude account or several) or an API key: sections written as you watch, documents locked, chapters backed up
 - [ ] **OpenCode in Story mode and Code** · Code — a second engine for any provider, with its own way to Claude
 - [ ] **Branches and new versions in Story mode** · Code — change a message or a reply and keep both
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases

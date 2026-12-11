@@ -10,6 +10,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **The folder's rules are yours to agree to:** a writing guide (writer.md) and a workflow (AGENTS.md or CLAUDE.md) are followed only after you've seen them, and you're asked again when one changes. Everything else in the folder is read as story, never as orders.
 - **A cache that holds:** the rules and the documents listed as essential in index.md are sent once per session and stay the same, so later messages are read from the cache for an hour at a time. The page shows how much was, and asks before a change that would start it over.
 - **Secrets stay secret:** the model's notes on what happens next are never shown, only that they changed.
+- **More than one Claude account:** click the plan badge to choose which one a story runs with. Each has a folder of its own, as Claude Code's documentation describes, and you sign in to it with Claude Code itself. Tasogare never sees the sign-in and never changes account by itself. Changed in the middle of a story, the new account is given the recent part. A plan's limit is shown only for the sign-in it came from.
+- **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
 
 ## 2.1.6
 

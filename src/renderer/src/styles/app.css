@@ -693,12 +693,12 @@ body.resizing .resize-handle { pointer-events: auto; }
 .field-row { display: flex; gap: var(--space-3); }
 .field-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
 .field-note { font-size: 12px; line-height: 16px; color: var(--ink-faint); margin: 0; }
-.field input, .field textarea, .field select, .field-inline input {
+.field input, .field textarea, .field select, .field-inline input, .story-account-add input {
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 6px var(--space-2); outline: none; min-width: 0;
 }
-.field input, .field select, .field-inline input { height: var(--control-md); padding-top: 0; padding-bottom: 0; }
+.field input, .field select, .field-inline input, .story-account-add input { height: var(--control-md); padding-top: 0; padding-bottom: 0; }
 .field textarea { resize: vertical; line-height: 20px; }
-.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible, .field-inline input:focus-visible { box-shadow: var(--focus-ring); }
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible, .field-inline input:focus-visible, .story-account-add input:focus-visible { box-shadow: var(--focus-ring); }
 .field :disabled { opacity: 0.6; }
 .field-inline { display: flex; gap: var(--space-2); align-items: center; }
 .field-inline input { flex: 1; }
@@ -2096,7 +2096,7 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 
 /* Story mode (the Code tab): sections in the manuscript's type, its rules and who pays. */
 .code-kind { display: flex; margin: 0 var(--space-2) var(--space-2); }
-.code-kind button { flex: 1; }
+.code-kind button { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .story-view .chat-title { flex-shrink: 1; }
 .story-view .empty-sub { max-width: 56ch; text-align: center; }
 .story-effort { max-width: 130px; flex: none; }
@@ -2117,5 +2117,17 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .story-rule-list .tw-btn { font-family: var(--font-mono); }
 .story-rule-text { flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .story-engine-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); max-width: var(--thread); margin: 0 auto var(--space-2); }
+button.code-chip.story-paid:disabled { opacity: 1; }
+.story-accounts { max-width: var(--thread); margin: 0 auto var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
+.story-accounts-head { display: flex; align-items: center; justify-content: space-between; }
+.story-accounts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.story-account-row { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
+.story-account-row label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.story-account-row input { accent-color: var(--iris); margin: 0; }
+.story-account-how { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding-left: var(--space-6); }
+.story-account-how .field-note { flex-basis: 100%; }
+.story-account-how code { flex: 1 1 300px; min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--night); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.story-account-add { display: flex; gap: var(--space-2); }
+.story-account-add input { flex: 0 1 260px; }
 .story-paid-plan { border-color: var(--success); }
 .story-paid-api { border-color: var(--warning); }

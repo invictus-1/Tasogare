@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
-import { billingProblem, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel } from '@shared/story'
+import { billingProblem, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
 import type { ToolDef } from './llm'
 import { commandEnv } from './workspace'
 
@@ -30,7 +30,8 @@ let override: { command: string; args: string[]; env: NodeJS.ProcessEnv } | null
 /** The suite's stand-in for Claude Code. */
 export function useTestClaudeCode(with_: typeof override): void {
   override = with_
-  known = null
+  known.clear()
+  limits.clear()
 }
 
 /**
@@ -62,11 +63,12 @@ const tooOld = (version: string): boolean => {
  * The environment Claude Code gets: this PC's, without anything named like a key and without any
  * setting of its own or Anthropic's, which could change who is billed or where requests go.
  */
-export function engineEnv(billing: StoryBilling, apiKey?: string): NodeJS.ProcessEnv {
+export function engineEnv(billing: StoryBilling, apiKey?: string, accountFolder?: string | null): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [name, value] of Object.entries(commandEnv())) if (!/^(ANTHROPIC|CLAUDE|AWS_|BEDROCK|VERTEX|FOUNDRY|CLOUD_ML|NODE_OPTIONS$|BUN_)/i.test(name)) env[name] = value
-  // Where Claude Code keeps its sign-in, when it isn't the usual place.
-  if (process.env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
+  // Where Claude Code keeps this account's sign-in, when it isn't the usual place.
+  const keptIn = accountFolder ?? process.env.CLAUDE_CONFIG_DIR
+  if (keptIn) env.CLAUDE_CONFIG_DIR = keptIn
   Object.assign(env, {
     CLAUDE_AGENT_SDK_CLIENT_APP: `tasogare/${app.getVersion()}`,
     // An hour, so reading a scene doesn't let the cache lapse.
@@ -144,6 +146,7 @@ function storyServer(tools: (ToolDef & { readOnly?: boolean })[], call: (name: s
 interface Opened {
   query: Query
   account: StoryAccount
+  email: string | null
   models: StoryModel[]
   send(text: string): void
   stderr(): string
@@ -151,10 +154,10 @@ interface Opened {
 }
 
 /** Starts Claude Code and waits until it has said how it is signed in. Nothing has been sent to a model yet. */
-async function open(options: { billing: StoryBilling; apiKey?: string; controller: AbortController } & Partial<Options>): Promise<Opened> {
+async function open(options: { billing: StoryBilling; apiKey?: string; accountFolder?: string | null; controller: AbortController } & Partial<Options>): Promise<Opened> {
   const path = findClaudeCode()
   if (!path) throw new Error('Claude Code isn\'t installed on this PC. Get it from claude.com/claude-code, then run "claude auth login" in a terminal.')
-  const { billing, apiKey, controller, ...rest } = options
+  const { billing, apiKey, accountFolder, controller, ...rest } = options
   let errors = ''
   let give: (text: string | null) => void = () => {}
   const words = new Promise<string | null>((r) => (give = r))
@@ -170,7 +173,7 @@ async function open(options: { billing: StoryBilling; apiKey?: string; controlle
     prompt,
     options: {
       cwd: engineFolder(),
-      env: engineEnv(billing, apiKey) as Record<string, string | undefined>,
+      env: engineEnv(billing, apiKey, accountFolder) as Record<string, string | undefined>,
       pathToClaudeCodeExecutable: path,
       spawnClaudeCodeProcess: (o) => start(o, (text) => (errors = (errors + text).slice(-4000))),
       abortController: controller,
@@ -201,8 +204,8 @@ async function open(options: { billing: StoryBilling; apiKey?: string; controlle
     const models = init.models
       .filter((m) => m.value !== 'default')
       .map((m) => ({ value: m.value, name: m.description.split(' · ')[0] || m.displayName, note: m.description.split(' · ')[1] ?? '', efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? [])] : [] }))
-    const { subscriptionType, apiKeySource, apiProvider } = init.account
-    return { query: q, account: { subscriptionType, apiKeySource, apiProvider }, models, send: give, stderr: () => errors, close }
+    const { subscriptionType, apiKeySource, apiProvider, email } = init.account
+    return { query: q, email: email ?? null, account: { subscriptionType, apiKeySource, apiProvider }, models, send: give, stderr: () => errors, close }
   } catch (err) {
     close()
     throw describe(err, errors)
@@ -223,26 +226,43 @@ export class LostConversation extends Error {}
 
 // ——— How it stands, for the page ———
 
-let known: StoryEngineStatus | null = null
+const known = new Map<string, StoryEngineStatus>()
+
+// How much of a plan is used, by account. It belongs to whoever was signed in when Claude said it:
+// someone else can sign in to the same account folder later, and their limit is another one. Kept
+// for this run only, as the number is out of date by the next.
+const limits = new Map<string, { email: string | null; limit: NonNullable<StoryView['limit']> }>()
+
+export function noteLimit(account: string, limit: NonNullable<StoryView['limit']>): void {
+  limits.set(account, { email: known.get(account)?.email ?? null, limit })
+}
+
+export function limitOf(account: string): StoryView['limit'] {
+  const last = limits.get(account)
+  if (!last || last.email !== (known.get(account)?.email ?? null)) return null
+  return last.limit.resetsAt && last.limit.resetsAt < Date.now() ? null : last.limit
+}
 
 /** Looks for Claude Code and asks how it is signed in. Sends nothing to a model and costs nothing. */
-export async function engineStatus(apiKey: boolean, refresh: boolean): Promise<StoryEngineStatus> {
-  if (known && !refresh) return { ...known, apiKey }
-  const status: StoryEngineStatus = { found: false, version: null, plan: null, apiKey, models: [], problem: null }
+export async function engineStatus(apiKey: boolean, refresh: boolean, account: string, accountFolder: string | null): Promise<StoryEngineStatus> {
+  const before = known.get(account)
+  if (before && !refresh) return { ...before, apiKey }
+  const status: StoryEngineStatus = { account, email: null, found: false, version: null, plan: null, apiKey, models: [], problem: null }
   const path = findClaudeCode()
   if (!path) return { ...status, problem: "Claude Code isn't installed on this PC." }
   status.found = true
   status.version = await claudeVersion(path)
   if (status.version && tooOld(status.version)) return { ...status, problem: `Claude Code ${status.version} is too old for Story mode. Run "claude update" in a terminal.` }
   try {
-    const opened = await open({ billing: 'plan', controller: new AbortController(), persistSession: false })
+    const opened = await open({ billing: 'plan', accountFolder, controller: new AbortController(), persistSession: false })
     opened.close()
     status.models = opened.models
+    status.email = opened.email
     status.plan = billingProblem('plan', opened.account) ? null : (opened.account.subscriptionType ?? null)
   } catch (err) {
     return { ...status, problem: err instanceof Error ? err.message : String(err) }
   }
-  known = status
+  known.set(account, status)
   return status
 }
 
@@ -255,6 +275,9 @@ export interface StoryTurn {
   effort: string
   billing: StoryBilling
   apiKey?: string
+  /** Which Claude account to run with, and its folder; null for the usual one. */
+  account: string
+  accountFolder: string | null
   /** Claude Code's own copy of the conversation to go on with. */
   resume: { session: string; at?: string; fork?: boolean } | null
   tools: (ToolDef & { readOnly?: boolean })[]
@@ -286,6 +309,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
   const opened = await open({
     billing: turn.billing,
     apiKey: turn.apiKey,
+    accountFolder: turn.accountFolder,
     controller,
     systemPrompt: { type: 'custom', prompt: turn.system, snapshot: true },
     mcpServers: { [SERVER]: { type: 'sdk', name: SERVER, instance: storyServer(turn.tools, turn.call) } } as Options['mcpServers'],
@@ -303,6 +327,8 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
     const problem = billingProblem(turn.billing, opened.account)
     if (problem) return { cost: 0, error: problem }
     if (turn.signal.aborted) return { cost: 0, error: null }
+    const seen = known.get(turn.account)
+    if (seen && turn.billing === 'plan') Object.assign(seen, { email: opened.email, plan: opened.account.subscriptionType ?? null })
     turn.on.started(opened.account)
     turn.signal.addEventListener('abort', stop, { once: true })
     opened.send(turn.text)

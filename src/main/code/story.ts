@@ -1,9 +1,10 @@
-import { SceneStream, type StoryBilling, type StoryEngineStatus, type StoryView } from '@shared/story'
+import { SceneStream, signInAdvice, type StoryBilling, type StoryEngineStatus, type StoryView } from '@shared/story'
 import type { CodeEntry, CodeEvent, CodePending, CodeResponse } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import { getApiKey } from '../providers'
 import type { Stored } from './agent'
-import { engineStatus, LostConversation, runTurn } from './claudeCode'
+import { accountFolder, listAccounts, MAIN } from './claudeAccounts'
+import { engineStatus, limitOf, LostConversation, noteLimit, runTurn } from './claudeCode'
 import { buildPrompt, prepareFolder, ruleHashes, startingNotes, storyRules, trustRules } from './storyFolder'
 import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
 
@@ -18,6 +19,8 @@ import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
 
 export interface StoryState {
   billing: StoryBilling
+  /** Which Claude account it runs with (claudeAccounts.ts); none means the main one. */
+  account?: string
   paidBy: StoryBilling | null
   plan: string | null
   model: string
@@ -26,15 +29,14 @@ export interface StoryState {
   /** The rule files as they were when this session began. */
   rules: Record<string, string>
   loaded: StoryView['loaded']
-  /** Where the engine's copy of the conversation stands; null before the first message. */
-  engine: { session: string; at: string } | null
+  /** Where the engine's copy of the conversation stands, and the account that has it; null before the first message. */
+  engine: { session: string; at: string; account?: string } | null
   /** The next message goes on from an earlier point, in a copy of its own. */
   fork?: boolean
   context: number
   cached: number | null
   cost: number
   unsent?: string | null
-  limit: StoryView['limit']
 }
 
 /** What the Code tab lends a session while it works. */
@@ -48,10 +50,12 @@ const promptKey = (id: string): string => `code.story.system.${id}`
 const CLAUDE = 'anthropic'
 
 const hasKey = (): boolean => !!getApiKey(CLAUDE)
-export const storyStatus = (refresh: boolean): Promise<StoryEngineStatus> => engineStatus(hasKey(), refresh)
+export const storyStatus = async (refresh: boolean, account = MAIN): Promise<StoryEngineStatus> => engineStatus(hasKey(), refresh, account, accountFolder(account))
+const hasAccount = (id: string): boolean => listAccounts().some((a) => a.id === id)
 
 interface Choices {
   billing?: StoryBilling
+  account?: string
   model?: string
   effort?: string
   askSaves?: boolean
@@ -64,6 +68,7 @@ export async function beginStory(id: string, folder: string): Promise<StoryState
   kvSet(promptKey(id), system)
   return {
     billing: last.billing ?? 'plan',
+    account: last.account && hasAccount(last.account) ? last.account : MAIN,
     paidBy: null,
     plan: null,
     model: last.model ?? 'opus',
@@ -74,8 +79,7 @@ export async function beginStory(id: string, folder: string): Promise<StoryState
     engine: null,
     context: 0,
     cached: null,
-    cost: 0,
-    limit: null
+    cost: 0
   }
 }
 
@@ -93,8 +97,8 @@ export function storyView(s: Stored): StoryView | null {
   } catch {
     // The folder is gone; sending says so.
   }
-  const { billing, paidBy, plan, model, effort, askSaves, loaded, context, cached, cost, limit } = st
-  return { billing, paidBy, plan, model, effort, askSaves, loaded, context, cached, cost, limit, unsent: st.unsent ?? null, rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  const { billing, paidBy, plan, model, effort, askSaves, loaded, context, cached, cost } = st
+  return { billing, account: st.account ?? MAIN, paidBy, plan, model, effort, askSaves, loaded, context, cached, cost, limit: limitOf(st.account ?? MAIN), unsent: st.unsent ?? null, rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -104,10 +108,14 @@ export function setStory(s: Stored, patch: Choices): void {
     if (patch.billing === 'api' && !hasKey()) throw new Error('Add an Anthropic API key in Settings → Model providers first.')
     st.billing = patch.billing
   }
+  if (typeof patch.account === 'string' && hasAccount(patch.account) && patch.account !== (st.account ?? MAIN)) {
+    // Its plan and cache are its own, so what the page said of the other one no longer holds.
+    Object.assign(st, { account: patch.account, paidBy: null, plan: null, cached: null })
+  }
   if (typeof patch.model === 'string' && /^[\w.[\]-]{1,80}$/.test(patch.model)) st.model = patch.model
   if (typeof patch.effort === 'string' && /^(low|medium|high|xhigh|max)?$/.test(patch.effort)) st.effort = patch.effort
   if (typeof patch.askSaves === 'boolean') st.askSaves = patch.askSaves
-  kvSet('story.choices', { billing: st.billing, model: st.model, effort: st.effort, askSaves: st.askSaves })
+  kvSet('story.choices', { billing: st.billing, account: st.account, model: st.model, effort: st.effort, askSaves: st.askSaves })
 }
 
 /** You read the folder's rules and agree to them. A session that hasn't begun takes them as they are now. */
@@ -186,9 +194,17 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
   let reply: Extract<CodeEntry, { kind: 'assistant' }> | null = null
   let sent = 0
   let gone = false
+  // Said in the conversation once the message has really gone.
+  let aside = ''
+  const account = st.account ?? MAIN
+  const folder = accountFolder(account)
 
   const attempt = async (): Promise<void> => {
-    const resume = st.engine && { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) }
+    // An account only has the conversations held with it. After a switch (or a rewind to before
+    // one) the story goes on in a new conversation there, which is told the recent part.
+    const here = st.engine && (st.engine.account ?? MAIN) === account
+    if (st.engine && !here) aside = 'This story now goes on in another Claude account, which was given the recent part.'
+    const resume = st.engine && here ? { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) } : null
     const said = noted([...(resume ? [] : [await startingNotes(s.folder), recap(before)]), ...notes], text)
     const { cost, error } = await runTurn({
       system: kvGet<string>(promptKey(s.id)) ?? buildPrompt(s.folder).system,
@@ -197,6 +213,8 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
       effort: st.effort,
       billing: st.billing,
       apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined,
+      account,
+      accountFolder: folder,
       resume,
       tools: STORY_TOOLS,
       call: (name, input, id) => (signal.aborted ? Promise.resolve({ content: 'Stopped by the author before this ran.', error: true }) : runStoryTool(tools, { id, name, input })),
@@ -204,6 +222,8 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
       on: {
         started: (account) => {
           gone = true
+          if (aside) s.entries.push({ kind: 'note', text: aside })
+          aside = ''
           st.paidBy = st.billing
           st.plan = account.subscriptionType ?? null
           host.push()
@@ -232,7 +252,7 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
           host.emit({ kind: 'scene', sessionId: s.id, id, delta: words })
         },
         at: (session, message) => {
-          st.engine = { session, at: message }
+          st.engine = { session, at: message, account }
           st.fork = false
         },
         request: (u) => {
@@ -245,7 +265,7 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
         },
         output: (n) => void (s.tokens.output += n),
         limit: (limit) => {
-          st.limit = limit
+          noteLimit(account, limit)
           host.push()
         },
         compacted: () => {
@@ -255,7 +275,7 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
       }
     })
     st.cost += cost
-    if (error) s.error = error
+    if (error) s.error = signInAdvice(error, account)
   }
 
   try {
@@ -265,8 +285,7 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
     // Claude Code clears conversations it hasn't used for a while. The story is in its files.
     st.engine = null
     st.fork = false
-    s.entries.push({ kind: 'note', text: 'Claude Code had cleared its copy of this conversation, so it was given the recent part again.' })
-    host.push()
+    aside = 'Claude Code had cleared its copy of this conversation, so it was given the recent part again.'
     await attempt()
   } finally {
     for (const e of s.entries) if (e.kind === 'scene' && e.status === 'writing') e.status = 'stopped'

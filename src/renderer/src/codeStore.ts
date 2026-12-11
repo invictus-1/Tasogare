@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
-import type { StoryBilling, StoryEngineStatus } from '@shared/story'
+import type { StoryBilling, StoryEngineStatus, StoryLogin } from '@shared/story'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -13,9 +13,13 @@ interface CodeState {
   /** Story mode is on: its sessions are listed, and a new one writes a story. */
   story: boolean
   engine: StoryEngineStatus | null
+  accounts: StoryLogin[]
+  loadAccounts(): Promise<void>
+  addAccount(name: string): Promise<StoryLogin | null>
+  removeAccount(id: string): Promise<void>
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
-  setStoryOptions(patch: { billing?: StoryBilling; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
+  setStoryOptions(patch: { billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
   init(): Promise<void>
   refresh(): Promise<void>
@@ -48,6 +52,7 @@ export const useCode = create<CodeState>((set, get) => ({
   current: null,
   story: localStorage.getItem(STORY) === '1',
   engine: null,
+  accounts: [],
 
   async setStory(on) {
     localStorage.setItem(STORY, on ? '1' : '0')
@@ -58,7 +63,35 @@ export const useCode = create<CodeState>((set, get) => ({
     if (next) await get().open(next.id)
   },
 
-  checkEngine: (refresh) => guard(async () => set({ engine: await api.storyStatus(refresh) })),
+  checkEngine: (refresh) =>
+    guard(async () => {
+      const of = (): string => get().current?.story?.account ?? 'main'
+      const account = of()
+      const engine = await api.storyStatus(refresh, account)
+      // An answer about an account you've since left is of no use.
+      if (of() !== account) return
+      set({ engine })
+      // Who is signed in decides which plan limit the page may show.
+      const open = get().current
+      if (!open?.story || open.running) return
+      const current = await api.openCodeSession(open.id)
+      if (get().current?.id === open.id && !get().current?.running) set({ current })
+    }),
+
+  loadAccounts: () => guard(async () => set({ accounts: await api.storyAccounts() })),
+
+  addAccount: async (name) => {
+    let added: StoryLogin | null = null
+    await guard(async () => {
+      const had = new Set(get().accounts.map((a) => a.id))
+      const accounts = await api.addStoryAccount(name)
+      set({ accounts })
+      added = accounts.find((a) => !had.has(a.id)) ?? null
+    })
+    return added
+  },
+
+  removeAccount: (id) => guard(async () => set({ accounts: await api.removeStoryAccount(id) })),
 
   setStoryOptions: (patch) =>
     guard(async () => {

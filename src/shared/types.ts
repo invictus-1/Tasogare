@@ -3,7 +3,7 @@
 import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
-import type { StoryBilling, StoryEngineStatus } from './story'
+import type { StoryBilling, StoryEngineStatus, StoryLogin } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -825,8 +825,12 @@ export interface TwilightApi {
   rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string }>
   deleteCodeSession(id: string): Promise<void>
   /** The Claude Code on this PC: whether it can be used, how it is signed in, its models. Costs nothing to ask. */
-  storyStatus(refresh?: boolean): Promise<StoryEngineStatus>
-  setStoryOptions(id: string, patch: { billing?: StoryBilling; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
+  storyStatus(refresh?: boolean, account?: string): Promise<StoryEngineStatus>
+  /** The Claude accounts to choose between; you sign in to each with Claude Code itself. */
+  storyAccounts(): Promise<StoryLogin[]>
+  addStoryAccount(name: string): Promise<StoryLogin[]>
+  removeStoryAccount(id: string): Promise<StoryLogin[]>
+  setStoryOptions(id: string, patch: { billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>
   storyRuleText(id: string, file: string): Promise<string | null>

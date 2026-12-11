@@ -49,6 +49,7 @@ import { runShowcase } from './showcase'
 import { runActShots } from './actShots'
 import { searchAll } from './search'
 import * as code from './code/agent'
+import { addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { storyStatus } from './code/story'
 import { ruleText } from './code/storyFolder'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
@@ -418,7 +419,10 @@ function registerIpc(): void {
     setCodeOptions: (_e, id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }) => code.setOptions(id, patch),
     rewindCode: (_e, id: string, entryIndex: number) => code.rewind(id, entryIndex),
     deleteCodeSession: (_e, id: string) => code.deleteSession(id),
-    storyStatus: (_e, refresh?: boolean) => storyStatus(refresh === true),
+    storyStatus: (_e, refresh?: boolean, account?: string) => storyStatus(refresh === true, account),
+    storyAccounts: () => listAccounts(),
+    addStoryAccount: (_e, name: string) => addAccount(name),
+    removeStoryAccount: (_e, id: string) => removeAccount(id),
     setStoryOptions: (_e, id: string, patch: Parameters<typeof code.setStoryOptions>[1]) => code.setStoryOptions(id, patch),
     agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),
     storyRuleText: (_e, id: string, file: string) => ruleText(code.openSession(id).folder, file),
