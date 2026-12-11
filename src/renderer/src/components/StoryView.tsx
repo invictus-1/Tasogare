@@ -543,42 +543,44 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 .filter(Boolean)
                 .join(' · ')}
             </span>
-            <span className="tw-spacer" />
-            {effortsOf.length > 0 && (
-              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it writes" disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
-                <option value="">Default effort</option>
-                {effortsOf.map((x) => (
-                  <option key={x} value={x}>
-                    {EFFORTS[x] ?? x}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button
-              className="code-chip story-ask"
-              aria-pressed={story.askSaves}
-              title={story.askSaves ? 'Every save waits for you' : 'Drafts, chapters and notes are saved without asking. Each can be undone, and changing a finished chapter always asks.'}
-              onClick={() => void useCode.getState().setStoryOptions({ askSaves: !story.askSaves })}
-            >
-              Ask before saving
-            </button>
-            <button
-              className="code-chip story-choices"
-              aria-pressed={story.choices}
-              title={story.choices ? 'Replies end in a card of choices when what happens next is yours to decide' : 'Off: replies end without choices. Turn it on to be offered a few ways the story could go.'}
-              onClick={() => void useCode.getState().setStoryOptions({ choices: !story.choices })}
-            >
-              Choices
-            </button>
-            {current.running ? (
-              <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>
-                <StopIcon />
+            {/* What sends goes to the end of the last line together, so a full bar never pushes it out. */}
+            <span className="composer-end">
+              {effortsOf.length > 0 && (
+                <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it writes" disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
+                  <option value="">Default effort</option>
+                  {effortsOf.map((x) => (
+                    <option key={x} value={x}>
+                      {EFFORTS[x] ?? x}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                className="code-chip story-ask"
+                aria-pressed={story.askSaves}
+                title={story.askSaves ? 'Every save waits for you' : 'Drafts, chapters and notes are saved without asking. Each can be undone, and changing a finished chapter always asks.'}
+                onClick={() => void useCode.getState().setStoryOptions({ askSaves: !story.askSaves })}
+              >
+                Ask before saving
               </button>
-            ) : (
-              <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !ready || !!problem} onClick={send}>
-                <SendIcon />
+              <button
+                className="code-chip story-choices"
+                aria-pressed={story.choices}
+                title={story.choices ? 'Replies end in a card of choices when what happens next is yours to decide' : 'Off: replies end without choices. Turn it on to be offered a few ways the story could go.'}
+                onClick={() => void useCode.getState().setStoryOptions({ choices: !story.choices })}
+              >
+                Choices
               </button>
-            )}
+              {current.running ? (
+                <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>
+                  <StopIcon />
+                </button>
+              ) : (
+                <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !ready || !!problem} onClick={send}>
+                  <SendIcon />
+                </button>
+              )}
+            </span>
           </div>
         </CodeBox>
       </div>

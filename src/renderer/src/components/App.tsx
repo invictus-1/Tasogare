@@ -69,6 +69,9 @@ function BootGlow() {
   return <div className="boot-glow" aria-hidden="true" onAnimationEnd={() => setOn(false)} />
 }
 
+/** Below this width the chat list gives its room to the page. */
+const NARROW = 1000
+
 export function App() {
   const sidebarOpen = useStore((s) => s.sidebarOpen)
   const settingsOpen = useStore((s) => s.settingsOpen)
@@ -84,6 +87,31 @@ export function App() {
   const wrappedShowing = useInsights((s) => s.wrappedShowing)
   const constellations = useExtras().constellations
   useEffect(() => void useInsights.getState().init(), [])
+  // In a narrow window the chat list closes by itself, so the page you're on has the room; it
+  // comes back when the window is wide again, unless you closed or opened it yourself meanwhile.
+  useEffect(() => {
+    let narrow = window.innerWidth < NARROW
+    let closedByUs = false
+    if (narrow && useStore.getState().sidebarOpen) {
+      useStore.setState({ sidebarOpen: false })
+      closedByUs = true
+    }
+    const onResize = (): void => {
+      const now = window.innerWidth < NARROW
+      if (now === narrow) return
+      narrow = now
+      const open = useStore.getState().sidebarOpen
+      if (now && open) {
+        useStore.setState({ sidebarOpen: false })
+        closedByUs = true
+      } else if (!now && closedByUs && !open) {
+        useStore.setState({ sidebarOpen: true })
+        closedByUs = false
+      } else closedByUs = false
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   const [noticed, setNoticed] = useState(() => {
     try {
       return localStorage.getItem('twilight.updateNoticed')

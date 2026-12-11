@@ -359,9 +359,38 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
   await js(`delete document.documentElement.dataset.theme`)
 }
 
+/**
+ * What can be clicked or read but has spilled out of its place: past the window's edge, or out of
+ * a box that cuts off what overflows it. A little slack is allowed for borders and focus rings.
+ */
+export const SPILL = `(() => {
+  const out = []
+  const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().replace(/\\s+/g, ' ').slice(0, 40) + ' <' + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + '>'
+  for (const el of document.querySelectorAll('button, select, input, textarea, a, .code-chip, .tw-badge, h1, h2, h3')) {
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue
+    // In a strip that scrolls sideways, being out of view is how it's meant to be.
+    let rolls = false
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) rolls = true
+    if (rolls) continue
+    if (r.right > innerWidth + 2 || r.left < -2) { out.push({ el: name(el), why: 'past the window', left: Math.round(r.left), right: Math.round(r.right), width: innerWidth }); continue }
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p)
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+      const b = p.getBoundingClientRect()
+      const scrolls = /auto|scroll/.test(cs.overflowX)
+      if (!scrolls && (r.right > b.right + 2 || r.left < b.left - 2)) out.push({ el: name(el), why: 'cut off by ' + name(p), right: Math.round(r.right), box: Math.round(b.right) })
+      break
+    }
+  }
+  return out
+})()`
+
 export function runShowcase(win: BrowserWindow, outDir: string): void {
   mkdirSync(outDir, { recursive: true })
-  win.setContentSize(1440, 900)
+  // TWILIGHT_SHOWCASE_SIZE=900x640 photographs a smaller window, with what spills out of its place listed beside each picture.
+  const small = /^(\d+)x(\d+)$/.exec(process.env.TWILIGHT_SHOWCASE_SIZE ?? '')
+  win.setContentSize(small ? Number(small[1]) : 1440, small ? Number(small[2]) : 900)
   win.webContents.once('did-finish-load', async () => {
     let server: Server | undefined
     try {
@@ -487,6 +516,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         await wait(500)
         const image = await win.webContents.capturePage()
         writeFileSync(join(outDir, `${name}.png`), image.toPNG())
+        if (small) writeFileSync(join(outDir, `${name}.spill.json`), JSON.stringify(await win.webContents.executeJavaScript(SPILL), null, 1))
       }
       const js = (code: string): Promise<unknown> => win.webContents.executeJavaScript(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); ${code} })()`)
 
@@ -531,9 +561,17 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Model providers'))?.click(); await wait(300);
         [...document.querySelectorAll('.provider-item')].find((r) => r.textContent.includes('demo'))?.click()`)
       await shot('providers')
+      // In a small window every Settings page is photographed too.
+      if (small) {
+        const pages = (await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-nav-item')].map((b) => b.textContent.trim())`)) as string[]
+        for (const [i, page] of pages.entries()) {
+          await js(`[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === ${JSON.stringify(page)})?.click(); await wait(600)`)
+          await shot(`settings-${String(i).padStart(2, '0')}-${page.toLowerCase().replace(/[^a-z]+/g, '-')}`)
+        }
+      }
 
       const size = win.getSize()
-      win.setSize(1800, size[1])
+      win.setSize(small ? size[0] : 1800, size[1])
       await js(`[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Roadmap'))?.click(); await wait(1600)`)
       await shot('roadmap')
       win.setSize(size[0], size[1])

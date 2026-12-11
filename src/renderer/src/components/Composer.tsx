@@ -318,24 +318,26 @@ export function Composer() {
               ))}
             </div>
           )}
-          <span className="tw-spacer" />
-          {!streaming && <DictateButton onText={insert} />}
-          {!split && <ModelPicker />}
-          {streaming ? (
-            <button className="tw-send" aria-label="Stop (Esc)" title="Stop (Esc)" onClick={() => void stop(target)}>
-              <StopIcon />
-            </button>
-          ) : (
-            <button
-              className="tw-send"
-              aria-label="Send (Enter)"
-              title="Send (Enter)"
-              disabled={!text.trim() && attachments.length === 0}
-              onClick={submit}
-            >
-              <SendIcon />
-            </button>
-          )}
+          {/* What sends goes to the end of the last line together, so a full bar never pushes it out. */}
+          <span className="composer-end">
+            {!streaming && <DictateButton onText={insert} />}
+            {!split && <ModelPicker />}
+            {streaming ? (
+              <button className="tw-send" aria-label="Stop (Esc)" title="Stop (Esc)" onClick={() => void stop(target)}>
+                <StopIcon />
+              </button>
+            ) : (
+              <button
+                className="tw-send"
+                aria-label="Send (Enter)"
+                title="Send (Enter)"
+                disabled={!text.trim() && attachments.length === 0}
+                onClick={submit}
+              >
+                <SendIcon />
+              </button>
+            )}
+          </span>
         </div>
       </div>
     </div>

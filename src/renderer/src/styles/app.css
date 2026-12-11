@@ -694,12 +694,12 @@ body.resizing .resize-handle { pointer-events: auto; }
 .field-row { display: flex; gap: var(--space-3); }
 .field-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
 .field-note { font-size: 12px; line-height: 16px; color: var(--ink-faint); margin: 0; }
-.field input, .field textarea, .field select, .field-inline input, .story-account-add input {
+.field input, .field textarea, .field select, .field-inline input, .field-inline select, .log-reader select, .story-account-add input {
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 6px var(--space-2); outline: none; min-width: 0;
 }
-.field input, .field select, .field-inline input, .story-account-add input { height: var(--control-md); padding-top: 0; padding-bottom: 0; }
+.field input, .field select, .field-inline input, .field-inline select, .log-reader select, .story-account-add input { height: var(--control-md); padding-top: 0; padding-bottom: 0; }
 .field textarea { resize: vertical; line-height: 20px; }
-.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible, .field-inline input:focus-visible, .story-account-add input:focus-visible { box-shadow: var(--focus-ring); }
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible, .field-inline input:focus-visible, .field-inline select:focus-visible, .log-reader select:focus-visible, .story-account-add input:focus-visible { box-shadow: var(--focus-ring); }
 .field :disabled { opacity: 0.6; }
 .field-inline { display: flex; gap: var(--space-2); align-items: center; }
 /* Request logs: what you can do with them, and the reader, a day at a time. */
@@ -2141,11 +2141,11 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
   .code-view .chat-head .code-modes button { padding: 0 6px; }
   .code-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
 }
+/* The bar wraps whenever its chips run out of room (an account's name, extras, an update), and
+   Effort and Send go to the end of the last line together, so neither is pushed out of the box. */
 @container story (max-width: 980px) {
-  .code-view .tw-composer-bar { flex-wrap: wrap; }
   .code-view .tw-composer-bar .code-usage { order: -1; flex: 1 0 100%; }
   .code-view .tw-composer-bar .code-usage:empty { display: none; }
-  .code-view .tw-composer-bar .tw-send { margin-left: auto; }
 }
 .story-view .empty-sub { max-width: 56ch; text-align: center; }
 .story-effort { max-width: 130px; flex: none; }
@@ -2212,3 +2212,33 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-account-add input { flex: 0 1 260px; }
 .story-paid-plan { border-color: var(--success); }
 .story-paid-api { border-color: var(--warning); }
+
+/* Narrow windows. Nothing that can be clicked may end up outside its box or the window: bars wrap
+   with what sends kept together at the end, rows of small buttons wrap, a header's buttons keep
+   only their icons, and Settings' menu becomes a strip along the top. */
+.tw-composer-bar { flex-wrap: wrap; row-gap: var(--space-1); }
+.composer-end { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; flex: none; min-width: 0; }
+.tw-msg-actions { flex-wrap: wrap; min-width: 0; }
+.chat:not(.code-view) { container: page / inline-size; }
+.chat:not(.code-view) .chat-head > * { flex-shrink: 0; }
+.chat:not(.code-view) .chat-head > .chat-title { flex-shrink: 1; }
+@container page (max-width: 860px) {
+  .chat-head .tw-btn:not(.tw-btn-icon):has(svg) { font-size: 0; gap: 0; }
+}
+@container page (max-width: 640px) {
+  .chat-head { overflow-x: auto; scrollbar-width: none; }
+  .providers-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav { display: flex; flex-wrap: wrap; gap: 2px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding: var(--space-1) var(--space-2); }
+  .settings-nav > div { display: contents; }
+  .settings-nav .side-section { display: none; }
+  .settings-nav-item { width: auto; flex: none; white-space: nowrap; padding: 5px var(--space-2); }
+  .settings-content { padding: var(--space-4); }
+}
+@container (max-width: 640px) {
+  .providers-layout { grid-template-columns: minmax(0, 1fr); }
+  .theme-grid { grid-template-columns: minmax(0, 1fr); }
+  .providers-bar, .field-inline { flex-wrap: wrap; }
+}

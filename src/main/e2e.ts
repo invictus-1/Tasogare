@@ -36,6 +36,7 @@ import { writeText as writeWorkspaceText } from './code/workspace'
 import * as codeFiles from './code/workspace'
 import { POWERSHELL } from './winTools'
 import { editGate } from './code/gate'
+import { SPILL } from './showcase'
 import * as db from './db'
 import * as docs from './docs'
 import { extractChoices } from '@shared/choices'
@@ -3074,6 +3075,29 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         logsUi.days >= 2 && logsUi.entries > 0 && logsUi.opened > 0 && logsUi.ranges === 'Last hour,Last day,Last week,Last month,Last year,All time' && logsUi.exportBtn,
         logsUi
       )
+
+      // In a small window nothing that can be clicked spills out of its place, on any Settings page
+      // or in a chat, and the chat list gives its room up, coming back when the window is wide again.
+      {
+        const was = win.getSize()
+        win.setSize(760, 600)
+        await new Promise((r) => setTimeout(r, 600))
+        const spilled: string[] = []
+        const pages = (await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-nav-item')].map((b) => b.textContent.trim())`)) as string[]
+        for (const page of pages) {
+          await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === ${JSON.stringify(page)})?.click()`)
+          await new Promise((r) => setTimeout(r, 400))
+          for (const s of (await win.webContents.executeJavaScript(SPILL)) as { el: string; why: string }[]) spilled.push(`${page}: ${s.el} ${s.why}`)
+        }
+        const closedNarrow = await win.webContents.executeJavaScript(`document.querySelector('.app').classList.contains('sidebar-closed')`)
+        await win.webContents.executeJavaScript(`(async () => { document.querySelector('[data-mode="chat"]')?.click(); await new Promise((r) => setTimeout(r, 500)) })()`)
+        for (const s of (await win.webContents.executeJavaScript(SPILL)) as { el: string; why: string }[]) spilled.push(`chat: ${s.el} ${s.why}`)
+        win.setSize(was[0], was[1])
+        await new Promise((r) => setTimeout(r, 600))
+        const openWide = await win.webContents.executeJavaScript(`!document.querySelector('.app').classList.contains('sidebar-closed')`)
+        check('in a small window nothing spills out of its place, and the chat list makes room and comes back', pages.length > 10 && spilled.length === 0 && closedNarrow && openWide, { pages: pages.length, spilled: spilled.slice(0, 12), closedNarrow, openWide })
+        await win.webContents.executeJavaScript(`(async () => { document.querySelector('.rail [data-rail="settings"]').click(); for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.settings-nav-item'); ) await new Promise((r) => setTimeout(r, 25)) })()`)
+      }
 
       // 31. The Roadmap page draws ROADMAP.md: planned cards, ideas, and the shipped timeline.
       // Wide enough for the Roadmap's side panel, for this page only.

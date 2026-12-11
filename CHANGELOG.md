@@ -55,6 +55,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **An edit you change the file under** is taken back: if you change a file while its edit is waiting for you, the question goes away and the edit isn't made, whichever agent asked.
 - **Scroll up while a reply is written** and the Code tab stays where you are. It follows again when you're back at the bottom.
 - **A long code block keeps Copy in view** as you scroll through it.
+- **Small windows fit:** below about 1000 pixels the chat list makes room by itself and comes back when the window is wide again. Settings' menu becomes rows along the top, header buttons keep only their icons, rows of buttons under a reply wrap, and the message box keeps Send and the controls beside it at the end of its last line, however many chips it has.
+- **The request logs' menus** look like the rest of the app.
 
 ## 2.1.6
 

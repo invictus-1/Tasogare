@@ -593,26 +593,28 @@ function CodingView() {
                 : current.tokens.input + current.tokens.cacheRead > 0 &&
                 `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
             </span>
-            <span className="tw-spacer" />
-            {engine && efforts.length > 0 && (
-              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it acts" disabled={current.running} value={byOpenCode ? (engine.open?.effort ?? '') : engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
-                <option value="">Default effort</option>
-                {efforts.map((x) => (
-                  <option key={x} value={x}>
-                    {EFFORTS[x] ?? x}
-                  </option>
-                ))}
-              </select>
-            )}
-            {current.running ? (
-              <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>
-                <StopIcon />
-              </button>
-            ) : (
-              <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !!problem} onClick={send}>
-                <SendIcon />
-              </button>
-            )}
+            {/* Effort and Send stay together at the end, on the next line when the bar runs out of room. */}
+            <span className="composer-end">
+              {engine && efforts.length > 0 && (
+                <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it acts" disabled={current.running} value={byOpenCode ? (engine.open?.effort ?? '') : engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
+                  <option value="">Default effort</option>
+                  {efforts.map((x) => (
+                    <option key={x} value={x}>
+                      {EFFORTS[x] ?? x}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {current.running ? (
+                <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>
+                  <StopIcon />
+                </button>
+              ) : (
+                <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !!problem} onClick={send}>
+                  <SendIcon />
+                </button>
+              )}
+            </span>
           </div>
         </CodeBox>
       </div>
