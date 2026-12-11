@@ -137,6 +137,13 @@ export interface EngineView {
 export interface StoryView extends EngineView {
   /** Scenes, chapters and notes are saved without asking unless this is on. */
   askSaves: boolean
+  /** Replies may end in a card of choices. */
+  choices: boolean
+  /**
+   * Your messages that have several versions, by their place in the transcript: which is on the
+   * page (counted from 0, and `of` when none is: you went back there), and which was left last.
+   */
+  versions: { at: number; here: number; of: number; last: number }[]
   rules: StoryRule[]
   /** You have agreed to these rules, so messages can be sent. */
   trusted: boolean

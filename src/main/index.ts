@@ -428,6 +428,8 @@ function registerIpc(): void {
     stopCode: (_e, id: string) => code.stop(id),
     undoCode: (_e, id: string, all: boolean) => code.undo(id, all),
     setCodeOptions: (_e, id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }) => code.setOptions(id, patch),
+    sendCodeAgain: (_e, id: string, entryIndex: number, text?: string) => code.sendAgain(id, entryIndex, text),
+    showCodeVersion: (_e, id: string, at: number, n: number) => code.showVersion(id, at, n),
     rewindCode: (_e, id: string, entryIndex: number) => code.rewind(id, entryIndex),
     deleteCodeSession: (_e, id: string) => code.deleteSession(id),
     codeExtras: (_e, id: string) => listExtras(code.openSession(id).folder),

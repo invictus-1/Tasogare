@@ -16,6 +16,7 @@ import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
 import { addedChecks } from './addedChecks'
 import { signInChecks } from './signInChecks'
+import { versionChecks } from './versionChecks'
 import { extrasChecks } from './extrasChecks'
 import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -212,7 +213,7 @@ async function turn(m) {
     if (stopped) return result({ subtype: 'error_during_execution', is_error: true })
   }
   fs.writeFileSync(path.join(home, 'results.json'), JSON.stringify(results))
-  if (await say([{ type: 'text', text: 'Done: the lamp is lit.' }])) result({})
+  if (await say([{ type: 'text', text: mode.says ?? 'Done: the lamp is lit.' }])) result({})
   else result({ subtype: 'error_during_execution', is_error: true })
 }
 
@@ -757,6 +758,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— Signing in to a service through OpenCode (signInChecks.ts) ———
     await signInChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Versions of a story, and choices (versionChecks.ts) ———
+    await versionChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

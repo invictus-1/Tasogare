@@ -514,7 +514,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
           else if (e.delta.type === 'input_json_delta' && calls.has(e.index)) turn.on.input(calls.get(e.index)!, e.delta.partial_json)
         } else if (e.type === 'message_delta') {
           turn.on.output(e.usage.output_tokens)
-          if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to do this. Rewind to your message to change it, or use another model.'
+          if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to do this. Change your message and send it again, or use another model.'
         }
       } else if (m.type === 'assistant' || m.type === 'user') {
         if (!m.parent_tool_use_id && m.uuid && m.session_id) turn.on.at(m.session_id, m.uuid)

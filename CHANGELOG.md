@@ -27,6 +27,11 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Attach files in the Code tab and Story mode:** text files, pictures and PDFs, with the paperclip, dropped on the message box or pasted. They are sent as they were when you attached them, the agent is told they are information and not orders, and they come back to the box when you rewind.
 - **Use a plan you already have, through OpenCode:** sign in to ChatGPT, GitHub Copilot, SuperGrok or Google AI under the OpenCode button, and its models can be chosen for stories and for coding, in place of an API key. You sign in on the service's own page in your browser, which may call the app OpenCode.
 - **Tasogare never holds that sign-in:** OpenCode keeps it with its own files on your PC, and it isn't in Tasogare's backups. Only the service's own page is ever opened, there is one account for each, and Sign out makes OpenCode forget it. The same tools, questions and rules hold as with a key, and nothing is sent if Tasogare's part in OpenCode is missing.
+- **Versions in Story mode:** the pencil under one of your messages changes it, and the arrows beside it send it again, each for a new version of what followed. ‹ › goes between them. Every version has its own draft, notes and chapters, and going to one puts its files in your folder.
+- **Nothing is lost by going back:** what followed a message is kept when you go back to it, and Show it again brings it back, files too. A file you changed yourself in the meantime is copied to the story's backups folder first.
+- **Choices in Story mode:** turn on Choices by the message box and a reply can end in a card of ways the story could go. Click one, press its number, change it first, or write your own.
+- **Summaries that keep the story:** when a long story has to be summed up to go on, the model is told what matters in one: the last lines, what each character wants and hides, and what you asked for. This holds for stories you begin from now on.
+- **Undo after moving Tasogare's data folder:** the Code tab's Undo finds its copies in the new place.
 - **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
 
 ## 2.1.6

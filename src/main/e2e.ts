@@ -82,6 +82,7 @@ import { clockTime, moonPhase, seasonFor, weatherFor, WEATHER_SPELL_MS } from '@
 import { modelKey, pickModelDefaults } from '@shared/modelDefaults'
 import { addedChecks } from './addedChecks'
 import { signInChecks } from './signInChecks'
+import { versionChecks } from './versionChecks'
 import { extrasChecks } from './extrasChecks'
 import { storyChecks } from './storyChecks'
 
@@ -878,12 +879,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       chat.setDefaults({ providerId: 'mock', modelId: 'mock-a', systemPrompt: 'You are a test.' })
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
-      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =extras, =added or =signin one of its last parts.
+      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =extras, =added, =signin or =versions one of its last parts.
       const only = process.env.TWILIGHT_E2E_ONLY
-      if (only === 'story' || only === 'extras' || only === 'added' || only === 'signin') {
+      if (only === 'story' || only === 'extras' || only === 'added' || only === 'signin' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
-        await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : storyChecks)
+        await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'versions' ? versionChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }

@@ -203,6 +203,8 @@ export interface EngineJob {
   /** A tool call being written, then its arguments in pieces. */
   tool?(id: string, name: string): void
   input?(id: string, piece: string): void
+  /** The conversation was summed up, so what it was told in notes may be gone. */
+  summed?(): void
   words: { moved(where: string): string; summed: string }
 }
 
@@ -285,6 +287,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           host.push()
         },
         compacted: () => {
+          job.summed?.()
           s.entries.push({ kind: 'note', text: job.words.summed })
           host.push()
         }

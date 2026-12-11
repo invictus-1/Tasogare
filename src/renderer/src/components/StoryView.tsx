@@ -1,14 +1,16 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { usesPlan, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { useStore } from '../store'
-import { AttachButton, CodeBox, useAttached } from './CodeFiles'
-import { PendingCard, ToolEntry, UserEntry } from './CodeView'
+import { ChoiceCard } from './ChoiceCard'
+import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
+import { PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode } from './EngineControls'
-import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
+import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
@@ -36,6 +38,101 @@ const Scene = memo(function Scene({ e }: { e: Extract<CodeEntry, { kind: 'scene'
         {e.status === 'saved' && e.chapter ? `Saved to ${e.chapter}` : SCENE_STATE[e.status]}
       </footer>
     </article>
+  )
+})
+
+type Version = Story['versions'][number]
+const edits = new Map<string, string>()
+
+/** Your message, with its versions: changing it or asking again keeps what followed, and ‹ › goes between them. */
+function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: Extract<CodeEntry, { kind: 'user' }>; index: number; version?: Version; busy: boolean; canSend: boolean; onRewound: (back: { text: string; files: CodeFile[] }) => void; onSend: () => void }) {
+  const key = `${useCode((s) => s.current?.id)}:${index}`
+  const [draft, setDraft] = useState<string | null>(() => edits.get(key) ?? null)
+  const change = (text: string | null): void => {
+    if (text === null) edits.delete(key)
+    else edits.set(key, text)
+    setDraft(text)
+  }
+  const { sendAgain, showVersion, rewind } = useCode.getState()
+  const again = (text?: string): void => {
+    onSend()
+    change(null)
+    // Refused before anything was set aside: the edit stays open, with your words.
+    void sendAgain(index, text).then((sent) => !sent && text !== undefined && useCode.getState().current?.entries[index] && change(text))
+  }
+  if (draft !== null && !busy)
+    return (
+      <div className="code-user-row">
+        <div className="edit-box">
+          <textarea
+            autoFocus
+            aria-label="Change your message"
+            value={draft}
+            rows={Math.min(16, Math.max(3, draft.split('\n').length + 1))}
+            onChange={(x) => change(x.target.value)}
+            onKeyDown={(x) => {
+              if (x.key === 'Escape') (x.preventDefault(), change(null))
+              if (x.key === 'Enter' && (x.ctrlKey || x.metaKey) && canSend && draft.trim()) again(draft)
+            }}
+          />
+          <div className="edit-box-actions">
+            <span className="field-note">Sent as a new version. This one stays in ‹ › with its files.</span>
+            <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => change(null)}>
+              Cancel
+            </button>
+            <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!canSend || !draft.trim()} onClick={() => again(draft)}>
+              Send (Ctrl+Enter)
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  return (
+    <div className="code-user-row story-user-row">
+      <div className="code-user">
+        <SentFiles files={e.files} />
+        {e.text}
+      </div>
+      {e.checkpoint && (
+        <div className="story-user-actions">
+          {!busy && (
+            <span className="story-user-tools">
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Change this message and send it as a new version" onClick={() => change(e.text)}>
+                <PenIcon size={14} />
+              </button>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Another version" title="Send it again for another version of what followed. This one is kept." disabled={!canSend} onClick={() => again()}>
+                <RefreshIcon size={14} />
+              </button>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Go back to here" title="Go back to just before this message, files too. What followed is kept." onClick={() => void rewind(index).then((back) => back && onRewound(back))}>
+                <UndoIcon size={14} />
+              </button>
+            </span>
+          )}
+          {version && version.of > 1 && (
+            <span className="tw-branch" role="group" aria-label={`Version ${version.here + 1} of ${version.of}`} title="Each version has its own draft, notes and chapters. Going to another puts its files in your folder.">
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Previous version" disabled={busy || version.here === 0} onClick={() => void showVersion(index, version.here - 1)}>
+                <ChevronLeft size={14} />
+              </button>
+              {version.here + 1} / {version.of}
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Next version" disabled={busy || version.here === version.of - 1} onClick={() => void showVersion(index, version.here + 1)}>
+                <ChevronRight size={14} />
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A reply, and the card when it ends in choices. `last` is the one you can still answer. */
+const Reply = memo(function Reply({ text, plain, last, writing, answer, onSend }: { text: string; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => void }) {
+  const { body, choices } = useMemo(() => extractChoices(text, plain && !writing), [text, plain, writing])
+  return (
+    <>
+      {body && <div className="code-assistant md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(body) }} />}
+      {choices && !writing && <ChoiceCard choices={choices} active={last} answer={answer} onSend={onSend} />}
+    </>
   )
 })
 
@@ -94,6 +191,12 @@ function Loaded({ story }: { story: Story }) {
       </ul>
     </details>
   )
+}
+
+/** The message that answered a reply's card: the next thing in the conversation, notes aside. */
+const answerTo = (entries: CodeEntry[], i: number): string | null => {
+  const next = entries.slice(i + 1).find((e) => e.kind !== 'note')
+  return next?.kind === 'user' ? next.text : null
 }
 
 const WAYS = { plan: 'Claude plan', api: 'API key', opencode: 'OpenCode' } as const
@@ -176,7 +279,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   useLayoutEffect(() => {
     const el = scroller.current
     if (el && (atEnd.current || current.pending)) el.scrollTop = el.scrollHeight
-  }, [current.entries.length, length, current.pending?.id])
+    // A card of choices comes once the reply is done.
+  }, [current.entries.length, length, current.pending?.id, current.running])
 
   const begun = story.context > 0
   const problem = engineProblem(engine, story, openCode)
@@ -202,6 +306,25 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     else void useCode.getState().setStoryOptions(patch)
   }
   const ready = story.trusted || begun
+  const canSend = ready && !problem && !current.running
+  const toEnd = (): void => void (atEnd.current = true)
+  // Kept the same from one drawing to the next, so a card isn't drawn again with every word.
+  const pick = useRef<(text: string) => void>(() => {})
+  pick.current = (words) => {
+    if (!canSend) return
+    toEnd()
+    void useCode.getState().send(words)
+  }
+  const onPick = useRef((words: string) => pick.current(words)).current
+  // You went back and haven't written on: what followed can be had again.
+  const left = story.versions.find((v) => v.at === current.entries.length && v.here === v.of)
+  const bringBack = async (v: Version): Promise<void> => {
+    await useCode.getState().showVersion(v.at, v.last)
+    const back = useCode.getState().current?.entries[v.at]
+    if (back?.kind !== 'user' || back.text.trim() !== (drafts.get(id) ?? '').trim()) return
+    setText('')
+    attached.set([])
+  }
   const send = (): void => {
     if (!(text.trim() || attached.files.length) || current.running || !ready || problem) return
     const { files } = attached
@@ -289,9 +412,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           {!ready && <Rules story={story} />}
           {current.entries.map((e, i) =>
             e.kind === 'user' ? (
-              <UserEntry key={i} text={e.text} files={e.files} index={i} busy={current.running} onRewound={takeBack} />
+              <Message key={`${id}:${i}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onRewound={takeBack} onSend={toEnd} />
             ) : e.kind === 'assistant' ? (
-              e.text && <div key={i} className="code-assistant md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(e.text) }} />
+              e.text && <Reply key={i} text={e.text} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
             ) : e.kind === 'scene' ? (
               <Scene key={e.id} e={e} />
             ) : e.kind === 'tool' ? (
@@ -301,6 +424,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 {e.text}
               </div>
             ) : null
+          )}
+          {left && !current.running && (
+            <div className="code-note story-left" role="group" aria-label="What followed is kept">
+              You went back to here. What followed is kept{left.of > 1 ? `, ${left.of} versions of it` : ''}.
+              <button className="tw-btn tw-btn-sm" onClick={() => void bringBack(left)}>
+                Show it again
+              </button>
+            </div>
           )}
           {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
           {current.running && !current.pending && !(last?.kind === 'scene' && last.status === 'writing') && (
@@ -430,6 +561,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               onClick={() => void useCode.getState().setStoryOptions({ askSaves: !story.askSaves })}
             >
               Ask before saving
+            </button>
+            <button
+              className="code-chip story-choices"
+              aria-pressed={story.choices}
+              title={story.choices ? 'Replies end in a card of choices when what happens next is yours to decide' : 'Off: replies end without choices. Turn it on to be offered a few ways the story could go.'}
+              onClick={() => void useCode.getState().setStoryOptions({ choices: !story.choices })}
+            >
+              Choices
             </button>
             {current.running ? (
               <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>

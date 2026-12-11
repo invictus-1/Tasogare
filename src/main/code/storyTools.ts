@@ -86,6 +86,7 @@ export interface StoryHost {
   folder: string
   entries: CodeEntry[]
   snapshots: { n: number; label: string; undone: boolean }[]
+  nextSnapshot(): number
   askSaves: boolean
   push(): void
   ask(request: Omit<CodePending, 'id'>): Promise<CodeResponse>
@@ -188,7 +189,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
   }
   /** Writes one file, snapshotted first. */
   const write = async (rel: string, content: string, label: string): Promise<number> => {
-    const n = host.snapshots.length + 1
+    const n = host.nextSnapshot()
     await ws.snapshot(host.id, n, host, [rel])
     await ws.writeText(host.folder, rel, content)
     host.snapshots.push({ n, label, undone: false })
@@ -282,7 +283,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           host.push()
           return { content: `${no} The draft wasn't kept.` }
         }
-        const n = host.snapshots.length + 1
+        const n = host.nextSnapshot()
         await ws.snapshot(host.id, n, host, [DRAFT])
         await ws.writeText(host.folder, DRAFT, `${scene.text}\n`)
         host.snapshots.push({ n, label: 'the draft', undone: false })
@@ -397,9 +398,12 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
 }
 
 /** Keeps a copy of a file in another folder of the story, named with the time. */
-async function copyTo(folder: string, full: string, where: string): Promise<void> {
+export async function copyTo(folder: string, full: string, where: string): Promise<void> {
   const ext = extname(full)
-  const target = ws.inside(folder, `${where}/${basename(full, ext)} ${stamp()}${ext}`)
+  const name = `${where}/${basename(full, ext)} ${stamp()}`
+  let target = ws.inside(folder, name + ext)
+  // Two in the same second are both kept.
+  for (let n = 2; existsSync(target); n++) target = ws.inside(folder, `${name} ${n}${ext}`)
   await fs.mkdir(join(target, '..'), { recursive: true })
   await fs.copyFile(full, target)
 }

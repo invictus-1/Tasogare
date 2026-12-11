@@ -684,6 +684,8 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
       model.asked.length = 0
       let long = view()
       for (let i = 0; i < 6 && !long.error && !long.entries.some((e) => e.kind === 'note'); i++) long = await say(`Night ${i}. ${'The tide came in and the gulls went out. '.repeat(250)}`)
+      const summing = model.asked.find((a) => /structured summary in the requested format/.test(a.text))
+      check('opencode (real): it is told what a summary of a story has to keep', !!summing && systemOf(summing).includes('its last lines word for word'))
       const on = await say('Is the lamp still lit?')
       check(
         'opencode (real): a long story is summed up, said so, and goes on by the same rules',

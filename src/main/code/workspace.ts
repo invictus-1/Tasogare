@@ -370,7 +370,7 @@ export async function findLines(root: string, o: { pattern: string; path?: strin
 
 // ——— Snapshots ———
 
-interface SnapshotFile {
+export interface SnapshotFile {
   path: string
   /** The folder it is in, when that isn't the session's own. */
   root?: string
@@ -397,10 +397,35 @@ export async function snapshot(sessionId: string, n: number, reach: Reach, rels:
   await fs.writeFile(join(dir, 'snapshot.json'), JSON.stringify(files))
 }
 
+/** What a step was about to change, and Tasogare's copies of it. */
+export async function snapshotFiles(sessionId: string, n: number): Promise<SnapshotFile[]> {
+  const dir = snapshotDir(sessionId, n)
+  try {
+    // The copies are beside it wherever Tasogare's data folder is now, which can have been moved since.
+    const files = (JSON.parse(await fs.readFile(join(dir, 'snapshot.json'), 'utf8')) as SnapshotFile[]).map((f) => ({ ...f, backup: f.backup && join(dir, basename(f.backup)) }))
+    if (files.every((f) => !f.backup || existsSync(f.backup))) return files
+  } catch {
+    // Said below.
+  }
+  throw new Error("Tasogare no longer has its copies of the files from before that, so it can't go back there.")
+}
+
+/**
+ * Makes a file what another one is, or takes it away when there is none to copy. Only for a file
+ * whose present contents are kept somewhere else.
+ */
+export async function place(root: string, rel: string, from: string | null): Promise<void> {
+  const full = inside(root, rel)
+  refuseGitInternals(root, full)
+  if (!from) return void (existsSync(full) && (await fs.unlink(full)))
+  await fs.mkdir(dirname(full), { recursive: true })
+  await ownFile(root, rel)
+  await fs.copyFile(from, full)
+}
+
 /** Puts a step's files back as they were. A file the step created goes to the Recycle Bin. */
 export async function restore(sessionId: string, n: number, root: string): Promise<string[]> {
-  const dir = snapshotDir(sessionId, n)
-  const files = JSON.parse(await fs.readFile(join(dir, 'snapshot.json'), 'utf8')) as SnapshotFile[]
+  const files = await snapshotFiles(sessionId, n)
   for (const f of files) {
     // A folder you have since taken off the session can still be put back as it was.
     const full = inside(f.root ?? root, f.path)

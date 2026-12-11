@@ -158,6 +158,8 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'undoCode',
   'setCodeOptions',
   'rewindCode',
+  'sendCodeAgain',
+  'showCodeVersion',
   'deleteCodeSession',
   'codeExtras',
   'showCodeExtra',

@@ -833,6 +833,10 @@ export interface TwilightApi {
   setCodeOptions(id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }): Promise<CodeSessionView>
   /** Goes back to just before one of your messages (files put back, conversation cut); returns that message. */
   rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string; files: CodeFile[] }>
+  /** Sends one of a story's messages again, for another version of what followed; `text` changes it. */
+  sendCodeAgain(id: string, entryIndex: number, text?: string): Promise<CodeSessionView>
+  /** Puts version `n` of a story's message on the page, with its files. */
+  showCodeVersion(id: string, at: number, n: number): Promise<CodeSessionView>
   deleteCodeSession(id: string): Promise<void>
   /** What a coding session on Claude Code or OpenCode can have besides its own tools, in its folder; off until you turn it on there. */
   codeExtras(id: string): Promise<ExtraView[]>
@@ -856,7 +860,7 @@ export interface TwilightApi {
   signOutOpenCode(id: string): Promise<void>
   /** Asks OpenCode what the services it is signed in to offer, unless it was just asked. */
   refreshSignIns(): Promise<OpenCodeState>
-  setStoryOptions(id: string, patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
+  setStoryOptions(id: string, patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>
   storyRuleText(id: string, file: string): Promise<string | null>

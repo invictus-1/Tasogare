@@ -18,7 +18,8 @@ import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } fr
 import { step, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
-import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
+import { beginStory, forgetStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
+import { bringBack, forgetTakes, joinFork, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
 
 // The Code tab's agent. A session is a folder (and any you add), a model and a transcript. The agent works in
@@ -76,6 +77,11 @@ export interface Stored {
   allowedSeen?: Record<string, number>
   /** Story mode (story.ts): what such a session keeps besides. */
   story?: StoryState
+  /** A story's messages that have several versions, and the names of all that are set aside (takes.ts). */
+  forks?: Fork[]
+  takes?: string[]
+  /** The highest number a snapshot of it has had. */
+  lastSnapshot?: number
   /** A coding session that is, or was, run by an engine instead (coder.ts). */
   coder?: CoderState
   /** How much of the transcript Tasogare's own agent has seen, once an engine has been at work too. */
@@ -88,6 +94,8 @@ interface Live {
 }
 
 const live = new Map<string, Live>()
+/** Sessions whose files are being put back this moment. */
+const moving = new Set<string>()
 const key = (id: string): string => `code.session.${id}`
 
 const TOOLS: ToolDef[] = [
@@ -334,8 +342,18 @@ export function setOptions(id: string, patch: { mode?: CodeMode; providerId?: st
 
 const idle = (id: string): Stored => {
   const s = load(id)
-  if (live.has(id)) throw new Error('Stop the reply first, or wait for it.')
+  if (live.has(id) || moving.has(id)) throw new Error('Stop the reply first, or wait for it.')
   return s
+}
+
+/** Nothing else may happen in a session while its files change places. */
+async function moved<T>(s: Stored, work: () => Promise<T>): Promise<T> {
+  moving.add(s.id)
+  try {
+    return await work()
+  } finally {
+    moving.delete(s.id)
+  }
 }
 
 const MOST_FOLDERS = 10
@@ -390,8 +408,8 @@ export function setAgent(id: string, patch: CoderChoices): CodeSessionView {
 
 /** A Story mode session's own choices: who pays, the model, how hard it thinks, and whether saves ask. */
 export function setStoryOptions(id: string, patch: Parameters<typeof setStory>[1]): CodeSessionView {
-  // Asking before saves can be changed at any moment; the rest belongs to the next message.
-  const s = Object.keys(patch).every((k) => k === 'askSaves') ? load(id) : idle(id)
+  // Asking before saves and choices can be changed at any moment; the rest belongs to the next message.
+  const s = Object.keys(patch).every((k) => k === 'askSaves' || k === 'choices') ? load(id) : idle(id)
   setStory(s, patch)
   push(s)
   return view(s)
@@ -411,7 +429,10 @@ export function agreeToRules(id: string, restart: boolean): CodeSessionView {
 export async function deleteSession(id: string): Promise<void> {
   stop(id)
   const forgotten = sessions.get(id) ?? kvGet<Stored>(key(id))
-  if (forgotten?.story) forgetStory(forgotten)
+  if (forgotten?.story) {
+    forgetStory(forgotten)
+    forgetTakes(forgotten)
+  }
   forgetEngine(forgotten?.coder)
   kvDelete(key(id))
   sessions.delete(id)
@@ -445,7 +466,7 @@ export function respond(id: string, pendingId: string, response: CodeResponse): 
 /** Undoes the newest change (or every change) still in place. */
 export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   const s = load(id)
-  if (live.has(id)) throw new Error('Stop the agent before undoing.')
+  if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before undoing.')
   const open = s.snapshots.filter((x) => !x.undone).reverse()
   for (const snap of all ? open : open.slice(0, 1)) {
     const files = await ws.restore(id, snap.n, s.folder)
@@ -461,12 +482,18 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
 /**
  * Goes back to just before one of your messages: every file changed since is put back, and the
  * conversation is cut there (what came before stays, so it still reads from the cache). Returns
- * the message, for the message box.
+ * the message, for the message box. In a story nothing is cut: what followed is kept as a version.
  */
 export async function rewind(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string; files: CodeFile[] }> {
   const s = load(id)
-  if (live.has(id)) throw new Error('Stop the agent before rewinding.')
+  if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before rewinding.')
   const entry = s.entries[entryIndex]
+  if (s.story && entry?.kind === 'user') {
+    await moved(s, () => setAside(s, entryIndex))
+    push(s)
+    emit({ kind: 'list' })
+    return { view: view(s), text: entry.text, files: entry.files ?? [] }
+  }
   if (entry?.kind !== 'user' || !entry.checkpoint) throw new Error("This message can't be rewound to.")
   const cp = entry.checkpoint
   const later = s.snapshots.slice(cp.snapshots)
@@ -478,15 +505,11 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
   s.notes = []
   s.error = null
   s.planFinished = false
-  const st = s.story ?? s.coder
-  if (st) {
+  if (s.coder) {
     // The engine's copy goes back too: the next message goes on from there in a copy of its own,
     // so what came before it is still read from the cache.
-    st.engine = cp.engine ?? null
-    st.fork = !!cp.engine
-    if (s.story && !cp.engine) renewStory(s)
-  }
-  if (s.coder) {
+    s.coder.engine = cp.engine ?? null
+    s.coder.fork = !!cp.engine
     s.coder.seen = Math.min(s.coder.seen, cp.entries)
     delete s.coder.skills
     delete s.coder.toldFolders
@@ -497,6 +520,39 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
   push(s)
   emit({ kind: 'list' })
   return { view: view(s), text: entry.text, files: entry.files ?? [] }
+}
+
+/**
+ * Sends one of a story's messages again, as it was or in other words, for another version of all
+ * that followed it. The one on the page is kept.
+ */
+export async function sendAgain(id: string, entryIndex: number, text?: string): Promise<CodeSessionView> {
+  const s = idle(id)
+  const entry = s.entries[entryIndex]
+  if (!s.story || entry?.kind !== 'user') throw new Error("That message can't be sent again.")
+  const words = (text ?? entry.text).trim()
+  const files = entry.files ?? []
+  if (!words && !files.length) throw new Error('Write something first.')
+  const attached = filesBack(id, files)
+  await moved(s, () => setAside(s, entryIndex))
+  try {
+    return send(id, words, attached)
+  } catch (err) {
+    // Not sent after all: the words go to the box, and the version just left is one click away.
+    s.story.unsent = words
+    s.story.unsentFiles = files
+    push(s)
+    throw err
+  }
+}
+
+/** Puts another version of one of a story's messages on the page, and its files in the folder. */
+export async function showVersion(id: string, at: number, n: number): Promise<CodeSessionView> {
+  const s = idle(id)
+  if (s.story) await moved(s, () => bringBack(s, at, n, () => save(s)))
+  push(s)
+  emit({ kind: 'list' })
+  return view(s)
 }
 
 /** Fills a session's transcript and task list (the README screenshots' demo work, never a real session). */
@@ -535,7 +591,7 @@ function changesOf(s: Stored, told: { lastMode?: CodeMode; instructions?: Stored
 /** Your message; starts the agent if it isn't already working. */
 export function send(id: string, text: string, attached: Attachment[] = []): CodeSessionView {
   const s = load(id)
-  if (live.has(id)) throw new Error('The agent is still working. Stop it first, or wait.')
+  if (live.has(id) || moving.has(id)) throw new Error('The agent is still working. Stop it first, or wait.')
   if (!text.trim() && !attached.length) return view(s)
   if (!existsSync(s.folder)) throw new Error("This session's folder is gone, so the agent has nowhere to work.")
   const problem = folderProblem(s.folder)
@@ -628,7 +684,14 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   s.notes = []
   st.unsent = null
   st.unsentFiles = []
-  s.entries.push({ kind: 'user', text, ...(files.length ? { files } : {}), checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine } })
+  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices }
+  joinFork(s)
+  s.entries.push({
+    kind: 'user',
+    text,
+    ...(files.length ? { files } : {}),
+    checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine, ...(untold.length ? { notes: untold } : {}), ...(story ? { story } : {}) }
+  })
   if (before.every((e) => e.kind !== 'user')) s.title = titleOf(text, files) || s.title
   s.error = null
   const controller = new AbortController()
@@ -645,6 +708,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
       // your words go back in the box, and what was to be told goes with the next message.
       if (sent || s.entries.length > before.length + 1) return
       s.entries.splice(before.length)
+      leaveFork(s)
       s.notes = [...untold, ...s.notes]
       st.unsent = text
       st.unsentFiles = files

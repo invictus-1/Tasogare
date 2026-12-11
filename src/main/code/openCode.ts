@@ -631,7 +631,7 @@ function reason(said: string): string {
   return said.slice(0, 300)
 }
 
-const REFUSED = 'The model declined to write this. Rewind to your message to change it, or use another model.'
+const REFUSED = 'The model declined to write this. Change your message and send it again, or use another model.'
 type ReadState = { failure: string | null; spent: number | null }
 
 /** Follows a call from its first piece, so a scene is on the page while it is being written. */

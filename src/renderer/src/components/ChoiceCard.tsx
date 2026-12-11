@@ -33,9 +33,10 @@ function readAnswer(groups: ChoiceGroup[], answer: string | null): (string | nul
  * The options a model offered, as a card. With one decision, clicking an option sends it. With
  * several (an outfit and then what to do, or one per character), clicks only select, and Send
  * goes once every decision has a pick. The pencil changes an option before it's used; "Something
- * else" takes your own words. Once answered, the card shows what was picked.
+ * else" takes your own words. Once answered, the card shows what was picked. `onSend` is where
+ * the answer goes when that isn't the chat.
  */
-export function ChoiceCard({ choices, answer, active }: { choices: ChoiceSet; answer: string | null; active: boolean }) {
+export function ChoiceCard({ choices, answer, active, onSend }: { choices: ChoiceSet; answer: string | null; active: boolean; onSend?: (text: string) => void }) {
   const pane = usePane()
   const { groups } = choices
   const multi = groups.length > 1
@@ -43,6 +44,7 @@ export function ChoiceCard({ choices, answer, active }: { choices: ChoiceSet; an
   const [editing, setEditing] = useState<string | null>(null)
   const [own, setOwn] = useState<string[]>(() => groups.map(() => ''))
   const streaming = useStore((s) => {
+    if (onSend) return false
     const c = s.current
     const path = pane === 'b' && c?.split ? c.split.path : c?.path
     return path?.at(-1)?.status === 'streaming'
@@ -54,7 +56,8 @@ export function ChoiceCard({ choices, answer, active }: { choices: ChoiceSet; an
     const value = text.trim()
     if (!value || streaming) return
     setEditing(null)
-    void useStore.getState().send(value, [], pane)
+    if (onSend) onSend(value)
+    else void useStore.getState().send(value, [], pane)
   }
   const choose = (k: number, value: string): void => {
     const v = value.trim()
@@ -73,9 +76,9 @@ export function ChoiceCard({ choices, answer, active }: { choices: ChoiceSet; an
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.repeat || streaming) return
       if (isTyping(e.target) && !e.altKey) return
       const s = useStore.getState()
-      if (s.mode !== 'chat' || s.settingsOpen || s.welcomeOpen || s.overlay) return
+      if (s.mode !== (onSend ? 'code' : 'chat') || s.settingsOpen || s.welcomeOpen || s.overlay) return
       // In split compare only the pane the composer sends to answers keys, so one key never sends twice.
-      if (s.current?.split ? s.target !== pane : pane !== 'a') return
+      if (!onSend && (s.current?.split ? s.target !== pane : pane !== 'a')) return
       // Alt with the number pad types a character (Alt+0151 is a dash).
       const digit = (e.altKey ? /^Digit([1-9])$/ : /^(?:Digit|Numpad)([1-9])$/).exec(e.code)?.[1]
       if (digit) {

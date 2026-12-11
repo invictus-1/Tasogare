@@ -36,7 +36,7 @@ interface CodeState {
   signOut(id: string): Promise<void>
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
-  setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
+  setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<void>
   /** What runs a coding session, and how Claude Code is paid and set when it does. */
   setAgent(patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
@@ -53,6 +53,10 @@ interface CodeState {
   stop(): Promise<void>
   undo(all: boolean): Promise<void>
   setOptions(patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }): Promise<void>
+  /** Sends one of a story's messages again, in other words if given; says whether it was taken. */
+  sendAgain(entryIndex: number, text?: string): Promise<boolean>
+  /** Puts another version of a story's message on the page. */
+  showVersion(at: number, n: number): Promise<void>
   /** Rewinds to before one of your messages; returns its text for the message box. */
   rewind(entryIndex: number): Promise<{ text: string; files: CodeFile[] } | null>
   remove(id: string): Promise<void>
@@ -260,6 +264,25 @@ export const useCode = create<CodeState>((set, get) => ({
     guard(async () => {
       const current = get().current
       if (current) set({ current: await api.setCodeOptions(current.id, patch) })
+    }),
+
+  async sendAgain(entryIndex, text) {
+    let sent = false
+    await guard(async () => {
+      const current = get().current
+      if (!current) return
+      const view = await api.sendCodeAgain(current.id, entryIndex, text)
+      if (get().current?.id === view.id) set({ current: view })
+      sent = true
+    })
+    return sent
+  },
+
+  showVersion: (at, n) =>
+    guard(async () => {
+      const current = get().current
+      const view = current && (await api.showCodeVersion(current.id, at, n))
+      if (view && get().current?.id === view.id) set({ current: view })
     }),
 
   async rewind(entryIndex) {

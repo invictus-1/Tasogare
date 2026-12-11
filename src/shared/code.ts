@@ -57,6 +57,10 @@ export type CodeEntry =
         entries: number
         /** Where an engine's own copy of the conversation stood. */
         engine?: { session: string; at: string; account?: string; runner?: 'claude' | 'opencode' } | null
+        /** What the model was still to be told, and went with this message. */
+        notes?: string[]
+        /** A story's: the prompt it went by, how much was in view, and whether it knew of choices. */
+        story?: { prompt: number; context: number; told: boolean }
       }
     }
   | { kind: 'assistant'; text: string }

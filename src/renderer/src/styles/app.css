@@ -2140,6 +2140,14 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .code-view .chat-title { flex-shrink: 1; min-width: 0; }
 .code-view .tw-send, .code-view .tw-composer-bar .code-chip { flex: none; }
 .code-view .tw-composer-bar .code-usage { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Your message in a story: its versions and what can be done with it sit under it. */
+.story-user-row { flex-direction: column; align-items: flex-end; gap: 2px; }
+.story-user-actions { display: flex; align-items: center; gap: var(--space-1); min-height: 24px; }
+.story-user-tools { display: inline-flex; opacity: 0; transition: opacity 120ms ease; }
+.story-user-tools .tw-btn-icon { width: 24px; height: 24px; }
+.story-user-row:hover .story-user-tools, .story-user-tools:focus-within { opacity: 1; }
+.code-user-row:has(.edit-box) { width: 85%; }
+.story-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .story-scene { border-left: 2px solid var(--horizon); padding: var(--space-1) 0 var(--space-1) var(--space-6); }
 .story-scene-body { font-family: var(--font-serif); font-size: 17px; line-height: 29px; max-width: 68ch; overflow-wrap: anywhere; }
 .story-scene-body p { margin: 0 0 var(--space-4); }
