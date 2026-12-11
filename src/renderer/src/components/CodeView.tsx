@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CodeEntry, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
+import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
 import { usesPlan } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
+import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { StoryView } from './StoryView'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
@@ -76,13 +77,13 @@ function Tasks({ tasks }: { tasks: CodeTask[] }) {
 }
 
 /** Your message, with Rewind to here (asks once more: it puts files back and cuts what came after). */
-export function UserEntry({ text, index, onRewound, busy }: { text: string; index: number; onRewound: (text: string) => void; busy: boolean }) {
+export function UserEntry({ text, files, index, onRewound, busy }: { text: string; files?: CodeFile[]; index: number; onRewound: (back: { text: string; files: CodeFile[] }) => void; busy: boolean }) {
   const [sure, setSure] = useState(false)
   return (
     <div className="code-user-row">
       {!busy &&
         (sure ? (
-          <button className="tw-btn tw-btn-sm tw-btn-danger code-rewind" autoFocus onBlur={() => setSure(false)} onClick={() => void useCode.getState().rewind(index).then((t) => t !== null && onRewound(t))}>
+          <button className="tw-btn tw-btn-sm tw-btn-danger code-rewind" autoFocus onBlur={() => setSure(false)} onClick={() => void useCode.getState().rewind(index).then((back) => back && onRewound(back))}>
             Put files back and rewind
           </button>
         ) : (
@@ -91,7 +92,10 @@ export function UserEntry({ text, index, onRewound, busy }: { text: string; inde
             Rewind to here
           </button>
         ))}
-      <div className="code-user">{text}</div>
+      <div className="code-user">
+        <SentFiles files={files} />
+        {text}
+      </div>
     </div>
   )
 }
@@ -211,6 +215,11 @@ function CodingView() {
     codeDrafts.set(id, t)
     redraw((n) => n + 1)
   }
+  const attached = useAttached(id)
+  const takeBack = (back: { text: string; files: CodeFile[] }): void => {
+    setText(back.text)
+    void attached.restore(back.files)
+  }
   const scroller = useRef<HTMLDivElement>(null)
   const status = useCode((s) => s.engine)
   const accounts = useCode((s) => s.accounts)
@@ -242,7 +251,7 @@ function CodingView() {
   // A message stopped before it was sent comes back to the box, unless you've begun another.
   const unsent = current?.running ? null : engine?.unsent
   useEffect(() => {
-    if (unsent && !codeDrafts.get(id)) setText(unsent)
+    if (unsent !== null && unsent !== undefined && !codeDrafts.get(id) && !attached.files.length) takeBack({ text: unsent, files: engine!.unsentFiles })
   }, [unsent])
   const count = current?.entries.length ?? 0
   const lastText = current?.entries.at(-1)?.kind === 'assistant' ? (current.entries.at(-1) as { text: string }).text.length : 0
@@ -299,10 +308,14 @@ function CodingView() {
     else choose(to === 'plan' ? 'your Claude plan' : 'your API key', patch)
   }
   const send = (): void => {
-    if (!text.trim() || current.running || problem) return
+    if (!(text.trim() || attached.files.length) || current.running || problem) return
+    const { files } = attached
     setText('')
-    void useCode.getState().send(text.trim()).then((sent) => {
-      if (!sent && !codeDrafts.get(id)) setText(text)
+    attached.set([])
+    void useCode.getState().send(text.trim(), files).then((sent) => {
+      if (sent || codeDrafts.get(id)) return
+      setText(text)
+      attached.set(files)
     })
   }
   return (
@@ -400,7 +413,7 @@ function CodingView() {
           {current.entries.map((e, i) =>
             e.kind === 'user' ? (
               e.checkpoint ? (
-                <UserEntry key={i} text={e.text} index={i} busy={current.running} onRewound={setText} />
+                <UserEntry key={i} text={e.text} files={e.files} index={i} busy={current.running} onRewound={takeBack} />
               ) : (
                 <div key={i} className="code-user">
                   {e.text}
@@ -498,7 +511,7 @@ function CodingView() {
             }}
           />
         )}
-        <div className="tw-composer">
+        <CodeBox attached={attached} folders={current.folders} busy={current.running}>
           <textarea
             rows={2}
             value={text}
@@ -512,6 +525,8 @@ function CodingView() {
             }}
           />
           <div className="tw-composer-bar">
+            <AttachButton attached={attached} />
+            <AddFolderButton busy={current.running} />
             <select
               className="code-model code-agent"
               aria-label="Agent"
@@ -582,12 +597,12 @@ function CodingView() {
                 <StopIcon />
               </button>
             ) : (
-              <button className="tw-send" aria-label="Send (Enter)" disabled={!text.trim() || !!problem} onClick={send}>
+              <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !!problem} onClick={send}>
                 <SendIcon />
               </button>
             )}
           </div>
-        </div>
+        </CodeBox>
       </div>
     </main>
   )

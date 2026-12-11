@@ -71,7 +71,7 @@ import type { BackupSettings, DataInfo } from '@shared/backups'
 import * as mcp from './mcp'
 import { imageConfig, setImageConfig } from './images'
 import type { ImageConfig, McpServerInput, ToolApprovalResponse } from '@shared/mcp'
-import type { CodeMode, CodeResponse } from '@shared/code'
+import type { CodeFile, CodeMode, CodeResponse } from '@shared/code'
 import { backgroundVersion, chooseBackground, clearBackgroundFile, registerBackgroundScheme, serveBackground } from './background'
 import { themeInfo, type Theme } from '@shared/themes'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
@@ -416,7 +416,14 @@ function registerIpc(): void {
     listCodeSessions: () => code.listSessions(),
     newCodeSession: (e, story?: boolean) => code.newSession(BrowserWindow.fromWebContents(e.sender), undefined, story === true),
     openCodeSession: (_e, id: string) => code.openSession(id),
-    sendCode: (_e, id: string, text: string) => code.send(id, text),
+    sendCode: (_e, id: string, text: string, files?: Attachment[]) => code.send(id, text, files),
+    addCodeFolder: (e, id: string) => code.addFolder(BrowserWindow.fromWebContents(e.sender), id),
+    dropCodeFolder: (e, id: string, path: string) => {
+      if (!path) throw new Error("That folder couldn't be read. Use the folder button instead.")
+      return code.addFolder(BrowserWindow.fromWebContents(e.sender), id, path)
+    },
+    removeCodeFolder: (_e, id: string, folder: string) => code.removeFolder(id, folder),
+    codeFiles: (_e, id: string, files: CodeFile[]) => code.sessionFiles(id, files),
     respondCode: (_e, id: string, pendingId: string, response: CodeResponse) => code.respond(id, pendingId, response),
     stopCode: (_e, id: string) => code.stop(id),
     undoCode: (_e, id: string, all: boolean) => code.undo(id, all),

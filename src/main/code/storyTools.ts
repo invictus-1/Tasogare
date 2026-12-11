@@ -189,7 +189,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
   /** Writes one file, snapshotted first. */
   const write = async (rel: string, content: string, label: string): Promise<number> => {
     const n = host.snapshots.length + 1
-    await ws.snapshot(host.id, n, host.folder, [rel])
+    await ws.snapshot(host.id, n, host, [rel])
     await ws.writeText(host.folder, rel, content)
     host.snapshots.push({ n, label, undone: false })
     entry.snapshot = n
@@ -283,7 +283,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           return { content: `${no} The draft wasn't kept.` }
         }
         const n = host.snapshots.length + 1
-        await ws.snapshot(host.id, n, host.folder, [DRAFT])
+        await ws.snapshot(host.id, n, host, [DRAFT])
         await ws.writeText(host.folder, DRAFT, `${scene.text}\n`)
         host.snapshots.push({ n, label: 'the draft', undone: false })
         scene.snapshot = n

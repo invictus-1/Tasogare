@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { HIDDEN_NOTE, hiddenCharacters, lineDiff, localAddress, SECRET_GLOBS, stripHidden, type CodeEntry } from '@shared/code'
+import { HIDDEN_NOTE, hiddenCharacters, lineDiff, localAddress, SECRET_GLOBS, stripHidden, type CodeEntry, type CodeFile } from '@shared/code'
 import type { EngineView, StoryRunner } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
@@ -14,7 +14,7 @@ import { runHooks, type HookOutcome } from './hooks'
 import type { ToolDef } from './llm'
 import { keptResult as openKept, SEND_HELPER } from './openCode'
 import { openCodeProgram } from './openCodeSetup'
-import { enginePrompt, readInstructions } from './prompt'
+import { enginePrompt, foldersNote, readInstructions, tellsFolders } from './prompt'
 import * as ws from './workspace'
 
 // A coding session that Claude Code or OpenCode runs, instead of Tasogare's own agent (agent.ts).
@@ -41,6 +41,8 @@ export interface CoderState extends EngineState {
   seen: number
   instructions?: Stored['instructions']
   lastMode?: Stored['mode']
+  /** The added folders this conversation was last told of. */
+  toldFolders?: string[]
   /** Extras you were told are off because they changed. */
   toldOff?: string[]
   /** The skills this conversation was last told are on. */
@@ -119,6 +121,8 @@ interface Change {
   before: string | null
   after: string
   snapshot: number
+  /** The folder it is in: the project's, or one you added. */
+  root: string
   over: Promise<void>
   finished: () => void
 }
@@ -173,9 +177,15 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
     last = mine.catch(() => {})
     return mine
   }
-  const place = (path: string): { full: string; path: string } => {
-    const full = ws.inside(root, path)
-    return { full, path: ws.shown(root, full) }
+  const place = (path: string): ReturnType<typeof ws.placeOf> => ws.placeOf(s, path)
+
+  /** A path as the page shows it, when it may not even be one that is allowed. */
+  const briefly = (path: string): string => {
+    try {
+      return place(path).path
+    } catch {
+      return path
+    }
   }
 
   /** A long result, which Claude Code keeps in a file of this conversation's own and has the model read there. */
@@ -219,7 +229,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       case 'Glob': {
         const pattern = str(i.pattern)
         name(`Looked for ${pattern}`)
-        if (leavesFolder(pattern)) throw new Error('A pattern stays inside the project folder: no drive, no leading slash and no "..".')
+        if (leavesFolder(pattern)) throw new Error('A pattern stays inside the folder that is searched: no drive, no leading slash and no "..". Name another folder with `path`.')
         const at = place(str(i.path) || '.')
         show(`Looked for ${pattern}`)
         return { input: open ? { ...i, path: at.full } : { pattern, path: at.full } }
@@ -239,7 +249,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         const edit = call.name === 'Edit'
         name(`${edit ? 'Edit' : 'Write'} ${str(i.file_path)}`)
         const at = place(str(i.file_path))
-        ws.changeable(root, at.path)
+        ws.changeable(at.root, at.full)
         // Two at once on one file: the second is worked out from what the first leaves.
         const busy = [...changes.values()].find((c) => c.path.toLowerCase() === at.path.toLowerCase())
         if (busy) await Promise.race([busy.over, new Promise((r) => setTimeout(r, 15_000))])
@@ -250,7 +260,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
             return { content: no }
           }
         }
-        const raw = await ws.currentText(root, at.path)
+        const raw = await ws.currentText(at.root, at.full)
         const before = raw === null ? null : plainLines(raw)
         if (edit && before === null) throw new Error(`${at.path} doesn't exist. Use Write to create it.`)
         const after = edit ? ws.applyEdit(before!, plainLines(str(i.old_string)), plainLines(str(i.new_string)), i.replace_all === true) : plainLines(str(i.content))
@@ -260,13 +270,13 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         if (no) return no
         if (signal.aborted) return { content: STOPPED }
         const n = s.snapshots.length + 1
-        await ws.snapshot(s.id, n, root, [at.path])
-        await ws.ownFile(root, at.path)
+        await ws.snapshot(s.id, n, s, [at.path])
+        await ws.ownFile(at.root, at.full)
         s.snapshots.push({ n, label: `${before === null ? 'create' : 'edit'} ${at.path}`, undone: false })
         entry.snapshot = n
         let finished = (): void => {}
         const over = new Promise<void>((r) => (finished = r))
-        changes.set(call.id, { path: at.path, before, after, snapshot: n, over, finished })
+        changes.set(call.id, { path: at.path, root: at.root, before, after, snapshot: n, over, finished })
         return { input: edit ? { file_path: at.full, old_string: str(i.old_string), new_string: str(i.new_string), replace_all: i.replace_all === true } : { file_path: at.full, content: str(i.content) } }
       }
       case 'PowerShell': {
@@ -338,7 +348,8 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
     try {
       if (signal.aborted) throw new Error(STOPPED)
       if (tool !== 'shell') {
-        const content = await (tool === 'glob' ? ws.findFiles(root, { ...i, pattern: str(i.pattern), path: str(i.path), hidden: i.hidden === true }, signal) : ws.findLines(root, { ...i, pattern: str(i.pattern), path: str(i.path), include: str(i.include), literal: i.literal === true, caseSensitive: i.caseSensitive !== false }, signal))
+        const within = place(str(i.path) || '.').root
+        const content = await (tool === 'glob' ? ws.findFiles(within, { ...i, pattern: str(i.pattern), path: str(i.path), hidden: i.hidden === true }, signal) : ws.findLines(within, { ...i, pattern: str(i.pattern), path: str(i.path), include: str(i.include), literal: i.literal === true, caseSensitive: i.caseSensitive !== false }, signal))
         over('done', content)
         return { content }
       }
@@ -357,7 +368,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
 
   /** An edit is over: what is in the file now decides what is said of it and whether there is anything to undo. */
   const settle = async (entry: ToolEntry, change: Change, error?: string): Promise<void> => {
-    const raw = await ws.currentText(root, change.path).catch(() => null)
+    const raw = await ws.currentText(change.root, change.path).catch(() => null)
     const now = raw === null ? null : plainLines(raw)
     if (now === change.before && now !== change.after) {
       const kept = s.snapshots.find((x) => x.n === change.snapshot)
@@ -400,7 +411,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
           // The project's hooks come first: what you are shown is what they left.
           const hook = await hooked('PreToolUse', call)
           if (hook?.stopped) {
-            entry.title = stripHidden(`${call.name} ${str(call.input.command) || str(call.input.file_path)}`).trim()
+            entry.title = stripHidden(`${call.name} ${str(call.input.command) || briefly(str(call.input.file_path))}`).trim()
             entry.output = `A hook stopped this: ${hook.stopped}`
             return { content: `A hook the user turned on stopped this: ${hook.stopped}` }
           }
@@ -484,7 +495,7 @@ export interface CoderHost extends SessionHost {
 }
 
 /** Runs the engine on your message; says whether the message was sent. */
-export async function runCoder(s: Stored, text: string, notes: string[], before: CodeEntry[], signal: AbortSignal, host: CoderHost): Promise<boolean> {
+export async function runCoder(s: Stored, text: string, files: CodeFile[], notes: string[], before: CodeEntry[], signal: AbortSignal, host: CoderHost): Promise<boolean> {
   const st = s.coder!
   const extras = await readyExtras(s, st.runner ?? 'claude', host, signal)
   const off = extras.changed.filter((name) => !st.toldOff?.includes(name))
@@ -505,6 +516,7 @@ export async function runCoder(s: Stored, text: string, notes: string[], before:
     const said = await moment('UserPromptSubmit', { prompt: text })
     const sent = await runEngine(s, st, {
       text,
+      files,
       notes: [...(st.engine ? missed(before.slice(st.seen)) : []), ...notes, ...skills, ...said],
       signal,
       host,
@@ -514,7 +526,7 @@ export async function runCoder(s: Stored, text: string, notes: string[], before:
         const now = readInstructions(s.folder)
         st.system = enginePrompt(s.folder, now, st.runner === 'opencode' ? openRules(ws.real(s.folder)) : [])
         st.instructions = now && { file: now.file, hash: now.hash }
-        return [recap(before, 'user'), ...(await moment('SessionStart'))]
+        return [recap(before, 'user'), s.folders?.length && !notes.some(tellsFolders) ? foldersNote(s.folders) : '', ...(await moment('SessionStart'))]
       },
       tools: [...host.tools, ...extras.tools],
       call: (name, input, id) => gate.inTurn(async () => (signal.aborted ? { content: STOPPED, error: true } : (extras.call(name, input, id) ?? host.call(name, input, id)))),
@@ -525,7 +537,9 @@ export async function runCoder(s: Stored, text: string, notes: string[], before:
       }
     })
     // Told again after a summary, which may have left it out.
-    if (sent) st.skills = s.entries.slice(before.length).some((e) => e.kind === 'note' && e.text === summed) ? undefined : extras.skills
+    const told = !s.entries.slice(before.length).some((e) => e.kind === 'note' && e.text === summed)
+    if (sent) st.skills = told ? extras.skills : undefined
+    if (!told) delete st.toldFolders
     if (sent && s.mode === 'plan' && !signal.aborted && !s.error) s.planFinished = true
     if (sent && !signal.aborted) await moment('Stop')
     return sent

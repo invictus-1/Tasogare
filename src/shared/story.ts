@@ -4,6 +4,8 @@
 // what the index says to load first, a scene read out of a tool call while it is being written,
 // and whether a session is paid for the way you chose.
 
+import type { CodeFile } from './code'
+
 /** Who pays for a session: your Claude plan (Claude Code's own sign-in), or an API key. */
 export type StoryBilling = 'plan' | 'api'
 
@@ -102,6 +104,7 @@ export interface EngineView {
   cost: number
   /** Your last message, when it was stopped before anything was sent: it goes back in the box. */
   unsent: string | null
+  unsentFiles: CodeFile[]
   /** The plan's nearest limit, when Claude Code reports one. */
   limit: { percent: number; resetsAt: number | null; window: string } | null
 }

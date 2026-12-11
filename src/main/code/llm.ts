@@ -122,6 +122,13 @@ export function codeWebTools(modelId: string): Record<string, unknown>[] {
   ]
 }
 
+/** An attached picture or PDF, as servers that speak OpenAI's format take one. */
+function mediaPart(b: Block): Record<string, unknown>[] {
+  const source = b.source as { media_type?: string; data?: string } | undefined
+  const url = `data:${source?.media_type};base64,${source?.data}`
+  return b.type === 'image' ? [{ type: 'image_url', image_url: { url } }] : b.type === 'document' ? [{ type: 'file', file: { filename: String(b.title ?? 'document.pdf'), file_data: url } }] : []
+}
+
 /** The transcript as OpenAI-style messages: tool results become "tool" messages after the call. */
 export function toOpenAI(system: string, messages: Msg[]): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [{ role: 'system', content: system }]
@@ -142,7 +149,9 @@ export function toOpenAI(system: string, messages: Msg[]): Record<string, unknow
       .filter((b) => b.type === 'text')
       .map((b) => String(b.text))
       .join('\n\n')
-    if (text) out.push({ role: 'user', content: text })
+    const media = m.content.flatMap(mediaPart)
+    if (media.length) out.push({ role: 'user', content: [...media, ...(text ? [{ type: 'text', text }] : [])] })
+    else if (text) out.push({ role: 'user', content: text })
   }
   return out
 }

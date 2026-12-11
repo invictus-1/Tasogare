@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CodeEntry, CodeSessionView } from '@shared/code'
+import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { usesPlan, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { useStore } from '../store'
+import { AttachButton, CodeBox, useAttached } from './CodeFiles'
 import { PendingCard, ToolEntry, UserEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
 import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
@@ -157,10 +158,15 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     drafts.set(id, t)
     redraw((n) => n + 1)
   }
+  const attached = useAttached(id)
+  const takeBack = (back: { text: string; files: CodeFile[] }): void => {
+    setText(back.text)
+    void attached.restore(back.files)
+  }
   // A message stopped before it was sent comes back to the box, unless you've begun another.
   const unsent = current.running ? null : story.unsent
   useEffect(() => {
-    if (unsent && !drafts.get(id)) setText(unsent)
+    if (unsent !== null && !drafts.get(id) && !attached.files.length) takeBack({ text: unsent, files: story.unsentFiles })
   }, [unsent])
   // Follows the writing only while you are at the end of it, so you can read back meanwhile.
   const scroller = useRef<HTMLDivElement>(null)
@@ -197,11 +203,15 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   }
   const ready = story.trusted || begun
   const send = (): void => {
-    if (!text.trim() || current.running || !ready || problem) return
+    if (!(text.trim() || attached.files.length) || current.running || !ready || problem) return
+    const { files } = attached
     atEnd.current = true
     setText('')
-    void useCode.getState().send(text.trim()).then((sent) => {
-      if (!sent && !drafts.get(id)) setText(text)
+    attached.set([])
+    void useCode.getState().send(text.trim(), files).then((sent) => {
+      if (sent || drafts.get(id)) return
+      setText(text)
+      attached.set(files)
     })
   }
   const plan = usesPlan(story)
@@ -278,7 +288,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           {!ready && <Rules story={story} />}
           {current.entries.map((e, i) =>
             e.kind === 'user' ? (
-              <UserEntry key={i} text={e.text} index={i} busy={current.running} onRewound={setText} />
+              <UserEntry key={i} text={e.text} files={e.files} index={i} busy={current.running} onRewound={takeBack} />
             ) : e.kind === 'assistant' ? (
               e.text && <div key={i} className="code-assistant md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(e.text) }} />
             ) : e.kind === 'scene' ? (
@@ -362,7 +372,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             }}
           />
         )}
-        <div className="tw-composer">
+        <CodeBox attached={attached} busy={current.running}>
           <textarea
             rows={3}
             value={text}
@@ -376,6 +386,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             }}
           />
           <div className="tw-composer-bar">
+            <AttachButton attached={attached} />
             <button
               className={`code-chip story-paid story-paid-${paid}`}
               disabled={current.running || !plan}
@@ -424,12 +435,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 <StopIcon />
               </button>
             ) : (
-              <button className="tw-send" aria-label="Send (Enter)" disabled={!text.trim() || !ready || !!problem} onClick={send}>
+              <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !ready || !!problem} onClick={send}>
                 <SendIcon />
               </button>
             )}
           </div>
-        </div>
+        </CodeBox>
       </div>
     </main>
   )

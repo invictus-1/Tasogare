@@ -167,12 +167,13 @@ export async function readyExtras(s: Stored, runner: StoryRunner, host: { ask: A
       const name = apart(taken, toolName(x.name, t.tool).slice(0, 46))
       tools.push({ name, description: stripHidden(t.description).slice(0, 1024), input_schema: t.schema })
       runs.set(name, async (input, entry) => {
-        entry.title = `Used ${x.name}: ${t.tool}`
+        entry.title = `Use ${x.name}: ${t.tool}`
         const no = await toolGate(s, { server: x.name, tool: t.tool, input, readOnly: t.readOnly, always: alwaysIn(s.folder, x, t.tool), allow: () => allowAlways(s.folder, x, t.tool) }, host.ask)
         if (no) {
           entry.status = 'declined'
           return no
         }
+        entry.title = `Used ${x.name}: ${t.tool}`
         const result = await t.run(input)
         const content = words(result)
         entry.output = content.slice(0, 30_000)

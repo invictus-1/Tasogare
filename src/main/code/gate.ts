@@ -24,20 +24,22 @@ const declined = (r: CodeResponse): string => `The user declined.${r.text ? ` Th
  * Returns what to tell the model when you say no, or null to go on.
  */
 export async function secretGate(s: Stored, path: string, ask: Ask): Promise<string | null> {
-  const full = ws.inside(s.folder, path)
-  const rel = ws.shown(s.folder, full)
+  const { full, path: rel } = ws.placeOf(s, path)
   if (!secretFile(rel) || !existsSync(full)) return null
   const seen = rel.toLowerCase()
   if (s.secretsRead?.includes(seen)) return null
   const r = await ask({ kind: 'read', title: `Read ${path}`, path, risk: 'it holds keys or passwords, and what the agent reads is sent to the model' })
   if (!r.approve) return `The user didn't let you read ${path}, which holds keys or passwords.${r.text ? ` They said: ${r.text}` : ''} Work without its contents.`
   s.secretsRead = [...(s.secretsRead ?? []), seen]
-  if (s.web) {
-    // With a key in the conversation, a web search is a way out for it.
-    s.web = false
-    s.entries.push({ kind: 'note', text: 'Web search is off for this session now that the agent has read a file that holds keys. You can turn it back on.' })
-  }
+  keyInView(s, 'the agent has read a file that holds keys')
   return null
+}
+
+/** With a key in the conversation, a web search is a way out for it. */
+export function keyInView(s: Stored, why: string): void {
+  if (!s.web) return
+  s.web = false
+  s.entries.push({ kind: 'note', text: `Web search is off for this session now that ${why}. You can turn it back on.` })
 }
 
 /** A change to a file: by the mode, by you, or let through. */
@@ -47,7 +49,7 @@ export async function editGate(s: Stored, change: { path: string; before: string
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   // Some files are run or obeyed without anyone asking (a git hook, an editor's tasks, npm's
   // scripts, the notes an agent reads), so a change to one is yours to see whatever the mode.
-  const risk = editRisk(ws.shown(s.folder, ws.inside(s.folder, path)), before, after)
+  const risk = editRisk(ws.placeOf(s, path).path, before, after)
   if (s.mode !== 'ask' && !risk) {
     s.unseen = (s.unseen ?? 0) + 1
     return null
@@ -103,7 +105,7 @@ export async function toolGate(s: Stored, call: { server: string; tool: string; 
 export async function deleteGate(s: Stored, path: string, ask: Ask): Promise<Refusal | null> {
   if (s.mode === 'read') return { content: 'This session is read-only.', error: true }
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
-  if ((await ws.currentText(s.folder, path)) === null) throw new Error(`${path} doesn't exist.`)
+  if ((await ws.currentText(ws.placeOf(s, path).root, path)) === null) throw new Error(`${path} doesn't exist.`)
   const r = await ask({ kind: 'delete', title: `Move ${path} to the Recycle Bin`, path })
   return r.approve ? null : { content: declined(r) }
 }

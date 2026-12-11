@@ -4,22 +4,24 @@ import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, parse, sep } from 'node:path'
 import { app } from 'electron'
-import { lineDiff, stripHidden, type CodeEntry, type CodeEvent, type CodeMode, type CodePending, type CodeResponse, type CodeSessionSummary, type CodeSessionView, type CodeTask } from '@shared/code'
+import type { Attachment } from '@shared/types'
+import { lineDiff, secretFile, stripHidden, type CodeEntry, type CodeEvent, type CodeFile, type CodeMode, type CodePending, type CodeResponse, type CodeSessionSummary, type CodeSessionView, type CodeTask } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
+import { fileNote, filesBack, fileText, forgetFiles, keepFiles, keptBlocks, withFiles } from './attached'
 import { stopEngines } from './claudeCode'
 import { beginCoder, coderView, missed, runCoder, setCoder, type CoderChoices, type CoderState } from './coder'
 import { forgetEngine, type EngineState, type SessionHost } from './engine'
-import { commandGate, deleteGate, editGate, secretGate, type Ask } from './gate'
+import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } from './gate'
 import { step, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
-import { PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
+import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
 import * as ws from './workspace'
 
-// The Code tab's agent. A session is a folder, a model and a transcript. The agent works in
+// The Code tab's agent. A session is a folder (and any you add), a model and a transcript. The agent works in
 // steps: it answers, may call tools, gets their results, and goes on until it has nothing left
 // to call. Reading is free; anything that changes files or runs a command waits for your
 // approval (edits can be let through for a session; commands that can delete or overwrite never
@@ -36,6 +38,8 @@ export interface Stored {
   id: string
   title: string
   folder: string
+  /** Folders you added to the session, each by its real path. */
+  folders?: string[]
   providerId: string
   modelId: string
   mode: CodeMode
@@ -56,6 +60,8 @@ export interface Stored {
   instructions?: { file: string; hash: string } | null
   /** Web search and fetch (Claude only). */
   web?: boolean
+  /** The added folders Tasogare's own agent was last told of. */
+  toldFolders?: string[]
   /** The mode the last message went with, so a change is told to the model once. */
   lastMode?: CodeMode
   /** The last turn ended with a plan, in plan mode. */
@@ -179,6 +185,8 @@ function folderProblem(folder: string): string | null {
     const place = path(name)
     if (place && ended(place) === here) return `Choose a folder inside ${basename(place)} rather than ${basename(place)} itself. ${all}`
   }
+  // Git acts on what is in there by itself, so the agent changes nothing in it wherever it is opened.
+  if (at.toLowerCase().split(sep).includes('.git')) return "That is where git keeps a project's history, so the agent doesn't work there."
   if ([process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData].some((p) => within(known(p))))
     return "That folder belongs to Windows or to installed programs, so the agent doesn't work there."
   const data = path('userData')
@@ -222,6 +230,7 @@ export function view(s: Stored): CodeSessionView {
     id: s.id,
     title: s.title,
     folder: s.folder,
+    folders: s.folders ?? [],
     providerId: s.providerId,
     modelId: s.modelId,
     mode: s.mode,
@@ -329,6 +338,48 @@ const idle = (id: string): Stored => {
   return s
 }
 
+const MOST_FOLDERS = 10
+
+/** Lets a coding session work in another folder too (chosen with a dialog when none is given); null if cancelled. */
+export async function addFolder(win: BrowserWindow | null, id: string, folder?: string): Promise<CodeSessionView | null> {
+  let chosen = folder
+  if (!chosen) {
+    const options: Electron.OpenDialogOptions = { title: 'Choose a folder to add to this session', properties: ['openDirectory'] }
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || !result.filePaths[0]) return null
+    chosen = result.filePaths[0]
+  }
+  const s = idle(id)
+  if (s.story) throw new Error("A story keeps to its own folder. Attach a file instead to show it something from elsewhere.")
+  const problem = folderProblem(chosen)
+  if (problem) throw new Error(problem)
+  if (!(await fs.stat(chosen)).isDirectory()) throw new Error("That isn't a folder.")
+  const at = ws.real(chosen)
+  const under = (inner: string, outer: string): boolean => `${inner}${sep}`.toLowerCase().startsWith(`${outer.replace(/\\$/, '')}${sep}`.toLowerCase())
+  const have = s.folders ?? []
+  if ([ws.real(s.folder), ...have].some((f) => under(at, f))) throw new Error('The agent can already work in that folder.')
+  // One that holds others you added takes their place.
+  const folders = [...have.filter((f) => !under(f, at)), at]
+  if (folders.length > MOST_FOLDERS) throw new Error(`A session can have ${MOST_FOLDERS} added folders at most.`)
+  s.folders = folders
+  s.entries.push({ kind: 'note', text: `You added the folder ${at}.` })
+  push(s)
+  return view(s)
+}
+
+export function removeFolder(id: string, folder: string): CodeSessionView {
+  const s = idle(id)
+  if (s.folders?.includes(folder)) {
+    s.folders = s.folders.filter((f) => f !== folder)
+    s.entries.push({ kind: 'note', text: `You took the folder ${folder} off this session.` })
+    push(s)
+  }
+  return view(s)
+}
+
+/** Files a message of this session brought, to go back in the box. */
+export const sessionFiles = (id: string, files: CodeFile[]): Attachment[] => filesBack(load(id).id, files)
+
 /** What runs a coding session: Tasogare's own agent, or Claude Code, and then who pays and with which model. */
 export function setAgent(id: string, patch: CoderChoices): CodeSessionView {
   const s = idle(id)
@@ -367,6 +418,7 @@ export async function deleteSession(id: string): Promise<void> {
   kvSet('code.sessions', (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id))
   // Its snapshots are Tasogare's own copies, not your files.
   await fs.rm(join(app.getPath('userData'), 'code-snapshots', id), { recursive: true, force: true })
+  await forgetFiles(id)
   emit({ kind: 'list' })
 }
 
@@ -411,7 +463,7 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
  * conversation is cut there (what came before stays, so it still reads from the cache). Returns
  * the message, for the message box.
  */
-export async function rewind(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string }> {
+export async function rewind(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string; files: CodeFile[] }> {
   const s = load(id)
   if (live.has(id)) throw new Error('Stop the agent before rewinding.')
   const entry = s.entries[entryIndex]
@@ -437,11 +489,14 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
   if (s.coder) {
     s.coder.seen = Math.min(s.coder.seen, cp.entries)
     delete s.coder.skills
+    delete s.coder.toldFolders
   }
+  // What it was told of them may be in the part that was cut.
+  delete s.toldFolders
   if (s.ownSeen !== undefined) s.ownSeen = Math.min(s.ownSeen, cp.entries)
   push(s)
   emit({ kind: 'list' })
-  return { view: view(s), text: entry.text }
+  return { view: view(s), text: entry.text, files: entry.files ?? [] }
 }
 
 /** Fills a session's transcript and task list (the README screenshots' demo work, never a real session). */
@@ -457,7 +512,7 @@ export function showcaseSession(id: string, patch: { title: string; entries: Cod
  * What has changed since a conversation was last told: the mode, and the project's notes. Each
  * conversation (Tasogare's agent's, an engine's) is told for itself.
  */
-function changesOf(s: Stored, told: { lastMode?: CodeMode; instructions?: Stored['instructions'] }): string[] {
+function changesOf(s: Stored, told: { lastMode?: CodeMode; instructions?: Stored['instructions']; toldFolders?: string[] }): string[] {
   const changes: string[] = []
   const was = told.lastMode ?? 'ask'
   if (s.mode === 'plan' && was !== 'plan')
@@ -469,19 +524,34 @@ function changesOf(s: Stored, told: { lastMode?: CodeMode; instructions?: Stored
     changes.push(now ? `The project's notes for agents changed. They now read, ${projectNotes(now.file, now.text)}` : "The project's notes for agents were removed; go by the request alone.")
     told.instructions = now && { file: now.file, hash: now.hash }
   }
+  const folders = s.folders ?? []
+  if (folders.join('\n') !== (told.toldFolders ?? []).join('\n')) {
+    changes.push(foldersNote(folders))
+    told.toldFolders = folders
+  }
   return changes
 }
 
 /** Your message; starts the agent if it isn't already working. */
-export function send(id: string, text: string): CodeSessionView {
+export function send(id: string, text: string, attached: Attachment[] = []): CodeSessionView {
   const s = load(id)
   if (live.has(id)) throw new Error('The agent is still working. Stop it first, or wait.')
-  if (!text.trim()) return view(s)
+  if (!text.trim() && !attached.length) return view(s)
   if (!existsSync(s.folder)) throw new Error("This session's folder is gone, so the agent has nowhere to work.")
   const problem = folderProblem(s.folder)
   if (problem) throw new Error(problem)
-  if (s.story) return sendStory(s, text)
-  if (s.coder?.on) return sendCoder(s, text)
+  if (s.story) mayWrite(s)
+  // An added folder that has gone, or is now somewhere the agent doesn't work, is left out from here on.
+  for (const folder of s.folders ?? []) {
+    const why = folderProblem(folder)
+    if (!why) continue
+    s.folders = s.folders!.filter((f) => f !== folder)
+    s.entries.push({ kind: 'note', text: `The added folder ${folder} was taken off this session. ${why}` })
+  }
+  const files = keepFiles(id, attached)
+  if (files.some((f) => secretFile(f.name))) keyInView(s, 'a file that holds keys is attached')
+  if (s.story) return sendStory(s, text, files)
+  if (s.coder?.on) return sendCoder(s, text, files)
   if ((s.promptVersion ?? 1) < PROMPT_VERSION) {
     // A session from before the current rules is given them now, with the project's notes as they stand.
     const now = readInstructions(s.folder)
@@ -490,17 +560,19 @@ export function send(id: string, text: string): CodeSessionView {
     s.promptVersion = PROMPT_VERSION
   }
   // Anything to tell the model goes with this message, so the transcript only grows and the cache holds.
-  const told = [...(s.ownSeen === undefined ? [] : missed(s.entries.slice(s.ownSeen))), ...s.notes, ...changesOf(s, s)]
+  const told = [...(s.ownSeen === undefined ? [] : missed(s.entries.slice(s.ownSeen))), ...s.notes, ...changesOf(s, s), ...(files.length ? [fileNote(files)] : [])]
   const notes = told.length ? [{ type: 'text', text: `<note>\n${told.join('\n\n')}\n</note>` }] : []
   s.notes = []
   s.planFinished = false
   const checkpoint = { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, ...(s.coder ? { engine: s.coder.engine } : {}) }
   // After a stop, the transcript can end on tool results that were never sent; this message joins them.
   const last = s.messages.at(-1)
-  if (last?.role === 'user') last.content.push(...notes, { type: 'text', text })
-  else s.messages.push({ role: 'user', content: [...notes, { type: 'text', text }] })
-  s.entries.push({ kind: 'user', text, checkpoint })
-  if (s.entries.filter((e) => e.kind === 'user').length === 1) s.title = text.trim().split('\n')[0].slice(0, 60) || s.title
+  const textFiles = fileText(id, files)
+  const content = [...keptBlocks(files), ...(textFiles ? [{ type: 'text', text: textFiles }] : []), ...notes, ...(text ? [{ type: 'text', text }] : [])]
+  if (last?.role === 'user') last.content.push(...content)
+  else s.messages.push({ role: 'user', content })
+  s.entries.push({ kind: 'user', text, ...(files.length ? { files } : {}), checkpoint })
+  if (s.entries.filter((e) => e.kind === 'user').length === 1) s.title = titleOf(text, files) || s.title
   s.error = null
   const controller = new AbortController()
   live.set(id, { controller, pending: null })
@@ -516,25 +588,32 @@ export function send(id: string, text: string): CodeSessionView {
   return view(s)
 }
 
-function sendStory(s: Stored, text: string): CodeSessionView {
+const titleOf = (text: string, files: CodeFile[]): string => (text.trim().split('\n')[0] || files[0]?.name || '').slice(0, 60)
+
+function mayWrite(s: Stored): void {
   if (!storyView(s)?.trusted && !s.story!.engine) throw new Error("Read the folder's rules and agree to them first.")
-  return sendEngine(s, s.story!, text, s.notes, (before, notes, signal) => runStory(s, text, notes, before, signal, hostOf(s)))
 }
+
+const sendStory = (s: Stored, text: string, files: CodeFile[]): CodeSessionView =>
+  sendEngine(s, s.story!, text, files, s.notes, (before, notes, signal) => runStory(s, text, files, notes, before, signal, hostOf(s)))
 
 /** Tasogare's tools that an engine has beside its own: it has none that ask you, or that delete to the Recycle Bin. */
 const BESIDE = TOOLS.filter((t) => ['ask_user', 'update_tasks', 'delete_file'].includes(t.name))
 
-function sendCoder(s: Stored, text: string): CodeSessionView {
+function sendCoder(s: Stored, text: string, files: CodeFile[]): CodeSessionView {
   const st = s.coder!
   // One that begins is given the project's notes with its rules.
-  if (!st.engine) st.instructions = ((now) => now && { file: now.file, hash: now.hash })(readInstructions(s.folder))
-  const was = st.lastMode
+  if (!st.engine) {
+    st.instructions = ((now) => now && { file: now.file, hash: now.hash })(readInstructions(s.folder))
+    delete st.toldFolders
+  }
+  const was = { lastMode: st.lastMode, toldFolders: st.toldFolders }
   const notes = [...s.notes, ...changesOf(s, st)]
   s.planFinished = false
-  return sendEngine(s, st, text, notes, (before, told, signal) =>
-    runCoder(s, text, told, before, signal, { ...hostOf(s), tools: BESIDE, call: (name, input, id) => runTool(s, { id, name, input }, signal) }).then((sent) => {
-      // Never sent, so it hasn't been told of the mode either.
-      if (!sent) st.lastMode = was
+  return sendEngine(s, st, text, files, notes, (before, told, signal) =>
+    runCoder(s, text, files, told, before, signal, { ...hostOf(s), tools: BESIDE, call: (name, input, id) => runTool(s, { id, name, input }, signal) }).then((sent) => {
+      // Never sent, so it hasn't been told of the mode or the folders either.
+      if (!sent) Object.assign(st, was)
       return sent
     })
   )
@@ -543,13 +622,14 @@ function sendCoder(s: Stored, text: string): CodeSessionView {
 const hostOf = (s: Stored): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request) => ask(s, request) })
 
 /** A message to an engine, which keeps the conversation itself, so only your words and what is new go. */
-function sendEngine(s: Stored, st: EngineState, text: string, notes: string[], run: (before: CodeEntry[], notes: string[], signal: AbortSignal) => Promise<boolean>): CodeSessionView {
+function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[], notes: string[], run: (before: CodeEntry[], notes: string[], signal: AbortSignal) => Promise<boolean>): CodeSessionView {
   const untold = s.notes
   const before = [...s.entries]
   s.notes = []
   st.unsent = null
-  s.entries.push({ kind: 'user', text, checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine } })
-  if (before.every((e) => e.kind !== 'user')) s.title = text.trim().split('\n')[0].slice(0, 60) || s.title
+  st.unsentFiles = []
+  s.entries.push({ kind: 'user', text, ...(files.length ? { files } : {}), checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine } })
+  if (before.every((e) => e.kind !== 'user')) s.title = titleOf(text, files) || s.title
   s.error = null
   const controller = new AbortController()
   live.set(s.id, { controller, pending: null })
@@ -567,6 +647,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, notes: string[], r
       s.entries.splice(before.length)
       s.notes = [...untold, ...s.notes]
       st.unsent = text
+      st.unsentFiles = files
     })
     .finally(() => {
       live.delete(s.id)
@@ -590,7 +671,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
         modelId: s.modelId,
         options: modelOptions(s.providerId, s.modelId),
         system: s.system,
-        messages: s.messages,
+        messages: withFiles(s.id, s.messages),
         tools: TOOLS,
         web: !!s.web && config.kind === 'anthropic',
         signal,
@@ -665,6 +746,8 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<{ content: string; error?: boolean }> {
   const i = call.input
   const path = str(i.path) || '.'
+  // The folder the path is in: the project's, or one you added.
+  const root = (): string => ws.placeOf(s, path).root
   const asks: Ask = (request) => ask(s, request)
   const entry: Extract<CodeEntry, { kind: 'tool' }> = { kind: 'tool', id: call.id, tool: call.name, title: call.name, status: 'running' }
   const finish = (status: typeof entry.status, content: string, error = false): { content: string; error?: boolean } => {
@@ -682,7 +765,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
       case 'list_files': {
         entry.title = `Listed ${path}`
         s.entries.push(entry)
-        const out = await ws.listFiles(s.folder, path, Math.min(4, Math.max(1, Number(i.depth) || 2)))
+        const out = await ws.listFiles(root(), path, Math.min(4, Math.max(1, Number(i.depth) || 2)))
         entry.output = out
         return finish('done', out)
       }
@@ -691,13 +774,13 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         s.entries.push(entry)
         const no = await secretGate(s, path, asks)
         if (no) return finish('declined', no)
-        const out = await ws.readFile(s.folder, path, Number(i.offset) || 1, Number(i.limit) || 2000)
+        const out = await ws.readFile(root(), path, Number(i.offset) || 1, Number(i.limit) || 2000)
         return finish('done', out)
       }
       case 'search_files': {
         entry.title = `Searched for "${str(i.pattern)}"${i.glob ? ` in ${str(i.glob)}` : ''}`
         s.entries.push(entry)
-        const out = await ws.searchFiles(s.folder, str(i.pattern), str(i.path) || '.', str(i.glob) || undefined)
+        const out = await ws.searchFiles(root(), str(i.pattern), path, str(i.glob) || undefined, root() !== s.folder)
         entry.output = out
         return finish('done', out)
       }
@@ -722,7 +805,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
             return finish('declined', no)
           }
         }
-        const before = await ws.currentText(s.folder, path)
+        const before = await ws.currentText(root(), path)
         const after =
           call.name === 'write_file' ? str(i.content) : ws.applyEdit(before ?? (() => { throw new Error(`${path} doesn't exist. Use write_file to create it.`) })(), str(i.old_text), str(i.new_text), i.replace_all === true)
         const diff = lineDiff(before ?? '', after)
@@ -734,8 +817,8 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         const no = await editGate(s, { path, before, after, diff }, asks)
         if (no) return finish('declined', no.content, no.error)
         const n = s.snapshots.length + 1
-        await ws.snapshot(s.id, n, s.folder, [path])
-        await ws.writeText(s.folder, path, after)
+        await ws.snapshot(s.id, n, s, [path])
+        await ws.writeText(root(), path, after)
         entry.title = `${verb} ${path}`
         s.snapshots.push({ n, label: `${verb.toLowerCase()} ${path}`, undone: false })
         entry.snapshot = n
@@ -749,8 +832,8 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         const no = await deleteGate(s, path, asks)
         if (no) return finish('declined', no.content, no.error)
         const n = s.snapshots.length + 1
-        await ws.snapshot(s.id, n, s.folder, [path])
-        await ws.removeFile(s.folder, path)
+        await ws.snapshot(s.id, n, s, [path])
+        await ws.removeFile(root(), path)
         s.snapshots.push({ n, label: `delete ${path}`, undone: false })
         entry.snapshot = n
         return finish('done', `Moved ${path} to the Recycle Bin.`)

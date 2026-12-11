@@ -7,7 +7,7 @@ import { Readable, Writable } from 'node:stream'
 import type { HookJSONOutput, Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { billingProblem, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
 import type { Helper } from './extrasRun'
-import type { ToolDef } from './llm'
+import type { Block, ToolDef } from './llm'
 import { TASKKILL } from '../winTools'
 import { commandEnv } from './workspace'
 
@@ -172,7 +172,7 @@ interface Opened {
   account: StoryAccount
   email: string | null
   models: StoryModel[]
-  send(text: string): void
+  send(message: SDKUserMessage['message']['content']): void
   stderr(): string
   close(): void
   /** Ends it at once, with whatever it started. */
@@ -186,12 +186,13 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
   const { billing, apiKey, accountFolder, controller, more, ...rest } = options
   let errors = ''
   let pid: number | undefined
-  let give: (text: string | null) => void = () => {}
-  const words = new Promise<string | null>((r) => (give = r))
+  type Said = SDKUserMessage['message']['content'] | null
+  let give: (said: Said) => void = () => {}
+  const words = new Promise<Said>((r) => (give = r))
   const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
-    const text = await words
-    if (text === null) return
-    yield { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null } as SDKUserMessage
+    const content = await words
+    if (content === null) return
+    yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null } as SDKUserMessage
     // Held open while it works: answers to its tool calls go the same way.
     await new Promise<void>((r) => (controller.signal.aborted ? r() : controller.signal.addEventListener('abort', () => r(), { once: true })))
   })()
@@ -409,6 +410,8 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
 export interface StoryTurn {
   system: string
   text: string
+  /** Pictures and PDFs that go with it, in Claude's block format. */
+  media?: Block[]
   model: string
   effort: string
   billing: StoryBilling
@@ -479,7 +482,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
     if (seen && turn.billing === 'plan') Object.assign(seen, { email: opened.email, plan: opened.account.subscriptionType ?? null })
     turn.on.started(opened.account)
     turn.signal.addEventListener('abort', stop, { once: true })
-    opened.send(turn.text)
+    opened.send(turn.media?.length ? ([...turn.media, { type: 'text', text: turn.text }] as unknown as SDKUserMessage['message']['content']) : turn.text)
     let refused: string | null = null
     const calls = new Map<number, string>()
     for await (const m of opened.query as AsyncIterable<SDKMessage>) {

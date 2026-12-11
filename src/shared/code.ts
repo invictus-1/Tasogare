@@ -1,8 +1,9 @@
-// The Code tab: an agent that works in one folder you choose. Types shared by the main process
+// The Code tab: an agent that works in a folder you choose, and any you add. Types shared by the main process
 // (src/main/code/) and the interface, plus the line diff its approvals show and the checks that
 // decide what the agent may not do unseen: commands, edits and reads that deserve a second look,
 // and invisible characters.
 
+import type { AttachmentKind } from './attachments'
 import type { EngineView, StoryView } from './story'
 
 /**
@@ -15,6 +16,15 @@ export type CodeMode = 'plan' | 'ask' | 'edits' | 'read'
 export interface CodeTask {
   title: string
   status: 'pending' | 'doing' | 'done'
+}
+
+/** A file that went with a message. Tasogare keeps a copy under `id`. */
+export interface CodeFile {
+  id: string
+  name: string
+  kind: AttachmentKind
+  /** Bytes, or characters for text. */
+  size: number
 }
 
 export interface CodeSessionSummary {
@@ -39,6 +49,7 @@ export type CodeEntry =
   | {
       kind: 'user'
       text: string
+      files?: CodeFile[]
       /** Where the session stood before this message, so it can be rewound to here. */
       checkpoint?: {
         messages: number
@@ -96,6 +107,8 @@ export interface CodeSessionView {
   id: string
   title: string
   folder: string
+  /** Other folders you let this session work in, by their full paths. */
+  folders: string[]
   providerId: string
   modelId: string
   mode: CodeMode

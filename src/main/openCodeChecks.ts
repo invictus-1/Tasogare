@@ -96,6 +96,8 @@ async function useOwn(s, m, c) {
   tell(after.status === 'error' ? 'session.tool.failed' : 'session.tool.success', { sessionID: s.id, assistantMessageID: m.id, id: c.id })
 }
 
+// What was attached, in the provider's own shape.
+const seen = (m, shape) => (m.files ?? []).map((f) => { const [, type, data] = /^data:([^;]+);base64,(.*)$/.exec(f.uri); return shape(type, data, f.name) })
 async function step(s, provider) {
   const claude = provider.package.endsWith('anthropic')
   const { tools: list } = await mcp('tools/list', {})
@@ -110,13 +112,13 @@ async function step(s, provider) {
   if (claude) {
     body.system = [{ type: 'text', text: system, cache_control: { type: 'ephemeral', ttl: '1h' } }]
     body.tools = kept.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
-    body.messages = [...e.messages.map(({ metadata, ...m }) => m), ...s.messages].flatMap((m) => !m.type ? [m] : m.type === 'user' ? [{ role: 'user', content: [{ type: 'text', text: m.text }] }] : [
+    body.messages = [...e.messages.map(({ metadata, ...m }) => m), ...s.messages].flatMap((m) => !m.type ? [m] : m.type === 'user' ? [{ role: 'user', content: [...seen(m, (type, data) => ({ type: type.endsWith('pdf') ? 'document' : 'image', source: { type: 'base64', media_type: type, data } })), { type: 'text', text: m.text }] }] : [
       { role: 'assistant', content: [...(m.text ? [{ type: 'text', text: m.text }] : []), ...m.calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input }))] },
       ...(m.calls.length ? [{ role: 'user', content: m.calls.map((c) => ({ type: 'tool_result', tool_use_id: c.id, content: c.result })) }] : [])])
     if (s.model.variant) body.output_config = { effort: provider.models[s.model.id].variants.find((v) => v.id === s.model.variant).settings.effort }
   } else {
     body.tools = kept.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }))
-    body.messages = [{ role: 'system', content: system }, ...e.messages.map(({ metadata, ...m }) => m), ...s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: m.text }] : [
+    body.messages = [{ role: 'system', content: system }, ...e.messages.map(({ metadata, ...m }) => m), ...s.messages.flatMap((m) => m.type === 'user' ? [{ role: 'user', content: m.files?.length ? [...seen(m, (type, data, name) => type.endsWith('pdf') ? { type: 'file', file: { filename: name, file_data: 'data:' + type + ';base64,' + data } } : { type: 'image_url', image_url: { url: 'data:' + type + ';base64,' + data } }), { type: 'text', text: m.text }] : m.text }] : [
       { role: 'assistant', content: m.text || null, ...(m.calls.length ? { tool_calls: m.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input) } })) } : {}) },
       ...m.calls.map((c) => ({ role: 'tool', tool_call_id: c.id, content: c.result }))])]
   }
@@ -236,7 +238,7 @@ const web = http.createServer((req, res) => {
       const from = Number(url.searchParams.get('cursor') ?? 0)
       return reply(200, { data: s.messages.slice(from, from + 2), cursor: { next: from + 2 < s.messages.length ? String(from + 2) : null } })
     }
-    const m = { id: 'msg_' + randomUUID(), type: 'user', text: body.text }
+    const m = { id: 'msg_' + randomUUID(), type: 'user', text: body.text, files: body.files }
     s.messages.push(m)
     keep(s)
     reply(200, { data: { id: m.id } })

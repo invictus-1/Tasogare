@@ -14,6 +14,7 @@ import { storyWords } from './code/storyTools'
 import { kvGet } from './db'
 import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
+import { addedChecks } from './addedChecks'
 import { extrasChecks } from './extrasChecks'
 import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -174,8 +175,9 @@ async function turn(m) {
   const names = tools.map((t) => 'mcp__' + servers[0] + '__' + t.name)
   out({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), tools: [...names, ...own.map((x) => (x === 'Agent' ? 'Task' : x)), ...(mode.extra ?? [])], apiKeySource: mode.initSource ?? source ?? 'none', mcp_servers: [], model: 'fake', cwd: process.cwd() })
   if (mode.percent) out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: mode.percent / 100, resetsAt: Math.floor(Date.now() / 1000) + 86400, rateLimitType: 'seven_day' }, session_id: session, uuid: randomUUID() })
-  const text = m.message.content
-  history.push({ uuid: randomUUID(), role: 'user', content: text, typed: true })
+  // With a picture or a PDF it comes in parts, the words last.
+  const sent = m.message.content, text = typeof sent === 'string' ? sent : sent.at(-1).text
+  history.push({ uuid: randomUUID(), role: 'user', content: sent, typed: true })
   save()
   if (mode.compact) out({ type: 'system', subtype: 'compact_boundary', session_id: session, uuid: randomUUID(), compact_metadata: {} })
   const calls = JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(text)?.[1] ?? '[]')
@@ -748,6 +750,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— What a coding session can have besides (extrasChecks.ts) ———
     await extrasChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Folders and files added on the way (addedChecks.ts) ———
+    await addedChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

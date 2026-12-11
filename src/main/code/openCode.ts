@@ -14,7 +14,7 @@ import { ANTHROPIC_DEFAULT_URL } from '../providers/anthropic'
 import { isLocal, patientFetch } from '../providers/openai'
 import { engineEnv, findClaudeCode, LostConversation, type StoryTurn } from './claudeCode'
 import type { Helper } from './extrasRun'
-import type { ToolDef } from './llm'
+import type { Block, ToolDef } from './llm'
 import plugin from './openCodePlugin.js?raw'
 import { commandEnv } from './workspace'
 import { POWERSHELL } from '../winTools'
@@ -60,7 +60,7 @@ export type OpenSource =
   | { kind: 'provider'; config: ProviderConfig; apiKey?: string; model: string; info?: ModelInfo }
   | { kind: 'claude'; model: string; models: StoryModel[]; accountFolder: string | null; plan: string | null }
 
-export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'effort' | 'resume' | 'tools' | 'call' | 'coding' | 'signal' | 'on'> {
+export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'media' | 'effort' | 'resume' | 'tools' | 'call' | 'coding' | 'signal' | 'on'> {
   source: OpenSource
 }
 
@@ -292,6 +292,8 @@ function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'prov
     models: {
       [id]: {
         name: info?.name ?? model,
+        // Left alone it takes a model it doesn't know for one that can't read PDFs. The service says so itself if it can't.
+        capabilities: { tools: true, input: ['text', 'image', 'pdf'], output: ['text'] },
         ...(context ? { limit: { context, output: Math.min(info.options?.maxOutput ?? 32_000, Math.floor(context / 2)) } } : {}),
         ...(claude
           ? {}
@@ -795,6 +797,12 @@ function ofAide(aide: Aide, e: Happening): boolean {
   return !['permission.asked', 'session.tool.called', 'session.tool.input.started', 'session.step.ended'].includes(e.type)
 }
 
+/** A picture or PDF as OpenCode takes one: the file itself in an address, as it can't reach yours. */
+function sentFile(b: Block): { uri: string; name: string } {
+  const { media_type, data } = b.source as { media_type: string; data: string }
+  return { uri: `data:${media_type};base64,${data}`, name: typeof b.title === 'string' ? b.title : 'picture' }
+}
+
 /** Sends one message and runs until the model has nothing left to do. Returns what it cost, and why it failed if it did. */
 export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ cost: number; error: string | null }> {
   const turn = asked.coding?.helpers ? { ...asked, tools: [...asked.tools, sendTool(helpersOf(asked))] } : asked
@@ -937,7 +945,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
     if (turn.signal.aborted) return { cost: 0, error: null }
     on.started(source.kind === 'claude' && source.plan ? { subscriptionType: source.plan } : {})
     turn.signal.addEventListener('abort', stop, { once: true })
-    const { data } = await live.call<{ data: { id: string } }>('POST', `/api/session/${session}/prompt`, { text: turn.text })
+    const { data } = await live.call<{ data: { id: string } }>('POST', `/api/session/${session}/prompt`, { text: turn.text, ...(turn.media?.length ? { files: turn.media.map(sentFile) } : {}) })
     on.at(session, data.id)
     const how = await finished
     if (turn.signal.aborted) return { cost: door.spent() ?? cost, error: null }

@@ -1,10 +1,11 @@
 import { THIS_PC } from '@shared/localModels'
-import type { CodeEntry, CodeEvent, CodePending, CodeResponse } from '@shared/code'
+import type { CodeEntry, CodeEvent, CodeFile, CodePending, CodeResponse } from '@shared/code'
 import { signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { getApiKey, getProvider, modelInfo } from '../providers'
 import { contextOf } from '../localModels'
 import type { Stored } from './agent'
+import { fileMedia, fileNote, fileText } from './attached'
 import { accountFolder, listAccounts, MAIN } from './claudeAccounts'
 import { engineStatus, limitOf, LostConversation, noteLimit, planNow, runTurn, type StoryTurn } from './claudeCode'
 import { CLAUDE_AGENT, forgetConversations, runOpenCode, type OpenSource } from './openCode'
@@ -35,6 +36,7 @@ export interface EngineState {
   cached: number | null
   cost: number
   unsent?: string | null
+  unsentFiles?: CodeFile[]
 }
 
 /** What the Code tab lends a session while it works. */
@@ -83,7 +85,7 @@ export const choicesOf = ({ runner, open, billing, account, model, effort }: Eng
 export function engineView(st: EngineState): EngineView {
   const { billing, paidBy, plan, model, effort, context, cached, cost } = st
   const account = st.account ?? MAIN
-  return { runner: st.runner ?? 'claude', open: st.open ?? null, billing, account, paidBy, plan, model, effort, context, cached, cost, limit: limitOf(account), unsent: st.unsent ?? null }
+  return { runner: st.runner ?? 'claude', open: st.open ?? null, billing, account, paidBy, plan, model, effort, context, cached, cost, limit: limitOf(account), unsent: st.unsent ?? null, unsentFiles: st.unsentFiles ?? [] }
 }
 
 /** What OpenCode is to write with, if it is something it still can. */
@@ -140,7 +142,7 @@ export function recap(entries: CodeEntry[], who: 'author' | 'user' = 'author', l
   const lines: string[] = []
   let room = 24_000
   for (const e of [...entries].reverse()) {
-    const line = e.kind === 'user' ? `The ${who}: ${e.text}` : e.kind === 'assistant' && e.text ? `You: ${e.text}` : e.kind === 'scene' && e.text ? `You wrote this section${e.chapter ? `, now at the end of ${e.chapter}` : ''}:\n${e.text}` : who === 'user' && e.kind === 'tool' && e.status === 'done' && /^(Helper · )?(Created|Edited|Moved|Ran) /.test(e.title) ? `You: [${e.title.slice(0, 300)}]` : ''
+    const line = e.kind === 'user' ? `The ${who}: ${e.text}${e.files?.length ? ` (with files attached that you can't see here: ${e.files.map((f) => f.name).join(', ')})` : ''}` : e.kind === 'assistant' && e.text ? `You: ${e.text}` : e.kind === 'scene' && e.text ? `You wrote this section${e.chapter ? `, now at the end of ${e.chapter}` : ''}:\n${e.text}` : who === 'user' && e.kind === 'tool' && e.status === 'done' && /^(Helper · )?(Created|Edited|Moved|Ran) /.test(e.title) ? `You: [${e.title.slice(0, 300)}]` : ''
     if (!line) continue
     if (line.length > room) break
     room -= line.length
@@ -176,6 +178,7 @@ async function openSource(st: EngineState, account: string, folder: string | nul
 /** What a session asks of its engine for one message. */
 export interface EngineJob {
   text: string
+  files: CodeFile[]
   notes: string[]
   signal: AbortSignal
   host: SessionHost
@@ -219,10 +222,11 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     const here = st.engine && stays && (runner === 'opencode' || (st.engine.account ?? MAIN) === account)
     if (st.engine && !here) aside = job.words.moved(stays ? 'another Claude account' : NAMES[runner])
     const resume = st.engine && here ? { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) } : null
-    const said = noted([...(resume ? [] : await job.opening()), ...job.notes], job.text)
+    const said = [fileText(s.id, job.files), noted([...(resume ? [] : await job.opening()), ...job.notes, fileNote(job.files)], job.text).trim()].filter(Boolean).join('\n\n')
     const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
       system: job.system(),
       text: said,
+      media: fileMedia(s.id, job.files),
       resume,
       tools: job.tools,
       call: job.call,

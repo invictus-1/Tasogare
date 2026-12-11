@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
+import type { CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
+import type { Attachment } from '@shared/types'
 import type { ExtraDetail, ExtraView } from '@shared/extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from '@shared/story'
 import { useStore } from './store'
@@ -41,13 +42,16 @@ interface CodeState {
   open(id: string): Promise<void>
   create(): Promise<void>
   /** Says whether the message was taken. */
-  send(text: string): Promise<boolean>
+  send(text: string, files?: Attachment[]): Promise<boolean>
+  /** Lets a coding session work in another folder too: one you choose, or one you dropped. */
+  addFolder(dropped?: File): Promise<void>
+  removeFolder(folder: string): Promise<void>
   respond(response: CodeResponse): Promise<void>
   stop(): Promise<void>
   undo(all: boolean): Promise<void>
   setOptions(patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }): Promise<void>
   /** Rewinds to before one of your messages; returns its text for the message box. */
-  rewind(entryIndex: number): Promise<string | null>
+  rewind(entryIndex: number): Promise<{ text: string; files: CodeFile[] } | null>
   remove(id: string): Promise<void>
 }
 
@@ -203,12 +207,26 @@ export const useCode = create<CodeState>((set, get) => ({
       await get().refresh()
     }),
 
-  async send(text) {
+  addFolder: (dropped) =>
+    guard(async () => {
+      const id = get().current?.id
+      const view = id ? await (dropped ? api.dropCodeFolder(id, dropped) : api.addCodeFolder(id)) : null
+      if (view && get().current?.id === id) set({ current: view })
+    }),
+
+  removeFolder: (folder) =>
+    guard(async () => {
+      const id = get().current?.id
+      const view = id ? await api.removeCodeFolder(id, folder) : null
+      if (view && get().current?.id === id) set({ current: view })
+    }),
+
+  async send(text, files) {
     let sent = false
     await guard(async () => {
       const current = get().current
       if (!current) return
-      set({ current: await api.sendCode(current.id, text) })
+      set({ current: await api.sendCode(current.id, text, files) })
       sent = true
     })
     return sent
@@ -242,9 +260,9 @@ export const useCode = create<CodeState>((set, get) => ({
     const current = get().current
     if (!current) return null
     try {
-      const { view, text } = await api.rewindCode(current.id, entryIndex)
+      const { view, text, files } = await api.rewindCode(current.id, entryIndex)
       set({ current: view })
-      return text
+      return { text, files }
     } catch (err) {
       useStore.getState().setError(message(err))
       return null

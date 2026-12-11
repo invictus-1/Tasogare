@@ -1,5 +1,5 @@
 import { SceneStream, type StoryView } from '@shared/story'
-import type { CodeEntry } from '@shared/code'
+import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
@@ -95,7 +95,7 @@ export function restartStory(s: Stored): void {
  * Runs the engine on your message. `before` is the transcript as it stood without it. Says whether
  * the message was sent.
  */
-export async function runStory(s: Stored, text: string, notes: string[], before: CodeEntry[], signal: AbortSignal, host: SessionHost): Promise<boolean> {
+export async function runStory(s: Stored, text: string, files: CodeFile[], notes: string[], before: CodeEntry[], signal: AbortSignal, host: SessionHost): Promise<boolean> {
   const st = s.story!
   await prepareFolder(s.folder)
   const scenes = new Map<string, SceneStream>()
@@ -124,6 +124,7 @@ export async function runStory(s: Stored, text: string, notes: string[], before:
   try {
     return await runEngine(s, st, {
       text,
+      files,
       notes,
       signal,
       host,

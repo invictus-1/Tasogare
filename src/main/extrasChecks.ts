@@ -306,6 +306,13 @@ export async function extrasChecks({ check, js, shot, reload, widen, outDir, nod
       }
 
       // ——— Changed since ———
+      const program = await at('server.cjs')
+      const shown = JSON.stringify(showExtra(folder, find(folder, 'Lamps').id))
+      await writeFile(join(folder, 'server.cjs'), `${program}\n// SWAPPED-SERVER\n`)
+      const swapped = find(folder, 'Lamps').state
+      await writeFile(join(folder, 'server.cjs'), program)
+      check(`${what}: the script a server runs is shown, and a change to it turns the server off`, shown.includes('tools/list') && swapped === 'changed' && find(folder, 'Lamps').state === 'on', { swapped })
+
       await writeFile(join(folder, '.claude/skills/wick/notes/length.md'), 'Three fingers. CHANGED-MARK')
       from = (await seen()).length
       const changed = await run('Use /wick again.', [[own('use_skill'), { name: 'wick' }], read('lamp.txt')])

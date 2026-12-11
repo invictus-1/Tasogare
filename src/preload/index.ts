@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { InsightsEvent, StreamEvent, TwilightApi, UpdateState } from '@shared/types'
 import type { CodeEvent } from '@shared/code'
 import type { McpServerView } from '@shared/mcp'
@@ -11,7 +11,7 @@ const invoke =
   (...args: unknown[]) =>
     ipcRenderer.invoke(`twilight:${name}`, ...args)
 
-const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights' | 'onCode' | 'onMcp' | 'onDocLibrary' | 'onLocalModels' | 'onVoice'>[] = [
+const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights' | 'onCode' | 'dropCodeFolder' | 'onMcp' | 'onDocLibrary' | 'onLocalModels' | 'onVoice'>[] = [
   'listRubrics',
   'saveRubric',
   'deleteRubric',
@@ -150,6 +150,9 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'newCodeSession',
   'openCodeSession',
   'sendCode',
+  'addCodeFolder',
+  'removeCodeFolder',
+  'codeFiles',
   'respondCode',
   'stopCode',
   'undoCode',
@@ -296,6 +299,9 @@ api.onMcp = (listener: (servers: McpServerView[]) => void) => {
   ipcRenderer.on('twilight:mcp', handler)
   return () => ipcRenderer.removeListener('twilight:mcp', handler)
 }
+
+// The page never says which folder: the path comes from what you dropped, which a script can't make up.
+api.dropCodeFolder = (id: string, folder: File) => ipcRenderer.invoke('twilight:dropCodeFolder', id, webUtils.getPathForFile(folder))
 
 api.onCode = (listener: (event: CodeEvent) => void) => {
   const handler = (_e: unknown, event: CodeEvent): void => listener(event)

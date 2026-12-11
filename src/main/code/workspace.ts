@@ -6,7 +6,7 @@ import { HIDDEN_NOTE, hiddenCharacters, secretFile, stripHidden } from '@shared/
 import { POWERSHELL, TASKKILL } from '../winTools'
 
 // Everything the agent does to files goes through here, and nothing here reaches outside the
-// session's folder: every path is resolved and checked against the folder's real location
+// session's folder and those you added to it: every path is resolved and checked against the folder's real location
 // (links, short names and odd spellings included). Before anything is changed, the original is
 // copied into a snapshot, so each step can be undone; deleting sends to the Recycle Bin rather
 // than erasing. What the agent reads comes back with invisible characters taken out, and files
@@ -105,6 +105,30 @@ export function inside(root: string, rel: string): string {
   const settled = resolve(real(probe), relative(probe, full))
   if (!within(realRoot, settled)) throw new OutsideFolder(`${stripHidden(rel)} is outside the folder this session works in.`)
   return settled
+}
+
+/** Where a session may work: its project folder, and the folders you added to it. */
+export interface Reach {
+  folder: string
+  folders?: string[]
+}
+
+/**
+ * Which of a session's folders a path is in, and how it is written. One in the project folder is
+ * relative to it, as ever; one in a folder you added is always its full path, so there is never a
+ * doubt which file is meant. A path that is in neither is left to the project folder, which refuses it.
+ */
+export function placeOf(reach: Reach, path: string): { root: string; full: string; path: string } {
+  const added = (reach.folders ?? []).length && /^\s*([a-z]:[\\/]|[\\/]{2})/i.test(path) ? resolve(path) : null
+  if (added && ![resolve(reach.folder), real(reach.folder)].some((own) => within(own, added))) {
+    const root = reach.folders!.find((f) => within(f, added))
+    if (root) {
+      const full = inside(root, path)
+      return { root, full, path: full }
+    }
+  }
+  const full = inside(reach.folder, path)
+  return { root: reach.folder, full, path: shown(reach.folder, full) }
 }
 
 /** The same path, written relative to the folder with forward slashes. */
@@ -207,7 +231,8 @@ async function searchable(full: string): Promise<string | null> {
   return text.includes('\u0000') ? null : text
 }
 
-export async function searchFiles(root: string, pattern: string, rel = '.', glob?: string): Promise<string> {
+/** `whole` gives the files found by their full paths, for a folder that isn't the project's. */
+export async function searchFiles(root: string, pattern: string, rel = '.', glob?: string, whole = false): Promise<string> {
   let re: RegExp
   try {
     re = new RegExp(pattern, 'i')
@@ -222,7 +247,7 @@ export async function searchFiles(root: string, pattern: string, rel = '.', glob
     if ((ext && !ext.test(basename(full))) || secretFile(name)) continue
     const text = await searchable(full)
     text?.split('\n').forEach((line, i) => {
-      if (hits.length < 200 && re.test(line)) hits.push(`${stripHidden(name)}:${i + 1}: ${stripHidden(line).trim().slice(0, 200)}`)
+      if (hits.length < 200 && re.test(line)) hits.push(`${stripHidden(whole ? full : name)}:${i + 1}: ${stripHidden(line).trim().slice(0, 200)}`)
     })
   }
   return hits.length ? hits.join('\n') + (hits.length >= 200 ? '\n… stopped at 200 matches; narrow the search' : '') : 'No matches.'
@@ -327,6 +352,8 @@ export async function findLines(root: string, o: { pattern: string; path?: strin
 
 interface SnapshotFile {
   path: string
+  /** The folder it is in, when that isn't the session's own. */
+  root?: string
   /** Null when the file didn't exist before (undo removes it again). */
   backup: string | null
 }
@@ -334,17 +361,18 @@ interface SnapshotFile {
 const snapshotDir = (sessionId: string, n: number): string => join(app.getPath('userData'), 'code-snapshots', sessionId, String(n))
 
 /** Copies the files a step is about to change, before it changes them. */
-export async function snapshot(sessionId: string, n: number, root: string, rels: string[]): Promise<void> {
+export async function snapshot(sessionId: string, n: number, reach: Reach, rels: string[]): Promise<void> {
   const dir = snapshotDir(sessionId, n)
   await fs.mkdir(dir, { recursive: true })
   const files: SnapshotFile[] = []
   for (const [i, rel] of rels.entries()) {
-    const full = inside(root, rel)
+    const { root, full, path } = placeOf(reach, rel)
+    const file: SnapshotFile = { path, backup: null, ...(root === reach.folder ? {} : { root }) }
     if (existsSync(full)) {
-      const backup = join(dir, `${i}-${basename(full)}`)
-      await fs.copyFile(full, backup)
-      files.push({ path: rel, backup })
-    } else files.push({ path: rel, backup: null })
+      file.backup = join(dir, `${i}-${basename(full)}`)
+      await fs.copyFile(full, file.backup)
+    }
+    files.push(file)
   }
   await fs.writeFile(join(dir, 'snapshot.json'), JSON.stringify(files))
 }
@@ -354,7 +382,8 @@ export async function restore(sessionId: string, n: number, root: string): Promi
   const dir = snapshotDir(sessionId, n)
   const files = JSON.parse(await fs.readFile(join(dir, 'snapshot.json'), 'utf8')) as SnapshotFile[]
   for (const f of files) {
-    const full = inside(root, f.path)
+    // A folder you have since taken off the session can still be put back as it was.
+    const full = inside(f.root ?? root, f.path)
     if (f.backup) {
       await fs.mkdir(dirname(full), { recursive: true })
       await fs.copyFile(f.backup, full)

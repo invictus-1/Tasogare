@@ -64,6 +64,35 @@ function SendSize({ text, attachments }: { text: string; attachments: Attachment
   )
 }
 
+/** What is attached and not sent yet, each with a way to take it out again. */
+export function AttachChips({ files, onRemove }: { files: Attachment[]; onRemove: (index: number) => void }) {
+  if (!files.length) return null
+  return (
+    <div className="tw-attach">
+      {files.map((a, i) => (
+        <span
+          key={`${a.name}-${i}`}
+          className={`tw-badge attach-chip ${a.kind === 'image' ? 'attach-image' : ''}`}
+          title={a.kind === 'image' ? 'Sent as an image' : a.kind === 'pdf' ? 'Sent as a PDF: pages are read as text and images' : `${a.text.length.toLocaleString()} characters, sent in full`}
+        >
+          {a.kind === 'image' && a.data ? (
+            <img className="attach-thumb" src={`data:${a.mediaType};base64,${a.data}`} alt="" />
+          ) : a.kind === 'pdf' ? (
+            <DocIcon size={13} />
+          ) : (
+            <PaperclipIcon size={13} />
+          )}
+          {a.name}
+          <span className="attach-size">{chipSize(a)}</span>
+          <button className="attach-remove" aria-label={`Remove ${a.name}`} onClick={() => onRemove(i)}>
+            <CloseIcon size={11} />
+          </button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 const chipSize = (a: Attachment): string => (a.data ? formatBytes(Math.floor((a.data.length * 3) / 4)) : `~${formatTokens(Math.round(a.text.length / 4))}`)
 
 /**
@@ -223,34 +252,7 @@ export function Composer() {
           </div>
         )}
         <SendSize text={text} attachments={attachments} />
-        {attachments.length > 0 && (
-          <div className="tw-attach">
-            {attachments.map((a, i) => (
-              <span
-                key={`${a.name}-${i}`}
-                className={`tw-badge attach-chip ${a.kind === 'image' ? 'attach-image' : ''}`}
-                title={a.kind === 'image' ? 'Sent as an image' : a.kind === 'pdf' ? 'Sent as a PDF: pages are read as text and images' : `${a.text.length.toLocaleString()} characters, sent in full`}
-              >
-                {a.kind === 'image' && a.data ? (
-                  <img className="attach-thumb" src={`data:${a.mediaType};base64,${a.data}`} alt="" />
-                ) : a.kind === 'pdf' ? (
-                  <DocIcon size={13} />
-                ) : (
-                  <PaperclipIcon size={13} />
-                )}
-                {a.name}
-                <span className="attach-size">{chipSize(a)}</span>
-                <button
-                  className="attach-remove"
-                  aria-label={`Remove ${a.name}`}
-                  onClick={() => setAttachments((list) => list.filter((_, j) => j !== i))}
-                >
-                  <CloseIcon size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <AttachChips files={attachments} onRemove={(i) => setAttachments((list) => list.filter((_, j) => j !== i))} />
         <textarea
           ref={area}
           rows={split ? 1 : 2}

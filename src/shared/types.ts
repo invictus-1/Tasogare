@@ -2,7 +2,7 @@
 
 import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
-import type { CodeEvent, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
+import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
@@ -815,7 +815,14 @@ export interface TwilightApi {
   /** Asks for a project folder and starts a session in it; null if cancelled. */
   newCodeSession(story?: boolean): Promise<CodeSessionView | null>
   openCodeSession(id: string): Promise<CodeSessionView>
-  sendCode(id: string, text: string): Promise<CodeSessionView>
+  sendCode(id: string, text: string, files?: Attachment[]): Promise<CodeSessionView>
+  /** Asks for a folder and lets the session work there too; null if cancelled. */
+  addCodeFolder(id: string): Promise<CodeSessionView | null>
+  /** The same for a folder dropped on the message box. Its path is read from the drop itself, never given by the page. */
+  dropCodeFolder(id: string, folder: File): Promise<CodeSessionView | null>
+  removeCodeFolder(id: string, folder: string): Promise<CodeSessionView>
+  /** Files that went with a message which is back in the box. */
+  codeFiles(id: string, files: CodeFile[]): Promise<Attachment[]>
   /** Your answer to the approval or question the agent is waiting on. */
   respondCode(id: string, pendingId: string, response: CodeResponse): Promise<void>
   stopCode(id: string): Promise<void>
@@ -825,7 +832,7 @@ export interface TwilightApi {
   setCodeAgent(id: string, patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<CodeSessionView>
   setCodeOptions(id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }): Promise<CodeSessionView>
   /** Goes back to just before one of your messages (files put back, conversation cut); returns that message. */
-  rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string }>
+  rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string; files: CodeFile[] }>
   deleteCodeSession(id: string): Promise<void>
   /** What a coding session on Claude Code or OpenCode can have besides its own tools, in its folder; off until you turn it on there. */
   codeExtras(id: string): Promise<ExtraView[]>

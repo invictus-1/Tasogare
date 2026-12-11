@@ -285,6 +285,8 @@ function projectServers(place: Place, file: string, list: Record<string, unknown
       ? { kind: 'http', url: str(s.url), headers: values(s.headers) }
       : { kind: 'stdio', command: fill(whole[0]), args: whole.slice(1).map(fill), cwd: place.plugin ?? place.root, env: values(s.env ?? s.environment) }
     const filled = JSON.stringify(options)
+    // What a program is told to run is as much the server as the command is, so it is shown and watched too.
+    const used = options.kind === 'stdio' ? scripts(place, options.cwd ?? place.root, [options.command, ...options.args].map((a) => `"${a}"`).join(' ')) : []
     const problem =
       options.kind === 'http' && !(/^https?:\/\/\S+$/i.test(options.url) && URL.canParse(options.url))
         ? "Its address can't be used."
@@ -301,8 +303,8 @@ function projectServers(place: Place, file: string, list: Record<string, unknown
       made('server', place, `${file}:${name}`, {
         name: line(name, 60),
         description: options.kind === 'stdio' ? line([options.command, ...options.args].join(' '), 200) : line(options.url, 200),
-        parts: [{ name: file, text: hushed(options) }],
-        mark: filled,
+        parts: [{ name: file, text: hushed(options) }, ...used],
+        mark: used.length ? [filled, used] : filled,
         ...(problem ? { problem } : {}),
         use: { kind: 'server', own: null, options }
       })
@@ -475,7 +477,7 @@ export function listExtras(folder: string): ExtraView[] {
 const MEANS: Record<ExtraKind, string> = {
   skill: 'The agent can read this and work the way it says. What it does still goes through the usual checks.',
   helper: 'The agent can hand work to it. What the helper does goes through the same checks and asks you the same way.',
-  server: 'Runs on your PC or reaches a website as soon as you send a message, without asking. Each use of one of its tools asks you first.',
+  server: 'Runs on your PC or reaches a website as soon as you send a message, without asking. Each use of one of its tools asks you first. Files its script loads in turn aren’t watched for changes.',
   hooks: 'Runs these commands on your PC by themselves, without asking. Tasogare can’t undo what they do, and scripts they call in turn aren’t watched for changes.',
   plugin: 'Runs inside OpenCode on your PC, without asking, and can do anything a program can. Tasogare can’t undo what it does. Tools it adds stay off.'
 }

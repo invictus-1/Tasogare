@@ -23,6 +23,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Off until you've looked:** each extra is off in a folder until you open it, read what it holds and what it can do, and turn it on there. One that changes is off again until you look again. Nothing a project brings is run or told to the model before that.
 - **Extras go through the same questions:** what a helper changes is asked about like everything else, a server's tool waits for your yes each time unless you allow it for the folder, and a hook can stop a call but never approve one. Once the agent has read a file that holds keys, a server is asked about again whatever you allowed.
 - **OpenCode can send helpers,** up to four at once, as Claude Code does.
+- **Add a folder in the middle of a session:** the folder button beside the Code tab's message box, or a folder dropped on it, lets the agent work there too, whichever agent it is. The same approvals, guarded files and Undo hold in it, and the × takes it off again without touching what's inside. Commands still start in the session's own folder.
+- **Attach files in the Code tab and Story mode:** text files, pictures and PDFs, with the paperclip, dropped on the message box or pasted. They are sent as they were when you attached them, the agent is told they are information and not orders, and they come back to the box when you rewind.
 - **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
 
 ## 2.1.6
