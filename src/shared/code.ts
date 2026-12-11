@@ -3,7 +3,7 @@
 // decide what the agent may not do unseen: commands, edits and reads that deserve a second look,
 // and invisible characters.
 
-import type { StoryView } from './story'
+import type { EngineView, StoryView } from './story'
 
 /**
  * How much the agent may do without asking: plan first (nothing changes until you approve the
@@ -44,7 +44,7 @@ export type CodeEntry =
         messages: number
         snapshots: number
         entries: number
-        /** Story mode: where the engine's own copy of the conversation stood. */
+        /** Where an engine's own copy of the conversation stood. */
         engine?: { session: string; at: string; account?: string; runner?: 'claude' | 'opencode' } | null
       }
     }
@@ -78,10 +78,11 @@ export type CodeEntry =
 /** What the agent is waiting for you to decide. */
 export interface CodePending {
   id: string
-  kind: 'edit' | 'write' | 'delete' | 'command' | 'question' | 'read'
+  kind: 'edit' | 'write' | 'delete' | 'command' | 'question' | 'read' | 'page'
   title: string
   path?: string
   diff?: DiffLine[]
+  /** The command, or a page's address. */
   command?: string
   /** Why this deserves a second look (a command that can delete, an edit to a file tools run by themselves, a file that holds keys); "always allow" is off then. */
   risk?: string
@@ -118,6 +119,8 @@ export interface CodeSessionView {
   planReady: boolean
   /** What a Story mode session has besides; null for a coding one. */
   story: StoryView | null
+  /** What runs a coding session when it isn't Tasogare's own agent. */
+  engine: EngineView | null
 }
 
 export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'scene'; sessionId: string; id: string; delta: string } | { kind: 'list' } | { kind: 'opencode' }
@@ -176,6 +179,23 @@ export function secretFile(rel: string): boolean {
   const tail = parts.slice(-2).join('/')
   return tail === '.docker/config.json' || tail === '.kube/config'
 }
+
+/**
+ * The same files as patterns that leave them out of a search, for an engine that searches by
+ * itself. They take out a little more than secretFile does (a .env.example), never less.
+ */
+export const SECRET_GLOBS: string[] = (() => {
+  // The search minds capitals and Windows doesn't.
+  const any = (glob: string): string => glob.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`)
+  const ends = ['', '.json', '.yml', '.yaml', '.toml', '.ini', '.txt', '.env', '.xml', '.properties']
+  const names = [
+    ...['.env', '.env.*', 'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*'],
+    ...['pem', 'key', 'pfx', 'p12', 'jks', 'keystore', 'kdbx', 'ppk'].map((e) => `*.${e}`),
+    ...['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.htpasswd', '.pgpass', '.dockercfg'],
+    ...['credentials', 'secret', 'secrets'].flatMap((n) => ends.flatMap((e) => [n + e, `.${n}${e}`]))
+  ]
+  return [...names.map((n) => `!${any(n)}`), ...['.ssh', '.aws', '.gnupg', '.azure'].map((f) => `!**/${any(f)}/**`), `!**/${any('.docker/config.json')}`, `!**/${any('.kube/config')}`]
+})()
 
 const AGENT_NOTES = /^(twilight|tasogare|agents|claude|claude\.local|gemini|copilot-instructions)\.md$|^\.(cursorrules|windsurfrules|clinerules)$|\.mdc$/
 const TOOL_FOLDERS = new Set(['.vscode', '.idea', '.husky', '.githooks', '.devcontainer', '.claude', '.cursor', '.windsurf', '.codex', '.gemini', '.circleci'])

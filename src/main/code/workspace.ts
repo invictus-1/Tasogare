@@ -116,6 +116,9 @@ function refuseGitInternals(root: string, full: string): void {
   if (shown(root, full).toLowerCase().split('/').includes('.git')) throw new Error("Tasogare's agent doesn't change files inside .git. Use a git command instead, which asks first.")
 }
 
+/** Refuses a file the agent may not change itself, for an engine that writes its files its own way. */
+export const changeable = (root: string, rel: string): void => refuseGitInternals(root, inside(root, rel))
+
 /** A name as the agent is shown it: nothing invisible in it, and a word when something was. */
 const named = (name: string): string => (hiddenCharacters(name) ? `${stripHidden(name)} (its name holds invisible characters)` : name)
 
@@ -263,15 +266,26 @@ export async function toRecycleBin(full: string): Promise<void> {
   } else await shell.trashItem(full)
 }
 
+/**
+ * A hard link shares its contents with a file somewhere else, perhaps outside the folder or in a
+ * package manager's store, and writing through it would change that one too. The name is given a
+ * file of its own instead, the same in every other way.
+ */
+export async function ownFile(root: string, rel: string): Promise<void> {
+  const full = inside(root, rel)
+  const info = await fs.stat(full).catch(() => null)
+  if (!info?.isFile() || info.nlink < 2) return
+  const bytes = await fs.readFile(full)
+  await fs.unlink(full)
+  await fs.writeFile(full, bytes)
+  await fs.utimes(full, info.atime, info.mtime)
+}
+
 export async function writeText(root: string, rel: string, text: string): Promise<void> {
   const full = inside(root, rel)
   refuseGitInternals(root, full)
   await fs.mkdir(dirname(full), { recursive: true })
-  // A hard link shares its contents with a file somewhere else, perhaps outside the folder or in a
-  // package manager's store, and writing through it would change that one too. The name is given
-  // a file of its own instead; the snapshot already holds the old text.
-  const info = await fs.stat(full).catch(() => null)
-  if (info?.isFile() && info.nlink > 1) await fs.unlink(full)
+  await ownFile(root, rel)
   await fs.writeFile(full, text, 'utf8')
 }
 

@@ -279,7 +279,8 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 ## Next
 - [~] **Story mode** · Code — write a story in a folder of your own documents with Claude Code, on your plan (one Claude account or several) or an API key: sections written as you watch, documents locked, chapters backed up
 - [~] **OpenCode in Story mode** · Code — a second engine for any provider, the models on this PC, or a Claude plan by its own method, downloaded and checked by Tasogare
-- [ ] **Claude Code and OpenCode for coding** · Code — both engines in the Code tab, with their own features
+- [~] **Claude Code for coding** · Code — the Claude Code on your PC in the Code tab, with its own tools and helpers, every edit and command through the same checks, Undo and modes
+- [ ] **OpenCode for coding** · Code — the same for OpenCode, with any provider or a model on this PC, then each engine's plugins and skills, folder by folder
 - [ ] **Branches and new versions in Story mode** · Code — change a message or a reply and keep both
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
 

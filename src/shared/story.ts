@@ -81,9 +81,10 @@ export interface StoryRule {
   state: 'new' | 'changed' | 'same'
 }
 
-export interface StoryView {
+/** A session another program runs, as the page sees it: what runs it, who pays, and how it stands. */
+export interface EngineView {
   runner: StoryRunner
-  /** What OpenCode writes with; null until you have chosen. */
+  /** What OpenCode runs with; null until you have chosen. */
   open: OpenChoice | null
   billing: StoryBilling
   /** The Claude account it runs with, when it is Claude's plan that is used. */
@@ -93,15 +94,6 @@ export interface StoryView {
   plan: string | null
   model: string
   effort: string
-  /** Scenes, chapters and notes are saved without asking unless this is on. */
-  askSaves: boolean
-  rules: StoryRule[]
-  /** You have agreed to these rules, so messages can be sent. */
-  trusted: boolean
-  /** Rule files that changed since this session began (it keeps the ones it began with). */
-  changed: string[]
-  /** Documents loaded with the rules, for the whole session. */
-  loaded: { path: string; sections: string[]; characters: number }[]
   /** Tokens in the conversation as of the last request. */
   context: number
   /** The last reply's share read from the cache, 0–1; null before the first. */
@@ -112,6 +104,18 @@ export interface StoryView {
   unsent: string | null
   /** The plan's nearest limit, when Claude Code reports one. */
   limit: { percent: number; resetsAt: number | null; window: string } | null
+}
+
+export interface StoryView extends EngineView {
+  /** Scenes, chapters and notes are saved without asking unless this is on. */
+  askSaves: boolean
+  rules: StoryRule[]
+  /** You have agreed to these rules, so messages can be sent. */
+  trusted: boolean
+  /** Rule files that changed since this session began (it keeps the ones it began with). */
+  changed: string[]
+  /** Documents loaded with the rules, for the whole session. */
+  loaded: { path: string; sections: string[]; characters: number }[]
 }
 
 // ——— The folder ———

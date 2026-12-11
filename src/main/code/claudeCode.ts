@@ -4,9 +4,10 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
-import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
+import type { HookJSONOutput, Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { billingProblem, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
 import type { ToolDef } from './llm'
+import { TASKKILL } from '../winTools'
 import { commandEnv } from './workspace'
 
 // Runs Story mode on the Claude Code installed on this PC, through Anthropic's Agent SDK. Claude
@@ -92,8 +93,26 @@ function engineFolder(): string {
   return dir
 }
 
-function start(options: SpawnOptions, onError: (text: string) => void): SpawnedProcess {
+const running = new Set<number>()
+
+/** Ends a Claude Code and whatever it started (a command, say). */
+function endAll(pid: number | undefined): void {
+  if (pid && running.delete(pid)) spawn(TASKKILL, ['/pid', String(pid), '/T', '/F'], { windowsHide: true })
+}
+
+/** Tasogare is closing, and nothing it started should outlive it. */
+export function stopEngines(): void {
+  for (const pid of [...running]) endAll(pid)
+}
+
+function start(options: SpawnOptions, onError: (text: string) => void, onPid: (pid: number) => void): SpawnedProcess {
   const child = spawn(options.command, [...(override?.args ?? []), ...options.args], { cwd: options.cwd, env: options.env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], signal: options.signal })
+  const { pid } = child
+  if (pid) {
+    running.add(pid)
+    onPid(pid)
+    child.on('exit', () => running.delete(pid))
+  }
   child.stderr.setEncoding('utf8').on('data', onError)
   // The process ending first would otherwise surface as an unhandled write error.
   child.stdin.on('error', () => {})
@@ -106,15 +125,15 @@ interface Wire {
   send(m: unknown): Promise<void>
 }
 
-/** The story tools as the MCP server Claude Code talks to, inside this process: nothing listens on a port. */
-function storyServer(tools: (ToolDef & { readOnly?: boolean })[], call: (name: string, input: Record<string, unknown>, id: string) => Promise<{ content: string; error?: boolean }>): unknown {
+/** Tasogare's tools as the MCP server Claude Code talks to, inside this process: nothing listens on a port. */
+function toolServer(name: string, tools: (ToolDef & { readOnly?: boolean })[], call: (name: string, input: Record<string, unknown>, id: string) => Promise<{ content: string; error?: boolean }>): unknown {
   return {
     async connect(wire: Wire): Promise<void> {
       wire.onmessage = (m) => {
         if (m.id === undefined) return
         const reply = (body: object): void => void Promise.resolve(wire.send({ jsonrpc: '2.0', id: m.id, ...body })).catch(() => {})
         const params = m.params ?? {}
-        if (m.method === 'initialize') reply({ result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: SERVER, version: '1.0.0' } } })
+        if (m.method === 'initialize') reply({ result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: '1.0.0' } } })
         else if (m.method === 'ping') reply({ result: {} })
         else if (m.method === 'tools/list')
           reply({
@@ -151,14 +170,17 @@ interface Opened {
   send(text: string): void
   stderr(): string
   close(): void
+  /** Ends it at once, with whatever it started. */
+  kill(): void
 }
 
 /** Starts Claude Code and waits until it has said how it is signed in. Nothing has been sent to a model yet. */
-async function open(options: { billing: StoryBilling; apiKey?: string; accountFolder?: string | null; controller: AbortController } & Partial<Options>): Promise<Opened> {
+async function open(options: { billing: StoryBilling; apiKey?: string; accountFolder?: string | null; controller: AbortController; more?: NodeJS.ProcessEnv } & Partial<Options>): Promise<Opened> {
   const path = findClaudeCode()
   if (!path) throw new Error('Claude Code isn\'t installed on this PC. Get it from claude.com/claude-code, then run "claude auth login" in a terminal.')
-  const { billing, apiKey, accountFolder, controller, ...rest } = options
+  const { billing, apiKey, accountFolder, controller, more, ...rest } = options
   let errors = ''
+  let pid: number | undefined
   let give: (text: string | null) => void = () => {}
   const words = new Promise<string | null>((r) => (give = r))
   const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
@@ -173,9 +195,9 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
     prompt,
     options: {
       cwd: engineFolder(),
-      env: engineEnv(billing, apiKey, accountFolder) as Record<string, string | undefined>,
+      env: { ...engineEnv(billing, apiKey, accountFolder), ...more } as Record<string, string | undefined>,
       pathToClaudeCodeExecutable: path,
-      spawnClaudeCodeProcess: (o) => start(o, (text) => (errors = (errors + text).slice(-4000))),
+      spawnClaudeCodeProcess: (o) => start(o, (text) => (errors = (errors + text).slice(-4000)), (id) => (pid = id)),
       abortController: controller,
       tools: [],
       settingSources: [],
@@ -205,7 +227,7 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
       .filter((m) => m.value !== 'default')
       .map((m) => ({ value: m.value, ...storyModelName(m), efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? [])] : [] }))
     const { subscriptionType, apiKeySource, apiProvider, email } = init.account
-    return { query: q, email: email ?? null, account: { subscriptionType, apiKeySource, apiProvider }, models, send: give, stderr: () => errors, close }
+    return { query: q, email: email ?? null, account: { subscriptionType, apiKeySource, apiProvider }, models, send: give, stderr: () => errors, close, kill: () => endAll(pid) }
   } catch (err) {
     close()
     throw describe(err, errors)
@@ -217,6 +239,8 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
 function describe(err: unknown, stderr: string): Error {
   const said = err instanceof Error ? err.message : String(err)
   if (/no (conversation|message) found/i.test(`${said} ${stderr}`)) return new LostConversation(said)
+  // One from before a failed check counted as a no; the SDK won't start it with checks like ours.
+  if (/not honor onFailure/.test(said)) return new Error('This Claude Code is too old to work in the Code tab. Run "claude update" in a terminal, then send your message again.')
   const detail = stderr.trim().split('\n').filter(Boolean).at(-1)
   return new Error(detail && !said.includes(detail) ? `${said} (${detail.slice(0, 300)})` : said)
 }
@@ -252,7 +276,7 @@ export async function engineStatus(apiKey: boolean, refresh: boolean, account: s
   if (!path) return { ...status, problem: "Claude Code isn't installed on this PC." }
   status.found = true
   status.version = await claudeVersion(path)
-  if (status.version && tooOld(status.version)) return { ...status, problem: `Claude Code ${status.version} is too old for Story mode. Run "claude update" in a terminal.` }
+  if (status.version && tooOld(status.version)) return { ...status, problem: `Claude Code ${status.version} is too old for Tasogare to run. Run "claude update" in a terminal.` }
   try {
     const opened = await open({ billing: 'plan', accountFolder, controller: new AbortController(), persistSession: false })
     opened.close()
@@ -282,6 +306,93 @@ export async function planNow(account: string, accountFolder: string | null): Pr
 
 // ——— A turn ———
 
+/** A call to one of the engine's own tools, before it runs. */
+export interface EngineCall {
+  id: string
+  name: string
+  input: Record<string, unknown>
+  /** Made by a helper it sent, not by the agent you talk to. */
+  helper: boolean
+  session: string
+}
+
+/** What a session that codes has besides: its folder, the engine's own tools, and the say over each call. */
+export interface CodingTurn {
+  folder: string
+  builtin: string[]
+  /** The call as it may run, or why it may not. */
+  gate(call: EngineCall): Promise<{ input: Record<string, unknown> } | { refuse: string }>
+  /** It ran, or failed. An output that comes back takes the place of its result, with a note beside it. */
+  ran(id: string, outcome: { response?: unknown; error?: string }): Promise<{ output?: unknown; note?: string }>
+}
+
+// For a session that codes. Commands go to PowerShell, whose ways the checks know, begin in the
+// project folder each time, can't be left running, and don't get the key Claude Code pays with.
+const CODING_ENV: NodeJS.ProcessEnv = {
+  CLAUDE_CODE_USE_POWERSHELL_TOOL: '1',
+  CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
+  CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1',
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+}
+
+/** Puts every call of its own tools before Tasogare first. No answer, or a check that breaks, is a no. */
+function coding(turn: CodingTurn, server: string, rules: string): Partial<Options> & { more: NodeJS.ProcessEnv } {
+  const passed = new Set<string>()
+  const say = (permissionDecision: 'allow' | 'deny', more: object = {}): HookJSONOutput => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, ...more } })
+  return {
+    more: CODING_ENV,
+    cwd: turn.folder,
+    tools: turn.builtin,
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: rules, snapshot: true },
+    title: 'Tasogare',
+    permissionMode: 'default',
+    // It has checks of its own after ours (a file of its own settings, say) and asks about those
+    // here: what you have already said yes to goes on, and nothing else does.
+    canUseTool: async (_name, input, { toolUseID }) => (passed.has(toolUseID) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: "Tasogare didn't let this run." }),
+    hooks: {
+      PreToolUse: [
+        {
+          // However long you take to answer.
+          timeout: 7 * 24 * 3600,
+          onFailure: 'block',
+          hooks: [
+            async (h) => {
+              if (h.hook_event_name !== 'PreToolUse') return say('deny')
+              // Tasogare's own tools are checked where they run.
+              if (h.tool_name.startsWith(`mcp__${server}__`)) return say('allow')
+              const out = await turn.gate({ id: h.tool_use_id, name: h.tool_name, input: (h.tool_input ?? {}) as Record<string, unknown>, helper: !!h.agent_id, session: h.session_id })
+              if ('refuse' in out) return say('deny', { permissionDecisionReason: out.refuse })
+              passed.add(h.tool_use_id)
+              return say('allow', { updatedInput: out.input })
+            }
+          ]
+        }
+      ],
+      PostToolUse: [
+        {
+          hooks: [
+            async (h) => {
+              if (h.hook_event_name !== 'PostToolUse') return {}
+              const { output, note } = await turn.ran(h.tool_use_id, { response: h.tool_response })
+              return output === undefined ? {} : { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: output, additionalContext: note } }
+            }
+          ]
+        }
+      ],
+      PostToolUseFailure: [
+        {
+          hooks: [
+            async (h) => {
+              if (h.hook_event_name === 'PostToolUseFailure') await turn.ran(h.tool_use_id, { error: h.error })
+              return {}
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+
 export interface StoryTurn {
   system: string
   text: string
@@ -296,6 +407,8 @@ export interface StoryTurn {
   resume: { session: string; at?: string; fork?: boolean } | null
   tools: (ToolDef & { readOnly?: boolean })[]
   call(name: string, input: Record<string, unknown>, id: string): Promise<{ content: string; error?: boolean }>
+  /** For a session that codes, with Claude Code's own prompt and tools; a story has neither. */
+  coding?: CodingTurn
   signal: AbortSignal
   on: {
     started(account: StoryAccount): void
@@ -319,15 +432,19 @@ const WINDOWS: Record<string, string> = { five_hour: 'five-hour', seven_day: 'we
 /** Sends one message and runs until Claude has nothing left to do. Returns what it cost, and why it failed if it did. */
 export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: string | null }> {
   const controller = new AbortController()
-  const names = turn.tools.map((t) => `mcp__${SERVER}__${t.name}`)
+  const server = turn.coding ? 'tasogare' : SERVER
+  const names = turn.tools.map((t) => `mcp__${server}__${t.name}`)
+  // It lists the tool that sends a helper by an older name.
+  const given = [...names, ...(turn.coding ? [...turn.coding.builtin, 'Task'] : [])]
   const opened = await open({
     billing: turn.billing,
     apiKey: turn.apiKey,
     accountFolder: turn.accountFolder,
     controller,
     systemPrompt: { type: 'custom', prompt: turn.system, snapshot: true },
-    mcpServers: { [SERVER]: { type: 'sdk', name: SERVER, instance: storyServer(turn.tools, turn.call) } } as Options['mcpServers'],
+    mcpServers: { [server]: { type: 'sdk', name: server, instance: toolServer(server, turn.tools, turn.call) } } as Options['mcpServers'],
     allowedTools: names,
+    ...(turn.coding ? coding(turn.coding, server, turn.system) : {}),
     model: turn.model,
     ...(turn.effort ? { effort: turn.effort as Options['effort'] } : {}),
     ...(turn.resume ? { resume: turn.resume.session, ...(turn.resume.at ? { resumeSessionAt: turn.resume.at } : {}), ...(turn.resume.fork ? { forkSession: true } : {}) } : {})
@@ -335,7 +452,11 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
   let stopping: NodeJS.Timeout | undefined
   const stop = (): void => {
     void opened.query.interrupt().catch(() => {})
-    stopping ??= setTimeout(() => opened.close(), 4000)
+    stopping ??= setTimeout(() => {
+      // It didn't stop by itself, so a command of its own may be going on too.
+      if (turn.coding) opened.kill()
+      opened.close()
+    }, 4000)
   }
   try {
     const problem = billingProblem(turn.billing, opened.account)
@@ -351,7 +472,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
     for await (const m of opened.query as AsyncIterable<SDKMessage>) {
       if (m.type === 'system' && m.subtype === 'init') {
         // Its own word on what it has and how it pays, checked against what it was given.
-        const extra = m.tools.filter((t) => !names.includes(t))
+        const extra = m.tools.filter((t) => !given.includes(t))
         if (extra.length) return { cost: 0, error: `Claude Code started with tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.` }
         const paid = billingProblem(turn.billing, { ...opened.account, apiKeySource: m.apiKeySource })
         if (paid) return { cost: 0, error: paid }
@@ -370,14 +491,14 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
           if (e.content_block.type === 'text') turn.on.text()
           else if (e.content_block.type === 'tool_use') {
             calls.set(e.index, e.content_block.id)
-            turn.on.tool(e.content_block.id, e.content_block.name.replace(`mcp__${SERVER}__`, ''))
+            turn.on.tool(e.content_block.id, e.content_block.name.replace(`mcp__${server}__`, ''))
           }
         } else if (e.type === 'content_block_delta') {
           if (e.delta.type === 'text_delta') turn.on.delta(e.delta.text)
           else if (e.delta.type === 'input_json_delta' && calls.has(e.index)) turn.on.input(calls.get(e.index)!, e.delta.partial_json)
         } else if (e.type === 'message_delta') {
           turn.on.output(e.usage.output_tokens)
-          if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to write this. Rewind to your message to change it, or use another model.'
+          if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to do this. Rewind to your message to change it, or use another model.'
         }
       } else if (m.type === 'assistant' || m.type === 'user') {
         if (!m.parent_tool_use_id && m.uuid && m.session_id) turn.on.at(m.session_id, m.uuid)

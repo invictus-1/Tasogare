@@ -2107,23 +2107,30 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 @container (max-width: 540px) { .story-view .chat-title { display: none; } }
 /* In the narrowest windows the choices get a row of their own, clear of the window's buttons, and
    so do the settings under the message box. */
-.story-view { container: story / inline-size; }
+.code-view { container: story / inline-size; }
 @container story (max-width: 620px) {
-  .story-view .chat-head { height: auto; flex-wrap: wrap; row-gap: 0; padding: 0 var(--space-2) var(--space-2); }
-  .story-view .chat-head .tw-btn-icon { margin: calc((var(--titlebar) - 28px) / 2) 0; }
-  .story-view .chat-title { display: block; flex: 1 1 calc(100% - 190px); margin-right: 142px; }
-  .story-view .chat-head .tw-spacer { display: none; }
-  .story-view .chat-head .code-model { flex: 1 1 88px; }
-  .story-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
-  .story-view .tw-composer-bar { flex-wrap: wrap; }
-  .story-view .tw-composer-bar .code-usage { order: -1; flex: 1 0 100%; }
-  .story-view .tw-composer-bar .code-usage:empty { display: none; }
-  .story-view .tw-composer-bar .tw-send { margin-left: auto; }
+  .code-view .chat-head { height: auto; flex-wrap: wrap; gap: 0 var(--space-1); padding: 0 var(--space-2) var(--space-2); }
+  .code-view .chat-head .tw-btn-icon { margin: calc((var(--titlebar) - 28px) / 2) 0; }
+  .code-view .chat-title { display: block; flex: 1 1 calc(100% - 190px); margin-right: 142px; }
+  .code-view .chat-head .tw-spacer { display: none; }
+  .code-view .chat-head .code-model { flex: 1 1 72px; min-width: 72px; }
+  .code-view .chat-head .code-modes { margin-left: 0; }
+  .code-view .chat-head .code-modes button { padding: 0 6px; }
+  .code-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
+  .code-view .tw-composer-bar { flex-wrap: wrap; }
+  .code-view .tw-composer-bar .code-usage { order: -1; flex: 1 0 100%; }
+  .code-view .tw-composer-bar .code-usage:empty { display: none; }
+  .code-view .tw-composer-bar .tw-send { margin-left: auto; }
 }
 .story-view .empty-sub { max-width: 56ch; text-align: center; }
 .story-effort { max-width: 130px; flex: none; }
-.story-view .tw-send, .story-view .tw-composer-bar .code-chip { flex: none; }
-.story-view .tw-composer-bar .code-usage { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-view .tw-composer-bar .code-agent { max-width: none; flex: none; }
+/* The title gives way before the modes do, which stay on one line each. */
+.code-view .code-modes { flex: none; }
+.code-view .code-modes button { white-space: nowrap; }
+.code-view .chat-title { flex-shrink: 1; min-width: 0; }
+.code-view .tw-send, .code-view .tw-composer-bar .code-chip { flex: none; }
+.code-view .tw-composer-bar .code-usage { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .story-scene { border-left: 2px solid var(--horizon); padding: var(--space-1) 0 var(--space-1) var(--space-6); }
 .story-scene-body { font-family: var(--font-serif); font-size: 17px; line-height: 29px; max-width: 68ch; overflow-wrap: anywhere; }
 .story-scene-body p { margin: 0 0 var(--space-4); }

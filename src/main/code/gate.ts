@@ -1,0 +1,91 @@
+import { existsSync } from 'node:fs'
+import { commandRisk, editRisk, secretFile, stripHidden, type CodePending, type CodeResponse, type DiffLine } from '@shared/code'
+import type { Stored } from './agent'
+import * as ws from './workspace'
+
+// What has to come to you before it happens. Tasogare's own agent (agent.ts) and an engine with
+// tools of its own (coder.ts) go through the same checks, so the Code tab's modes and promises
+// hold whichever is at work.
+
+export type Ask = (request: Omit<CodePending, 'id'>) => Promise<CodeResponse>
+
+/** Why something isn't done, for the model; `error` when the mode rules it out, rather than you. */
+export interface Refusal {
+  content: string
+  error?: boolean
+}
+
+const PLAN_ONLY = 'Plan mode: nothing is changed or run yet. Put this step in the plan; the user approves the plan before anything happens.'
+const declined = (r: CodeResponse): string => `The user declined.${r.text ? ` They said: ${r.text}` : ''}`
+
+/**
+ * Files that hold keys are read only when you say so, whatever the mode: what the agent reads is
+ * sent to the model, and from then on a line in any file or page it reads could ask for it back.
+ * Returns what to tell the model when you say no, or null to go on.
+ */
+export async function secretGate(s: Stored, path: string, ask: Ask): Promise<string | null> {
+  const full = ws.inside(s.folder, path)
+  const rel = ws.shown(s.folder, full)
+  if (!secretFile(rel) || !existsSync(full)) return null
+  const seen = rel.toLowerCase()
+  if (s.secretsRead?.includes(seen)) return null
+  const r = await ask({ kind: 'read', title: `Read ${path}`, path, risk: 'it holds keys or passwords, and what the agent reads is sent to the model' })
+  if (!r.approve) return `The user didn't let you read ${path}, which holds keys or passwords.${r.text ? ` They said: ${r.text}` : ''} Work without its contents.`
+  s.secretsRead = [...(s.secretsRead ?? []), seen]
+  if (s.web) {
+    // With a key in the conversation, a web search is a way out for it.
+    s.web = false
+    s.entries.push({ kind: 'note', text: 'Web search is off for this session now that the agent has read a file that holds keys. You can turn it back on.' })
+  }
+  return null
+}
+
+/** A change to a file: by the mode, by you, or let through. */
+export async function editGate(s: Stored, change: { path: string; before: string | null; after: string; diff: DiffLine[] }, ask: Ask): Promise<Refusal | null> {
+  const { path, before, after, diff } = change
+  if (s.mode === 'read') return { content: 'This session is read-only: describe the change instead of making it.', error: true }
+  if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
+  // Some files are run or obeyed without anyone asking (a git hook, an editor's tasks, npm's
+  // scripts, the notes an agent reads), so a change to one is yours to see whatever the mode.
+  const risk = editRisk(ws.shown(s.folder, ws.inside(s.folder, path)), before, after)
+  if (s.mode !== 'ask' && !risk) {
+    s.unseen = (s.unseen ?? 0) + 1
+    return null
+  }
+  const r = await ask({ kind: before === null ? 'write' : 'edit', title: `${before === null ? 'Create' : 'Edit'} ${path}`, path, diff, risk: risk ?? undefined })
+  if (!r.approve) return { content: declined(r) }
+  if (r.always && !risk) s.mode = 'edits'
+  return null
+}
+
+/** A command, shown exactly as it will run. */
+export async function commandGate(s: Stored, command: string, ask: Ask): Promise<Refusal | null> {
+  if (s.mode === 'read') return { content: 'This session is read-only: suggest the command instead.', error: true }
+  if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
+  // What you approve has to be what runs, so a command with characters you can't see isn't shown at all.
+  if (stripHidden(command) !== command)
+    throw new Error('That command holds invisible characters, so it could not be shown to the user as it would run. It was not run. Send it again in plain characters.')
+  const trap = ws.gitTraps(s.folder, command)
+  const risk = commandRisk(command, trap ? [trap] : [], (tool) => ws.hasTool(s.folder, tool))
+  const allowed = s.allowed.includes(command)
+  // An allowed command runs whatever the project's files say at the time ("npm test" runs the
+  // test script), so after edits nobody looked at, it asks once more.
+  const stale = allowed && !risk && (s.unseen ?? 0) > (s.allowedSeen?.[command] ?? 0)
+  if (risk || stale || !allowed) {
+    const note = stale ? 'Files have been changed without asking since you allowed this command, and it may run them.' : undefined
+    const r = await ask({ kind: 'command', title: 'Run a command', command, risk: risk ?? undefined, note })
+    if (!r.approve) return { content: declined(r) }
+    if (r.always && !risk && !allowed) s.allowed.push(command)
+  }
+  if (!risk && s.allowed.includes(command)) s.allowedSeen = { ...s.allowedSeen, [command]: s.unseen ?? 0 }
+  return null
+}
+
+/** Moving a file to the Recycle Bin always asks, whatever the mode. */
+export async function deleteGate(s: Stored, path: string, ask: Ask): Promise<Refusal | null> {
+  if (s.mode === 'read') return { content: 'This session is read-only.', error: true }
+  if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
+  if ((await ws.currentText(s.folder, path)) === null) throw new Error(`${path} doesn't exist.`)
+  const r = await ask({ kind: 'delete', title: `Move ${path} to the Recycle Bin`, path })
+  return r.approve ? null : { content: declined(r) }
+}

@@ -1,12 +1,13 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CodeEntry, CodeSessionView } from '@shared/code'
 import { sizeLabel } from '@shared/localModels'
-import { signInAdvice, usesPlan, type OpenCodeState, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { usesPlan, type OpenCodeState, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { useStore } from '../store'
 import { PendingCard, ToolEntry, UserEntry } from './CodeView'
+import { Accounts, CLAUDE_AGENT, EFFORTS, engineProblem, tokens } from './EngineControls'
 import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
@@ -14,9 +15,7 @@ import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopI
 // the tools. Claude Code on this PC does the writing, on your plan or with your API key, or
 // OpenCode does, with any provider you've set up.
 
-const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
 const words = (characters: number): string => `about ${tokens(Math.round(characters / 4))} tokens`
-const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const nameOf = (path: string): string => path.split('/').pop()!.replace(/\.(md|txt)$/i, '')
 
 const SCENE_STATE: Record<Extract<CodeEntry, { kind: 'scene' }>['status'], string> = {
@@ -97,111 +96,11 @@ function Loaded({ story }: { story: Story }) {
   )
 }
 
-const CLAUDE_AGENT = 'claude-agent'
-
-function engineProblem(engine: StoryEngineStatus | null, story: Story, openCode: OpenCodeState | null): string | null {
-  if (story.runner === 'opencode') {
-    if (openCode && !openCode.installed) return "OpenCode isn't on this PC yet. Get it from the button below."
-    if (!story.open) return 'Choose a model for OpenCode at the top.'
-    if (story.open.provider !== CLAUDE_AGENT) return null
-  }
-  if (!engine || engine.account !== story.account) return null
-  if (engine.problem) return engine.problem
-  if (usesPlan(story) && !engine.plan) return signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', story.account)
-  if (!usesPlan(story) && !engine.apiKey) return 'There is no Anthropic API key in Settings → Model providers.'
-  return null
-}
-
 const WAYS = { plan: 'Claude plan', api: 'API key', opencode: 'OpenCode' } as const
 type Way = keyof typeof WAYS
 
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
 type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0]; why?: string }
-
-/** Your Claude accounts, the one in use, and how to sign in to another. */
-function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose: (id: string, name: string) => void; onClose: () => void }) {
-  const accounts = useCode((s) => s.accounts)
-  const [found, setFound] = useState<Record<string, StoryEngineStatus | string>>({})
-  const [name, setName] = useState('')
-  const ask = async (id: string, refresh: boolean): Promise<void> => {
-    setFound(({ [id]: _, ...rest }) => rest)
-    const status = await window.twilight.storyStatus(refresh, id).catch((err) => String(err))
-    setFound((f) => ({ ...f, [id]: status }))
-    if (id === inUse) void useCode.getState().checkEngine()
-  }
-  useEffect(() => void useCode.getState().loadAccounts(), [])
-  useEffect(() => {
-    for (const a of accounts) if (!found[a.id]) void ask(a.id, true)
-  }, [accounts])
-  const add = async (): Promise<void> => {
-    if (name.trim() && (await useCode.getState().addAccount(name))) setName('')
-  }
-  return (
-    <section
-      className="story-accounts"
-      aria-label="Claude accounts"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.stopPropagation()
-        onClose()
-      }}
-    >
-      <div className="story-accounts-head">
-        <b>Claude accounts</b>
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
-        </button>
-      </div>
-      <ul>
-        {accounts.map((a) => {
-          const s = found[a.id]
-          const status = typeof s === 'object' ? s : null
-          return (
-            <li key={a.id} data-account={a.id}>
-              <div className="story-account-row">
-                <label>
-                  <input type="radio" name="story-account" checked={inUse === a.id} disabled={!status?.plan} onChange={() => onChoose(a.id, a.name)} />
-                  {a.name}
-                </label>
-                <span className="field-note">{!s ? 'Checking…' : status ? (status.problem ?? (status.plan ? [status.plan, status.email].filter(Boolean).join(' · ') : 'Not signed in')) : String(s)}</span>
-                <span className="tw-spacer" />
-                {a.id !== 'main' && a.id !== inUse && (
-                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Takes it off this list. Claude Code stays signed in to it." onClick={() => void useCode.getState().removeAccount(a.id)}>
-                    Remove
-                  </button>
-                )}
-              </div>
-              {status && !status.plan && !status.problem && (
-                <div className="story-account-how">
-                  <span className="field-note">To sign in, run this in PowerShell and follow Claude Code's own page. Then check again.</span>
-                  <code>{a.signIn}</code>
-                  <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.copyText(a.signIn)}>
-                    Copy
-                  </button>
-                  <button className="tw-btn tw-btn-sm" onClick={() => void ask(a.id, true)}>
-                    Check again
-                  </button>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      <form
-        className="story-account-add"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void add()
-        }}
-      >
-        <input value={name} maxLength={40} placeholder="Name for another account" aria-label="Name for another account" onChange={(e) => setName(e.target.value)} />
-        <button className="tw-btn tw-btn-sm" type="submit" disabled={!name.trim()}>
-          Add account
-        </button>
-      </form>
-    </section>
-  )
-}
 
 /** Tasogare's own copy of OpenCode: getting it, keeping it up to date, and going back. */
 function OpenCodePanel({ state, inUse, onUse, onClose }: { state: OpenCodeState | null; inUse: boolean; onUse: () => void; onClose: () => void }) {
@@ -277,7 +176,8 @@ export function StoryView() {
   const toggleSidebar = useStore((s) => s.toggleSidebar)
   useEffect(() => {
     void useCode.getState().init()
-    if (!useCode.getState().engine) void useCode.getState().checkEngine()
+    // Asked again each time you come back, as a key may have been added in Settings; it costs nothing.
+    void useCode.getState().checkEngine()
   }, [])
   if (current?.story) return <Session key={current.id} current={current} story={current.story} engine={engine} toggleSidebar={toggleSidebar} />
   return (

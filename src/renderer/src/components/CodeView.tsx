@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CodeEntry, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
+import { usesPlan } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
+import { Accounts, EFFORTS, engineProblem, tokens } from './EngineControls'
 import { StoryView } from './StoryView'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
@@ -15,8 +17,6 @@ const MODES: { id: CodeMode; label: string; note: string }[] = [
   { id: 'edits', label: 'Accept edits', note: 'Edits go through (each can be undone); commands, deletions and files that tools run by themselves still ask.' },
   { id: 'read', label: 'Read only', note: 'The agent can look but not change anything or run commands.' }
 ]
-
-const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
 
 function Diff({ lines }: { lines: DiffLine[] }) {
   return (
@@ -135,9 +135,11 @@ export function PendingCard({ p }: { p: CodePending }) {
         ? 'Move this file to the Recycle Bin?'
         : p.kind === 'read'
           ? 'Let the agent read this file?'
-          : p.kind === 'write'
-            ? 'Create this file?'
-            : 'Make this change?'
+          : p.kind === 'page'
+            ? 'Let the agent open this page?'
+            : p.kind === 'write'
+              ? 'Create this file?'
+              : 'Make this change?'
   const careful = p.kind === 'command' ? "Read it before you approve; Tasogare can't undo what a command does." : p.kind === 'read' ? 'Say no unless the work needs it.' : 'Read it before you approve.'
   return (
     <div className={`code-pending ${p.risk ? 'code-risky' : ''}`} role="dialog" aria-label={what}>
@@ -152,6 +154,7 @@ export function PendingCard({ p }: { p: CodePending }) {
         </p>
       )}
       {p.note && <p className="field-note">{p.note}</p>}
+      {p.kind === 'page' && <p className="field-note">Its address is sent to that website, and can carry words from your project with it. Say no if it holds more than you'd expect.</p>}
       {p.kind === 'command' && !p.risk && !p.note && (
         <p className="field-note">Commands run in the project folder but can reach outside it, and only file edits can be undone. They are not given environment values that look like keys or passwords.</p>
       )}
@@ -200,7 +203,24 @@ function CodingView() {
     redraw((n) => n + 1)
   }
   const scroller = useRef<HTMLDivElement>(null)
+  const status = useCode((s) => s.engine)
+  const accounts = useCode((s) => s.accounts)
+  const [choosing, setChoosing] = useState(false)
+  const [change, setChange] = useState<{ id: string; label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setAgent']>[0]; why?: string } | null>(null)
   useEffect(() => void useCode.getState().init(), [])
+  const engine = current?.engine ?? null
+  // Claude Code is only asked about once a session uses it.
+  useEffect(() => {
+    if (!engine) return
+    void useCode.getState().loadAccounts()
+    // Asked again each time you come back, as a key may have been added in Settings; it costs nothing.
+    void useCode.getState().checkEngine()
+  }, [id, !engine, engine?.account])
+  // A message stopped before it was sent comes back to the box, unless you've begun another.
+  const unsent = current?.running ? null : engine?.unsent
+  useEffect(() => {
+    if (unsent && !codeDrafts.get(id)) setText(unsent)
+  }, [unsent])
   const count = current?.entries.length ?? 0
   const lastText = current?.entries.at(-1)?.kind === 'assistant' ? (current.entries.at(-1) as { text: string }).text.length : 0
   useLayoutEffect(() => {
@@ -229,8 +249,26 @@ function CodingView() {
     )
   }
   const shownModels = models.filter((m) => !m.hidden)
+  const problem = engine && engineProblem(status, engine, null)
+  const claudeModels = status?.models ?? []
+  const claudeModel = claudeModels.find((m) => m.value === engine?.model)
+  const plan = !!engine && usesPlan(engine)
+  const signedIn = engine && status?.account === engine.account ? status : null
+  const asking = change?.id === id ? change : null
+  // Another model, account or payer starts with an empty cache, so a session under way asks first.
+  const choose = (label: string, patch: NonNullable<typeof change>['patch'], why?: string): void => {
+    if (engine?.context) setChange({ id, label, patch, why })
+    else void useCode.getState().setAgent(patch)
+  }
+  const chooseAgent = (to: string): void => {
+    setChoosing(false)
+    setChange(null)
+    if (to === 'own') void useCode.getState().setAgent({ agent: 'own' })
+    else if (!engine) void useCode.getState().setAgent({ agent: 'claude', billing: to as 'plan' | 'api' })
+    else choose(to === 'plan' ? 'your Claude plan' : 'your API key', { billing: to as 'plan' | 'api' })
+  }
   const send = (): void => {
-    if (!text.trim() || current.running) return
+    if (!text.trim() || current.running || problem) return
     setText('')
     void useCode.getState().send(text.trim()).then((sent) => {
       if (!sent && !codeDrafts.get(id)) setText(text)
@@ -269,24 +307,35 @@ function CodingView() {
             </button>
           ))}
         </div>
-        <select
-          className="code-model no-drag"
-          aria-label="Model"
-          value={`${current.providerId}::${current.modelId}`}
-          onChange={(e) => {
-            const [providerId, modelId] = e.target.value.split('::')
-            void useCode.getState().setOptions({ providerId, modelId })
-          }}
-        >
-          {!shownModels.some((m) => m.providerId === current.providerId && m.id === current.modelId) && (
-            <option value={`${current.providerId}::${current.modelId}`}>{modelName(models, current.modelId)}</option>
-          )}
-          {shownModels.map((m) => (
-            <option key={`${m.providerId}::${m.id}`} value={`${m.providerId}::${m.id}`}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+        {engine ? (
+          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={engine.model} onChange={(e) => choose(claudeModels.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
+            {!claudeModel && <option value={engine.model}>{engine.model}</option>}
+            {claudeModels.map((m) => (
+              <option key={m.value} value={m.value} title={m.note}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select
+            className="code-model no-drag"
+            aria-label="Model"
+            value={`${current.providerId}::${current.modelId}`}
+            onChange={(e) => {
+              const [providerId, modelId] = e.target.value.split('::')
+              void useCode.getState().setOptions({ providerId, modelId })
+            }}
+          >
+            {!shownModels.some((m) => m.providerId === current.providerId && m.id === current.modelId) && (
+              <option value={`${current.providerId}::${current.modelId}`}>{modelName(models, current.modelId)}</option>
+            )}
+            {shownModels.map((m) => (
+              <option key={`${m.providerId}::${m.id}`} value={`${m.providerId}::${m.id}`}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
           disabled={current.running || current.undoable.length === 0}
@@ -368,7 +417,44 @@ function CodingView() {
         </div>
       )}
       {current.tasks.length > 0 && <Tasks tasks={current.tasks} />}
+      {asking && engine && !current.running && (
+        <div className="code-plan-bar story-change" role="group" aria-label={`Change to ${asking.label}`}>
+          <span>
+            Change to {asking.label}? {asking.why ?? `The next reply sends the whole session again (${tokens(engine.context)} tokens) instead of reading it from the cache.`}
+          </span>
+          <button
+            className="tw-btn tw-btn-primary tw-btn-sm"
+            onClick={() => {
+              setChange(null)
+              void useCode.getState().setAgent(asking.patch)
+            }}
+          >
+            Change
+          </button>
+          <button className="tw-btn tw-btn-sm" onClick={() => setChange(null)}>
+            Keep it as it is
+          </button>
+        </div>
+      )}
       <div className="composer-wrap">
+        {problem && (
+          <p className="field-note story-engine-note" role="status">
+            {problem}{' '}
+            <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
+              Check again
+            </button>
+          </p>
+        )}
+        {choosing && plan && !current.running && (
+          <Accounts
+            inUse={engine!.account}
+            onClose={() => setChoosing(false)}
+            onChoose={(account, name) => {
+              setChoosing(false)
+              choose(name, { account }, 'Each account keeps its own conversations, so the session goes on there from the recent part.')
+            }}
+          />
+        )}
         <div className="tw-composer">
           <textarea
             rows={2}
@@ -383,17 +469,61 @@ function CodingView() {
             }}
           />
           <div className="tw-composer-bar">
+            <select
+              className="code-model code-agent"
+              aria-label="Agent"
+              title="What does the work. Claude Code brings its own tools and helpers; what it does goes through the same checks, and asks you the same way."
+              disabled={current.running}
+              value={engine ? engine.billing : 'own'}
+              onChange={(e) => chooseAgent(e.target.value)}
+            >
+              <option value="own">Tasogare's agent</option>
+              <option value="plan">Claude Code, plan</option>
+              <option value="api" disabled={status?.apiKey === false}>
+                Claude Code, API key
+              </option>
+            </select>
+            {engine && plan && (
+              <button
+                className={`code-chip story-paid story-paid-${engine.paidBy ?? 'plan'}`}
+                disabled={current.running}
+                aria-expanded={choosing}
+                title={`${engine.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${signedIn?.email ? `. Signed in as ${signedIn.email}` : ''}. Click to choose another Claude account.`}
+                onClick={() => setChoosing(!choosing)}
+              >
+                {[accounts.length > 1 && (accounts.find((a) => a.id === engine.account)?.name ?? 'Choose an account'), signedIn?.plan ?? engine.plan ?? 'Claude plan'].filter(Boolean).join(' · ')}
+              </button>
+            )}
             <span className="field-note code-usage">
-              {current.tokens.input + current.tokens.cacheRead > 0 &&
+              {engine
+                ? [
+                    plan && engine.limit && engine.limit.percent >= 75 && `${engine.limit.percent}% of your ${engine.limit.window} limit used`,
+                    !plan && engine.cost > 0 && `$${engine.cost.toFixed(2)}`,
+                    engine.context > 0 && `${tokens(engine.context)} tokens in view`,
+                    engine.cached !== null && `${Math.round(engine.cached * 100)}% cached`
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : current.tokens.input + current.tokens.cacheRead > 0 &&
                 `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
             </span>
             <span className="tw-spacer" />
+            {engine && !!claudeModel?.efforts.length && (
+              <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it acts" disabled={current.running} value={engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? 'Default'} effort`, { effort: e.target.value })}>
+                <option value="">Default effort</option>
+                {claudeModel.efforts.map((x) => (
+                  <option key={x} value={x}>
+                    {EFFORTS[x] ?? x}
+                  </option>
+                ))}
+              </select>
+            )}
             {current.running ? (
               <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>
                 <StopIcon />
               </button>
             ) : (
-              <button className="tw-send" aria-label="Send (Enter)" disabled={!text.trim()} onClick={send}>
+              <button className="tw-send" aria-label="Send (Enter)" disabled={!text.trim() || !!problem} onClick={send}>
                 <SendIcon />
               </button>
             )}

@@ -26,6 +26,8 @@ interface CodeState {
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
   setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
+  /** What runs a coding session, and how Claude Code is paid and set when it does. */
+  setAgent(patch: { agent?: 'own' | 'claude'; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
   init(): Promise<void>
   refresh(): Promise<void>
@@ -76,7 +78,7 @@ export const useCode = create<CodeState>((set, get) => ({
 
   checkEngine: (refresh) =>
     guard(async () => {
-      const of = (): string => get().current?.story?.account ?? 'main'
+      const of = (): string => (get().current?.story ?? get().current?.engine)?.account ?? 'main'
       const account = of()
       const engine = await api.storyStatus(refresh, account)
       // An answer about an account you've since left is of no use.
@@ -84,9 +86,9 @@ export const useCode = create<CodeState>((set, get) => ({
       set({ engine })
       // Who is signed in decides which plan limit the page may show.
       const open = get().current
-      if (!open?.story || open.running) return
-      const current = await api.openCodeSession(open.id)
-      if (get().current?.id === open.id && !get().current?.running) set({ current })
+      if (!(open?.story ?? open?.engine) || open!.running) return
+      const current = await api.openCodeSession(open!.id)
+      if (get().current?.id === open!.id && !get().current?.running) set({ current })
     }),
 
   loadAccounts: () => guard(async () => set({ accounts: await api.storyAccounts() })),
@@ -108,6 +110,12 @@ export const useCode = create<CodeState>((set, get) => ({
     guard(async () => {
       const current = get().current
       if (current) set({ current: await api.setStoryOptions(current.id, patch) })
+    }),
+
+  setAgent: (patch) =>
+    guard(async () => {
+      const current = get().current
+      if (current) set({ current: await api.setCodeAgent(current.id, patch) })
     }),
 
   agreeToRules: (restart) =>

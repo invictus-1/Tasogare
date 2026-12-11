@@ -8,10 +8,11 @@ import { billingProblem, docSections, findSections, loadFirst, SceneStream, seal
 import * as code from './code/agent'
 import { accountFolder, addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { engineEnv, useTestClaudeCode } from './code/claudeCode'
-import { storyStatus } from './code/story'
+import { storyStatus } from './code/engine'
 import { ruleText } from './code/storyFolder'
 import { storyWords } from './code/storyTools'
 import { kvGet } from './db'
+import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 
@@ -23,10 +24,11 @@ import { deleteSecret, getSecret, setSecret } from './secrets'
 /**
  * Claude Code's stand-in. It keeps conversations on disk like the real one, and works out what a
  * request would read from the cache by comparing it, character by character, with earlier ones.
- * `mode.json` in its folder sets how it says it is signed in, and how it misbehaves.
+ * `mode.json` in its folder sets how it says it is signed in, and how it misbehaves. Given tools
+ * of its own (coderChecks.ts), it uses them for real, as the hooks let it and with what they hand back.
  */
-const FAKE_CLAUDE = String.raw`
-const fs = require('fs'), path = require('path'), readline = require('readline'), { randomUUID } = require('crypto')
+export const FAKE_CLAUDE = String.raw`
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), readline = require('readline'), { randomUUID } = require('crypto')
 if (process.argv.includes('--version')) {
   console.log(read('mode.json', {}).version ?? '2.1.332 (Claude Code)')
   process.exit(0)
@@ -56,6 +58,47 @@ const ask = (request) => new Promise((done) => {
 })
 let n = 0
 const mcp = async (method, params) => (await ask({ subtype: 'mcp_message', server_name: servers[0], message: { jsonrpc: '2.0', id: ++n, method, params } })).mcp_response.result
+let hooks = {}
+const hook = async (event, about) => {
+  let said = {}
+  for (const m of hooks[event] ?? []) for (const id of m.hookCallbackIds) said = (await ask({ subtype: 'hook_callback', callback_id: id, tool_use_id: about.tool_use_id, input: { hook_event_name: event, session_id: session, cwd: process.cwd(), ...about } }))?.hookSpecificOutput ?? {}
+  return said
+}
+const own = (arg('--tools') ?? '').split(',').filter(Boolean)
+let running = null
+const acts = {
+  Read: (i) => { const content = fs.readFileSync(i.file_path, 'utf8'); return [{ type: 'text', file: { filePath: i.file_path, content } }, (r) => r.file.content] },
+  Edit: (i) => { const was = fs.readFileSync(i.file_path, 'utf8'); fs.writeFileSync(i.file_path, i.replace_all ? was.replaceAll(i.old_string, () => i.new_string) : was.replace(i.old_string, () => i.new_string)); return [{ filePath: i.file_path }, () => 'The file was updated.'] },
+  Write: (i) => { fs.mkdirSync(path.dirname(i.file_path), { recursive: true }); fs.writeFileSync(i.file_path, i.content); return [{ type: 'create', filePath: i.file_path }, () => 'The file was written.'] },
+  Grep: (i) => [{ mode: 'content', content: 'lamp.txt:1:oil', filenames: [] }, (r) => r.content],
+  Glob: () => [{ filenames: ['lamp.txt'] }, (r) => r.filenames.join()],
+  WebFetch: () => [{ result: 'A page about lamps.' }, (r) => r.result],
+  PowerShell: (i) => new Promise((done, fail) => {
+    running = spawn('powershell.exe', ['-NoProfile', '-Command', i.command], { windowsHide: true })
+    let stdout = '', stderr = ''
+    running.stdout.on('data', (d) => (stdout += d))
+    running.stderr.on('data', (d) => (stderr += d))
+    running.on('close', (n) => { running = null; n ? fail(new Error('Exit code ' + n + '\n' + stdout + stderr)) : done([{ stdout, stderr, interrupted: false }, (r) => r.stdout + r.stderr]) })
+  }),
+  Agent: async (i) => { for (const c of JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(i.prompt)?.[1] ?? '[]')) await use('toolu_' + randomUUID(), c[0], c[1], 'helper-1'); return [{ content: 'The helper is done.' }, (r) => r.content] }
+}
+/** One call to a tool of its own, which the hook sees first and whose result it may change. */
+async function use(id, name, input, helper) {
+  const about = { tool_name: name, tool_use_id: id, ...(helper ? { agent_id: helper } : {}) }
+  const first = await hook('PreToolUse', { ...about, tool_input: input })
+  if (first.permissionDecision !== 'allow') return { text: first.permissionDecisionReason ?? 'Blocked.', error: true }
+  const i = first.updatedInput ?? input
+  fs.appendFileSync(path.join(home, 'ran.jsonl'), JSON.stringify({ name, input: i }) + '\n')
+  try {
+    const [response, words] = await acts[name](i)
+    const after = await hook('PostToolUse', { ...about, tool_input: i, tool_response: response })
+    return { text: words(after.updatedToolOutput ?? response) + (after.additionalContext ? '\n' + after.additionalContext : '') }
+  } catch (e) {
+    if (stopped) return { text: 'Stopped.', error: true }
+    await hook('PostToolUseFailure', { ...about, tool_input: i, error: String(e.message) })
+    return { text: String(e.message), error: true }
+  }
+}
 const key = process.env.ANTHROPIC_API_KEY
 const source = mode.source ?? (key ? 'ANTHROPIC_API_KEY' : undefined)
 const MODELS = [
@@ -127,7 +170,7 @@ async function turn(m) {
   await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } })
   tools = (await mcp('tools/list', {})).tools
   const names = tools.map((t) => 'mcp__' + servers[0] + '__' + t.name)
-  out({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), tools: [...names, ...(mode.extra ?? [])], apiKeySource: mode.initSource ?? source ?? 'none', mcp_servers: [], model: 'fake', cwd: process.cwd() })
+  out({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), tools: [...names, ...own.map((x) => (x === 'Agent' ? 'Task' : x)), ...(mode.extra ?? [])], apiKeySource: mode.initSource ?? source ?? 'none', mcp_servers: [], model: 'fake', cwd: process.cwd() })
   if (mode.percent) out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: mode.percent / 100, resetsAt: Math.floor(Date.now() / 1000) + 86400, rateLimitType: 'seven_day' }, session_id: session, uuid: randomUUID() })
   const text = m.message.content
   history.push({ uuid: randomUUID(), role: 'user', content: text, typed: true })
@@ -135,7 +178,24 @@ async function turn(m) {
   if (mode.compact) out({ type: 'system', subtype: 'compact_boundary', session_id: session, uuid: randomUUID(), compact_metadata: {} })
   const calls = JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(text)?.[1] ?? '[]')
   const results = []
-  for (const [name, input] of calls) {
+  for (const call of calls) {
+    if (own.length) {
+      // A list of calls is made at once, as a model can.
+      const batch = (Array.isArray(call[0]) ? call : [call]).map(([name, input]) => ({ type: 'tool_use', id: 'toolu_' + randomUUID(), name, input }))
+      if (!(await say(batch))) return result({ subtype: 'error_during_execution', is_error: true })
+      const did = await Promise.all(batch.map(async (b) => {
+        if (!b.name.startsWith('mcp__')) return use(b.id, b.name, b.input)
+        const r = await mcp('tools/call', { name: b.name.split('__')[2], arguments: b.input, _meta: { 'claudecode/toolUseId': b.id } })
+        return { text: r.content[0].text, error: r.isError }
+      }))
+      const content = batch.map((b, i) => ({ type: 'tool_result', tool_use_id: b.id, content: did[i].text, ...(did[i].error ? { is_error: true } : {}) }))
+      const uuid = randomUUID()
+      out({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: session, uuid })
+      history.push({ uuid, role: 'user', content })
+      if (stopped) return result({ subtype: 'error_during_execution', is_error: true })
+      continue
+    }
+    const [name, input] = call
     const id = 'toolu_' + randomUUID()
     if (!(await say([...(results.length ? [] : [{ type: 'text', text: 'Reading what I need.' }]), { type: 'tool_use', id, name: 'mcp__' + servers[0] + '__' + name, input }]))) return result({ subtype: 'error_during_execution', is_error: true })
     const r = await mcp('tools/call', { name, arguments: input, _meta: { 'claudecode/toolUseId': id } })
@@ -161,11 +221,12 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     if (m.request.subtype === 'initialize') {
       servers = m.request.sdkMcpServers ?? []
       // A recorded prompt is the one a conversation goes on with, as with the real one.
-      if (!past) system = [].concat(m.request.systemPrompt ?? '').join('')
+      if (!past) system = [].concat(m.request.systemPrompt ?? m.request.appendSystemPrompt ?? '').join('')
+      hooks = m.request.hooks ?? {}
       fs.appendFileSync(path.join(home, 'starts.jsonl'), JSON.stringify({ key: key ?? null, args: process.argv.slice(2) }) + '\n')
-      reply({ commands: [], agents: [], output_style: 'default', available_output_styles: [], models: MODELS, account: { ...(source ? { apiKeySource: source } : { subscriptionType: account ? account.plan : mode.plan === undefined ? 'Claude Test' : mode.plan, email: account ? account.email : mode.email ?? 'main@example.com' }), apiProvider: mode.provider ?? 'firstParty' } })
+      reply({ hook_on_failure_supported: !mode.lax, commands: [], agents: [], output_style: 'default', available_output_styles: [], models: MODELS, account: { ...(source ? { apiKeySource: source } : { subscriptionType: account ? account.plan : mode.plan === undefined ? 'Claude Test' : mode.plan, email: account ? account.email : mode.email ?? 'main@example.com' }), apiProvider: mode.provider ?? 'firstParty' } })
     } else {
-      if (m.request.subtype === 'interrupt') stopped = true
+      if (m.request.subtype === 'interrupt') { stopped = true; if (running && !mode.deaf) running.kill() }
       reply({})
     }
   } else if (m.type === 'user') turn(m).catch((e) => { process.stderr.write(String(e.stack) + '\n'); process.exit(1) })
@@ -676,6 +737,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— The other engine (openCodeChecks.ts) ———
     await openCodeChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Claude Code for coding (coderChecks.ts) ———
+    await coderChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

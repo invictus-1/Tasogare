@@ -165,6 +165,7 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'installOpenCode',
   'goBackOpenCode',
   'setStoryOptions',
+  'setCodeAgent',
   'agreeToStoryRules',
   'storyRuleText',
   'getBackground',

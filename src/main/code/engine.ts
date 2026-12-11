@@ -1,0 +1,301 @@
+import { THIS_PC } from '@shared/localModels'
+import type { CodeEntry, CodeEvent, CodePending, CodeResponse } from '@shared/code'
+import { signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
+import { kvGet, kvSet } from '../db'
+import { getApiKey, getProvider, modelInfo } from '../providers'
+import { contextOf } from '../localModels'
+import type { Stored } from './agent'
+import { accountFolder, listAccounts, MAIN } from './claudeAccounts'
+import { engineStatus, limitOf, LostConversation, noteLimit, planNow, runTurn, type StoryTurn } from './claudeCode'
+import { CLAUDE_AGENT, forgetConversations, runOpenCode, type OpenSource } from './openCode'
+import { openCodeProgram } from './openCodeSetup'
+
+// A session that another program runs: Claude Code, or OpenCode. Story mode (story.ts) and the
+// Code tab (coder.ts) both have them, and what they share is here: which engine, who pays, which
+// account and model, and keeping the conversation going in the engine's own copy of it.
+
+export interface EngineState {
+  /** What runs it; none means Claude Code, as in sessions from before there was a choice. */
+  runner?: StoryRunner
+  open?: OpenChoice | null
+  billing: StoryBilling
+  /** Which Claude account it runs with (claudeAccounts.ts); none means the main one. */
+  account?: string
+  paidBy: StoryBilling | null
+  plan: string | null
+  model: string
+  effort: string
+  /** Where the engine's copy of the conversation stands, and the account that has it; null before the first message. */
+  engine: { session: string; at: string; account?: string; runner?: StoryRunner } | null
+  /** The next message goes on from an earlier point, in a copy of its own. */
+  fork?: boolean
+  /** OpenCode's copies of this conversation, to be deleted with it. */
+  copies?: string[]
+  context: number
+  cached: number | null
+  cost: number
+  unsent?: string | null
+}
+
+/** What the Code tab lends a session while it works. */
+export interface SessionHost {
+  push(): void
+  emit(event: CodeEvent): void
+  ask(request: Omit<CodePending, 'id'>): Promise<CodeResponse>
+}
+
+const CLAUDE = 'anthropic'
+
+const hasKey = (): boolean => !!getApiKey(CLAUDE)
+export const storyStatus = async (refresh: boolean, account = MAIN): Promise<StoryEngineStatus> => engineStatus(hasKey(), refresh, account, accountFolder(account))
+const hasAccount = (id: string): boolean => listAccounts().some((a) => a.id === id)
+
+export interface EngineChoices {
+  runner?: StoryRunner
+  open?: Partial<OpenChoice> | null
+  billing?: StoryBilling
+  account?: string
+  model?: string
+  effort?: string
+}
+
+/** A session's engine as it begins, from what you chose last. */
+export function beginEngine(last: EngineChoices): EngineState {
+  return {
+    runner: last.runner === 'opencode' && openCodeProgram() ? 'opencode' : 'claude',
+    open: openChoice(last.open),
+    billing: last.billing ?? 'plan',
+    account: last.account && hasAccount(last.account) ? last.account : MAIN,
+    paidBy: null,
+    plan: null,
+    model: last.model ?? 'opus',
+    effort: last.effort ?? '',
+    engine: null,
+    context: 0,
+    cached: null,
+    cost: 0
+  }
+}
+
+/** The choices as they stand, for the next session to begin with. */
+export const choicesOf = ({ runner, open, billing, account, model, effort }: EngineState): EngineChoices => ({ runner, open, billing, account, model, effort })
+
+export function engineView(st: EngineState): EngineView {
+  const { billing, paidBy, plan, model, effort, context, cached, cost } = st
+  const account = st.account ?? MAIN
+  return { runner: st.runner ?? 'claude', open: st.open ?? null, billing, account, paidBy, plan, model, effort, context, cached, cost, limit: limitOf(account), unsent: st.unsent ?? null }
+}
+
+/** What OpenCode is to write with, if it is something it still can. */
+function openChoice(choice: Partial<OpenChoice> | null | undefined): OpenChoice | null {
+  const { provider, model, effort } = choice ?? {}
+  if (typeof provider !== 'string' || typeof model !== 'string' || !/^[^#\p{Cc}]{1,200}$/u.test(model)) return null
+  if (provider !== CLAUDE_AGENT)
+    try {
+      if (!getProvider(provider).enabled) return null
+    } catch {
+      return null
+    }
+  return { provider, model, effort: typeof effort === 'string' && /^[\w-]{0,20}$/.test(effort) ? effort : '' }
+}
+
+export function setEngine(st: EngineState, patch: EngineChoices): void {
+  if (patch.runner === 'claude' || patch.runner === 'opencode') {
+    if (patch.runner === 'opencode' && !openCodeProgram()) throw new Error('Get OpenCode first.')
+    if (patch.runner !== (st.runner ?? 'claude')) Object.assign(st, { runner: patch.runner, paidBy: null, plan: null, cached: null })
+  }
+  if (patch.open) {
+    const open = openChoice({ ...st.open, ...patch.open })
+    if (!open) throw new Error("That model isn't set up in Settings → Model providers.")
+    if (open.provider !== st.open?.provider || open.model !== st.open?.model) Object.assign(st, { paidBy: null, plan: null, cached: null })
+    st.open = open
+  }
+  if (patch.billing === 'plan' || patch.billing === 'api') {
+    if (patch.billing === 'api' && !hasKey()) throw new Error('Add an Anthropic API key in Settings → Model providers first.')
+    st.billing = patch.billing
+  }
+  if (typeof patch.account === 'string' && hasAccount(patch.account) && patch.account !== (st.account ?? MAIN)) {
+    // Its plan and cache are its own, so what the page said of the other one no longer holds.
+    Object.assign(st, { account: patch.account, paidBy: null, plan: null, cached: null })
+  }
+  if (typeof patch.model === 'string' && /^[\w.[\]-]{1,80}$/.test(patch.model)) st.model = patch.model
+  if (typeof patch.effort === 'string' && /^(low|medium|high|xhigh|max)?$/.test(patch.effort)) st.effort = patch.effort
+}
+
+/** Deletes OpenCode's copies of a deleted session (Claude Code clears its own after a while). */
+export function forgetEngine(st: EngineState | undefined): void {
+  const left = [...(kvGet<string[]>('story.opencode.forget') ?? []), ...(st?.copies ?? [])]
+  if (!left.length) return
+  // Kept until it is done, so one that fails is tried again with the next.
+  kvSet('story.opencode.forget', left)
+  const program = openCodeProgram()
+  if (program)
+    void forgetConversations(program.exe, left)
+      .then(() => kvSet('story.opencode.forget', (kvGet<string[]>('story.opencode.forget') ?? []).filter((id) => !left.includes(id))))
+      .catch(() => {})
+}
+
+/** What was said lately, for an engine that has no copy of the conversation. */
+export function recap(entries: CodeEntry[], who: 'author' | 'user' = 'author', lost = true): string {
+  const lines: string[] = []
+  let room = 24_000
+  for (const e of [...entries].reverse()) {
+    const line = e.kind === 'user' ? `The ${who}: ${e.text}` : e.kind === 'assistant' && e.text ? `You: ${e.text}` : e.kind === 'scene' && e.text ? `You wrote this section${e.chapter ? `, now at the end of ${e.chapter}` : ''}:\n${e.text}` : who === 'user' && e.kind === 'tool' && e.status === 'done' && /^(Helper · )?(Created|Edited|Moved|Ran) /.test(e.title) ? `You: [${e.title.slice(0, 300)}]` : ''
+    if (!line) continue
+    if (line.length > room) break
+    room -= line.length
+    lines.unshift(line)
+  }
+  if (!lost) return lines.join('\n\n')
+  return lines.length ? `This conversation goes on from an earlier one, which you no longer have. The end of it:\n\n${lines.join('\n\n')}` : ''
+}
+
+const noted = (notes: string[], text: string): string => (notes.some(Boolean) ? `<note>\n${notes.filter(Boolean).join('\n\n').replace(/<\/note>/gi, '&lt;/note>')}\n</note>\n\n${text}` : text)
+
+const NAMES: Record<StoryRunner, string> = { claude: 'Claude Code', opencode: 'OpenCode' }
+
+/** What OpenCode is run with. For a Claude plan, how Claude Code is signed in is settled first, as OpenCode doesn't say. */
+async function openSource(st: EngineState, account: string, folder: string | null): Promise<{ source: OpenSource; effort: string }> {
+  const choice = openChoice(st.open)
+  if (!choice) throw new Error('Choose a model for OpenCode first.')
+  const { provider, model, effort } = choice
+  if (provider === CLAUDE_AGENT) {
+    const { plan, problem } = await planNow(account, folder)
+    if (problem) throw new Error(signInAdvice(problem, account))
+    const { models } = await storyStatus(false, account)
+    return { source: { kind: 'claude', model, models, accountFolder: folder, plan }, effort: models.find((m) => m.value === model)?.efforts.includes(effort) ? effort : '' }
+  }
+  const config = getProvider(provider)
+  const info = { ...(modelInfo(provider, model) ?? { id: model, providerId: provider, name: model, local: false }) }
+  // Room for the story is set per model on this PC, and OpenCode has to know it to sum up in time.
+  const room = provider === THIS_PC ? await contextOf(model).catch(() => null) : null
+  if (room) info.contextWindow = room
+  return { source: { kind: 'provider', config, apiKey: getApiKey(provider), model, info }, effort: info.options?.efforts.includes(effort) ? effort : '' }
+}
+
+/** What a session asks of its engine for one message. */
+export interface EngineJob {
+  text: string
+  notes: string[]
+  signal: AbortSignal
+  host: SessionHost
+  /** The rules a conversation begins with; it keeps the ones it began with. */
+  system(): string
+  /** What a conversation is told when it begins: where things stand, and what was said before. */
+  opening(): Promise<string[]>
+  tools: StoryTurn['tools']
+  call: StoryTurn['call']
+  /** For a session that codes: where, with which of the engine's own tools, and what may run. */
+  coding?: StoryTurn['coding']
+  /** A tool call being written, then its arguments in pieces. */
+  tool?(id: string, name: string): void
+  input?(id: string, piece: string): void
+  words: { moved(where: string): string; summed: string }
+}
+
+/**
+ * Runs the engine on your message. Says whether the message was sent: one stopped before that (the
+ * payment check, say) is yours to send again.
+ */
+export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Promise<boolean> {
+  const { host, signal } = job
+  let reply: Extract<CodeEntry, { kind: 'assistant' }> | null = null
+  let sent = 0
+  let gone = false
+  // Said in the conversation once the message has really gone.
+  let aside = ''
+  const account = st.account ?? MAIN
+  const runner = st.runner ?? 'claude'
+  // Without Claude there is no account to find, so one taken off the list is in nobody's way.
+  const folder = runner === 'opencode' && st.open?.provider !== CLAUDE_AGENT ? null : accountFolder(account)
+  const program = openCodeProgram()
+  if (runner === 'opencode' && !program) throw new Error("OpenCode isn't on this PC. Get it again, or switch this session to Claude Code.")
+
+  const attempt = async (): Promise<void> => {
+    // An engine only has the conversations held with it, and with Claude Code so does an account.
+    // After a switch (or a rewind to before one) the story goes on in a new conversation there,
+    // which is told the recent part. OpenCode carries one from model to model by itself.
+    const stays = (st.engine?.runner ?? 'claude') === runner
+    const here = st.engine && stays && (runner === 'opencode' || (st.engine.account ?? MAIN) === account)
+    if (st.engine && !here) aside = job.words.moved(stays ? 'another Claude account' : NAMES[runner])
+    const resume = st.engine && here ? { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) } : null
+    const said = noted([...(resume ? [] : await job.opening()), ...job.notes], job.text)
+    const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
+      system: job.system(),
+      text: said,
+      resume,
+      tools: job.tools,
+      call: job.call,
+      coding: job.coding,
+      signal,
+      on: {
+        started: (account) => {
+          gone = true
+          if (aside) s.entries.push({ kind: 'note', text: aside })
+          aside = ''
+          st.paidBy = runner === 'claude' ? st.billing : usesPlan({ runner, billing: st.billing, open: st.open ?? null }) ? 'plan' : 'api'
+          st.plan = account.subscriptionType ?? null
+          host.push()
+        },
+        text: () => {
+          reply = { kind: 'assistant', text: '' }
+          s.entries.push(reply)
+          host.push()
+        },
+        delta: (words) => {
+          if (!reply) return
+          reply.text += words
+          host.emit({ kind: 'text', sessionId: s.id, delta: words })
+        },
+        tool: (id, name) => {
+          reply = null
+          job.tool?.(id, name)
+        },
+        input: (id, piece) => job.input?.(id, piece),
+        at: (session, message) => {
+          st.engine = { session, at: message, account, runner }
+          if (runner === 'opencode' && !st.copies?.includes(session)) st.copies = [...(st.copies ?? []), session]
+          st.fork = false
+        },
+        request: (u) => {
+          const total = u.input + u.cacheRead + u.cacheWrite
+          // The first request of a message says whether what came before was still in the cache.
+          if (sent++ === 0) st.cached = resume && total ? u.cacheRead / total : null
+          st.context = total
+          s.tokens.input += u.input + u.cacheWrite
+          s.tokens.cacheRead += u.cacheRead
+        },
+        output: (n) => void (s.tokens.output += n),
+        limit: (limit) => {
+          noteLimit(account, limit)
+          host.push()
+        },
+        compacted: () => {
+          s.entries.push({ kind: 'note', text: job.words.summed })
+          host.push()
+        }
+      }
+    }
+    const { cost, error } =
+      runner === 'opencode'
+        ? await runOpenCode(program!.exe, { ...turn, ...(await openSource(st, account, folder)) })
+        : await runTurn({ ...turn, model: st.model, effort: st.effort, billing: st.billing, apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined, account, accountFolder: folder })
+    st.cost += cost
+    if (error) s.error = signInAdvice(error, account)
+  }
+
+  try {
+    await attempt()
+  } catch (err) {
+    if (!(err instanceof LostConversation) || signal.aborted || !st.engine) throw err
+    // Claude Code clears conversations it hasn't used for a while, and a restored backup doesn't
+    // bring an engine's copies along. The work itself is in the folder's files.
+    st.engine = null
+    st.fork = false
+    aside = `${NAMES[runner]} no longer had its copy of this conversation, so it was given the recent part again.`
+    await attempt()
+  } finally {
+    s.entries.splice(0, s.entries.length, ...s.entries.filter((e) => !(e.kind === 'assistant' && !e.text)))
+  }
+  return gone
+}

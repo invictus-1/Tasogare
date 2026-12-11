@@ -50,7 +50,7 @@ import { runActShots } from './actShots'
 import { searchAll } from './search'
 import * as code from './code/agent'
 import { addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
-import { storyStatus } from './code/story'
+import { storyStatus } from './code/engine'
 import { ruleText } from './code/storyFolder'
 import { checkOpenCode, goBackOpenCode, installOpenCode, openCodeState } from './code/openCodeSetup'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
@@ -429,6 +429,7 @@ function registerIpc(): void {
     installOpenCode: () => installOpenCode(),
     goBackOpenCode: () => goBackOpenCode(),
     setStoryOptions: (_e, id: string, patch: Parameters<typeof code.setStoryOptions>[1]) => code.setStoryOptions(id, patch),
+    setCodeAgent: (_e, id: string, patch: Parameters<typeof code.setAgent>[1]) => code.setAgent(id, patch),
     agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),
     storyRuleText: (_e, id: string, file: string) => ruleText(code.openSession(id).folder, file),
     getPrices: () => db.kvGet<CustomPrice[]>('prices') ?? [],
