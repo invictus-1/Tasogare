@@ -40,6 +40,8 @@ export interface StdioOptions {
   args: string[]
   cwd: string
   env: Record<string, string>
+  /** The environment to add those to, when it isn't to be all of this PC's. */
+  base?: NodeJS.ProcessEnv
 }
 export interface HttpOptions {
   kind: 'http'
@@ -125,7 +127,7 @@ export class McpClient {
   private start(o: StdioOptions): void {
     // The program gets your environment (so it finds node, python and the like), minus
     // Tasogare's own switches, plus what you set for it.
-    const env: Record<string, string | undefined> = { ...process.env }
+    const env: Record<string, string | undefined> = { ...(o.base ?? process.env) }
     for (const k of ['TWILIGHT_E2E', 'TWILIGHT_SELFTEST', 'TWILIGHT_SHOWCASE', 'ELECTRON_RUN_AS_NODE']) delete env[k]
     // cmd.exe looks for "npx" in the working folder before anywhere else, unless it's told not to.
     env.NoDefaultCurrentDirectoryInExePath = '1'

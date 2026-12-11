@@ -2121,6 +2121,8 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
   .code-view .chat-head .code-modes { margin-left: 0; }
   .code-view .chat-head .code-modes button { padding: 0 6px; }
   .code-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
+}
+@container story (max-width: 980px) {
   .code-view .tw-composer-bar { flex-wrap: wrap; }
   .code-view .tw-composer-bar .code-usage { order: -1; flex: 1 0 100%; }
   .code-view .tw-composer-bar .code-usage:empty { display: none; }
@@ -2160,6 +2162,21 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-account-how { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding-left: var(--space-6); }
 .story-account-how .field-note { flex-basis: 100%; }
 .story-account-how code { flex: 1 1 300px; min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--night); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.code-extras-list { display: flex; flex-direction: column; gap: var(--space-3); max-height: min(40vh, 440px); overflow-y: auto; padding-right: var(--space-2); }
+.code-extras-list:empty { display: none; }
+.code-extras h3 { margin: 0 0 var(--space-1); font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.code-extras ul { gap: var(--space-1); }
+.code-extra-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-extra-about { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-extra-state { flex: none; font-size: 12px; color: var(--ink-muted); }
+.code-extra-on { color: var(--success); }
+.code-extra-changed { color: var(--warning); }
+.code-extra-detail { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-1) 0 var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm); background: var(--night); }
+.code-extra-detail figure { margin: 0; }
+.code-extra-detail figcaption { font-size: 12px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.code-extra-detail pre { max-height: 220px; overflow: auto; margin: var(--space-1) 0 0; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.code-extra-yes { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.code-extra-yes button { flex: none; }
 .story-account-add { display: flex; gap: var(--space-2); }
 .story-account-add input { flex: 0 1 260px; }
 .story-paid-plan { border-color: var(--success); }

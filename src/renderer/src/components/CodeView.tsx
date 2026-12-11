@@ -6,6 +6,7 @@ import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
+import { ExtrasPanel } from './ExtrasPanel'
 import { StoryView } from './StoryView'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
@@ -137,9 +138,11 @@ export function PendingCard({ p }: { p: CodePending }) {
           ? 'Let the agent read this file?'
           : p.kind === 'page'
             ? 'Let the agent open this page?'
-            : p.kind === 'write'
-              ? 'Create this file?'
-              : 'Make this change?'
+            : p.kind === 'tool'
+              ? 'Let the agent use this tool?'
+              : p.kind === 'write'
+                ? 'Create this file?'
+                : 'Make this change?'
   const careful = p.kind === 'command' ? "Read it before you approve; Tasogare can't undo what a command does." : p.kind === 'read' ? 'Say no unless the work needs it.' : 'Read it before you approve.'
   return (
     <div className={`code-pending ${p.risk ? 'code-risky' : ''}`} role="dialog" aria-label={what}>
@@ -155,6 +158,7 @@ export function PendingCard({ p }: { p: CodePending }) {
       )}
       {p.note && <p className="field-note">{p.note}</p>}
       {p.kind === 'page' && <p className="field-note">Its address is sent to that website, and can carry words from your project with it. Say no if it holds more than you'd expect.</p>}
+      {p.kind === 'tool' && !p.risk && <p className="field-note">It belongs to an MCP server you turned on for this folder. Tasogare can't see or undo what it does.</p>}
       {p.kind === 'command' && !p.risk && !p.note && (
         <p className="field-note">Commands run in the project folder but can reach outside it, and only file edits can be undone. They are not given environment values that look like keys or passwords.</p>
       )}
@@ -171,6 +175,11 @@ export function PendingCard({ p }: { p: CodePending }) {
         {p.kind === 'command' && !p.risk && !p.note && (
           <button className="tw-btn tw-btn-sm" title="Run it, and don't ask again for this exact command in this session. It runs whatever the project's files say at the time." onClick={() => void respond({ approve: true, always: true })}>
             Always allow this command
+          </button>
+        )}
+        {p.kind === 'tool' && !p.risk && (
+          <button className="tw-btn tw-btn-sm" title="Use it, and don't ask again for this tool in this folder" onClick={() => void respond({ approve: true, always: true })}>
+            Always allow this tool
           </button>
         )}
         <input className="code-decline-note" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
@@ -207,6 +216,8 @@ function CodingView() {
   const accounts = useCode((s) => s.accounts)
   const [choosing, setChoosing] = useState(false)
   const [panel, setPanel] = useState(false)
+  const [extrasOpen, setExtrasOpen] = useState(false)
+  const extras = useCode((s) => s.extras)
   const [change, setChange] = useState<{ id: string; label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setAgent']>[0]; why?: string } | null>(null)
   useEffect(() => void useCode.getState().init(), [])
   const engine = current?.engine ?? null
@@ -220,6 +231,14 @@ function CodingView() {
     // Asked again each time you come back, as a key may have been added in Settings; it costs nothing.
     void useCode.getState().checkEngine()
   }, [id, !engine, engine?.account])
+  // Looked at again after each message, as one that has changed since is off.
+  useEffect(() => {
+    useCode.setState({ extras: null })
+    setExtrasOpen(false)
+  }, [id])
+  useEffect(() => {
+    if (engine && !current?.running) void useCode.getState().loadExtras()
+  }, [id, !engine, current?.running])
   // A message stopped before it was sent comes back to the box, unless you've begun another.
   const unsent = current?.running ? null : engine?.unsent
   useEffect(() => {
@@ -259,6 +278,7 @@ function CodingView() {
   const openModel = byOpenCode ? openModelOf(engine, models, claudeModels) : null
   const efforts = (byOpenCode ? openModel?.efforts : claudeModel?.efforts) ?? []
   const plan = !!engine && usesPlan(engine)
+  const extrasOnCount = extras?.filter((x) => x.state === 'on' && (!x.only || x.only === engine?.runner)).length ?? 0
   const signedIn = engine && status?.account === engine.account ? status : null
   const asking = change?.id === id ? change : null
   // Another model, account or payer starts with an empty cache, so a session under way asks first.
@@ -467,6 +487,7 @@ function CodingView() {
             onUse={() => chooseAgent('opencode')}
           />
         )}
+        {extrasOpen && engine && !current.running && <ExtrasPanel key={id} session={id} engine={engine} onClose={() => setExtrasOpen(false)} />}
         {choosing && plan && !current.running && (
           <Accounts
             inUse={engine!.account}
@@ -525,6 +546,11 @@ function CodingView() {
             {byOpenCode && (
               <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
                 {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
+              </button>
+            )}
+            {engine && (
+              <button className="code-chip" disabled={current.running} aria-expanded={extrasOpen} title="Skills, helpers, MCP servers and more for this folder, each off until you turn it on" onClick={() => setExtrasOpen(!extrasOpen)}>
+                {['Extras', extrasOnCount > 0 && `${extrasOnCount} on`, extras?.some((x) => x.state === 'changed') && 'one changed'].filter(Boolean).join(' · ')}
               </button>
             )}
             <span className="field-note code-usage">

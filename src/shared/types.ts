@@ -3,6 +3,7 @@
 import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
+import type { ExtraDetail, ExtraView } from './extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
@@ -826,6 +827,11 @@ export interface TwilightApi {
   /** Goes back to just before one of your messages (files put back, conversation cut); returns that message. */
   rewindCode(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string }>
   deleteCodeSession(id: string): Promise<void>
+  /** What a coding session on Claude Code or OpenCode can have besides its own tools, in its folder; off until you turn it on there. */
+  codeExtras(id: string): Promise<ExtraView[]>
+  showCodeExtra(id: string, extra: string): Promise<ExtraDetail>
+  /** Turns one on, as it was shown to you (`seen`), or off with null. */
+  setCodeExtra(id: string, extra: string, seen: string | null): Promise<ExtraView[]>
   /** The Claude Code on this PC: whether it can be used, how it is signed in, its models. Costs nothing to ask. */
   storyStatus(refresh?: boolean, account?: string): Promise<StoryEngineStatus>
   /** The Claude accounts to choose between; you sign in to each with Claude Code itself. */

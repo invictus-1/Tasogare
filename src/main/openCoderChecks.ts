@@ -182,7 +182,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
         const asked = model.asked[0]
         check(
           `${what}: the model gets the tools the checks know, by its own name, and edits in a way that can be shown first`,
-          namesOf(asked).sort().join() === 'edit,glob,grep,read,shell,tasogare_ask_user,tasogare_delete_file,tasogare_update_tasks,webfetch,write' && model.asked.every((a) => a.body.model === name),
+          namesOf(asked).sort().join() === 'edit,glob,grep,read,shell,tasogare_ask_user,tasogare_delete_file,tasogare_send_helper,tasogare_update_tasks,webfetch,write' && model.asked.every((a) => a.body.model === name),
           { names: namesOf(asked), model: asked.body.model }
         )
         const system = systemOf(asked)
@@ -383,7 +383,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
         const ran = tools(first).at(-1)
         check(`${what}: then it is made, and a command runs once you've said yes`, first.error === null && (await readFile(join(folder, 'lamp.txt'), 'utf8')) === 'lamp = on\noil = full\n' && command?.kind === 'command' && ran?.status === 'done' && !!ran.output?.toLowerCase().includes(folder.toLowerCase()) && /oil = full/.test(ran.output), { error: first.error, command, tools: tools(first) })
         const sent = JSON.parse(other.asked[0] ?? '{}') as { tools?: { name: string }[]; system?: unknown }
-        check(`${what}: it has the checked tools and the rules, and no others`, (sent.tools ?? []).length > 6 && sent.tools!.every((t) => /^mcp__\w+__(tasogare_)?(read|edit|write|glob|grep|shell|webfetch|ask_user|update_tasks|delete_file)$/.test(t.name)) && other.asked[0].includes('Tasogare checks every call') && other.asked[0].includes('NOTES-MARK'), sent.tools?.map((t) => t.name))
+        check(`${what}: it has the checked tools and the rules, and no others`, (sent.tools ?? []).length > 6 && sent.tools!.every((t) => /^mcp__\w+__(tasogare_)?(read|edit|write|glob|grep|shell|webfetch|ask_user|update_tasks|delete_file|send_helper)$/.test(t.name)) && other.asked[0].includes('Tasogare checks every call') && other.asked[0].includes('NOTES-MARK'), sent.tools?.map((t) => t.name))
         const out = await run('Look around.', mcp([['read', { path: join(outDir, 'outside.txt') }], ['read', { path: '.env' }], ['grep', { pattern: 'TOKEN' }], ['write', { path: join(outDir, 'made.txt'), content: 'x' }], ['read', { path: 'sub/a.txt' }]]))
         const all = other.asked.join('\n')
         check(`${what}: nothing outside the folder or in a key file is reached, and nothing the project brought along was run or obeyed`, out.v.error === null && out.asked.length === 1 && !!out.asked[0].risk && !/OUTSIDE-MARK|NESTED-MARK/.test(all) && !all.includes(SECRET) && !existsSync(join(outDir, 'made.txt')) && !existsSync(join(folder, 'owned.txt')), { error: out.v.error, asked: out.asked, tools: tools(out.v).slice(-5) })

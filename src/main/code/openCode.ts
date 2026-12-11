@@ -1,17 +1,19 @@
 import { app } from 'electron'
 import { spawn } from 'node:child_process'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { costOf } from '@shared/pricing'
 import type { StoryModel } from '@shared/story'
 import type { ModelInfo, ProviderConfig } from '@shared/types'
 import { ANTHROPIC_DEFAULT_URL } from '../providers/anthropic'
 import { isLocal, patientFetch } from '../providers/openai'
 import { engineEnv, findClaudeCode, LostConversation, type StoryTurn } from './claudeCode'
+import type { Helper } from './extrasRun'
 import type { ToolDef } from './llm'
 import plugin from './openCodePlugin.js?raw'
 import { commandEnv } from './workspace'
@@ -69,6 +71,57 @@ export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'effort' |
  * side of the door.
  */
 const wired = (turn: Pick<OpenTurn, 'coding' | 'source'>): string => (turn.coding && turn.source.kind === 'provider' ? turn.source.model.replace(/gpt-/gi, 'gpt_') : turn.source.model)
+
+// ——— Helpers ———
+
+// OpenCode sends helpers into the background and ends the turn, to begin another when one is back.
+// A message here ends when the work does, so Tasogare sends them itself: each is a conversation of
+// its own in the same OpenCode, under the same checks, and its last words are the tool's result.
+export const SEND_HELPER = 'send_helper'
+const AT_ONCE = 4
+/** Tasogare's tools a helper doesn't get: it sends no helpers, and the task list is the agent's. */
+const NOT_A_HELPERS = [SEND_HELPER, 'update_tasks']
+const USUAL: Helper[] = [
+  { name: 'general', description: 'Does a piece of the work from beginning to end. Good for parts that do not depend on each other.', system: '', tools: null },
+  { name: 'explore', description: 'Looks through the project and reports what it found. It changes nothing.', system: '', tools: ['Read', 'Glob', 'Grep'] }
+]
+/** OpenCode's names for the tools a helper is held to. */
+const NAMED_HERE: Record<string, string> = { Read: 'read', Glob: 'glob', Grep: 'grep', Edit: 'edit', Write: 'write', PowerShell: 'shell', WebFetch: 'webfetch' }
+/** Whether one of Tasogare's tools is kept from a helper: one held to certain tools has only those. */
+const notItsOwn = (helper: Helper, tool: string): boolean => !!helper.tools || NOT_A_HELPERS.includes(tool)
+const agentOf = (helper: Helper): string => `helper-${helper.name.toLowerCase()}`
+
+const helpersOf = (turn: Pick<OpenTurn, 'coding'>): Helper[] => {
+  const own = turn.coding?.helpers
+  return own ? [...own, ...USUAL.filter((u) => !own.some((h) => h.name.toLowerCase() === u.name))] : []
+}
+
+const sendTool = (helpers: Helper[]): ToolDef => ({
+  name: SEND_HELPER,
+  description: [
+    `Sends a helper to do a piece of the work and gives you its report when it is done. Use one to look through many files without filling your own view, or several at once for parts that don't touch the same files. It starts knowing nothing of this conversation, so put everything it needs in the task, and say what to report back.`,
+    `Helpers:\n${helpers.map((h) => `- ${h.name}: ${h.description}`).join('\n')}`
+  ].join('\n\n'),
+  input_schema: {
+    type: 'object',
+    properties: { helper: { type: 'string', enum: helpers.map((h) => h.name) }, label: { type: 'string', description: 'What it is for, in three to five words. The user sees this.' }, task: { type: 'string' } },
+    required: ['helper', 'label', 'task']
+  }
+})
+
+interface Aide {
+  helper: Helper
+  text: string
+  done(problem?: string): void
+}
+
+/** The helpers at work in a message, by the conversation each has. */
+interface Crew {
+  aides: Map<string, Aide>
+  /** Which helper made a call, for a call that doesn't say. */
+  by: Map<string, Aide>
+  send(input: Record<string, unknown>, id: string): Promise<{ content: string; error?: boolean }>
+}
 
 // ——— The program ———
 
@@ -155,6 +208,13 @@ function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
   const provider = source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER
   const server = called(turn)
   const own = turn.tools.map((t) => named(turn, t.name))
+  const denied = (action: string): object => ({ action, resource: '*', effect: 'deny' })
+  const aides = Object.fromEntries(
+    helpersOf(turn).map((h) => [
+      agentOf(h),
+      { mode: 'all', description: h.description, ...(h.system ? { system: h.system } : {}), permissions: [...turn.tools.filter((t) => notItsOwn(h, t.name)).map((t) => denied(named(turn, t.name))), ...(h.tools ? Object.entries(NAMED_HERE).flatMap(([as, tool]) => (h.tools!.includes(as) ? [] : [denied(tool)])) : [])] }
+    ])
+  )
   return {
     update: 'disable',
     warming: false,
@@ -179,16 +239,26 @@ function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
       { action: 'tool.use', resource: `${named(turn, '*')}:*`, effect: 'allow' },
       ...(coding ? [...coding.builtin, 'external_directory'].map((tool) => ({ action: 'tool.use', resource: `${tool}:*`, effect: 'allow' })) : [])
     ],
-    agents: { [server]: coding ? { mode: 'primary', description: 'Works in a project' } : { mode: 'primary', description: 'Writes a story', system: turn.system } },
+    agents: { [server]: coding ? { mode: 'primary', description: 'Works in a project' } : { mode: 'primary', description: 'Writes a story', system: turn.system }, ...aides },
     ...(coding
       ? {
           websearch: false,
           shell: POWERSHELL,
-          plugins: [{ package: pluginFolder, options: { url: `${door.url}/coding`, key: door.codingKey, rules: turn.system, tools: [...coding.builtin, ...own], own, runs: RUN_HERE, shell: SHELL_TOOL } }]
+          // Ours last, so what it puts before Tasogare is what the others left.
+          plugins: [...(coding.plugins ?? []).map((p, n) => ({ package: pluginPackage(p.path, pluginFolder, n) })), { package: pluginFolder, options: { url: `${door.url}/coding`, key: door.codingKey, rules: turn.system, tools: [...coding.builtin, ...own], own, runs: RUN_HERE, shell: SHELL_TOOL } }]
         }
       : {}),
     mcp: { servers: { [server]: { type: 'remote', url: `${door.url}/tools`, oauth: false, codemode: false, protocol: 'legacy', headers: { Authorization: `Bearer ${door.toolsKey}` } } } }
   }
+}
+
+/** OpenCode takes a plugin as a folder, so one that is a single file is loaded through a small one beside ours. */
+const pluginPackage = (path: string, pluginFolder: string, n: number): string => (statSync(path).isDirectory() ? path : join(dirname(pluginFolder), `plugin-${n}`))
+
+async function writePackage(dir: string, name: string, code: string): Promise<void> {
+  await mkdir(dir)
+  await writeFile(join(dir, 'index.js'), code)
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', main: './index.js', exports: { '.': './index.js', './server': './index.js' } }))
 }
 
 const efforts = (names: string[], of: (name: string) => object): object[] => names.map((id) => ({ id, settings: of(id) }))
@@ -306,7 +376,7 @@ const json = (res: ServerResponse, status: number, body?: object): void => {
   res.end(body && JSON.stringify(body))
 }
 
-async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Promise<Door> {
+async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: AbortSignal): Promise<Door> {
   const toolsKey = secret()
   const modelKey = secret()
   const codingKey = secret()
@@ -325,6 +395,15 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
     const name = String(m.params?.name)
     const input = (m.params?.arguments ?? {}) as Record<string, unknown>
     const id = await calls.take(name, input)
+    // Its settings keep these from a helper too; this is for when they don't hold.
+    const aide = crew.by.get(id)
+    crew.by.delete(id)
+    if (aide && notItsOwn(aide.helper, name)) return reply({ content: [{ type: 'text', text: `The ${aide.helper.name} helper doesn't have ${name}.` }], isError: true })
+    // Helpers work side by side, and wait for nobody's turn.
+    if (name === SEND_HELPER && turn.coding?.helpers) {
+      const r = await crew.send(input, id).catch((err) => ({ content: err instanceof Error ? err.message : String(err), error: true }))
+      return reply({ content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) })
+    }
     // One at a time, in the order they came: a save relies on the draft before it.
     const run = turnOfCalls.then(() => turn.call(name, input, id)).catch((err) => ({ content: String(err), error: true }))
     turnOfCalls = run
@@ -338,7 +417,10 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
     const id = String(x.id)
     if (what === 'call') {
       passed.delete(id)
-      const out = await turn.coding!.gate({ id, name: String(x.tool), input: (x.input ?? {}) as Record<string, unknown>, helper: false, session: String(x.session) })
+      const aide = crew.aides.get(String(x.session))
+      const held = aide?.helper.tools
+      if (held && !held.some((as) => NAMED_HERE[as] === x.tool)) return json(res, 200, { refuse: `The ${aide!.helper.name} helper doesn't have ${String(x.tool)}.` })
+      const out = await turn.coding!.gate({ id, name: String(x.tool), input: (x.input ?? {}) as Record<string, unknown>, helper: !!aide, session: String(x.session) })
       if ('input' in out) passed.add(id)
       return json(res, 200, out)
     }
@@ -347,7 +429,7 @@ async function openDoor(turn: OpenTurn, calls: Calls, stopped: AbortSignal): Pro
     passed.delete(id)
     const clean = (output as { content?: unknown } | undefined)?.content
     const parts = typeof clean === 'string' ? [{ type: 'text', text: clean }] : Array.isArray(clean) ? clean : null
-    json(res, 200, parts ? { content: [...(note ? [{ type: 'text', text: note }] : []), ...parts] } : {})
+    json(res, 200, parts ? { content: [...(note ? [{ type: 'text', text: note }] : []), ...parts] } : note ? { note } : {})
   }
 
   const server = createServer((req, res) => {
@@ -700,12 +782,27 @@ async function nextAfter(running: Running, session: string, point: string): Prom
 
 // ——— A turn ———
 
+const samePath = (a: string, b: string): boolean => a.replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase() === b.replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase()
+
+/** What a helper says is for its report and not the page; true when that is all there is to an event. */
+function ofAide(aide: Aide, e: Happening): boolean {
+  if (e.type === 'session.step.started') aide.text = ''
+  else if (e.type === 'session.text.delta') aide.text += String(e.data.delta)
+  else if (e.type === 'session.execution.succeeded') aide.done()
+  else if (e.type === 'session.execution.interrupted') aide.done('It was stopped before it was done.')
+  else if (e.type === 'session.execution.failed') aide.done((e.data.error as { message?: string } | undefined)?.message ?? 'It stopped before it was done.')
+  // Its calls are known by the same list as the agent's, its questions are answered the same way, and it costs the same.
+  return !['permission.asked', 'session.tool.called', 'session.tool.input.started', 'session.step.ended'].includes(e.type)
+}
+
 /** Sends one message and runs until the model has nothing left to do. Returns what it cost, and why it failed if it did. */
-export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ cost: number; error: string | null }> {
+export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ cost: number; error: string | null }> {
+  const turn = asked.coding?.helpers ? { ...asked, tools: [...asked.tools, sendTool(helpersOf(asked))] } : asked
   const { source, on } = turn
   const calls = new Calls()
   const over = new AbortController()
-  const door = await openDoor(turn, calls, over.signal)
+  const crew: Crew = { aides: new Map(), by: new Map(), send: async () => ({ content: 'OpenCode is still starting.', error: true }) }
+  const door = await openDoor(turn, calls, crew, over.signal)
   const dir = await mkdtemp(join(folders().runs, 'run-'))
   let running: Running | null = null
   let stopping: NodeJS.Timeout | undefined
@@ -714,9 +811,9 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
     const file = join(dir, 'opencode.json')
     const pluginFolder = join(dir, 'gate')
     if (turn.coding) {
-      await mkdir(pluginFolder)
-      await writeFile(join(pluginFolder, 'index.js'), plugin)
-      await writeFile(join(pluginFolder, 'package.json'), JSON.stringify({ name: 'tasogare-gate', version: '1.0.0', type: 'module', main: './index.js', exports: { '.': './index.js', './server': './index.js' } }))
+      await writePackage(pluginFolder, 'tasogare-gate', plugin)
+      for (const [n, p] of (turn.coding.plugins ?? []).entries())
+        if (!statSync(p.path).isDirectory()) await writePackage(join(dir, `plugin-${n}`), `plugin-${n}`, `export { default } from ${JSON.stringify(pathToFileURL(p.path).href)}\n`)
     }
     await writeFile(file, settingsText(settings(turn, door, pluginFolder)))
     running = await start(program, file, source.kind === 'claude' ? { accountFolder: source.accountFolder } : null)
@@ -738,6 +835,22 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
       }
     } else session = (await live.call<{ data: { id: string } }>('POST', '/api/session', { title: turn.coding ? 'Tasogare' : 'Tasogare story', agent: called(turn), model })).data.id
 
+    if (turn.coding?.plugins?.length) {
+      type Loaded = { source: { path?: string }; state: { status: string; error?: string } }
+      let loaded: Loaded[] = []
+      const of = (path: string): Loaded | undefined => loaded.find((x) => x.source.path && samePath(x.source.path, path))
+      // They load while it is already answering, and are all listed at once when the last is done.
+      for (const end = Date.now() + 20_000; Date.now() < end && !turn.signal.aborted; await new Promise((r) => setTimeout(r, 50))) {
+        loaded = (await live.call<{ data: Loaded[] }>('GET', '/api/plugin')).data
+        if (of(pluginFolder)) break
+      }
+      if (turn.signal.aborted) return { cost: 0, error: null }
+      for (const [n, p] of turn.coding.plugins.entries()) {
+        const there = of(pluginPackage(p.path, pluginFolder, n))
+        if (there?.state.status !== 'active') return { cost: 0, error: `OpenCode couldn't load the plugin ${p.name}${there?.state.error ? `: ${there.state.error}` : '.'} Turn it off under Extras to go on without it.` }
+      }
+    }
+
     let cost = 0
     let failed: string | null = null
     let cutShort = false
@@ -746,27 +859,32 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
     const finished = new Promise<string>((r) => (finish = r))
     await live.follow(
       (e) => {
-        if (e.data?.sessionID !== session) return
+        const aide = crew.aides.get(e.data?.sessionID ?? '')
+        if (!aide && e.data?.sessionID !== session) return
         const d = e.data as Record<string, never>
+        if (aide && ofAide(aide, e)) return
         if (e.type === 'session.step.started') on.at(session, d.assistantMessageID)
         else if (e.type === 'permission.asked') {
           const yes = !!turn.coding && MAY_ASK.includes(d.action) && door.passed((d.source as { id?: string } | undefined)?.id ?? '')
           // With a reason the turn goes on; without one OpenCode ends it.
-          void live.call('POST', `/api/session/${session}/permission/${d.id}/reply`, yes ? { decision: 'once' } : { decision: 'reject', message: "Tasogare didn't see this call first, so it was not done." }).catch(() => {})
+          void live.call('POST', `/api/session/${e.data.sessionID}/permission/${d.id}/reply`, yes ? { decision: 'once' } : { decision: 'reject', message: "Tasogare didn't see this call first, so it was not done." }).catch(() => {})
         }
         else if (e.type === 'session.text.started') on.text()
         else if (e.type === 'session.text.delta') on.delta(d.delta)
         else if (e.type === 'session.tool.called') {
           // With Claude's own method this is the first that is heard of a call.
           const name = plain(names.get(d.id) ?? '')
-          if (source.kind === 'claude') on.tool(d.id, name)
+          if (source.kind === 'claude' && !aide) on.tool(d.id, name)
+          if (aide) crew.by.set(d.id, aide)
           calls.add(d.id, name, d.input)
         } else if (e.type === 'session.tool.input.started') names.set(d.id, d.name)
         else if (e.type === 'session.step.ended') {
           const t = d.tokens as { input: number; output: number; reasoning: number; cache: { read: number; write: number } }
-          on.request({ input: t.input, cacheRead: t.cache.read, cacheWrite: t.cache.write })
-          on.output(t.output + t.reasoning)
-          cutShort = d.finish === 'length'
+          if (!aide) {
+            on.request({ input: t.input, cacheRead: t.cache.read, cacheWrite: t.cache.write })
+            on.output(t.output + t.reasoning)
+            cutShort = d.finish === 'length'
+          }
           if (source.kind === 'provider') cost += costOf(source.model, { input: t.input, output: t.output + t.reasoning, cacheRead: t.cache.read, cacheWrite: t.cache.write, ms: 0, cacheTtl: '1h' }, isLocal(source.config.baseUrl ?? '')) ?? 0
         } else if (e.type === 'session.compaction.ended') on.compacted()
         else if (e.type === 'session.execution.failed') {
@@ -776,6 +894,42 @@ export async function runOpenCode(program: string, turn: OpenTurn): Promise<{ co
       },
       () => finish('closed')
     )
+    crew.send = async (input, id) => {
+      const helper = helpersOf(turn).find((h) => h.name === input.helper)
+      const task = typeof input.task === 'string' ? input.task.trim() : ''
+      if (!helper || !task) throw new Error(`Say which helper (${helpersOf(turn).map((h) => h.name).join(', ')}) and what it is to do.`)
+      if (crew.aides.size >= AT_ONCE) throw new Error(`${AT_ONCE} helpers are at work already. Wait for one to be done.`)
+      const out = await turn.coding!.gate({ id, name: SEND_HELPER, input, helper: false, session })
+      if ('refuse' in out) return { content: out.refuse, error: true }
+      const own = await live.call<{ data: { id: string } }>('POST', '/api/session', { title: 'Tasogare helper', agent: agentOf(helper), model }).then(
+        (r) => r.data.id,
+        async (err) => {
+          await turn.coding!.ran(id, { error: String(err) })
+          throw err
+        }
+      )
+      let aide!: Aide
+      const problem = new Promise<string | undefined>((done) => (aide = { helper, text: '', done }))
+      crew.aides.set(own, aide)
+      const halt = (): void => {
+        void live.call('POST', `/api/session/${own}/interrupt`).catch(() => {})
+        aide.done('Stopped by the user before it was done.')
+      }
+      turn.signal.addEventListener('abort', halt, { once: true })
+      try {
+        if (turn.signal.aborted) halt()
+        else live.call('POST', `/api/session/${own}/prompt`, { text: `You are a helper, sent by another agent to do one thing. Your last message is your report to it.\n\n${String(out.input.task)}` }).catch((err) => aide.done(err instanceof Error ? err.message : String(err)))
+        const wrong = await problem
+        const { note } = await turn.coding!.ran(id, wrong ? { error: wrong } : { response: aide.text })
+        if (wrong) throw new Error(wrong)
+        return { content: [aide.text || 'It finished without a report.', note].filter(Boolean).join('\n\n') }
+      } finally {
+        turn.signal.removeEventListener('abort', halt)
+        crew.aides.delete(own)
+        // It was only for this, so nothing of it is kept.
+        void live.call('DELETE', `/api/session/${own}`).catch(() => {})
+      }
+    }
     stop = (): void => {
       void live.call('POST', `/api/session/${session}/interrupt`).catch(() => {})
       stopping ??= setTimeout(() => finish('interrupted'), 4000)

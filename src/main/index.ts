@@ -52,6 +52,8 @@ import * as code from './code/agent'
 import { addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { storyStatus } from './code/engine'
 import { ruleText } from './code/storyFolder'
+import { extraMarks, keepKnownExtras, listExtras, setExtra, showExtra } from './code/extras'
+import { closeExtra, closeExtras } from './code/extrasRun'
 import { checkOpenCode, goBackOpenCode, installOpenCode, openCodeState } from './code/openCodeSetup'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
@@ -127,6 +129,7 @@ else
 function restart(): void {
   code.stopAll()
   mcp.closeAll()
+  closeExtras()
   local.stopEngine()
   app.relaunch()
   app.exit(0)
@@ -420,6 +423,13 @@ function registerIpc(): void {
     setCodeOptions: (_e, id: string, patch: { mode?: CodeMode; providerId?: string; modelId?: string; web?: boolean }) => code.setOptions(id, patch),
     rewindCode: (_e, id: string, entryIndex: number) => code.rewind(id, entryIndex),
     deleteCodeSession: (_e, id: string) => code.deleteSession(id),
+    codeExtras: (_e, id: string) => listExtras(code.openSession(id).folder),
+    showCodeExtra: (_e, id: string, extra: string) => showExtra(code.openSession(id).folder, extra),
+    setCodeExtra: (_e, id: string, extra: string, seen: string | null) => {
+      const { folder } = code.openSession(id)
+      if (seen === null) closeExtra(folder, extra)
+      return setExtra(folder, extra, seen)
+    },
     storyStatus: (_e, refresh?: boolean, account?: string) => storyStatus(refresh === true, account),
     storyAccounts: () => listAccounts(),
     addStoryAccount: (_e, name: string) => addAccount(name),
@@ -658,7 +668,7 @@ function registerIpc(): void {
     },
     restoreBackup: async (_e, path: string) => {
       if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')
-      await stageRestore(path, mcp.servers().map(mcp.how))
+      await stageRestore(path, [...mcp.servers().map(mcp.how), ...extraMarks(db.kvGet('code.extras'))])
       restart()
     },
     moveData: async (e) => {
@@ -733,6 +743,7 @@ app.whenReady().then(() => {
   if (restored) {
     db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now() })
     mcp.switchOffUnknown(known)
+    keepKnownExtras(known)
   }
   mark('databaseOpen')
   setCustomPrices(db.kvGet<CustomPrice[]>('prices') ?? [])
@@ -801,4 +812,5 @@ app.on('before-quit', (e) => {
 app.on('will-quit', () => {
   code.stopAll()
   mcp.closeAll()
+  closeExtras()
 })

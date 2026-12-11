@@ -434,7 +434,10 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
     st.fork = !!cp.engine
     if (s.story && !cp.engine) renewStory(s)
   }
-  if (s.coder) s.coder.seen = Math.min(s.coder.seen, cp.entries)
+  if (s.coder) {
+    s.coder.seen = Math.min(s.coder.seen, cp.entries)
+    delete s.coder.skills
+  }
   if (s.ownSeen !== undefined) s.ownSeen = Math.min(s.ownSeen, cp.entries)
   push(s)
   emit({ kind: 'list' })

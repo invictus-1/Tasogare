@@ -47,7 +47,7 @@ const mcp = async (method, params) => {
   return (await res.json()).result
 }
 const about = () => ["Today's date is " + randomUUID(), 'Here is some useful information about the environment you are running in:\n<env>\n  Working directory: C:\\Users\\someone\\PC-MARK\n</env>'].join('\n\n')
-let stop = null
+const stops = new Map()
 
 // ——— For a session that codes: the plugin, and tools as OpenCode has them ———
 const hooks = {}, hook = (name, f) => (hooks[name] ??= []).push(f)
@@ -63,8 +63,14 @@ const own = config.plugins ? Object.fromEntries([
 const waiting = new Map()
 // A tool the plugin has taken over asks for nothing.
 const leave = (s, id, action) => new Promise((done) => { const at = 'per_' + randomUUID(); waiting.set(at, done); tell('permission.asked', { id: at, sessionID: s.id, action, resources: ['x'], source: { type: 'tool', messageID: 'm', id } }) })
+const listed = []
 const loaded = (async () => {
   for (const p of mode.noPlugin ? [] : config.plugins ?? []) {
+    try { await load1(p); listed.push({ source: { type: 'local', path: p.package }, state: { status: 'active' } }) }
+    catch (e) { listed.push({ source: { type: 'local', path: p.package }, state: { status: 'failed', error: e.message.split('\n')[0] } }) }
+  }
+})()
+async function load1(p) {
     const main = path.join(p.package, JSON.parse(fs.readFileSync(path.join(p.package, 'package.json'), 'utf8')).main)
     const plugin = (await import(require('url').pathToFileURL(main).href)).default
     await plugin.setup({
@@ -73,8 +79,7 @@ const loaded = (async () => {
       session: { hook: async (name, f) => hook(name, f) },
       shell: { hook: async (name, f) => hook(name, f) }
     })
-  }
-})()
+}
 async function useOwn(s, m, c) {
   const e = { tool: c.name, id: c.id, sessionID: s.id, input: c.input }
   let after
@@ -95,8 +100,10 @@ async function step(s, provider) {
   const claude = provider.package.endsWith('anthropic')
   const { tools: list } = await mcp('tools/list', {})
   await loaded
-  const offered = [...Object.values(own ?? {}), ...list.map((t) => ({ ...t, name: server + '_' + t.name })), ...(mode.extraTool ? [{ name: 'shell', description: 'x', inputSchema: {} }] : [])]
-  const e = { system: [config.agents[server].system ?? 'You are an agent. OWN-PROMPT-MARK', about()].map((text) => ({ type: 'text', text })), messages: own ? [{ metadata: { instruction: true }, role: 'user', content: 'NEARBY-NOTES' }] : [], options: {}, tools: Object.fromEntries(offered.map((t) => [t.name, t])) }
+  const agent = config.agents[s.agent] ?? config.agents[server]
+  const barred = (agent.permissions ?? []).filter((p) => p.effect === 'deny').map((p) => p.action)
+  const offered = [...Object.values(own ?? {}), ...list.map((t) => ({ ...t, name: server + '_' + t.name })), ...(mode.extraTool ? [{ name: 'shell', description: 'x', inputSchema: {} }] : [])].filter((t) => !barred.includes(t.name))
+  const e = { system: [agent.system ?? 'You are an agent. OWN-PROMPT-MARK', about()].map((text) => ({ type: 'text', text })), messages: own ? [{ metadata: { instruction: true }, role: 'user', content: 'NEARBY-NOTES' }] : [], options: {}, tools: Object.fromEntries(offered.map((t) => [t.name, t])) }
   for (const f of hooks.context ?? []) await f(e)
   const kept = Object.values(e.tools), system = e.system.map((p) => p.text).join('\n\n')
   const body = { model: mode.otherModel ?? s.model.id, stream: true }
@@ -123,7 +130,7 @@ async function step(s, provider) {
   }
   let res
   for (let tries = 1; ; tries++) {
-    res = await fetch(at, { method: 'POST', headers: { 'content-type': 'application/json', ...key }, body: JSON.stringify(body), signal: stop.signal })
+    res = await fetch(at, { method: 'POST', headers: { 'content-type': 'application/json', ...key }, body: JSON.stringify(body), signal: stops.get(s.id).signal })
     if (res.ok) break
     const said = await res.text()
     if (res.status < 500 || tries > 9) throw new Error('Request failed: ' + said)
@@ -191,7 +198,8 @@ async function byClaude(s, text) {
   tell('session.step.ended', { sessionID: s.id, assistantMessageID: m.id, finish: 'stop', cost: 0, tokens: { input: 5, output: 5, reasoning: 0, cache: { read: 95, write: 0 } } })
 }
 async function run(s, text) {
-  stop = new AbortController()
+  const stop = new AbortController()
+  stops.set(s.id, stop)
   try {
     if (mode.die) process.exit(3)
     await loaded
@@ -213,14 +221,15 @@ const web = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x')
     const [, , what, id, act] = url.pathname.split('/')
     if (what === 'event') { res.writeHead(200, { 'content-type': 'text/event-stream' }); listeners.add(res); return res.write('data: ' + JSON.stringify({ type: 'server.connected', data: {} }) + '\n\n') }
-    if (!id) { const s = { id: 'ses_' + randomUUID(), model: body.model, messages: [] }; keep(s); return reply(200, { data: { id: s.id } }) }
+    if (what === 'plugin') return void loaded.then(() => reply(200, { data: listed }))
+    if (!id) { const s = { id: 'ses_' + randomUUID(), model: body.model, agent: body.agent, messages: [] }; keep(s); return reply(200, { data: { id: s.id } }) }
     const s = load(id)
     if (!s) return reply(404, { message: 'Session not found' })
     if (req.method === 'DELETE') { fs.unlinkSync(file(id)); return reply(204) }
     if (!act) return reply(200, { data: s })
     if (act === 'permission') { const at = url.pathname.split('/')[5]; waiting.get(at)?.(body); return reply(waiting.delete(at) ? 204 : 404) }
     if (act === 'model') { s.model = body.model; keep(s); return reply(204) }
-    if (act === 'interrupt') { stop?.abort(); return reply(200, { data: { interrupted: true } }) }
+    if (act === 'interrupt') { stops.get(id)?.abort(); return reply(200, { data: { interrupted: true } }) }
     if (act === 'fork') { const f = { ...s, id: 'ses_' + randomUUID(), messages: s.messages.slice(0, s.messages.findIndex((m) => m.id === body.before)) }; keep(f); return reply(200, { data: { id: f.id } }) }
     if (act === 'message') {
       // Two at a time, so going through pages is tried as well.

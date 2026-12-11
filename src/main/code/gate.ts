@@ -81,6 +81,24 @@ export async function commandGate(s: Stored, command: string, ask: Ask): Promise
   return null
 }
 
+/**
+ * A tool of an MCP server you turned on for this folder. What it does is the server's to say and
+ * can't be undone here, so each one asks until you let that tool through.
+ */
+export async function toolGate(s: Stored, call: { server: string; tool: string; input: Record<string, unknown>; readOnly: boolean; always: boolean; allow(): void }, ask: Ask): Promise<Refusal | null> {
+  if (!call.readOnly && s.mode === 'read') return { content: 'This session is read-only, and this tool may change something.', error: true }
+  if (!call.readOnly && s.mode === 'plan') return { content: PLAN_ONLY, error: true }
+  const given = JSON.stringify(call.input, null, 2)
+  if (stripHidden(given) !== given) throw new Error('That call holds invisible characters, so it could not be shown to the user as it is. It was not made. Send it again in plain characters.')
+  // With a key in the conversation, a server is a way out for it.
+  const risk = s.secretsRead?.length ? 'the agent has read a file that holds keys, and a server can send on whatever it is given' : undefined
+  if (call.always && !risk) return null
+  const r = await ask({ kind: 'tool', title: `Use ${call.tool}`, path: `${call.server}: ${call.tool}`, command: given === '{}' ? undefined : given, risk })
+  if (!r.approve) return { content: declined(r) }
+  if (r.always && !risk) call.allow()
+  return null
+}
+
 /** Moving a file to the Recycle Bin always asks, whatever the mode. */
 export async function deleteGate(s: Stored, path: string, ask: Ask): Promise<Refusal | null> {
   if (s.mode === 'read') return { content: 'This session is read-only.', error: true }

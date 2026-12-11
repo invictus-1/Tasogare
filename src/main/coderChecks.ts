@@ -43,7 +43,7 @@ export async function madeUpClaude(): Promise<{ at: string; asked: string[]; sto
     for (const m of body.messages ?? []) {
       const parts = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content
       if (m.role === 'user' && !parts.some((p) => p.type === 'tool_result')) {
-        const found = parts.map((p) => /CALLS (\[[\s\S]*\])$/.exec((p.text ?? '').trim())?.[1]).find(Boolean)
+        const found = parts.map((p) => /CALLS (\[[\s\S]*\])$/.exec((p.text ?? '').trim())?.[1]).filter(Boolean).at(-1)
         steps = found ? JSON.parse(found) : []
         done = 0
       } else if (m.role === 'assistant' && parts.some((p) => p.type === 'tool_use')) done++

@@ -181,7 +181,7 @@ function renameFirmly(from: string, to: string): void {
 }
 const LOCAL = 'restore-window-settings.json'
 
-/** `known`: the MCP servers set up here now, as mcp.how() writes them. */
+/** `known`: the MCP servers set up here now, as mcp.how() writes them, and the extras on in a folder, as extraMarks() does. */
 export async function stageRestore(backupPath: string, known: string[] = []): Promise<void> {
   if (!existsSync(join(backupPath, DB)) || !existsSync(join(backupPath, MANIFEST))) throw new Error("That folder isn't a Tasogare backup.")
   await createBackup('before-restore')

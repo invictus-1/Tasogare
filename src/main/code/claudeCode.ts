@@ -6,6 +6,7 @@ import { isAbsolute, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import type { HookJSONOutput, Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { billingProblem, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
+import type { Helper } from './extrasRun'
 import type { ToolDef } from './llm'
 import { TASKKILL } from '../winTools'
 import { commandEnv } from './workspace'
@@ -324,9 +325,13 @@ export interface EngineCall {
 export interface CodingTurn {
   folder: string
   builtin: string[]
+  /** Helpers you turned on for this folder, for the engine to send; none when it has no helpers at all. */
+  helpers?: Helper[]
+  /** OpenCode plugins you turned on for it. */
+  plugins?: { name: string; path: string }[]
   /** The call as it may run, or why it may not. */
   gate(call: EngineCall): Promise<{ input: Record<string, unknown> } | { refuse: string }>
-  /** It ran, or failed. An output that comes back takes the place of its result, with a note beside it. */
+  /** It ran, or failed. An output that comes back takes the place of its result; a note goes beside it. */
   ran(id: string, outcome: { response?: unknown; error?: string }): Promise<{ output?: unknown; note?: string }>
   /** Does a checked call here, for an engine that leaves it to Tasogare (OpenCode's commands and searches). */
   run?(id: string): Promise<{ content?: string; code?: number | null; seconds?: number; error?: string }>
@@ -351,6 +356,8 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
     tools: turn.builtin,
     systemPrompt: { type: 'preset', preset: 'claude_code', append: rules, snapshot: true },
     title: 'Tasogare',
+    // Each is told the session's rules too: it is given no others by Claude Code.
+    ...(turn.helpers?.length ? { agents: Object.fromEntries(turn.helpers.map((h) => [h.name, { description: h.description, prompt: `${h.system}\n\n${rules}`, ...(h.tools ? { tools: h.tools } : {}), ...(h.model ? { model: h.model } : {}) }])) } : {}),
     permissionMode: 'default',
     // It has checks of its own after ours (a file of its own settings, say) and asks about those
     // here: what you have already said yes to goes on, and nothing else does.
@@ -380,7 +387,7 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
             async (h) => {
               if (h.hook_event_name !== 'PostToolUse') return {}
               const { output, note } = await turn.ran(h.tool_use_id, { response: h.tool_response })
-              return output === undefined ? {} : { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: output, additionalContext: note } }
+              return output === undefined && !note ? {} : { hookSpecificOutput: { hookEventName: 'PostToolUse', ...(output === undefined ? {} : { updatedToolOutput: output }), ...(note ? { additionalContext: note } : {}) } }
             }
           ]
         }

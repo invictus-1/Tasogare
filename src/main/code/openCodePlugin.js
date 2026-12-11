@@ -40,7 +40,9 @@ export default {
       } catch {
         answer = { content: "It was done, but Tasogare couldn't look the result over, so it is left out. Check what it did." }
       }
-      if (done && answer.content) e.result = { output: e.result.output, metadata: e.result.metadata, content: answer.content }
+      const had = e.result?.content
+      const content = answer.content ?? (answer.note && [...(typeof had === 'string' ? [{ type: 'text', text: had }] : (had ?? [])), { type: 'text', text: answer.note }])
+      if (done && content) e.result = { output: e.result.output, metadata: e.result.metadata, content }
     })
 
     await ctx.tool.transform((editor) => {

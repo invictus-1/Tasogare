@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
+import type { ExtraDetail, ExtraView } from '@shared/extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from '@shared/story'
 import { useStore } from './store'
 
@@ -16,6 +17,12 @@ interface CodeState {
   accounts: StoryLogin[]
   /** Tasogare's copy of OpenCode; null until it has been asked about. */
   openCode: OpenCodeState | null
+  /** What the open session's folder has for an engine besides its own tools; null until it has been asked about. */
+  extras: ExtraView[] | null
+  loadExtras(): Promise<void>
+  showExtra(id: string): Promise<ExtraDetail | null>
+  /** Turns one on as it was shown (`seen`), or off with null. */
+  setExtra(id: string, seen: string | null): Promise<void>
   loadAccounts(): Promise<void>
   addAccount(name: string): Promise<StoryLogin | null>
   removeAccount(id: string): Promise<void>
@@ -62,6 +69,33 @@ export const useCode = create<CodeState>((set, get) => ({
   engine: null,
   accounts: [],
   openCode: null,
+  extras: null,
+
+  loadExtras: () =>
+    guard(async () => {
+      const id = get().current?.id
+      const extras = id ? await api.codeExtras(id) : null
+      if (get().current?.id === id) set({ extras })
+    }),
+
+  showExtra: async (extra) => {
+    let detail: ExtraDetail | null = null
+    await guard(async () => {
+      const id = get().current?.id
+      if (id) detail = await api.showCodeExtra(id, extra)
+    })
+    return detail
+  },
+
+  setExtra: async (extra, seen) => {
+    await guard(async () => {
+      const id = get().current?.id
+      const extras = id ? await api.setCodeExtra(id, extra, seen) : null
+      if (get().current?.id === id) set({ extras })
+    })
+    // One that changed while you looked is shown as it is now.
+    await get().loadExtras()
+  },
 
   loadOpenCode: (check) => guard(async () => set({ openCode: check ? await api.checkOpenCode(true) : await api.openCodeState() })),
   installOpenCode: () => guard(() => api.installOpenCode()),

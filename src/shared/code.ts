@@ -78,11 +78,11 @@ export type CodeEntry =
 /** What the agent is waiting for you to decide. */
 export interface CodePending {
   id: string
-  kind: 'edit' | 'write' | 'delete' | 'command' | 'question' | 'read' | 'page'
+  kind: 'edit' | 'write' | 'delete' | 'command' | 'question' | 'read' | 'page' | 'tool'
   title: string
   path?: string
   diff?: DiffLine[]
-  /** The command, or a page's address. */
+  /** The command, a page's address, or what a server's tool is given. */
   command?: string
   /** Why this deserves a second look (a command that can delete, an edit to a file tools run by themselves, a file that holds keys); "always allow" is off then. */
   risk?: string
@@ -206,8 +206,8 @@ export const SECRET_GLOBS: string[] = (() => {
 })()
 
 const AGENT_NOTES = /^(twilight|tasogare|agents|claude|claude\.local|gemini|copilot-instructions)\.md$|^\.(cursorrules|windsurfrules|clinerules)$|\.mdc$/
-const TOOL_FOLDERS = new Set(['.vscode', '.idea', '.husky', '.githooks', '.devcontainer', '.claude', '.cursor', '.windsurf', '.codex', '.gemini', '.circleci'])
-const TOOL_FILES = /^(\.mcp\.json|mcp\.json|\.envrc|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|bunfig\.toml|\.gitmodules|\.pre-commit-config\.ya?ml|lefthook\.ya?ml|\.gitlab-ci\.yml|profile\.ps1|.*_profile\.ps1|.*\.code-workspace)$/
+const TOOL_FOLDERS = new Set(['.vscode', '.idea', '.husky', '.githooks', '.devcontainer', '.claude', '.opencode', '.agents', '.cursor', '.windsurf', '.codex', '.gemini', '.circleci'])
+const TOOL_FILES = /^(\.mcp\.json|mcp\.json|opencode\.jsonc?|\.envrc|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|bunfig\.toml|\.gitmodules|\.pre-commit-config\.ya?ml|lefthook\.ya?ml|\.gitlab-ci\.yml|profile\.ps1|.*_profile\.ps1|.*\.code-workspace)$/
 const SHELL_ACTS_ON = new Set(['lnk', 'url', 'scf', 'library-ms', 'searchconnector-ms', 'pif', 'hta', 'vbs', 'vbe', 'wsf', 'wsh', 'jse', 'scr', 'cpl', 'msc', 'reg', 'inf'])
 
 /** The scripts in a package.json, as text to compare; null when it can't be read. */

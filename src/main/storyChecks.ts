@@ -14,6 +14,7 @@ import { storyWords } from './code/storyTools'
 import { kvGet } from './db'
 import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
+import { extrasChecks } from './extrasChecks'
 import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 
@@ -186,7 +187,7 @@ async function turn(m) {
       if (!(await say(batch))) return result({ subtype: 'error_during_execution', is_error: true })
       const did = await Promise.all(batch.map(async (b) => {
         if (!b.name.startsWith('mcp__')) return use(b.id, b.name, b.input)
-        const r = await mcp('tools/call', { name: b.name.split('__')[2], arguments: b.input, _meta: { 'claudecode/toolUseId': b.id } })
+        const r = await mcp('tools/call', { name: b.name.split('__').slice(2).join('__'), arguments: b.input, _meta: { 'claudecode/toolUseId': b.id } })
         return { text: r.content[0].text, error: r.isError }
       }))
       const content = batch.map((b, i) => ({ type: 'tool_result', tool_use_id: b.id, content: did[i].text, ...(did[i].error ? { is_error: true } : {}) }))
@@ -224,7 +225,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       // A recorded prompt is the one a conversation goes on with, as with the real one.
       if (!past) system = [].concat(m.request.systemPrompt ?? m.request.appendSystemPrompt ?? '').join('')
       hooks = m.request.hooks ?? {}
-      fs.appendFileSync(path.join(home, 'starts.jsonl'), JSON.stringify({ key: key ?? null, args: process.argv.slice(2) }) + '\n')
+      fs.appendFileSync(path.join(home, 'starts.jsonl'), JSON.stringify({ key: key ?? null, args: process.argv.slice(2), agents: m.request.agents }) + '\n')
       reply({ hook_on_failure_supported: !mode.lax, commands: [], agents: [], output_style: 'default', available_output_styles: [], models: MODELS, account: { ...(source ? { apiKeySource: source } : { subscriptionType: account ? account.plan : mode.plan === undefined ? 'Claude Test' : mode.plan, email: account ? account.email : mode.email ?? 'main@example.com' }), apiProvider: mode.provider ?? 'firstParty' } })
     } else {
       if (m.request.subtype === 'interrupt') { stopped = true; if (running && !mode.deaf) running.kill() }
@@ -744,6 +745,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— OpenCode for coding (openCoderChecks.ts) ———
     await openCoderChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— What a coding session can have besides (extrasChecks.ts) ———
+    await extrasChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

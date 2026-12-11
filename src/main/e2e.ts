@@ -80,6 +80,7 @@ import { sinceCompaction } from './providers/compactionBlocks'
 import { locatePassage } from '@shared/passage'
 import { clockTime, moonPhase, seasonFor, weatherFor, WEATHER_SPELL_MS } from '@shared/sky'
 import { modelKey, pickModelDefaults } from '@shared/modelDefaults'
+import { extrasChecks } from './extrasChecks'
 import { storyChecks } from './storyChecks'
 
 // Dev-only end-to-end check, run with TWILIGHT_E2E=<output folder> (and a throwaway profile, see
@@ -847,8 +848,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
   // Keep timers and frames running when the test window is behind others.
   win.webContents.setBackgroundThrottling(false)
   let usual: number[] | null = null
-  const story = (): Promise<void> =>
-    storyChecks({
+  const story = (checks = storyChecks): Promise<void> =>
+    checks({
       check,
       js: (source) => win.webContents.executeJavaScript(source),
       shot,
@@ -875,11 +876,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       chat.setDefaults({ providerId: 'mock', modelId: 'mock-a', systemPrompt: 'You are a test.' })
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
-      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it.
-      if (process.env.TWILIGHT_E2E_ONLY === 'story') {
+      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =extras its last part.
+      const only = process.env.TWILIGHT_E2E_ONLY
+      if (only === 'story' || only === 'extras') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
-        await story()
+        await story(only === 'extras' ? extrasChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }

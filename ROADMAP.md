@@ -281,7 +281,7 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [~] **OpenCode in Story mode** · Code — a second engine for any provider, the models on this PC, or a Claude plan by its own method, downloaded and checked by Tasogare
 - [~] **Claude Code for coding** · Code — the Claude Code on your PC in the Code tab, with its own tools and helpers, every edit and command through the same checks, Undo and modes
 - [~] **OpenCode for coding** · Code — the same for OpenCode, with any provider or a model on this PC
-- [ ] **Each engine's own extras** · Code — plugins, skills, helpers and MCP servers for Claude Code and OpenCode, turned on folder by folder once you've seen them
+- [~] **Each engine's own extras** · Code — skills, helpers, MCP servers, hooks and OpenCode's plugins, turned on folder by folder once you've seen them
 - [ ] **Branches and new versions in Story mode** · Code — change a message or a reply and keep both
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
 
