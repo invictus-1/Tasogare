@@ -30,11 +30,14 @@ md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
 // computer, which tells its owner what the name says and can hand over your sign-in. Its words stay.
 md.renderer.rules.image = (tokens, idx) => escapeHtml(tokens[idx].content)
 
-md.renderer.rules.fence = (tokens, idx) => {
+// A code block of this page's own carries a mark made fresh for each render, which text in the
+// message can't know. Only inside one are the code block's classes and its Copy and Collapse kept, so
+// raw HTML can't build a block whose Copy takes text you don't see.
+md.renderer.rules.fence = (tokens, idx, _options, env: { own?: string }) => {
   const token = tokens[idx]
   const lang = token.info.trim().split(/\s+/)[0] ?? ''
   return (
-    `<div class="tw-codeblock"><div class="tw-codeblock-head"><span>${escapeHtml(lang || 'text')}</span>` +
+    `<div class="tw-codeblock" data-own="${env.own ?? ''}"><div class="tw-codeblock-head"><span>${escapeHtml(lang || 'text')}</span>` +
     `<span class="tw-codeblock-tools"><button class="tw-codeblock-btn" data-collapse aria-label="Collapse">Collapse</button>` +
     `<button class="tw-codeblock-btn" data-copy>Copy</button></span></div>` +
     `<pre><code>${highlight(token.content, lang)}</code></pre></div>`
@@ -58,16 +61,17 @@ const RAW_HTML = /<[a-z/!?]/i
 /** The classes this page's own rendering uses; any other could borrow the app's styling (a full-window backdrop, say). */
 const OWN_CLASS = /^(tw-codeblock[\w-]*|hl-\w+|language-[\w-]+|footnote[\w-]*|contains-task-list|task-list-item[\w-]*)$/
 
-function clean(node: Element): void {
+function clean(node: Element, own: string, inOwn = false): void {
   for (const child of Array.from(node.children)) {
     const tag = child.tagName.toLowerCase()
     if (REMOVE.has(tag)) {
       child.remove()
       continue
     }
-    const allowed = ALLOWED[tag]
+    const mine = inOwn || (tag === 'div' && child.getAttribute('data-own') === own)
+    const allowed = tag === 'button' && !mine ? undefined : ALLOWED[tag]
     if (!allowed) {
-      clean(child)
+      clean(child, own, mine)
       child.replaceWith(...Array.from(child.childNodes)) // unknown tag: keep its contents
       continue
     }
@@ -75,11 +79,13 @@ function clean(node: Element): void {
       const name = attr.name.toLowerCase()
       let keep = allowed.includes(name)
       if (keep && name === 'class') {
-        const own = attr.value.split(/\s+/).filter((c) => OWN_CLASS.test(c))
-        if (own.length) child.setAttribute('class', own.join(' '))
-        keep = own.length > 0
+        const kept = attr.value.split(/\s+/).filter((c) => OWN_CLASS.test(c) && (mine || !c.startsWith('tw-codeblock')))
+        if (kept.length) child.setAttribute('class', kept.join(' '))
+        keep = kept.length > 0
       }
       if (keep && name === 'href') keep = /^(https?:|#)/i.test(attr.value.trim())
+      // Only footnotes' own ids, so a message can't take the id of something the app looks up.
+      if (keep && name === 'id') keep = /^fn(ref)?\d+(:\d+)?$/.test(attr.value)
       if (keep && name === 'style') keep = /^\s*text-align:\s*(left|right|center)\s*;?\s*$/i.test(attr.value)
       if (keep && tag === 'input' && name === 'type') keep = attr.value === 'checkbox'
       if (!keep) child.removeAttribute(attr.name)
@@ -87,20 +93,21 @@ function clean(node: Element): void {
     if (tag === 'input') child.setAttribute('disabled', '')
     // The same for a link written as HTML: its title is its address.
     if (tag === 'a' && /^https?:/i.test(child.getAttribute('href') ?? '')) child.setAttribute('title', child.getAttribute('href')!)
-    clean(child)
+    clean(child, own, mine)
   }
 }
 
-function sanitize(html: string): string {
+function sanitize(html: string, own: string): string {
   const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}`, 'text/html')
-  clean(doc.body)
+  clean(doc.body, own)
   return doc.body.innerHTML
 }
 
 /** Renders model or user markdown to safe HTML. Text without raw HTML skips the sanitizer's parse. */
 function render(text: string): string {
-  const html = md.render(text)
-  return RAW_HTML.test(text) ? sanitize(html) : html
+  const own = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
+  const html = md.render(text, { own })
+  return (RAW_HTML.test(text) ? sanitize(html, own) : html).replaceAll(` data-own="${own}"`, '')
 }
 
 const cache = new Map<string, string>()

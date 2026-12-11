@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import type { Stored } from './agent'
 import { accountFolder, MAIN } from './claudeAccounts'
 import type { CodingTurn, EngineCall } from './claudeCode'
 import { beginEngine, choicesOf, engineView, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
+import { extrasOn, type Hook } from './extras'
 import { readyExtras, type ReadyExtras } from './extrasRun'
 import { commandGate, editGate, secretGate, type Refusal } from './gate'
 import { runHooks, type HookOutcome } from './hooks'
@@ -303,7 +305,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         show(`Read ${url}`)
         if (!s.web) return { content: WEB_OFF, error: true }
         if (stripHidden(url) !== url || !/^https?:\/\/[^\s]+$/i.test(url) || !URL.canParse(url)) throw new Error("That isn't a web address that can be opened.")
-        if (localAddress(new URL(url))) throw new Error('That address is on this PC or its own network, and only pages on the web can be opened.')
+        if (localAddress(new URL(url)) || (await leadsHome(new URL(url).hostname))) throw new Error('That address is on this PC or its own network, and only pages on the web can be opened.')
         // An address can carry words out of the folder with it, so one you didn't write yourself is shown first.
         if (!s.entries.some((e) => e.kind === 'user' && e.text.split(/[\s<>"')\]]+/).includes(url))) {
           const r = await host.ask({ kind: 'page', title: 'Open a web page', command: url })
@@ -322,7 +324,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
     // A path without a drive is read from the project; a script wants to be told which file it is.
     const path = str(call.input.file_path)
     const input = path && !/^([a-z]:|[\\/])/i.test(path) ? { ...call.input, file_path: join(root, path) } : call.input
-    const outcome = await runHooks(extras.hooks, event, root, call.session, { tool: call.name, input, more }, signal)
+    const outcome = await runHooks(stillHooks(s.folder, s.coder?.runner ?? 'claude', extras.hooks), event, root, call.session, { tool: call.name, input, more }, signal)
     noteFailed(s, outcome)
     return outcome
   }
@@ -503,6 +505,35 @@ export interface CoderHost extends SessionHost {
   call(name: string, input: Record<string, unknown>, id: string): Promise<{ content: string; error?: boolean }>
 }
 
+/** Whether an address given as a number is on this PC or its network. */
+function homeNumber(address: string, family: number): boolean {
+  if (family === 4) return localAddress(new URL(`http://${address}/`))
+  const a = address.toLowerCase()
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a)
+  return a === '::1' || a === '::' || /^f[cd]|^fe[89ab]/.test(a) || (!!mapped && localAddress(new URL(`http://${mapped[1]}/`)))
+}
+
+/**
+ * Whether a name leads to this PC or its network, as some web names do (one made to, or a name
+ * whose owner points it at 127.0.0.1). A name that can't be looked up is left to the page's own
+ * failure. The page could still send it elsewhere once opened; this keeps the plain way out shut.
+ */
+async function leadsHome(host: string): Promise<boolean> {
+  const found = await Promise.race([lookup(host.replace(/^\[|\]$/g, ''), { all: true }).catch(() => []), new Promise<[]>((r) => setTimeout(() => r([]), 3000))])
+  return found.some((a) => homeNumber(a.address, a.family))
+}
+
+/**
+ * The hooks still as you saw them. A hook runs a script that the agent may have just edited
+ * (without asking, in a mode that lets edits through), so each time one is about to run, the
+ * folder is looked at again, and a hook whose files changed waits until you look at it again.
+ */
+function stillHooks(folder: string, runner: StoryRunner, hooks: Hook[]): Hook[] {
+  if (!hooks.length) return hooks
+  const now = new Set(extrasOn(folder, runner).on.flatMap((x) => (x.use.kind === 'hooks' ? x.use.hooks : [])).map((h) => JSON.stringify(h)))
+  return hooks.filter((h) => now.has(JSON.stringify(h)))
+}
+
 /** Runs the engine on your message; says whether the message was sent. */
 export async function runCoder(s: Stored, text: string, files: CodeFile[], notes: string[], before: CodeEntry[], signal: AbortSignal, host: CoderHost): Promise<boolean> {
   const st = s.coder!
@@ -514,7 +545,7 @@ export async function runCoder(s: Stored, text: string, files: CodeFile[], notes
   // change is told in the message, where it costs nothing that is already in the cache.
   const skills = st.engine && extras.skills !== (st.skills ?? '') ? [extras.skills ? `The skills the user has on in this folder are now these, whatever the use_skill tool says:\n${extras.skills}` : 'The user has no skills on in this folder now, whatever the use_skill tool says.'] : []
   const moment = async (event: string, more?: Input): Promise<string[]> => {
-    const outcome = await runHooks(extras.hooks, event, s.folder, st.engine?.session ?? s.id, { more }, signal)
+    const outcome = await runHooks(stillHooks(s.folder, st.runner ?? 'claude', extras.hooks), event, s.folder, st.engine?.session ?? s.id, { more }, signal)
     noteFailed(s, outcome)
     if (outcome.stopped) throw new Error(`A hook stopped this message: ${outcome.stopped}`)
     return outcome.said.length ? [`A hook the user turned on says: ${outcome.said.join('\n\n')}`] : []

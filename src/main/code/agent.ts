@@ -220,10 +220,29 @@ function load(id: string): Stored {
 }
 
 function save(s: Stored): void {
+  unsaved.delete(s.id)
   s.updatedAt = Date.now()
   kvSet(key(s.id), s)
-  const list = (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== s.id)
-  kvSet('code.sessions', [s.id, ...list])
+  const list = kvGet<string[]>('code.sessions') ?? []
+  if (list[0] !== s.id) kvSet('code.sessions', [s.id, ...list.filter((x) => x !== s.id)])
+}
+
+// While a session runs, a long one would be written whole at every step; it is written at most
+// once a second instead, and at once when it ends or Tasogare closes. What is in memory is used meanwhile.
+const unsaved = new Set<string>()
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+function saveSoon(s: Stored): void {
+  unsaved.add(s.id)
+  saveTimer ??= setTimeout(flushSaves, 1000)
+}
+function flushSaves(): void {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = null
+  for (const id of [...unsaved]) {
+    const s = sessions.get(id)
+    if (s) save(s)
+    else unsaved.delete(id)
+  }
 }
 
 function emit(event: CodeEvent): void {
@@ -268,7 +287,8 @@ const providerKind = (id: string): string | null => {
 }
 
 const push = (s: Stored): void => {
-  save(s)
+  if (live.has(s.id)) saveSoon(s)
+  else save(s)
   emit({ kind: 'view', view: view(s) })
 }
 
@@ -434,6 +454,7 @@ export async function deleteSession(id: string): Promise<void> {
     forgetTakes(forgotten)
   }
   forgetEngine(forgotten?.coder)
+  unsaved.delete(id)
   kvDelete(key(id))
   sessions.delete(id)
   kvSet('code.sessions', (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id))
@@ -446,6 +467,7 @@ export async function deleteSession(id: string): Promise<void> {
 /** Stops every session and every command: Tasogare is closing, and nothing it started should go on without it. */
 export function stopAll(): void {
   for (const id of [...live.keys()]) stop(id)
+  flushSaves()
   ws.stopAll()
   stopEngines()
 }
@@ -617,7 +639,8 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   }
   // Anything to tell the model goes with this message, so the transcript only grows and the cache holds.
   const told = [...(s.ownSeen === undefined ? [] : missed(s.entries.slice(s.ownSeen))), ...s.notes, ...changesOf(s, s), ...(files.length ? [fileNote(files)] : [])]
-  const notes = told.length ? [{ type: 'text', text: `<note>\n${told.join('\n\n')}\n</note>` }] : []
+  // What the engine wrote earlier is in here too, so nothing in it may close the note.
+  const notes = told.length ? [{ type: 'text', text: `<note>\n${told.join('\n\n').replace(/<\/note>/gi, '&lt;/note>')}\n</note>` }] : []
   s.notes = []
   s.planFinished = false
   const checkpoint = { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, ...(s.coder ? { engine: s.coder.engine } : {}) }
@@ -883,6 +906,8 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         s.entries.push(entry)
         const no = await editGate(s, { path, before, after, diff }, asks)
         if (no) return finish('declined', no.content, no.error)
+        // What was shown is what is written: a file that changed while you looked is left as it is.
+        if ((await ws.currentText(root(), path)) !== before) return finish('error', `${path} changed while the user was looking at this change, so it wasn't made. Read it again and redo the change.`, true)
         const n = s.snapshots.length + 1
         await ws.snapshot(s.id, n, s, [path])
         await ws.writeText(root(), path, after)

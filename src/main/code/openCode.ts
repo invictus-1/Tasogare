@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { spawn } from 'node:child_process'
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -56,7 +56,7 @@ const RUN_HERE = ['shell', 'glob', 'grep']
 /** What it may ask leave for, with a call that has been checked. */
 const MAY_ASK = ['read', 'edit', 'webfetch', 'external_directory']
 // Looked at again wherever a page sends it on to; the first address is checked in coder.ts.
-const LOCAL = ['localhost', '*.localhost', '*.local', '0.*', '10.*', '127.*', '169.254.*', '192.168.*', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`), '[*'].flatMap((host) => [`http*://${host}`, `http*://${host}/*`, `http*://${host}:*`])
+const LOCAL = ['localhost', '*.localhost', '*.local', '*.lan', '*.internal', '*.home.arpa', '0.*', '10.*', '127.*', '169.254.*', '192.168.*', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`), ...Array.from({ length: 64 }, (_, i) => `100.${64 + i}.*`), '[*'].flatMap((host) => [`http*://${host}`, `http*://${host}/*`, `http*://${host}:*`])
 const SHELL_TOOL =
   "Runs a command in Windows PowerShell 5.1 and returns its output. Every command begins in the project folder; to work in a folder below it, change to it inside the command. `workdir` and `background` can't be used: nothing is left running. A command is stopped after 2 minutes unless `timeout` (in milliseconds, 600000 at most) gives it longer. Prefer the dedicated tools for reading, searching and changing files."
 
@@ -233,6 +233,9 @@ function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
     warming: false,
     snapshots: false,
     formatter: false,
+    // A language server for a file it reads would start programs the project names (a Gemfile's
+    // bundle, a build script) without any of Tasogare's checks.
+    lsp: false,
     // A summary written ahead of time costs tokens whether or not it is used.
     compaction: { auto: true, background: false },
     default_agent: server,
@@ -376,7 +379,10 @@ function inOrder(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
-const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+// Compared as digests, which are always the same length: a key of the right length in letters but
+// not in bytes would otherwise make timingSafeEqual throw inside the door.
+const digest = (s: string): Buffer => createHash('sha256').update(s).digest()
+const same = (a: string, b: string): boolean => timingSafeEqual(digest(a), digest(b))
 const secret = (): string => randomBytes(32).toString('base64url')
 
 function bodyOf(req: IncomingMessage): Promise<string> {
@@ -511,7 +517,7 @@ interface Wired {
   model?: string
   system?: string | { type: string; text?: string }[]
   messages?: { role: string; content: unknown }[]
-  tools?: { name?: string; function?: { name?: string } }[]
+  tools?: { name?: string; type?: string; function?: { name?: string } }[]
   usage?: unknown
 }
 
@@ -524,13 +530,17 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
   }
   const body = JSON.parse(await bodyOf(req)) as Wired
   const ours = new Set([...turn.tools.map((t) => named(turn, t.name)), ...(turn.coding?.builtin ?? [])])
-  const extra = (body.tools ?? []).map((t) => t.function?.name ?? t.name ?? '').filter((name) => !ours.has(name))
+  // A tool of the provider's own (a search, a server) can carry one of our names, so its kind counts too.
+  const extra = (body.tools ?? []).filter((t) => !ours.has(t.function?.name ?? t.name ?? '') || !(t.type === undefined || t.type === 'custom' || t.type === 'function')).map((t) => t.function?.name ?? t.name ?? t.type ?? '')
   if (extra.length) return refuse(400, `OpenCode offered tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.`)
   if (body.model !== wired(turn)) return refuse(400, `OpenCode asked for another model (${String(body.model).slice(0, 80)}), so it was stopped.`)
   // After a few refusals in a row OpenCode would go on asking for a long time.
   if (state.failures >= 3) return refuse(400, state.failure ?? 'The model did not answer.')
 
   body.model = source.model
+  // What would let the provider reach a server, another model or the web for it, which the door
+  // can't see: none of it is anything Tasogare gave.
+  for (const field of ['mcp_servers', 'container', 'models', 'route', 'plugins', 'web_search_options']) delete (body as Record<string, unknown>)[field]
 
   // A session that codes keeps OpenCode's own instructions before its rules, as the plugin left them.
   const rules = turn.coding ? null : turn.system.trim()
@@ -549,7 +559,8 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
   if (claude) {
     url = `${(config.baseUrl?.trim() || ANTHROPIC_DEFAULT_URL).replace(/\/+$/, '').replace(/\/v1$/, '')}/v1/messages`
     headers['anthropic-version'] = String(req.headers['anthropic-version'] ?? '2023-06-01')
-    if (req.headers['anthropic-beta']) headers['anthropic-beta'] = String(req.headers['anthropic-beta'])
+    const betas = String(req.headers['anthropic-beta'] ?? '').split(',').map((b) => b.trim()).filter((b) => b && !/mcp|code-execution|computer|files-api|skills|container/i.test(b))
+    if (betas.length) headers['anthropic-beta'] = betas.join(',')
     if (apiKey) headers['x-api-key'] = apiKey
   } else {
     url = `${(config.baseUrl ?? '').replace(/\/+$/, '')}/chat/completions`

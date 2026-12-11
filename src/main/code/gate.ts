@@ -65,7 +65,8 @@ export async function commandGate(s: Stored, command: string, ask: Ask): Promise
   if (s.mode === 'read') return { content: 'This session is read-only: suggest the command instead.', error: true }
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   // What you approve has to be what runs, so a command with characters you can't see isn't shown at all.
-  if (stripHidden(command) !== command)
+  // A carriage return on its own ends a line for PowerShell but may show as nothing at all.
+  if (stripHidden(command) !== command || /\r(?!\n)/.test(command))
     throw new Error('That command holds invisible characters, so it could not be shown to the user as it would run. It was not run. Send it again in plain characters.')
   const trap = ws.gitTraps(s.folder, command)
   const risk = commandRisk(command, trap ? [trap] : [], (tool) => ws.hasTool(s.folder, tool))
@@ -78,6 +79,11 @@ export async function commandGate(s: Stored, command: string, ask: Ask): Promise
     const r = await ask({ kind: 'command', title: 'Run a command', command, risk: risk ?? undefined, note })
     if (!r.approve) return { content: declined(r) }
     if (r.always && !risk && !allowed) s.allowed.push(command)
+    // What it prints goes to the model, keys and all, the same as reading the file would.
+    if (risk?.includes('it touches keys')) {
+      s.secretsRead = [...(s.secretsRead ?? []), `command: ${command.slice(0, 80)}`]
+      keyInView(s, 'a command that touches keys has run')
+    }
   }
   if (!risk && s.allowed.includes(command)) s.allowedSeen = { ...s.allowedSeen, [command]: s.unseen ?? 0 }
   return null

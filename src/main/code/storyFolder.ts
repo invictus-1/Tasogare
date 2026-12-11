@@ -168,7 +168,8 @@ export async function startingNotes(folder: string): Promise<string> {
     // None yet.
   }
   return [
-    chapters.length ? `Chapters so far: ${stripHidden(chapters.join(', '))}.` : 'There are no chapters yet.',
+    // File names come from the folder (or the model), so they are framed as story like any document.
+    chapters.length ? `Chapters so far:\n\n${framed('story_document', 'chapters/', chapters.map((n) => stripHidden(n).slice(0, 120)).join('\n'))}` : 'There are no chapters yet.',
     ...(notes.length ? [`The tracking notes as they stand now, so you needn't read them first:\n\n${notes.join('\n\n')}`] : [])
   ].join('\n\n')
 }

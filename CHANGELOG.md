@@ -39,6 +39,18 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **The library for models on this PC:** a chat on This PC can search your library, as llama.cpp gives every model tool calls.
 - **Story mode's choice cards** show "You wrote" when you answered in your own words.
 - **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
+- **A security review of the whole app, and its fixes:**
+  - A search pattern or a document that would take forever to read (a hundred thousand headings, say) can no longer freeze Tasogare: searches run on their own and stop after a few seconds.
+  - Story mode's draft and dice log are only ever written in their own places, never through a link to a chapter.
+  - The Code tab's checks catch more ways a command can delete, move, write, hide what it runs, reach the network or leave the project, and a command that may call git looks at the folder's git settings first.
+  - Once a command that touches keys has run, web search turns off, as it does after reading a key file.
+  - More kinds of file are known to hold keys, and more files that tools run by themselves (CI files, .cmd scripts, node_modules) always ask before an edit.
+  - An edit is made only if the file is still as it was when you looked, and Undo never writes through to a file outside the project.
+  - A hook whose script changed mid-message waits until you look at it again, and a server whose settings change what it runs (NODE_OPTIONS, PATH) asks to be added in Settings instead.
+  - Claude Code and OpenCode can't reach an address that leads to this PC or your network, whatever its name.
+  - OpenCode starts no language servers, sends a sign-in's renewals nowhere, and the door it talks through strips anything that would let a provider reach a server or another model.
+  - Copy on a code block copies only the code you see, and an MCP server's arguments can't be read by Windows as a second command.
+  - Pictures from a provider are kept only if they are pictures, and plain http is only for servers on this PC.
 
 ## 2.1.6
 

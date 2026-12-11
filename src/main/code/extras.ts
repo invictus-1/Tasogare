@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { secretFile, stripHidden } from '@shared/code'
 import type { ExtraDetail, ExtraKind, ExtraView } from '@shared/extras'
 import type { StoryRunner } from '@shared/story'
@@ -267,6 +267,9 @@ function helpers(place: Place, dir: string): Extra[] {
   })
 }
 
+/** Settings that change what a program runs or loads, whatever its command says. */
+const STEERS = /^(node_options|node_path|path|pathext|comspec|pythonpath|pythonstartup|pythonhome|rubyopt|perl5opt|java_tool_options|_java_options|ld_preload|nodefaultcurrentdirectoryinexepath|bun_\w+|dyld_\w+)$/i
+
 /** What a server is given, with the values that may be keys left out. */
 const hushed = (o: StdioOptions | HttpOptions): string =>
   o.kind === 'stdio'
@@ -286,7 +289,7 @@ function projectServers(place: Place, file: string, list: Record<string, unknown
       : { kind: 'stdio', command: fill(whole[0]), args: whole.slice(1).map(fill), cwd: place.plugin ?? place.root, env: values(s.env ?? s.environment) }
     const filled = JSON.stringify(options)
     // What a program is told to run is as much the server as the command is, so it is shown and watched too.
-    const used = options.kind === 'stdio' ? scripts(place, options.cwd ?? place.root, [options.command, ...options.args].map((a) => `"${a}"`).join(' ')) : []
+    const used = options.kind === 'stdio' ? scripts(place, options.cwd ?? place.root, [options.command, ...options.args, ...Object.values(options.env)].map((a) => `"${a}"`).join(' ')) : []
     const problem =
       options.kind === 'http' && !(/^https?:\/\/\S+$/i.test(options.url) && URL.canParse(options.url))
         ? "Its address can't be used."
@@ -294,6 +297,8 @@ function projectServers(place: Place, file: string, list: Record<string, unknown
           ? "It doesn't say what to run."
           : /\$\{|\{env:|\{file:/.test(filled)
             ? 'It takes values from this PC. Add it in Settings, Tools instead, where a key is kept safely.'
+            : options.kind === 'stdio' && Object.keys(options.env).some((k) => STEERS.test(k))
+              ? `It sets ${Object.keys(options.env).find((k) => STEERS.test(k))}, which changes what runs beyond what it shows. Add it in Settings, Tools instead if you trust it.`
             : str(s.type) === 'sse'
               ? "It speaks an older way of connecting that Tasogare doesn't."
               : stripHidden(filled) !== filled
@@ -331,6 +336,9 @@ const ownServers = (): Extra[] =>
 export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']
 const WHEN: Record<string, string> = { SessionStart: 'When a conversation begins', UserPromptSubmit: 'With each message you send', PreToolUse: 'Before', PostToolUse: 'After', Stop: 'When the agent is done' }
 
+/** Files that hold code a command can run. */
+const CODE_FILE = /\.(ps1|psm1|psd1|bat|cmd|exe|com|sh|bash|zsh|js|cjs|mjs|ts|cts|mts|py|pyw|rb|pl|php|lua|jar|vbs|wsf|dll)$/i
+
 /** The files a command names that are here to be read, so a change to a script counts as a change to its hook. */
 function scripts(place: Place, root: string, command: string): { name: string; text: string }[] {
   const said = command.replace(/\$\{?(env:)?CLAUDE_PROJECT_DIR\}?|%CLAUDE_PROJECT_DIR%/gi, () => root).replace(/\$\{?(env:)?CLAUDE_PLUGIN_ROOT\}?|%CLAUDE_PLUGIN_ROOT%/gi, () => place.plugin ?? root)
@@ -340,7 +348,9 @@ function scripts(place: Place, root: string, command: string): { name: string; t
   for (const word of new Set([...words, ...said.replace(/["']/g, '').split(/[\s;|&()<>]+/)])) {
     const full = isAbsolute(word) ? word : resolve(root, word)
     try {
-      if (!/[\\/.]/.test(word) || !statSync(full).isFile() || secretFile(basename(full))) continue
+      // Only what can run: a script or a program, or a file with no extension in a folder (a shell
+      // script). A log or a data file a command writes to changes every time, and isn't code.
+      if (!/[\\/.]/.test(word) || !(CODE_FILE.test(full) || (!extname(full) && /[\\/]/.test(word))) || !statSync(full).isFile() || secretFile(basename(full))) continue
       const near = [root, place.plugin, home()].some((r) => r && resolve(full).toLowerCase().startsWith(resolve(r).toLowerCase() + sep))
       if (near && !out.some((x) => x.name === full)) {
         const data = readFileSync(full)
@@ -479,7 +489,7 @@ const MEANS: Record<ExtraKind, string> = {
   helper: 'The agent can hand work to it. What the helper does goes through the same checks and asks you the same way.',
   server: 'Runs on your PC or reaches a website as soon as you send a message, without asking. Each use of one of its tools asks you first. Files its script loads in turn aren’t watched for changes.',
   hooks: 'Runs these commands on your PC by themselves, without asking. Tasogare can’t undo what they do, and scripts they call in turn aren’t watched for changes.',
-  plugin: 'Runs inside OpenCode on your PC, without asking, and can do anything a program can. Tasogare can’t undo what it does. Tools it adds stay off.'
+  plugin: 'Runs inside OpenCode on your PC, without asking, and can do anything a program can, including reading the sign-ins OpenCode holds for you. Tasogare can’t undo what it does. Tools it adds stay off.'
 }
 
 const find = (folder: string, id: string): Extra => {

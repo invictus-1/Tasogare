@@ -103,7 +103,8 @@ export default {
       let sent = Promise.resolve()
       await ctx.session.hook('http.response', (e) => {
         const was = e.response
-        if (!was?.ok || !was.body) return
+        // Only a reply being written: a sign-in being renewed answers in JSON, with the tokens in it.
+        if (!was?.ok || !was.body || !/text\/event-stream/i.test(was.headers?.get?.('content-type') ?? '')) return
         const reply = ++replies
         const letters = new TextDecoder()
         const along = new TransformStream({

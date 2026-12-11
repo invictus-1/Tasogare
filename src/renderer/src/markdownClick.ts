@@ -20,7 +20,7 @@ export function markdownClick(e: React.MouseEvent): void {
   }
   const copy = target.closest<HTMLElement>('[data-copy]')
   if (copy) {
-    const code = copy.closest('.tw-codeblock')?.querySelector('code')?.textContent ?? ''
+    const code = copy.closest('.tw-codeblock')?.querySelector(':scope > pre > code')?.textContent ?? ''
     void window.twilight.copyText(code)
     copy.textContent = 'Copied'
     setTimeout(() => (copy.textContent = 'Copy'), 1200)

@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { existsSync, readdirSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
@@ -40,6 +41,21 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
     'opencode, coding: file patterns mean what they do elsewhere',
     fits('*.ts', 'a.ts', 'src/b.ts', 'a.tsx') === 'a.ts,src/b.ts' && fits('src/**/*.{ts,tsx}', 'src/a.ts', 'src/x/y/b.tsx', 'a.ts', 'src/a.js') === 'src/a.ts,src/x/y/b.tsx' && fits('**/lamp?.[tm]*', 'lamp1.txt', 'x/lamp2.md', 'lamp.txt', 'x/lamp3.js') === 'lamp1.txt,x/lamp2.md' && fits('a+(b).txt', 'a+(b).txt', 'aab.txt') === 'a+(b).txt'
   )
+  const quick = Date.now()
+  check(
+    'opencode, coding: braces inside braces, sets and capitals, and a pattern that would take years with a regular expression is quick',
+    fits('{a,{b,c}}.md', 'a.md', 'c.md', 'd.md') === 'a.md,c.md' && fits('**', 'x/y/z.txt') === 'x/y/z.txt' && fits('**/[!a]x.TXT', 'q/bx.txt', 'ax.txt') === 'q/bx.txt' && fits('src/**/a', 'src/a', 'src/q/r/a', 'srca') === 'src/a,src/q/r/a' && fits('*a*a*a*a*a*a*a*a*a*a*a*a*b', 'a'.repeat(250)) === '' && Date.now() - quick < 500,
+    Date.now() - quick
+  )
+  {
+    const slow = join(app.getPath('userData'), 'slow-pattern')
+    await mkdir(slow, { recursive: true })
+    await writeFile(join(slow, 'a.txt'), `${'a'.repeat(40)}!\nfine line\n`)
+    const began = Date.now()
+    const out = await findLines(slow, { pattern: '(a+)+$' }).catch(String)
+    const after = await findLines(slow, { pattern: 'fine' })
+    check("coding: a search pattern that never ends is stopped, and the next search still works", /took too long/.test(out) && Date.now() - began < 9000 && /Line 2: fine line/.test(after), { out, ms: Date.now() - began })
+  }
   const local = ['http://localhost:3000/', 'http://127.0.0.1/', 'http://2130706433/', 'http://0x7f.1/', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/', 'http://192.168.1.1/admin', 'http://172.20.0.5/', 'http://printer/', 'http://router.local./', 'http://169.254.169.254/latest']
   const web = ['https://example.com/a?b=c', 'http://172.15.0.1/', 'https://10.example.com/', 'https://localhost.example.com/', 'https://8.8.8.8/']
   check('opencode, coding: an address on this PC or its network is told from one on the web', local.every((u) => localAddress(new URL(u))) && !web.some((u) => localAddress(new URL(u))), [local.filter((u) => !localAddress(new URL(u))), web.filter((u) => localAddress(new URL(u)))])

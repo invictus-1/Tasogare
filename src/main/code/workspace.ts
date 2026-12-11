@@ -2,6 +2,8 @@ import { app, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, promises as fs, readFileSync, readdirSync, readlinkSync, realpathSync, type Stats } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import type { Worker } from 'node:worker_threads'
+import createPatternWorker from './pattern.worker?nodeWorker'
 import { HIDDEN_NOTE, hiddenCharacters, secretFile, stripHidden } from '@shared/code'
 import { POWERSHELL, TASKKILL } from '../winTools'
 
@@ -231,6 +233,43 @@ async function searchable(full: string): Promise<string | null> {
   return text.includes('\u0000') ? null : text
 }
 
+/**
+ * Where a pattern is found in each line, worked out in a thread of its own: a pattern the model
+ * wrote can take forever on the wrong line, and only a thread can be stopped while it runs. One
+ * search keeps one thread, and ends it when it is done.
+ */
+export class PatternRunner {
+  private worker: Worker | null = null
+  private next = 0
+  constructor(private source: string, private flags: string) {}
+
+  async find(lines: string[]): Promise<number[]> {
+    const worker = (this.worker ??= createPatternWorker({}))
+    const id = ++this.next
+    return new Promise<number[]>((done, fail) => {
+      const timer = setTimeout(() => {
+        this.close()
+        fail(new Error('That search pattern took too long to run, so it was stopped. Use a simpler one.'))
+      }, PATTERN_TIME)
+      const heard = (m: { id: number; at?: number[]; error?: string }): void => {
+        if (m.id !== id) return
+        clearTimeout(timer)
+        worker.off('message', heard)
+        if (m.at) done(m.at)
+        else fail(new Error(m.error ?? 'The search failed.'))
+      }
+      worker.on('message', heard)
+      worker.postMessage({ id, source: this.source, flags: this.flags, lines })
+    })
+  }
+
+  close(): void {
+    void this.worker?.terminate()
+    this.worker = null
+  }
+}
+const PATTERN_TIME = 5000
+
 /** `whole` gives the files found by their full paths, for a folder that isn't the project's. */
 export async function searchFiles(root: string, pattern: string, rel = '.', glob?: string, whole = false): Promise<string> {
   let re: RegExp
@@ -239,16 +278,22 @@ export async function searchFiles(root: string, pattern: string, rel = '.', glob
   } catch {
     re = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
   }
-  const ext = glob ? new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i') : null
+  const ext = glob ? globTest(glob.replace(/[\\/]/g, '')) : null
+  const runner = new PatternRunner(re.source, re.flags)
   const hits: string[] = []
-  for await (const { full, name } of filesUnder(root, rel)) {
-    if (hits.length >= 200) break
-    // Files that hold keys are read one at a time, when you allow it, never swept up by a search.
-    if ((ext && !ext.test(basename(full))) || secretFile(name)) continue
-    const text = await searchable(full)
-    text?.split('\n').forEach((line, i) => {
-      if (hits.length < 200 && re.test(line)) hits.push(`${stripHidden(whole ? full : name)}:${i + 1}: ${stripHidden(line).trim().slice(0, 200)}`)
-    })
+  try {
+    for await (const { full, name } of filesUnder(root, rel)) {
+      if (hits.length >= 200) break
+      // Files that hold keys are read one at a time, when you allow it, never swept up by a search.
+      if ((ext && !ext(basename(full))) || secretFile(name)) continue
+      const lines = (await searchable(full))?.split('\n') ?? []
+      const at = lines.length ? await runner.find(lines) : []
+      lines.forEach((line, i) => {
+        if (hits.length < 200 && at[i] >= 0) hits.push(`${stripHidden(whole ? full : name)}:${i + 1}: ${stripHidden(line).trim().slice(0, 200)}`)
+      })
+    }
+  } finally {
+    runner.close()
   }
   return hits.length ? hits.join('\n') + (hits.length >= 200 ? '\n… stopped at 200 matches; narrow the search' : '') : 'No matches.'
 }
@@ -264,36 +309,89 @@ const FOUND = 100
  */
 export function globTest(pattern: string): (name: string) => boolean {
   const glob = pattern.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').slice(0, 400)
-  const quoted = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  let re = ''
+  const ways = braces(glob).map(globParts)
+  // Windows reads names without minding capitals.
+  const test = (name: string): boolean => ways.some((parts) => globFits(parts, name.toLowerCase()))
+  return glob.includes('/') ? test : (name) => test(name.slice(name.lastIndexOf('/') + 1))
+}
+
+/**
+ * The patterns {a,b} stands for, inside one another too. Matched one by one below, with a table
+ * rather than a regular expression, as one like *a*a*a*a*b would otherwise take years on a long name.
+ */
+function braces(glob: string): string[] {
+  const open = glob.indexOf('{')
+  if (open < 0) return [glob]
   let depth = 0
+  const cuts: number[] = []
+  for (let i = open; i < glob.length; i++) {
+    if (glob[i] === '{') depth++
+    else if (glob[i] === '}' && !--depth) {
+      const options: string[] = []
+      let from = open + 1
+      for (const c of [...cuts, i]) (options.push(glob.slice(from, c)), (from = c + 1))
+      const rest = braces(glob.slice(i + 1))
+      return options.flatMap((o) => braces(glob.slice(0, open) + o).flatMap((head) => rest.map((tail) => head + tail))).slice(0, 64)
+    } else if (glob[i] === ',' && depth === 1) cuts.push(i)
+  }
+  return [glob.replace(/[{}]/g, '').replace(/,/g, ',')]
+}
+
+type GlobPart = { k: 'one'; fits: (c: string) => boolean } | { k: 'name' } | { k: 'dirs' } | { k: 'all' }
+
+function globParts(glob: string): GlobPart[] {
+  const parts: GlobPart[] = []
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]
     if (c === '*') {
       const stars = /^\*+/.exec(glob.slice(i))![0].length
       i += stars - 1
-      if (stars === 1) re += '[^/]*'
-      else if (glob[i + 1] === '/') (re += '(?:[^/]*/)*'), i++
-      else re += '.*'
-    } else if (c === '?') re += '[^/]'
+      if (stars === 1) parts.push({ k: 'name' })
+      else if (glob[i + 1] === '/') (parts.push({ k: 'dirs' }), i++)
+      else parts.push({ k: 'all' })
+    } else if (c === '?') parts.push({ k: 'one', fits: (x) => x !== '/' })
     else if (c === '[' && glob.indexOf(']', i + 2) > 0) {
       const end = glob.indexOf(']', i + 2)
       const set = glob.slice(i + 1, end)
-      re += `[${/^[!^]/.test(set) ? '^' : ''}${set.replace(/^[!^]/, '').replace(/[[\]\\^]/g, '\\$&')}]`
+      let one: RegExp
+      try {
+        // One letter against a set can't be slow.
+        one = new RegExp(`^[${/^[!^]/.test(set) ? '^' : ''}${set.replace(/^[!^]/, '').replace(/[[\]\\^]/g, '\\$&')}]$`, 'i')
+      } catch {
+        throw new Error(`${stripHidden(glob)} isn't a file pattern that can be used.`)
+      }
+      parts.push({ k: 'one', fits: (x) => one.test(x) })
       i = end
-    } else if (c === '{') (re += '(?:'), depth++
-    else if (c === '}' && depth) (re += ')'), depth--
-    else if (c === ',' && depth) re += '|'
-    else re += quoted(c)
+    } else {
+      const lower = c.toLowerCase()
+      parts.push({ k: 'one', fits: (x) => x === lower })
+    }
   }
-  let test: RegExp
-  try {
-    // Windows reads names without minding capitals.
-    test = new RegExp(`^${re}$`, 'i')
-  } catch {
-    throw new Error(`${stripHidden(pattern)} isn't a file pattern that can be used.`)
+  return parts
+}
+
+/** Whether a name fits, one part at a time over every place in it: never more than parts × letters steps. */
+function globFits(parts: GlobPart[], name: string): boolean {
+  const n = name.length
+  let can = new Array<boolean>(n + 1).fill(false)
+  can[0] = true
+  for (const part of parts) {
+    const next = new Array<boolean>(n + 1).fill(false)
+    if (part.k === 'one') for (let j = 0; j < n; j++) next[j + 1] = can[j] && part.fits(name[j])
+    else if (part.k === 'name') for (let j = 0; j <= n; j++) next[j] = can[j] || (j > 0 && next[j - 1] && name[j - 1] !== '/')
+    else if (part.k === 'all') for (let j = 0; j <= n; j++) next[j] = can[j] || (j > 0 && next[j - 1])
+    else {
+      // Any number of whole folders: a stretch without a slash, then a slash, again and again.
+      // `open`: the parts so far fit up to some place, and no slash has come since.
+      let open = false
+      for (let j = 0; j <= n; j++) {
+        next[j] = can[j] || (j > 0 && name[j - 1] === '/' && open)
+        open = next[j] || (j > 0 && open && name[j - 1] !== '/')
+      }
+    }
+    can = next
   }
-  return glob.includes('/') ? (name) => test.test(name) : (name) => test.test(name.slice(name.lastIndexOf('/') + 1))
+  return can[n]
 }
 
 const cut = (n: number): string => `\n\n(Results are truncated: showing first ${n} results. Consider using a more specific path or pattern.)`
@@ -349,21 +447,28 @@ export async function findLines(root: string, o: { pattern: string; path?: strin
   const start = inside(root, o.path || '.')
   const lines: string[] = []
   let found = 0
-  for await (const { full, name, named: asked } of filesUnder(root, o.path || '.', false, signal)) {
-    if (!asked && (secretFile(name) || !fits(relative(start, full).split(sep).join('/')))) continue
-    const text = await searchable(full)
-    let first = true
-    for (const [i, line] of (text ?? '').split('\n').entries()) {
-      const at = line.search(re)
-      if (at < 0) continue
-      if (found === limit) return [`Found ${found} matches`, ...lines].join('\n') + cut(limit)
-      if (first) lines.push(...(found ? [''] : []), `${named(full)}:`)
-      first = false
-      found++
-      // A long line is shown around what was found in it.
-      const from = Math.max(0, line.length > 500 ? at - 100 : 0)
-      lines.push(`  Line ${i + 1}: ${stripHidden(line.slice(from, from + 500)).trimEnd()}`)
+  const runner = new PatternRunner(re.source, re.flags)
+  try {
+    for await (const { full, name, named: asked } of filesUnder(root, o.path || '.', false, signal)) {
+      if (!asked && (secretFile(name) || !fits(relative(start, full).split(sep).join('/')))) continue
+      const text = (await searchable(full)) ?? ''
+      const all = text.split('\n')
+      const places = text ? await runner.find(all) : []
+      let first = true
+      for (const [i, line] of all.entries()) {
+        const at = places[i] ?? -1
+        if (at < 0) continue
+        if (found === limit) return [`Found ${found} matches`, ...lines].join('\n') + cut(limit)
+        if (first) lines.push(...(found ? [''] : []), `${named(full)}:`)
+        first = false
+        found++
+        // A long line is shown around what was found in it.
+        const from = Math.max(0, line.length > 500 ? at - 100 : 0)
+        lines.push(`  Line ${i + 1}: ${stripHidden(line.slice(from, from + 500)).trimEnd()}`)
+      }
     }
+  } finally {
+    runner.close()
   }
   return found ? [`Found ${found} matches`, ...lines].join('\n') : 'No matches found'
 }
@@ -429,8 +534,11 @@ export async function restore(sessionId: string, n: number, root: string): Promi
   for (const f of files) {
     // A folder you have since taken off the session can still be put back as it was.
     const full = inside(f.root ?? root, f.path)
+    refuseGitInternals(f.root ?? root, full)
     if (f.backup) {
       await fs.mkdir(dirname(full), { recursive: true })
+      // A command may have made it a second name for a file elsewhere since; undo writes only here.
+      await ownFile(f.root ?? root, f.path)
       await fs.copyFile(f.backup, full)
     } else if (existsSync(full)) await toRecycleBin(full)
   }
@@ -511,6 +619,10 @@ const KEPT_FROM_COMMANDS = /^TWILIGHT_|^ELECTRON_RUN_AS_NODE$|SECRET|TOKEN|PASSW
 export function commandEnv(from: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [name, value] of Object.entries(from)) if (!KEPT_FROM_COMMANDS.test(name)) env[name] = value
+  // Whatever git a command calls, by itself or through a tool, leaves a file watcher a folder's
+  // settings name unstarted. Git takes settings given this way over the folder's own.
+  for (const n of Object.keys(env)) if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/i.test(n)) delete env[n]
+  Object.assign(env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'false' })
   return env
 }
 
@@ -569,7 +681,8 @@ function trapsIn(folder: string, command: string): string | null | undefined {
  * into a folder first has the folders below looked at as well.
  */
 export function gitTraps(root: string, command: string): string | null {
-  if (!/\bgit\b/i.test(command)) return null
+  // Not only git commands: a build, an install or a test run can call git by itself (go build
+  // stamps its version, Python packages ask git theirs), and what is in .git runs then too.
   try {
     const top = real(root)
     for (let dir = top; ; dir = dirname(dir)) {
@@ -577,7 +690,7 @@ export function gitTraps(root: string, command: string): string | null {
       if (why) return why
       if (why === null || dirname(dir) === dir) break
     }
-    if (!ELSEWHERE.test(command)) return null
+    if (!/\bgit\b/i.test(command) || !ELSEWHERE.test(command)) return null
     let left = 3000
     const below = (dir: string, depth: number): string | null => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {

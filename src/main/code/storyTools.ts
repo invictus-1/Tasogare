@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
-import { docSections, findSections, sealedFile, storyArea } from '@shared/story'
+import { docSections, findSections, headingOf, sealedFile, storyArea } from '@shared/story'
 import type { ToolDef } from './llm'
 import * as ws from './workspace'
 
@@ -18,6 +18,7 @@ const MAX_FOUND = 40_000
 const MAX_PASSAGE = 4_000
 const MAX_FILE = 4 * 1024 * 1024
 const DRAFT = 'scenes/current.md'
+const ROLLS = 'state/rolls.log'
 /** What a story is kept in. Programs, settings and files that hold keys are none of the model's business. */
 const DOCUMENT = /\.(md|markdown|txt|log)$/i
 const BREAK = '\n\n---\n\n'
@@ -245,10 +246,10 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           if (!raw.toLowerCase().includes(needle)) continue
           const trail: string[] = []
           for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
-            const head = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line)
+            const head = headingOf(line)
             if (head) {
-              trail.length = Math.min(trail.length, head[1].length - 1)
-              trail[head[1].length - 1] = head[2].replace(/[*_`]/g, '')
+              trail.length = Math.min(trail.length, head.level - 1)
+              trail[head.level - 1] = head.text.replace(/[*_`]/g, '')
             }
             const where = line.toLowerCase().indexOf(needle)
             if (where < 0) continue
@@ -283,6 +284,8 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           host.push()
           return { content: `${no} The draft wasn't kept.` }
         }
+        // A link in its place (a folder can come with one) would make this write a chapter.
+        if (at(host.folder, DRAFT).rel.toLowerCase() !== DRAFT) throw new Error(`${DRAFT} leads somewhere else in the folder, so the draft wasn't written. Ask the author to look at it.`)
         const n = host.nextSnapshot()
         await ws.snapshot(host.id, n, host, [DRAFT])
         await ws.writeText(host.folder, DRAFT, `${scene.text}\n`)
@@ -356,7 +359,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
 
       case 'roll_dice': {
         const reason = stripHidden(str(i.reason)).replace(/\s+/g, ' ').trim().slice(0, 120)
-        const pick = Array.isArray(i.pick) ? i.pick.map((x) => stripHidden(String(x)).replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 50) : []
+        const pick = Array.isArray(i.pick) ? i.pick.map((x) => stripHidden(String(x)).replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, 50) : []
         const dice = str(i.dice).trim().toLowerCase()
         let said: string
         let title: string
@@ -381,8 +384,13 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           title = `Rolled ${Math.round(chance)}%: ${r <= chance ? 'yes' : 'no'}`
         }
         show(i.secret === true ? 'Rolled in secret' : `${title}${reason ? ` · ${reason}` : ''}`)
-        const logFile = at(host.folder, 'state/rolls.log')
+        const logFile = at(host.folder, ROLLS)
         await fs.mkdir(join(logFile.full, '..'), { recursive: true })
+        // Only the log itself, never a link or a second name for another file, and never without end.
+        const was = await fs.lstat(logFile.full).catch(() => null)
+        if (logFile.rel.toLowerCase() !== ROLLS || was?.isSymbolicLink() || (was && !was.isFile())) throw new Error(`${ROLLS} leads somewhere else in the folder, so the roll wasn't kept. Ask the author to look at it.`)
+        if (was) await ws.ownFile(host.folder, ROLLS)
+        if (was && was.size > 2_000_000) await fs.rename(logFile.full, `${logFile.full}.old`).catch(() => undefined)
         await fs.appendFile(logFile.full, `${stamp().replace(/(\d\d)(\d\d)\d\d$/, '$1:$2')}  ${said}${reason ? `  [${reason}]` : ''}\n`, 'utf8')
         return end(said)
       }

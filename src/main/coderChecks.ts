@@ -133,7 +133,7 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
   check('coding: the suite can only reach a Claude Code it was given', findClaudeCode() === null)
   try {
     // ——— Files that hold keys stay out of a search ———
-    const named = ['.env', '.env.local', 'id_rsa', 'server.pem', 'cert.key', '.npmrc', 'credentials.json', 'secrets.yml', '.secrets', 'secret.toml', '.git-credentials']
+    const named = ['.env', '.env.local', 'id_rsa', 'server.pem', 'cert.key', '.npmrc', 'credentials.json', 'secrets.yml', '.secrets', 'secret.toml', '.git-credentials', 'prod.tfstate', 'vars.tfvars', 'auth.json', 'lamp-service-account.json', 'appsettings.Development.json']
     const part: Record<string, string> = { '**/': '(.*/)?', '**': '.*', '*': '[^/]*', '.': '\\.' }
     const globs = SECRET_GLOBS.map((g) => new RegExp(`^${g.slice(1).replace(/\*\*\/|\*\*|\*|\./g, (m) => part[m])}$`))
     check('coding: every kind of file that holds keys is kept out of a search', named.every((n) => secretFile(n) && globs.some((g) => g.test(n)) && globs.some((g) => g.test(n.toUpperCase()))) && ['lamp.ts', 'keys.ts', 'environment.md', 'secretary.md'].every((n) => !globs.some((g) => g.test(n))), named.filter((n) => !globs.some((g) => g.test(n))))

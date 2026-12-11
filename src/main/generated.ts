@@ -31,10 +31,20 @@ export async function savePicture(data: Buffer, type: string): Promise<string> {
 }
 
 /** A data: URL or an address a server gave, saved; returns the file name. */
+const MAX_PICTURE = 60 * 1024 * 1024
+
 export async function savePictureFrom(url: string, signal?: AbortSignal): Promise<string> {
   const m = /^data:([^;,]+);base64,(.*)$/s.exec(url)
   if (m) return savePicture(Buffer.from(m[2], 'base64'), m[1])
+  // The address comes from the provider. Only a picture is kept, and only so much of one, so an
+  // address on this PC or your network can't be read through it and sent on with the chat.
+  if (!/^https?:\/\//i.test(url)) throw new Error("The picture's address isn't a web address, so it wasn't downloaded.")
   const res = await fetch(url, { signal })
   if (!res.ok) throw new Error(`Couldn't download the picture (${res.status}).`)
-  return savePicture(Buffer.from(await res.arrayBuffer()), res.headers.get('content-type')?.split(';')[0] ?? 'image/png')
+  const type = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? ''
+  if (!EXT[type]) throw new Error("What came back wasn't a picture, so it wasn't kept.")
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_PICTURE) throw new Error('The picture was too big to keep.')
+  const data = Buffer.from(await res.arrayBuffer())
+  if (data.length > MAX_PICTURE) throw new Error('The picture was too big to keep.')
+  return savePicture(data, type)
 }

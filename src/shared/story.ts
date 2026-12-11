@@ -198,25 +198,46 @@ export interface DocSection {
 
 const plain = (heading: string): string => heading.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim()
 
+/**
+ * A markdown heading's level and words, or null. Worked out without a pattern that can backtrack,
+ * since a document (which the model can write) may hold a line of thousands of spaces or #s.
+ */
+export function headingOf(line: string): { level: number; text: string } | null {
+  const m = /^(#{1,6})\s+(.*)$/.exec(line)
+  if (!m) return null
+  let text = m[2].trimEnd()
+  let end = text.length
+  while (end > 0 && text[end - 1] === '#') end--
+  text = text.slice(0, end).trimEnd() || text
+  return text ? { level: m[1].length, text } : null
+}
+
+/** More headings than any real document has are read as text, so a file can't make this slow. */
+const MAX_HEADINGS = 5000
+
 export function docSections(text: string): DocSection[] {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const heads: { at: number; level: number; heading: string }[] = []
   let fenced = false
   lines.forEach((line, at) => {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
-    const m = fenced ? null : /^(#{1,6})\s+(.+?)\s*#*$/.exec(line)
-    if (m) heads.push({ at, level: m[1].length, heading: plain(m[2]) })
+    const h = fenced || heads.length >= MAX_HEADINGS ? null : headingOf(line)
+    if (h) heads.push({ at, level: h.level, heading: plain(h.text) })
   })
+  // One pass each way, with the headings still open kept on a stack: where each section ends,
+  // and which headings it sits under.
+  const ends = new Array<number>(heads.length).fill(lines.length)
+  const open: number[] = []
+  heads.forEach((h, i) => {
+    while (open.length && heads[open[open.length - 1]].level >= h.level) ends[open.pop()!] = h.at
+    open.push(i)
+  })
+  const chain: number[] = []
   return heads.map((h, i) => {
-    const end = heads.slice(i + 1).find((n) => n.level <= h.level)?.at ?? lines.length
-    const under: string[] = []
-    let level = h.level
-    for (let j = i - 1; j >= 0; j--)
-      if (heads[j].level < level) {
-        under.unshift(heads[j].heading)
-        level = heads[j].level
-      }
-    return { level: h.level, heading: h.heading, under, text: lines.slice(h.at, end).join('\n').trim() }
+    while (chain.length && heads[chain[chain.length - 1]].level >= h.level) chain.pop()
+    const under = chain.map((j) => heads[j].heading)
+    chain.push(i)
+    return { level: h.level, heading: h.heading, under, text: lines.slice(h.at, ends[i]).join('\n').trim() }
   })
 }
 
@@ -226,7 +247,7 @@ export function findSections(sections: DocSection[], heading: string): DocSectio
   if (!want) return []
   const same = sections.filter((s) => s.heading.toLowerCase() === want)
   if (same.length) return same
-  const holds = sections.filter((s) => s.heading.toLowerCase().includes(want))
+  const holds = sections.filter((s) => s.heading.toLowerCase().includes(want)).slice(0, 200)
   // A match inside another match is already in its text.
   return holds.filter((s) => !holds.some((o) => o !== s && o.level < s.level && o.text.includes(s.text)))
 }

@@ -70,6 +70,8 @@ export function saveServer(input: McpServerInput): McpServerView[] {
   if (list.some((s) => s.id !== id && serverSlug(s.name) === serverSlug(name))) throw new Error(`There's already a server called ${name}. Give this one another name.`)
   if (input.kind === 'stdio' && !input.command.trim()) throw new Error('Give the command that starts the server, like npx or python.')
   if (input.kind === 'http' && !/^https?:\/\//.test(input.url.trim())) throw new Error('Give the server\'s address, starting with https:// (or http:// for one on this PC).')
+  // Its headers often carry a key, which plain http would send where anyone on the way can read it.
+  if (input.kind === 'http' && /^http:/i.test(input.url.trim()) && !/^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i.test(input.url.trim())) throw new Error('Use https:// for a server that isn\'t on this PC.')
   const old = list.find((s) => s.id === id)
   const keys = (kind: 'env' | 'header', given: Record<string, string> | undefined, had: string[]): string[] => {
     const names = new Set(had)

@@ -4684,7 +4684,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const head = () => document.querySelector('.folder-head[data-folder="Taken e2e"]')
         for (let i = 0; i < 60 && !head(); i++) await wait(50)
         head().querySelector('[aria-label^="Rename"]').click()
-        await wait(100)
+        // The box can take a moment to appear on a busy PC.
+        for (let i = 0; i < 60 && !head()?.querySelector('input.name-input'); i++) await wait(50)
         const input = head().querySelector('input.name-input')
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
         set.call(input, 'Kept e2e')
@@ -7166,6 +7167,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           ${openFx}
           const el = document.querySelector('.thread-scroll')
           const fx = () => document.querySelector('.scroll-fx')
+          // The first style chosen sets the canvas up, which can take a moment on a busy PC.
+          for (let end = Date.now() + 3000; Date.now() < end && fx()?.dataset.style !== ${JSON.stringify(style.toLowerCase())}; ) await wait(50)
           const canvas = fx()
           if (!canvas) return { style: null, slow: 0, fast: 0, peak: 0, links: 0, alive: 0, sized: false, ignoresMouse: false }
           el.scrollTop = 0
@@ -9430,7 +9433,16 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           [glue('sch', 'tasks /create /tn x /tr y'), 'it changes the system'],
           [glue('re', 'g add HKCU\\Software\\x'), 'it changes the system'],
           ['Set-Content notes.txt x', 'it writes to a file directly'],
-          ['Write-Output ' + 'a'.repeat(2100), 'it is too long to read at a glance']
+          ['Write-Output ' + 'a'.repeat(2100), 'it is too long to read at a glance'],
+          ['gci src -r -file | % Delete', 'it deletes files'],
+          ["(gi a).MoveTo('b')", 'it moves or renames files'],
+          ["[IO.File]::Replace('a','b','c')", 'it writes to a file directly'],
+          ['$x = "ie" + "x"; & "$x" y', HIDES],
+          ['Get-Content ${env:APPDATA}\\x', 'it reaches outside the project folder'],
+          ['gc /Users/alex/notes.txt', 'it reaches outside the project folder'],
+          ['[Net.Dns]::GetHostAddresses("a.example")', 'it reaches the network'],
+          ['$null = start x.exe', 'it starts another program'],
+          ['Write-Output a\nstart x.exe', 'it starts another program']
         ]
         const commandsOff = commands.filter(([c, want]) => commandRisk(c) !== want).map(([c]) => `${c.slice(0, 40)} => ${commandRisk(c)}`)
         check('a command that only reads or builds carries no warning, and each risky one says what it does', commandsOff.length === 0, commandsOff)
@@ -9453,7 +9465,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           ['notes.txt', 'a', 'a\u200bb', 'it adds invisible characters, which can hide what the text does'],
           ['notes.txt', 'a\u200b', 'b\u200b', null],
           ['src/plain.txt', null, 'plain', null],
-          ['run.bat', null, 'x', null]
+          ['run.bat', null, 'x', null],
+          ['git.cmd', null, 'x', AUTORUN],
+          ['tools/NPM.bat', null, 'x', AUTORUN],
+          ['site-packages/x.pth', null, 'x', AUTORUN],
+          ['.gitlab-ci.yml', null, 'x', AUTORUN]
         ]
         const editsOff = edits.filter(([rel, before, after, want]) => editRisk(rel, before, after) !== want).map(([rel, before, after]) => `${rel} => ${editRisk(rel, before, after)}`)
         check('an edit to a file that runs by itself, to npm scripts, to agent notes or to a key file is flagged, and plain edits are not', editsOff.length === 0, editsOff)
@@ -9475,8 +9491,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         check('files that hold keys are known by name, and look-alikes are not', secretsOff.length === 0, secretsOff)
         const hidden = [hiddenCharacters('a\u200bb'), hiddenCharacters('\ufeffplain'), hiddenCharacters('plain \u{e0041}\u{e0042}'), hiddenCharacters('family: \u{1f468}\u200d\u{1f469}')]
         check('invisible characters are counted and taken out, and an emoji joined by one is left alone', hidden.join() === '1,0,2,0' && stripHidden('a\u200bb\u202e') === 'ab', hidden)
+        const selectors = `a${'\ufe01\u{e0105}'.repeat(20)}b \u2764\ufe0f \u845b\u{e0100} \u3164`
+        check(
+          'a run of variation selectors keeps only its first, a single one (an emoji, a kanji variant) stays, and a blank Hangul letter goes',
+          stripHidden(selectors) === 'a\ufe01b \u2764\ufe0f \u845b\u{e0100} ' && hiddenCharacters(selectors) === 40,
+          [stripHidden(selectors), hiddenCharacters(selectors)]
+        )
         const env = Object.keys(codeFiles.commandEnv({ PATH: 'x', TWILIGHT_E2E: 'x', GITHUB_TOKEN: 'x', MY_SECRET: 'x', DB_PASSWORD: 'x', API_KEY: 'x', DATABASE_URL: 'x', HOME: 'x' })).sort()
-        check('a command is not given environment values that look like keys', env.join() === 'HOME,PATH', env)
+        check('a command is not given environment values that look like keys, and git is told not to start a file watcher', env.join() === 'GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0,HOME,PATH' && codeFiles.commandEnv({}).GIT_CONFIG_KEY_0 === 'core.fsmonitor', env)
         const plain = codeFiles.plainOutput('\u001b[31mred\u001b[0m a\u200bb')
         check("a command's output loses its colour codes and invisible characters, and says so", plain === `${HIDDEN_NOTE}\nred ab`, plain)
         check('PowerShell is run from its place in Windows, not found by name', isAbsolute(POWERSHELL) && existsSync(POWERSHELL), POWERSHELL)
@@ -9507,8 +9529,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await writeFile(join(gitB, 'node_modules', '.bin', 'tsc.cmd'), '@echo off\n')
         const traps = [codeFiles.gitTraps(gitA, 'git status'), codeFiles.gitTraps(gitB, 'git commit -m x'), codeFiles.gitTraps(gitB, 'git status'), codeFiles.gitTraps(gitA, 'npm test')]
         check(
-          'a folder whose own git settings or hooks would run a program says so before a git command',
-          traps[0] === "this folder's git settings name a program that git runs by itself" && traps[1] === 'this folder has git hooks, which run by themselves' && traps[2] === null && traps[3] === null,
+          'a folder whose own git settings or hooks would run a program says so before a git command, and before a command that may call git itself',
+          traps[0] === "this folder's git settings name a program that git runs by itself" && traps[1] === 'this folder has git hooks, which run by themselves' && traps[2] === null && traps[3] === traps[0] && codeFiles.gitTraps(gitB, 'npm test') === null,
           traps
         )
         // The ways around that: a setting on its section's line, a hook that git status runs, a .git

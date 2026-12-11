@@ -291,6 +291,17 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
   )
   check('story: the secret notes are known however their name is written', ['state/day-card.md', 'State/DAY-CARD.md', 'state/archive/old.md', 'state/secret-plan.txt'].every(sealedFile) && !sealedFile('state/plot.md'))
   const voices = findSections(docSections(PEOPLE), 'voice')
+  {
+    const began = Date.now()
+    const many = docSections('# a\n'.repeat(100_000))
+    const nested = docSections('# Top\n## Mid\n### Low ###\ntext\n## Next\n')
+    const spaced = docSections(`# a${' '.repeat(100_000)}b\n${'#'.repeat(6)} ${'#'.repeat(50_000)}x\n`)
+    check(
+      'story: a document with a hundred thousand headings, or a heading line of a hundred thousand spaces, is read at once',
+      Date.now() - began < 1500 && many.length === 5000 && nested.map((s) => `${s.heading}<${s.under.join('/')}>`).join() === 'Top<>,Mid<Top>,Low<Top/Mid>,Next<Top>' && nested[1].text === '## Mid\n### Low ###\ntext' && spaced.length === 2,
+      { ms: Date.now() - began, nested }
+    )
+  }
   check('story: a heading finds the section of every character', voices.length === 2 && voices[0].under.join() === 'Wren' && voices[1].text.includes('ROWAN-VOICE') && !voices.some((v) => v.text.includes('PAST')), voices)
   check('story: the index says what to load first, and what can wait', JSON.stringify(loadFirst(INDEX)) === JSON.stringify([{ path: 'docs/world.md', sections: [] }, { path: 'docs/people.md', sections: ['VOICE'] }, { path: 'docs/light.md', sections: ['0. The board', 'XI. Open threads'] }]), loadFirst(INDEX))
   const whole = JSON.stringify({ text: SCENE })

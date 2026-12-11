@@ -1,11 +1,12 @@
 import { app } from 'electron'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import type { HookJSONOutput, Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { billingProblem, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
+import { stripHidden } from '@shared/code'
 import type { Helper } from './extrasRun'
 import type { Block, ToolDef } from './llm'
 import { TASKKILL } from '../winTools'
@@ -84,6 +85,8 @@ export function engineEnv(billing: StoryBilling, apiKey?: string, accountFolder?
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1',
     CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1',
+    // A program it starts by name (git, say) is never one that sits in the project folder.
+    NoDefaultCurrentDirectoryInExePath: '1',
     // Updating Claude Code is yours to do.
     DISABLE_AUTOUPDATER: '1'
   })
@@ -155,6 +158,8 @@ function toolServer(name: string, tools: (ToolDef & { readOnly?: boolean })[], c
           })
         else if (m.method === 'tools/call') {
           const meta = (params._meta ?? {}) as Record<string, unknown>
+          // Only the tools it was shown.
+          if (!tools.some((t) => t.name === String(params.name))) return reply({ result: { content: [{ type: 'text', text: `There is no tool called ${stripHidden(String(params.name)).slice(0, 80)}.` }], isError: true } })
           void call(String(params.name), (params.arguments ?? {}) as Record<string, unknown>, String(meta['claudecode/toolUseId'] ?? m.id)).then(
             (r) => reply({ result: { content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) } }),
             (err) => reply({ result: { content: [{ type: 'text', text: String(err) }], isError: true } })
@@ -180,9 +185,20 @@ interface Opened {
 }
 
 /** Starts Claude Code and waits until it has said how it is signed in. Nothing has been sent to a model yet. */
+/** The copies already known to be new enough, by where they are and when they were written. */
+const recentEnough = new Set<string>()
+
 async function open(options: { billing: StoryBilling; apiKey?: string; accountFolder?: string | null; controller: AbortController; more?: NodeJS.ProcessEnv } & Partial<Options>): Promise<Opened> {
   const path = findClaudeCode()
   if (!path) throw new Error('Claude Code isn\'t installed on this PC. Get it from claude.com/claude-code, then run "claude auth login" in a terminal.')
+  // An older one would ignore settings Tasogare's checks rely on (reading @file in a message as a
+  // file to open, say), so it is asked every time it changes, not only on the status page.
+  const which = `${path}|${statSync(path).mtimeMs}`
+  if (override || !recentEnough.has(which)) {
+    const version = await claudeVersion(path)
+    if (version && tooOld(version)) throw new Error(`Claude Code ${version} is too old for Tasogare to run. Run "claude update" in a terminal.`)
+    if (version && !override) recentEnough.add(which)
+  }
   const { billing, apiKey, accountFolder, controller, more, ...rest } = options
   let errors = ''
   let pid: number | undefined
@@ -349,7 +365,8 @@ const CODING_ENV: NodeJS.ProcessEnv = {
 
 /** Puts every call of its own tools before Tasogare first. No answer, or a check that breaks, is a no. */
 function coding(turn: CodingTurn, server: string, rules: string): Partial<Options> & { more: NodeJS.ProcessEnv } {
-  const passed = new Set<string>()
+  // Each call that passed, with what was checked: that, and not what the model first sent, is what runs.
+  const passed = new Map<string, Record<string, unknown>>()
   const say = (permissionDecision: 'allow' | 'deny', more: object = {}): HookJSONOutput => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, ...more } })
   return {
     more: CODING_ENV,
@@ -362,7 +379,10 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
     permissionMode: 'default',
     // It has checks of its own after ours (a file of its own settings, say) and asks about those
     // here: what you have already said yes to goes on, and nothing else does.
-    canUseTool: async (_name, input, { toolUseID }) => (passed.has(toolUseID) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: "Tasogare didn't let this run." }),
+    canUseTool: async (_name, _input, { toolUseID }) => {
+      const checked = passed.get(toolUseID)
+      return checked ? { behavior: 'allow', updatedInput: checked } : { behavior: 'deny', message: "Tasogare didn't let this run." }
+    },
     hooks: {
       PreToolUse: [
         {
@@ -376,7 +396,7 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
               if (h.tool_name.startsWith(`mcp__${server}__`)) return say('allow')
               const out = await turn.gate({ id: h.tool_use_id, name: h.tool_name, input: (h.tool_input ?? {}) as Record<string, unknown>, helper: !!h.agent_id, session: h.session_id })
               if ('refuse' in out) return say('deny', { permissionDecisionReason: out.refuse })
-              passed.add(h.tool_use_id)
+              passed.set(h.tool_use_id, out.input)
               return say('allow', { updatedInput: out.input })
             }
           ]
@@ -387,7 +407,8 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
           hooks: [
             async (h) => {
               if (h.hook_event_name !== 'PostToolUse') return {}
-              const { output, note } = await turn.ran(h.tool_use_id, { response: h.tool_response })
+              // A result that couldn't be looked at (for hidden characters, say) isn't passed on.
+              const { output, note } = await turn.ran(h.tool_use_id, { response: h.tool_response }).catch(() => ({ output: "Tasogare couldn't check this result, so it was left out." as unknown, note: undefined }))
               return output === undefined && !note ? {} : { hookSpecificOutput: { hookEventName: 'PostToolUse', ...(output === undefined ? {} : { updatedToolOutput: output }), ...(note ? { additionalContext: note } : {}) } }
             }
           ]
@@ -490,6 +511,11 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
         // Its own word on what it has and how it pays, checked against what it was given.
         const extra = m.tools.filter((t) => !given.includes(t))
         if (extra.length) return { cost: 0, error: `Claude Code started with tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.` }
+        // Nor any server it found by itself, or plugin from the project. (It comes with a few
+        // plugins of its own, which are part of it.)
+        const project = turn.coding ? resolve(turn.coding.folder).toLowerCase() + sep : null
+        const found = [...(m.mcp_servers ?? []).map((s) => s.name).filter((n) => n !== server), ...(m.plugins ?? []).filter((p) => project && resolve(p.path ?? '').toLowerCase().startsWith(project)).map((p) => p.name)]
+        if (found.length) return { cost: 0, error: `Claude Code started with servers or plugins Tasogare didn't give it (${found.slice(0, 3).join(', ')}), so it was stopped.` }
         const paid = billingProblem(turn.billing, { ...opened.account, apiKeySource: m.apiKeySource })
         if (paid) return { cost: 0, error: paid }
       } else if (m.type === 'system' && m.subtype === 'compact_boundary') turn.on.compacted()

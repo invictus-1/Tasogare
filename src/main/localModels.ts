@@ -472,7 +472,7 @@ async function fetchWhole(url: string, dest: string, signal: AbortSignal, progre
 /** Sends a model to the Recycle Bin (a model in parts goes as its folder). */
 export async function removeModel(name: string): Promise<void> {
   const full = join(modelsFolder(), name)
-  if (relative(modelsFolder(), full).startsWith('..')) throw new Error('That model is not in the models folder.')
+  if (!name || name !== basename(name) || relative(modelsFolder(), full).startsWith('..')) throw new Error('That model is not in the models folder.')
   await shell.trashItem(full)
   const { options } = settings()
   if (options[name]) save({ options: Object.fromEntries(Object.entries(options).filter(([n]) => n !== name)) })

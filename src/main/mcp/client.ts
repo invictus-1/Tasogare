@@ -51,8 +51,16 @@ export interface HttpOptions {
 
 export class McpError extends Error {}
 
-/** Quotes an argument for cmd.exe when it needs it (spaces, quotes, &, | and the like). */
-const quote = (a: string): string => (/^[\w./:=@\\-]+$/.test(a) ? a : `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`)
+/**
+ * Quotes an argument for cmd.exe when it needs it (spaces, &, | and the like). Inside quotes those
+ * are only letters to cmd; a quote, % or ! is not (cmd has no escape for a quote, and fills in
+ * %NAME% and !NAME! even there), so an argument that holds one is refused rather than run as
+ * something other than what was shown.
+ */
+const quote = (a: string): string => {
+  if (/["%!\r\n\u0000]/.test(a)) throw new McpError(`Tasogare can't pass ${JSON.stringify(a.slice(0, 60))} to a program safely on Windows (it holds " % or !). Put it in an environment variable for the server instead.`)
+  return /^[\w./:=@\\-]+$/.test(a) ? a : `"${a.replace(/(\\+)$/, '$1$1')}"`
+}
 
 export class McpClient {
   info = ''
@@ -130,8 +138,8 @@ export class McpClient {
     const env: Record<string, string | undefined> = { ...(o.base ?? process.env) }
     for (const k of ['TWILIGHT_E2E', 'TWILIGHT_SELFTEST', 'TWILIGHT_SHOWCASE', 'ELECTRON_RUN_AS_NODE']) delete env[k]
     // cmd.exe looks for "npx" in the working folder before anywhere else, unless it's told not to.
-    env.NoDefaultCurrentDirectoryInExePath = '1'
     Object.assign(env, o.env)
+    env.NoDefaultCurrentDirectoryInExePath = '1'
     const windows = process.platform === 'win32'
     // On Windows commands like npx are .cmd files, which only start through the shell.
     const child = windows
