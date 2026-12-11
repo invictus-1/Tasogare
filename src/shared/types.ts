@@ -749,8 +749,13 @@ export interface TwilightApi {
   unloadLocalModel(id: string): Promise<void>
   chooseModelsFolder(): Promise<LocalState>
   openModelsFolder(): Promise<void>
-  /** Fetches llama.cpp from its official releases; progress arrives through onLocalModels. */
+  /** Fetches llama.cpp, or the newer build found, from its official releases; progress arrives through onLocalModels. */
   installLlama(): Promise<void>
+  /** Looks for a newer llama.cpp: at most once a day, unless `now`. */
+  checkLlama(now?: boolean): Promise<void>
+  setLlamaChannel(channel: 'stable' | 'newest'): Promise<void>
+  /** Goes back to the build used before the last update. */
+  goBackLlama(): Promise<void>
   startLlama(): Promise<void>
   stopLlama(): Promise<void>
   setLlamaAutoStart(on: boolean): Promise<void>

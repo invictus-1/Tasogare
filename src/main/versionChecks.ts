@@ -325,9 +325,13 @@ export async function versionChecks({ check, js, shot, reload, widen, outDir, no
 
     // ——— A summary loses what was said in notes ———
     code.setStoryOptions(id, { choices: true })
+    await mode({ says: CARD })
+    code.send(id, 'One more card.')
+    await idle()
     await mode({ compact: true })
     code.send(id, 'A long one.')
     await idle()
+    check('choices: a message you wrote yourself shows on the card as what you wrote', await ui(`[...document.querySelectorAll('.story-view .choice-yours')].at(-1)?.textContent === 'You wrote: A long one.'`))
     await mode({})
     code.send(id, 'After the summary.')
     await idle()

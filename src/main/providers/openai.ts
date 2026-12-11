@@ -118,6 +118,28 @@ interface ListedModel {
   architecture?: { input_modalities?: string[]; output_modalities?: string[] }
 }
 
+/**
+ * Claude through OpenRouter caches only what is marked, as Claude itself does: the system prompt,
+ * and the conversation up to its last message, the same two marks Tasogare sets when it talks to
+ * Claude directly (openrouter.ai/docs/features/prompt-caching). Other models there cache by
+ * themselves, and other servers get nothing new. Changes `messages` in place.
+ */
+export function markOpenRouterCache(baseUrl: string | undefined, modelId: string, messages: Record<string, unknown>[], ttl: '5m' | '1h' | null): void {
+  if (!ttl || !isOpenRouter(baseUrl) || !/^anthropic\//.test(modelId)) return
+  const mark = { type: 'ephemeral', ...(ttl === '1h' ? { ttl } : {}) }
+  const marked = (content: unknown): unknown => {
+    const parts = typeof content === 'string' ? (content ? [{ type: 'text', text: content }] : []) : Array.isArray(content) ? [...(content as Record<string, unknown>[])] : []
+    const at = parts.map((p) => p.type).lastIndexOf('text')
+    if (at < 0) return content
+    parts[at] = { ...parts[at], cache_control: mark }
+    return parts
+  }
+  const system = messages.findIndex((m) => m.role === 'system')
+  if (system >= 0) messages[system] = { ...messages[system], content: marked(messages[system].content) }
+  const last = messages.length - 1
+  if (last > system && messages[last].role !== 'assistant') messages[last] = { ...messages[last], content: marked(messages[last].content) }
+}
+
 /** Abilities a server reports (OpenRouter lists them; most local servers don't). */
 function openaiCapabilities(m: ListedModel): string[] {
   const caps = ['Text', 'Streaming']
@@ -256,6 +278,8 @@ export const openaiProvider: Provider = {
       ...(req.clientTools ?? [])
     ]
     if (tools.length) body.tools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }))
+    // llama.cpp makes one call at a time unless asked; OpenAI and most others make several by default.
+    if (tools.length && isLocalUrl(base(req.config))) body.parallel_tool_calls = true
     // OpenRouter reports what each request cost when asked; that beats any price list.
     if (isOpenRouter(base(req.config))) body.usage = { include: true }
     // An image model draws only when asked for pictures as well as text.
@@ -276,6 +300,10 @@ export const openaiProvider: Provider = {
     if (req.prefill) messages.push({ role: 'assistant', content: req.prefill })
     mergeExtraParams(body, settings.extraParams ?? '')
 
+    const cacheMarked = (list: Record<string, unknown>[]): Record<string, unknown>[] => {
+      markOpenRouterCache(base(req.config), settings.modelId, list, settings.caching ? settings.cacheTtl : null)
+      return list
+    }
     let text = req.prefill ?? ''
     if (req.prefill) req.onText(req.prefill)
     const tokens: TokenProb[] = []
@@ -297,7 +325,7 @@ export const openaiProvider: Provider = {
         const res = await patientFetch(`${base(req.config)}/chat/completions`, {
           method: 'POST',
           headers: headers(req.apiKey),
-          body: JSON.stringify({ ...body, messages: [...messages, ...rounds.flatMap((r) => roundMessages(r, null))] }),
+          body: JSON.stringify({ ...body, messages: cacheMarked([...messages, ...rounds.flatMap((r) => roundMessages(r, null))]) }),
           signal: req.signal
         })
         if (!res.ok || !res.body) {

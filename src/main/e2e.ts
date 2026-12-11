@@ -11,11 +11,12 @@ import { NO_SAMPLERS } from '@shared/confidence'
 import * as code from './code/agent'
 import * as mcp from './mcp'
 import { contextMenuItems, setSpellcheck, showContextMenus } from './contextMenu'
-import { codeWebTools } from './code/llm'
+import { codeWebTools, step as codeStep } from './code/llm'
 import { chunk, gather, libraryStatus, reindex as reindexLibrary, searchLibrary, setLibrarySettings } from './docLibrary'
 import { parseScoutCases, scout, testScout } from './scout'
 import * as local from './localModels'
 import { ownProgram, pickEngine } from './localModels'
+import { llamaChecks } from './llamaChecks'
 import { askContinuity, checkContinuity } from './writing'
 import { sentLabel } from '@shared/time'
 import * as voice from './voice'
@@ -46,7 +47,7 @@ import { parseLibrary } from '@shared/library'
 import { anthropicOptions, anthropicProvider, anthropicRequest, anthropicTools, claudeFallbackOn, keyShape, replyText, setClaudeFallback, toMessages } from './providers/anthropic'
 import type { GenerateResult } from './providers/types'
 import { fallbackOf } from '@shared/fallback'
-import { openRouterPlugins } from './providers/openai'
+import { markOpenRouterCache, openRouterPlugins } from './providers/openai'
 import { clockBlock } from '@shared/attachments'
 import { webActivityOf, webSupport } from '@shared/webTools'
 import { randomUUID } from 'node:crypto'
@@ -462,6 +463,17 @@ function codeAgentReply(messages: { role: string; content: string | null }[], re
   const call = script[results.length]
   const send = (o: unknown): void => void res.write(`data: ${JSON.stringify(o)}\n\n`)
   res.writeHead(200, { 'content-type': 'text/event-stream' })
+  if (request.includes('CODENOISE')) {
+    res.write(': keep-alive\n\ndata: {"choices": [\n\ndata: \n\n')
+    send({ choices: [{ delta: { content: 'Read past the noise.' } }] })
+    send({ choices: [{ delta: {}, finish_reason: 'stop' }] })
+    return void res.end('data: [DONE]\n\n')
+  }
+  if (request.includes('CODEBROKEN')) {
+    send({ choices: [{ delta: { content: 'Starting.' } }] })
+    send({ error: { message: 'out of memory' } })
+    return void res.end()
+  }
   if (call) {
     if (results.length === 0) send({ choices: [{ delta: { content: 'Looking first.' } }] })
     const args = JSON.stringify(call.args)
@@ -491,6 +503,13 @@ function mockClaude(req: import('node:http').IncomingMessage, res: import('node:
     const flat = parsed.messages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }))
     log.push({ model: parsed.model, messages: flat, body: { ...parsed, beta: String(req.headers['anthropic-beta'] ?? '') }, startedAt: Date.now() })
     const last = flat.at(-1)?.content ?? ''
+    // Thinking sent back after something before it changed: refused once, as Claude does.
+    if (last.includes('STALESTEP') && flat.some((m) => m.content.includes('"type":"thinking"')) && !refusedOnce.has(last)) {
+      refusedOnce.add(last)
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'messages.1.content.0: Invalid `signature` in `thinking` block.' } }))
+      return
+    }
     const asked = parsed.model
     const fallback = 'claude-opus-4-8'
     const attempt = (model: string, type: string): Record<string, unknown> => ({ type, model, input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 })
@@ -880,7 +899,20 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
       // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =extras, =added, =signin or =versions one of its last parts.
+      // =llama runs the updates of llama.cpp from section 49.
       const only = process.env.TWILIGHT_E2E_ONLY
+      if (only === 'llama') {
+        await new Promise((r) => setTimeout(r, 2500))
+        const press = async (keyCode: string, modifiers: ('control' | 'shift' | 'alt')[] = []): Promise<void> => {
+          win.webContents.focus()
+          win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+          win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+          await new Promise((r) => setTimeout(r, 250))
+        }
+        await llamaChecks({ check, js: (code) => win.webContents.executeJavaScript(code), shot, key: press, outDir, node: NODE, hw: HW49, restore: () => {} })
+        check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
+        return
+      }
       if (only === 'story' || only === 'extras' || only === 'added' || only === 'signin' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
@@ -5175,6 +5207,45 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           onText: () => undefined,
           onThinking: () => undefined
         })
+      // The Code agent's own calls to Claude: kept for an hour as the chat's setting says, and sent
+      // again without old thinking once Claude refuses it.
+      const beforeStep = log.length
+      const stepped = await codeStep({
+        config: claudeMock,
+        apiKey: 'sk-ant-test-0000',
+        modelId: 'claude-opus-5-5',
+        system: 'You are a careful coding agent.',
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: 'First.' }] },
+          { role: 'assistant', content: [{ type: 'thinking', thinking: 'hm', signature: 'old' }, { type: 'text', text: 'One.' }] },
+          { role: 'user', content: [{ type: 'text', text: 'STALESTEP again.' }] }
+        ],
+        tools: [],
+        cacheTtl: '1h',
+        signal: new AbortController().signal,
+        onText: () => undefined
+      })
+      const steps = log.slice(beforeStep).map((r) => r.body as { system?: { cache_control?: { ttl?: string } }[]; cache_control?: { ttl?: string } })
+      check(
+        "the Code agent's calls to Claude are cached for an hour, and old thinking Claude refuses is sent again without",
+        stepped.text === 'A plain Claude reply.' && stepped.thinkingDropped === true && steps.length === 2 && steps[0].cache_control?.ttl === '1h' && steps[0].system?.[0]?.cache_control?.ttl === '1h' &&
+          JSON.stringify(log[beforeStep].messages).includes('thinking') && !JSON.stringify(log[beforeStep + 1].messages).includes('"type":"thinking"'),
+        { text: stepped.text, dropped: stepped.thinkingDropped, steps: steps.length }
+      )
+      // Claude through OpenRouter is told what to cache; other models there, and other servers, aren't.
+      const marks = (base: string, model: string): Record<string, unknown>[] => {
+        const list: Record<string, unknown>[] = [{ role: 'system', content: 'Rules.' }, { role: 'user', content: 'Hello.' }, { role: 'assistant', content: null, tool_calls: [] }, { role: 'tool', tool_call_id: 'a', content: 'Done.' }]
+        markOpenRouterCache(base, model, list, '1h')
+        return list
+      }
+      const routed = marks('https://openrouter.ai/api/v1', 'anthropic/claude-opus-5.5')
+      check(
+        'Claude through OpenRouter has the system prompt and the end of the conversation marked for caching',
+        JSON.stringify(routed[0].content) === JSON.stringify([{ type: 'text', text: 'Rules.', cache_control: { type: 'ephemeral', ttl: '1h' } }]) &&
+          JSON.stringify(routed[3].content) === JSON.stringify([{ type: 'text', text: 'Done.', cache_control: { type: 'ephemeral', ttl: '1h' } }]) && routed[1].content === 'Hello.' &&
+          marks('https://openrouter.ai/api/v1', 'openai/gpt-5.5')[0].content === 'Rules.' && marks('http://127.0.0.1:8080/v1', 'anthropic/claude-opus-5.5')[0].content === 'Rules.',
+        routed
+      )
       const beforeFb = log.length
       const fb = await askClaude('FALLBACKNOW tell me about the lamps')
       const fbReq = log[beforeFb]
@@ -6783,6 +6854,20 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const untilUi = (cond: string): Promise<boolean> =>
         js(`(async () => { for (let end = Date.now() + 5000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 30)) } return false })()`)
 
+      const odd42 = (await code.newSession(null, proj))!
+      code.setOptions(odd42.id, { providerId: 'mock', modelId: 'mock-a' })
+      const oddRun = async (text: string): Promise<ReturnType<typeof code.openSession>> => {
+        code.send(odd42.id, text)
+        for (const end = Date.now() + 15000; Date.now() < end && code.openSession(odd42.id).running; ) await new Promise((r) => setTimeout(r, 30))
+        return code.openSession(odd42.id)
+      }
+      const beforeOdd = log.length
+      const noise42 = await oddRun('CODENOISE go on')
+      const oddBody = log[beforeOdd]?.body as { parallel_tool_calls?: boolean } | undefined
+      check('the Code agent reads past lines in a stream that are not JSON, and asks a local server for several calls at once', !noise42.error && lastText42(noise42) === 'Read past the noise.' && oddBody?.parallel_tool_calls === true, { error: noise42.error, oddBody: !!oddBody })
+      const broken42 = await oddRun('CODEBROKEN go on')
+      check('a server that fails halfway through a reply says so in the session', /Mock stopped the reply: out of memory/.test(broken42.error ?? ''), broken42.error)
+      await code.deleteSession(odd42.id)
       await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
       const opened42 = await untilUi(`document.querySelector('.code-view .code-folder')?.textContent === 'code-project'`)
       const listed42 = await js<string[]>(`[...document.querySelectorAll('.code-session-item .tw-conv-title')].map((e) => e.textContent)`)
@@ -7625,6 +7710,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         sizes49
       )
       await local.startEngine()
+      check('models on this PC are given the library tool, as llama.cpp gives every model tool calls', chat.callsTools('thispc', 'tiny-Q4_K_M') && !chat.callsTools('mock', 'mock-a'))
       const state49 = await local.localState()
       const pc49 = providers.getProviders().find((p) => p.id === 'thispc')
       check('llama.cpp starts over the models folder and becomes the This PC provider', state49.engine.running && !!pc49?.baseUrl?.startsWith('http://127.0.0.1:'), { engine: state49.engine, pc49 })
@@ -7822,6 +7908,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('the model picker opens Model providers, the top of the Models settings, to add or find a model', find49)
       await key('Escape')
+      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await llamaChecks({ check, js, shot, key, outDir, node: NODE, hw: HW49, restore: () => local.useTestEndpoints(`http://127.0.0.1:${port}/hf`, `http://127.0.0.1:${port}/gh/none`, { command: NODE, args: [fake49], env: { ELECTRON_RUN_AS_NODE: '1' } }, HW49) })
       await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
       local.stopEngine()
 

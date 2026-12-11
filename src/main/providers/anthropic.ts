@@ -671,6 +671,9 @@ export const ANTHROPIC_DEFAULT_URL = 'https://api.anthropic.com'
  * ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN from the environment, which other tools (Claude Code
  * among them) set for themselves; inherited, they'd send Tasogare's key to the wrong place.
  */
+/** Claude refusing thinking that was written with something before it that has since changed. */
+export const staleThinking = (err: unknown): boolean => /signature\W+in\W+thinking\W+block/i.test(err instanceof Error ? err.message : String(err))
+
 export function anthropicClient(config: ProviderConfig, apiKey: string): Anthropic {
   // The SDK adds /v1 itself; an endpoint written with it would become /v1/v1.
   const base = config.baseUrl?.trim().replace(/\/+$/, '').replace(/\/v1$/, '')

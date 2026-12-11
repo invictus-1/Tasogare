@@ -283,10 +283,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [~] **OpenCode for coding** · Code — the same for OpenCode, with any provider or a model on this PC
 - [~] **Versions of a story** · Code — change a message or ask again, and go between the versions, each with its own chapters
 - [~] **Choices in Story mode** · Code — a reply can end in a card of ways the story could go
+- [~] **llama.cpp updates** · Models — a newer build shown and installed when you ask, tried first, with the one before kept
 - [~] **Sign-ins through OpenCode** · Code — a ChatGPT, GitHub Copilot, SuperGrok or Google AI plan in place of an API key, for stories and for coding
 - [~] **Each engine's own extras** · Code — skills, helpers, MCP servers, hooks and OpenCode's plugins, turned on folder by folder once you've seen them
 - [~] **Folders and files on the way** · Code — add another folder to a session or attach files to a message, with any of the three agents
-- [ ] **Branches and new versions in Story mode** · Code — change a message or a reply and keep both
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
 
 ## Later

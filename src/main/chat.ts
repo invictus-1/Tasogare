@@ -6,7 +6,8 @@ import * as db from './db'
 import { signalDone } from './doneNotice'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { appendLog } from './logs'
-import { compactAnthropic, describeAnthropicError } from './providers/anthropic'
+import { compactAnthropic, describeAnthropicError, staleThinking } from './providers/anthropic'
+import { THIS_PC } from '@shared/localModels'
 import { compactionOf, sinceCompaction, withoutThinking } from './providers/compactionBlocks'
 import { toWorkspace, workspaceSystemPrompt } from './workspaces'
 import { getPersona } from './library'
@@ -592,7 +593,6 @@ async function withThinking<T>(history: db.NodeRow[], send: (history: db.NodeRow
   }
 }
 
-const staleThinking = (err: unknown): boolean => /signature\W+in\W+thinking\W+block/i.test(err instanceof Error ? err.message : String(err))
 
 /**
  * A chat's path as it can be sent. Claude signs each block of thinking against everything sent
@@ -1260,14 +1260,21 @@ function carriedBlocks(history: db.NodeRow[]): CarriedBlock[] {
  */
 // Compactions under way, by chat, so Cancel can stop one.
 /**
+ * Whether the library tool can go to a model: Claude, one its provider lists with tools, and models
+ * on this PC, as llama.cpp gives every model tool calls (in a plain format when its own template
+ * has none) and lists none of that itself.
+ */
+export const callsTools = (providerId: string, modelId: string): boolean =>
+  getProvider(providerId).kind === 'anthropic' || providerId === THIS_PC || !!modelInfo(providerId, modelId)?.capabilities?.includes('Tools')
+
+/**
  * The tools Tasogare runs itself for a chat, in the order every request lists them: MCP tools
  * from the servers on for it, then pictures, then the library. One list for replies and for
  * compacting, since the prompt cache starts with the tool list.
  */
 async function toolsFor(settings: ChatSettings): Promise<{ mcpTools: ChatTool[]; clientTools: ClientToolDef[] }> {
   const mcpTools = settings.mcpServers.length ? await chatTools(settings.mcpServers) : []
-  // The library tool goes to models that can call tools (Claude, or one its provider lists with tools).
-  const toolsOk = getProvider(settings.providerId).kind === 'anthropic' || !!modelInfo(settings.providerId, settings.modelId)?.capabilities?.includes('Tools')
+  const toolsOk = callsTools(settings.providerId, settings.modelId)
   const clientTools: ClientToolDef[] = [
     ...mcpTools.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
     ...(settings.imageGen && imageConfig() ? [IMAGE_TOOL_DEF] : []),

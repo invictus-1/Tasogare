@@ -15,13 +15,16 @@ import { getProviders, saveProvider } from './providers'
 // the main process, and only when you ask: a search, a download, fetching llama.cpp.
 
 let HUB = 'https://huggingface.co'
-let RELEASES = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10'
-// Test runs point these at a stand-in server, and run a stand-in engine.
+let GITHUB = 'https://api.github.com/repos/ggml-org/llama.cpp'
+// Test runs point these at a stand-in server, and run a stand-in engine, or copies of llama.cpp that
+// are scripts run by `runAsNode`.
 let engineOverride: { command: string; args: string[]; env: Record<string, string> } | null = null
+let runAsNode: string | null = null
 let hardwareOverride: Hardware | null = null
-export function useTestEndpoints(hub: string, releases: string, engine: typeof engineOverride, hw: Hardware): void {
+export function useTestEndpoints(hub: string, github: string, engine: typeof engineOverride, hw: Hardware, node: string | null = null): void {
   HUB = hub
-  RELEASES = releases
+  GITHUB = github
+  runAsNode = node
   engineOverride = engine
   hardwareOverride = hw
   hardwareCache = null
@@ -30,11 +33,20 @@ export function useTestEndpoints(hub: string, releases: string, engine: typeof e
 interface Settings {
   folder: string | null
   autoStart: boolean
-  engine: { version: string; kind: string; exe: string } | null
+  engine: Build | null
+  /** The copy used before the last update, kept to go back to. */
+  previous?: Build | null
+  /** Which builds to follow: llama.cpp's stable releases, or every build. */
+  channel?: 'stable' | 'newest'
   /** Which repository each downloaded model came from, by its name in the folder. */
   sources: Record<string, string>
   /** Each model's own settings, by its name in the folder. */
   options: Record<string, LocalModelOptions>
+}
+interface Build {
+  version: string
+  kind: string
+  exe: string
 }
 const settings = (): Settings => ({ folder: null, autoStart: true, engine: null, sources: {}, options: {}, ...kvGet<Partial<Settings>>('localModels') })
 const save = (patch: Partial<Settings>): void => kvSet('localModels', { ...settings(), ...patch })
@@ -523,12 +535,17 @@ export function knownOptions(): Promise<Map<string, string> | null> {
   const key = [command, ...args].join('\u0000')
   let got = helpCache.get(key)
   if (!got) {
-    got = new Promise((resolve) =>
-      execFile(command, args, { windowsHide: true, cwd: dirname(command), timeout: 15_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...engineOverride?.env } }, (err, stdout, stderr) => {
-        const groups = helpOptions(`${stdout}\n${stderr}`)
-        resolve(groups.size > 20 ? groups : null)
-      })
-    )
+    got = engineOverride
+      ? new Promise((resolve) =>
+          execFile(command, args, { windowsHide: true, cwd: dirname(command), timeout: 15_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...engineOverride?.env } }, (err, stdout, stderr) => {
+            const groups = helpOptions(`${stdout}\n${stderr}`)
+            resolve(groups.size > 20 ? groups : null)
+          })
+        )
+      : runProgram(command, ['--help'], 15_000).then(({ said }) => {
+          const groups = helpOptions(said)
+          return groups.size > 20 ? groups : null
+        })
     helpCache.set(key, got)
     // A failed read is tried again next time, in case llama.cpp was being updated.
     void got.then((g) => g || helpCache.delete(key))
@@ -607,51 +624,168 @@ export async function setModelsFolder(folder: string): Promise<void> {
 
 interface Release {
   tag_name: string
+  html_url?: string
+  published_at?: string
   /** `digest` is GitHub's own "sha256:…" of the file as it was uploaded. */
   assets: { name: string; size: number; browser_download_url: string; digest?: string | null }[]
 }
 
-/** Unpacks a downloaded zip where it lies, once it matches GitHub's digest; one that doesn't is thrown away. */
+/**
+ * Unpacks a downloaded zip where it lies, once it matches GitHub's digest; one that doesn't, or
+ * comes without one, is thrown away. Everything GitHub has taken in since 2025 carries one.
+ */
 export async function unpack(zip: string, digest?: string | null): Promise<void> {
   const want = /^sha256:([0-9a-f]{64})$/i.exec(digest ?? '')?.[1].toLowerCase()
-  if (want) {
-    const hash = createHash('sha256')
-    for await (const chunk of createReadStream(zip)) hash.update(chunk as Buffer)
-    if (hash.digest('hex') !== want) {
-      await fs.unlink(zip).catch(() => undefined)
-      throw new Error("The download didn't match GitHub's checksum, so it was thrown away. Try again.")
-    }
+  const hash = createHash('sha256')
+  if (want) for await (const chunk of createReadStream(zip)) hash.update(chunk as Buffer)
+  if (!want || hash.digest('hex') !== want) {
+    await fs.unlink(zip).catch(() => undefined)
+    throw new Error(want ? "The download didn't match GitHub's checksum, so it was thrown away. Try again." : 'GitHub gave no checksum for this download, so it was thrown away.')
   }
   // Windows' own tar unpacks zip files. It runs in the folder, as it can't take every letter in a path.
   await new Promise<void>((resolve, reject) => execFile(TAR, ['-xf', basename(zip)], { windowsHide: true, cwd: dirname(zip) }, (err) => (err ? reject(err) : resolve())))
   await fs.unlink(zip).catch(() => undefined)
 }
 
+export interface EnginePick {
+  tag: string
+  kind: string
+  url: string
+  size: number
+  digest?: string | null
+  /** The release page, and when it came out. */
+  page?: string
+  date?: string
+}
+
 /** The newest Windows build of llama.cpp for this PC: Vulkan (any recent graphics card) when there's a card, else the plain one. */
-export function pickEngine(releases: Release[], gpu: boolean): { tag: string; kind: string; url: string; size: number; digest?: string | null } | null {
+export function pickEngine(releases: Release[], gpu: boolean): EnginePick | null {
   for (const kind of gpu ? ['vulkan', 'cpu'] : ['cpu']) {
     for (const r of releases) {
       const asset = r.assets.find((a) => new RegExp(`-bin-win-${kind}-x64\\.zip$`).test(a.name))
-      if (asset) return { tag: r.tag_name, kind, url: asset.browser_download_url, size: asset.size, ...(asset.digest ? { digest: asset.digest } : {}) }
+      if (asset) return { tag: r.tag_name, kind, url: asset.browser_download_url, size: asset.size, ...(asset.digest ? { digest: asset.digest } : {}), ...(r.html_url ? { page: r.html_url } : {}), ...(r.published_at ? { date: r.published_at } : {}) }
     }
   }
   return null
 }
 
-let installing: { done: number; total: number } | null = null
-let engineError: string | null = null
+/** A build's number, from its tag (b12977) or from what the program says of itself. */
+export const buildOf = (text: string): number | null => Number(/^b(\d+)$/.exec(text.trim())?.[1] ?? /\(build (\d+)|^version: (\d+) \(/m.exec(text)?.slice(1).find(Boolean) ?? NaN) || null
 
-/** Fetches llama.cpp's server from its official GitHub releases and unpacks it beside Tasogare's data. */
+/**
+ * The build to offer. llama.cpp makes several a day, all marked as previews; now and then one
+ * becomes a stable release, which names its build in nightly-tag.txt. Stable follows those, and
+ * Newest takes the latest build.
+ */
+async function offered(channel: EngineChannel, gpu: boolean): Promise<(EnginePick & { stable: string | null }) | null> {
+  if (channel === 'newest') {
+    const pick = pickEngine(await getJson<Release[]>(`${GITHUB}/releases?per_page=10`), gpu)
+    return pick && { ...pick, stable: null }
+  }
+  const latest = await getJson<Release>(`${GITHUB}/releases/latest`)
+  const named = latest.assets.find((a) => a.name === 'nightly-tag.txt')
+  let release = latest
+  if (named) {
+    const res = await fetch(named.browser_download_url)
+    const tag = res.ok ? (await res.text()).trim() : ''
+    if (!buildOf(tag)) throw new Error(`llama.cpp's stable release ${latest.tag_name} doesn't say which build it is.`)
+    release = await getJson<Release>(`${GITHUB}/releases/tags/${tag}`)
+  }
+  const pick = pickEngine([release], gpu)
+  return pick && { ...pick, page: latest.html_url ?? pick.page, stable: latest.tag_name }
+}
+
+type EngineChannel = 'stable' | 'newest'
+interface EngineCheck {
+  at: number
+  /** What was offered, whether or not it is newer than the one in use. */
+  pick: (EnginePick & { stable: string | null }) | null
+  channel: EngineChannel
+}
+const CHECK_KEY = 'localModels.check'
+const DAY = 24 * 60 * 60 * 1000
+
+let installing: { done: number; total: number; testing?: boolean } | null = null
+let engineError: string | null = null
+let checking = false
+let checkError: string | null = null
+
+const llamaDir = (): string => join(app.getPath('userData'), 'llama.cpp')
+
+/** A newer build than the one in use, on the chosen track, if the last look found one. */
+function newer(): (EnginePick & { stable: string | null }) | null {
+  const s = settings()
+  const check = kvGet<EngineCheck>(CHECK_KEY)
+  const pick = check?.channel === (s.channel ?? 'stable') ? check.pick : null
+  if (!pick) return null
+  const have = buildOf(s.engine?.version ?? '')
+  return !have || (buildOf(pick.tag) ?? 0) > have ? pick : null
+}
+
+/** Looks on GitHub for a newer build: once a day when the page opens, or now when you ask. */
+export async function checkEngine(now = false): Promise<void> {
+  const s = settings()
+  const last = kvGet<EngineCheck>(CHECK_KEY)
+  if (checking || !s.engine || (!now && last && last.channel === (s.channel ?? 'stable') && Date.now() - last.at < DAY)) return
+  checking = true
+  checkError = null
+  announce()
+  try {
+    const channel = s.channel ?? 'stable'
+    kvSet(CHECK_KEY, { at: Date.now(), pick: await offered(channel, !!(await hardware()).gpu), channel } satisfies EngineCheck)
+  } catch (err) {
+    checkError = `Couldn't look for a newer llama.cpp: ${(err as Error).message}`
+  } finally {
+    checking = false
+    announce()
+  }
+}
+
+export async function setEngineChannel(channel: EngineChannel): Promise<void> {
+  save({ channel })
+  await checkEngine(true)
+}
+
+/** Runs a copy of llama.cpp for a moment, as a test or to read its help. */
+function runProgram(exe: string, args: string[], timeout: number): Promise<{ ok: boolean; said: string }> {
+  const [command, all] = runAsNode ? [runAsNode, [exe, ...args]] : [exe, args]
+  return new Promise((resolve) =>
+    execFile(command, all, { windowsHide: true, cwd: dirname(exe), timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...(runAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}) } }, (err, stdout, stderr) =>
+      resolve({ ok: !err, said: `${stdout}\n${stderr}` })
+    )
+  )
+}
+
+/** Whether the server started and answers. */
+const upNow = (): boolean => !!engine && !starting
+
+/**
+ * Fetches llama.cpp's server from its official GitHub releases and unpacks it beside Tasogare's
+ * data. A new copy is run once to see that it works on this PC before it is used; then the
+ * server moves over to it, and if it won't start there it goes back to the copy before. That one
+ * is kept, so you can go back to it later too; older ones go to the Recycle Bin.
+ */
 export async function installEngine(): Promise<void> {
   if (installing) return
   engineError = null
+  const s = settings()
+  const old = s.engine
+  let dir: string | null = null
   try {
-    const hw = await hardware()
-    const pick = pickEngine(await getJson<Release[]>(RELEASES), !!hw.gpu)
-    if (!pick) throw new Error("No Windows build of llama.cpp was found in its latest releases.")
+    // Asked again rather than taken from the last look, so what is checked is what GitHub has now.
+    const found = await offered(s.channel ?? 'stable', !!(await hardware()).gpu)
+    const pick = found && (!old || (buildOf(found.tag) ?? 0) > (buildOf(old.version) ?? 0)) ? found : null
+    if (!pick) throw new Error(old ? 'There is no newer llama.cpp to get. Look again with Check for updates.' : 'No Windows build of llama.cpp was found in its latest releases.')
+    if (!pick.digest) throw new Error(`GitHub gave no checksum for llama.cpp ${pick.tag}, so Tasogare won't install it.`)
     installing = { done: 0, total: pick.size }
     announce()
-    const dir = join(app.getPath('userData'), 'llama.cpp', `${pick.tag}-${pick.kind}`)
+    const name = `${pick.tag}-${pick.kind}`
+    dir = join(llamaDir(), name)
+    // A copy left from before (one that failed its test, say) is never trusted: it comes again.
+    if (await fs.stat(dir).catch(() => null)) {
+      if (old && ownProgram(old.exe, llamaDir())?.startsWith(dir + sep)) throw new Error(`llama.cpp ${pick.tag} is the one in use.`)
+      await shell.trashItem(dir)
+    }
     await fs.mkdir(dir, { recursive: true })
     const zip = join(dir, 'llama.zip')
     await fetchTo(pick.url, zip, new AbortController().signal, (n) => {
@@ -661,15 +795,59 @@ export async function installEngine(): Promise<void> {
     await unpack(zip, pick.digest)
     const exe = await findFile(dir, 'llama-server.exe')
     if (!exe) throw new Error("The llama.cpp download didn't hold llama-server.exe.")
-    const wasRunning = !!engine
-    stopEngine()
-    save({ engine: { version: pick.tag, kind: pick.kind, exe } })
-    if (wasRunning || settings().autoStart) await startEngine()
+    installing = { ...installing, testing: true }
+    announce()
+    const test = await runProgram(exe, ['--version'], 30_000)
+    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(`llama.cpp ${pick.tag} didn't run on this PC${old ? `, so Tasogare kept ${old.version}` : ''}. ${test.said.trim().split(/\r?\n/).slice(-1)[0] ?? ''}`.trim())
+    dir = null
+    await moveTo({ version: pick.tag, kind: pick.kind, exe }, old, true)
   } catch (err) {
     engineError = (err as Error).message
+    if (dir) await shell.trashItem(dir).catch(() => fs.rm(dir!, { recursive: true, force: true }).catch(() => undefined))
   } finally {
     installing = null
     announce()
+  }
+}
+
+/** Goes back to the copy used before the last update. */
+export async function goBackEngine(): Promise<void> {
+  const { engine: now, previous } = settings()
+  if (!previous || installing || !ownProgram(previous.exe, llamaDir())) return
+  engineError = null
+  await moveTo(previous, now, false)
+  announce()
+}
+
+/**
+ * Has the server run `next`, keeping `from` to go back to. When `next` won't start it goes back to
+ * `from`; a new copy is then thrown away, and one gone back to stays where it was.
+ */
+async function moveTo(next: Build, from: Build | null, fresh: boolean): Promise<void> {
+  const before = settings().previous ?? null
+  const run = !!engine || settings().autoStart
+  if (engine) await stopAndWait()
+  save({ engine: next, previous: from })
+  helpCache.clear()
+  if (run) await startEngine()
+  if (run && !upNow() && from) {
+    const why = engineError
+    await stopAndWait()
+    save({ engine: from, previous: fresh ? before : next })
+    helpCache.clear()
+    await startEngine()
+    engineError = `llama.cpp ${next.version} didn't start, so Tasogare went back to ${from.version}.${why ? ` ${why}` : ''}`
+  }
+  await tidyCopies()
+}
+
+/** Copies other than the one in use and the one before it go to the Recycle Bin. */
+async function tidyCopies(): Promise<void> {
+  const { engine: now, previous } = settings()
+  const keep = [now, previous].flatMap((b) => (b ? [ownProgram(b.exe, llamaDir())] : [])).filter(Boolean) as string[]
+  for (const e of await fs.readdir(llamaDir(), { withFileTypes: true }).catch(() => [])) {
+    const full = join(llamaDir(), e.name)
+    if (e.isDirectory() && /^b\d+-[a-z0-9.-]+$/.test(e.name) && !keep.some((k) => k.startsWith(full + sep))) await shell.trashItem(full).catch(() => undefined)
   }
 }
 
@@ -732,9 +910,10 @@ export async function startEngine(): Promise<void> {
     port = await freePort(39281)
     const presets = await writePresets()
     const args = ['--models-dir', modelsFolder(), ...(presets ? ['--models-preset', presets] : []), '--host', '127.0.0.1', '--port', String(port), '--models-max', '1']
-    const command = engineOverride?.command ?? engineProgram() ?? ''
+    const program = engineProgram() ?? ''
+    const [command, first] = engineOverride ? [engineOverride.command, engineOverride.args] : runAsNode ? [runAsNode, [program]] : [program, []]
     lastOutput = ''
-    const child = spawn(command, [...(engineOverride?.args ?? []), ...args], { windowsHide: true, cwd: dirname(command), env: { ...process.env, ...engineOverride?.env, LLAMA_API_KEY: ENGINE_KEY } })
+    const child = spawn(command, [...first, ...args], { windowsHide: true, cwd: dirname(engineOverride ? command : program), env: { ...process.env, ...engineOverride?.env, ...(runAsNode && !engineOverride ? { ELECTRON_RUN_AS_NODE: '1' } : {}), LLAMA_API_KEY: ENGINE_KEY } })
     engine = child
     const keep = (d: Buffer): void => void (lastOutput = (lastOutput + d.toString()).slice(-4000))
     child.stdout?.on('data', keep)
@@ -780,6 +959,14 @@ export function stopEngine(): void {
   port = null
   child?.kill()
   announce()
+}
+
+/** Stops the server and waits for its program to let go of its files, so its folder can be moved or thrown away. */
+async function stopAndWait(): Promise<void> {
+  const child = engine
+  stopEngine()
+  for (let end = Date.now() + 10_000; starting && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50))
+  if (child && child.exitCode === null && child.signalCode === null) await new Promise((r) => (child.once('exit', r), setTimeout(r, 5000)))
 }
 
 async function restartEngine(): Promise<void> {
@@ -856,12 +1043,28 @@ export function engineUp(): boolean {
 
 export async function localState(): Promise<LocalState> {
   const s = settings()
+  const up = newer()
   return {
     hardware: await hardware(),
     folder: modelsFolder(),
     models: await localModels(),
     downloads: [...downloads.values()].map(({ controller: _, ...d }) => d),
-    engine: { version: s.engine?.version ?? null, kind: s.engine?.kind ?? null, installing, running: !!engine && !starting, starting, port, error: engineError, loaded: await loadedModels() },
+    engine: {
+      version: s.engine?.version ?? null,
+      kind: s.engine?.kind ?? null,
+      previous: s.previous && ownProgram(s.previous.exe, llamaDir()) ? s.previous.version : null,
+      channel: s.channel ?? 'stable',
+      newer: up && { tag: up.tag, size: up.size, page: up.page ?? null, date: up.date ?? null, stable: up.stable },
+      checked: kvGet<EngineCheck>(CHECK_KEY)?.at ?? null,
+      checking,
+      checkError,
+      installing,
+      running: !!engine && !starting,
+      starting,
+      port,
+      error: engineError,
+      loaded: await loadedModels()
+    },
     autoStart: s.autoStart
   }
 }

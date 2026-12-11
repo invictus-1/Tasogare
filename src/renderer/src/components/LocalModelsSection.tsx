@@ -37,6 +37,8 @@ export function LocalModelsSection() {
   const [variants, setVariants] = useState<Record<string, HubVariant[] | 'loading' | { error: string }>>({})
   useEffect(() => {
     void api.getLocalModels().then(setState)
+    // Looks for a newer llama.cpp at most once a day, when the page opens.
+    void api.checkLlama()
     return api.onLocalModels((s) => {
       setState(s)
       // A started server or a new model changes what the model picker offers.
@@ -111,7 +113,7 @@ export function LocalModelsSection() {
         {engine.installing ? (
           <>
             <p className="field-note" aria-live="polite">
-              Getting llama.cpp: {sizeLabel(engine.installing.done)} of {sizeLabel(engine.installing.total)}…
+              {engine.installing.testing ? 'Trying the new llama.cpp on this PC…' : `Getting llama.cpp: ${sizeLabel(engine.installing.done)} of ${sizeLabel(engine.installing.total)}…`}
             </p>
             <Progress done={engine.installing.done} total={engine.installing.total} />
           </>
@@ -120,7 +122,7 @@ export function LocalModelsSection() {
             <button className="tw-btn tw-btn-sm local-install" onClick={() => void api.installLlama()}>
               Get llama.cpp
             </button>
-            <span className="field-note">{hw.gpu ? 'The Vulkan build, which runs on any recent graphics card.' : 'The build for the processor.'} About 40 MB.</span>
+            <span className="field-note">{hw.gpu ? 'The Vulkan build, which runs on any recent graphics card.' : 'The build for the processor.'} About 40 MB, from its latest stable release.</span>
           </div>
         ) : (
           <>
@@ -156,13 +158,51 @@ export function LocalModelsSection() {
                   Start
                 </button>
               )}
-              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void api.installLlama()}>
-                Update llama.cpp
-              </button>
               <label className="check">
                 <input type="checkbox" checked={state.autoStart} onChange={(e) => void api.setLlamaAutoStart(e.target.checked)} />
                 Start with Tasogare
               </label>
+            </div>
+            <div className="local-updates">
+              {engine.newer ? (
+                <p className="field-note local-newer">
+                  {`llama.cpp ${engine.newer.tag} is out${engine.newer.stable ? ` (stable release ${engine.newer.stable})` : ''}${engine.newer.date ? `, ${new Date(engine.newer.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}. It's tried on this PC before it's used, and ${engine.version ?? 'the one you have'} is kept so you can go back.`}
+                </p>
+              ) : (
+                <p className="field-note local-newer" aria-live="polite">
+                  {engine.checking ? 'Looking for a newer llama.cpp…' : engine.checked ? `Up to date. Last looked ${new Date(engine.checked).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}
+                </p>
+              )}
+              <div className="data-actions">
+                {engine.newer ? (
+                  <button className="tw-btn tw-btn-sm local-update" onClick={() => void api.installLlama()}>
+                    Update to {engine.newer.tag}
+                  </button>
+                ) : (
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm local-check" disabled={engine.checking} onClick={() => void api.checkLlama(true)}>
+                    Check for updates
+                  </button>
+                )}
+                {engine.newer?.page && (
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void api.openExternal(engine.newer!.page!)}>
+                    What's new
+                  </button>
+                )}
+                {engine.previous && (
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm local-back" onClick={() => void api.goBackLlama()}>
+                    Use {engine.previous} instead
+                  </button>
+                )}
+                <div className="tw-seg local-channel" role="group" aria-label="Which builds to update to" title="llama.cpp makes several builds a day. Now and then one becomes a stable release.">
+                  <button aria-pressed={engine.channel === 'stable'} onClick={() => void api.setLlamaChannel('stable')}>
+                    Stable releases
+                  </button>
+                  <button aria-pressed={engine.channel === 'newest'} onClick={() => void api.setLlamaChannel('newest')}>
+                    Every build
+                  </button>
+                </div>
+              </div>
+              {engine.checkError && <p className="field-note">{engine.checkError}</p>}
             </div>
           </>
         )}

@@ -32,6 +32,12 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Choices in Story mode:** turn on Choices by the message box and a reply can end in a card of ways the story could go. Click one, press its number, change it first, or write your own.
 - **Summaries that keep the story:** when a long story has to be summed up to go on, the model is told what matters in one: the last lines, what each character wants and hides, and what you asked for. This holds for stories you begin from now on.
 - **Undo after moving Tasogare's data folder:** the Code tab's Undo finds its copies in the new place.
+- **llama.cpp updates you can trust:** Models on this PC looks for a newer llama.cpp once a day and shows it, with what's new. Nothing changes until you click Update. The new copy has to match GitHub's checksum and run on this PC before it's used, and if it won't start, Tasogare goes back to the one you had. That one is kept, so you can go back to it later too.
+- **Stable releases or every build:** llama.cpp makes several builds a day. Updates follow its stable releases unless you choose every build.
+- **Claude's cache lasts an hour in the Code tab too,** as the chat's cache setting says, and Claude through OpenRouter now caches in the chat and the Code tab.
+- **The Code tab's own agent is steadier:** a line in a reply's stream that isn't JSON is passed over, a server that fails partway through says so, a model on this PC can make several calls at once, and thinking that Claude refuses after web tools are turned off is sent again without, as the chat does.
+- **The library for models on this PC:** a chat on This PC can search your library, as llama.cpp gives every model tool calls.
+- **Story mode's choice cards** show "You wrote" when you answered in your own words.
 - **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
 
 ## 2.1.6

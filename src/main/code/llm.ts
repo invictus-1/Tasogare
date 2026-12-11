@@ -1,6 +1,7 @@
 import type { ModelOptions, ProviderConfig } from '@shared/types'
-import { anthropicClient } from '../providers/anthropic'
-import { patientFetch } from '../providers/openai'
+import { isLocalUrl } from '@shared/webTools'
+import { anthropicClient, staleThinking } from '../providers/anthropic'
+import { markOpenRouterCache, patientFetch } from '../providers/openai'
 
 // One step of the agent's conversation: send the transcript and the tools, stream the text, and
 // return the reply's blocks and the tool calls in it. The transcript is kept in Claude's block
@@ -28,6 +29,8 @@ export interface StepResult {
   text: string
   calls: ToolCall[]
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  /** Claude refused the thinking sent back, so it went again without; the transcript should lose it too. */
+  thinkingDropped?: boolean
   /** Set when the model stopped early (out of tokens, refused). */
   error?: string
   /** It ran out of room mid-reply, so its last tool call may be only part of what it meant. */
@@ -44,9 +47,14 @@ export interface StepRequest {
   tools: ToolDef[]
   /** Claude's own web search and fetch, run on Anthropic's side. */
   web?: boolean
+  /** How long Claude keeps what it has read, as the chat's setting has it; null for no caching. */
+  cacheTtl?: '5m' | '1h' | null
   signal: AbortSignal
   onText(delta: string): void
 }
+
+/** A reply without its thinking, for when Claude no longer accepts it. */
+export const withoutThinking = (m: Msg): Msg => (m.role === 'assistant' ? { ...m, content: m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : m)
 
 const callsOf = (content: Block[]): ToolCall[] =>
   content.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), input: (b.input as Record<string, unknown>) ?? {} }))
@@ -63,8 +71,9 @@ export function step(req: StepRequest): Promise<StepResult> {
 async function stepAnthropic(req: StepRequest): Promise<StepResult> {
   if (!req.apiKey) throw new Error('Add an Anthropic API key in Settings → Model providers.')
   const client = anthropicClient(req.config, req.apiKey)
-  const cache = { cache_control: { type: 'ephemeral' as const } }
-  const messages = req.messages.map((m) => ({
+  const ttl = req.cacheTtl === undefined ? '5m' : req.cacheTtl
+  const cache = ttl ? { cache_control: { type: 'ephemeral' as const, ...(ttl === '1h' ? { ttl } : {}) } } : {}
+  let messages = req.messages.map((m) => ({
     ...m,
     // A session that started on another provider keeps its raw call arguments; Claude doesn't take
     // them. With web tools off, earlier searches are left out (the tools list changed anyway).
@@ -86,11 +95,28 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
   const content: Block[] = []
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   let stop: string | null = null
+  let thinkingDropped = false
   for (let round = 0; round < 4; round++) {
     const sent = content.length ? [...messages, { role: 'assistant', content: [...content] }] : messages
     const stream = client.messages.stream({ ...body, messages: sent } as never, { signal: req.signal })
-    stream.on('text', (delta) => req.onText(delta))
-    const final = await stream.finalMessage()
+    let wrote = false
+    stream.on('text', (delta) => {
+      wrote = true
+      req.onText(delta)
+    })
+    let final
+    try {
+      final = await stream.finalMessage()
+    } catch (err) {
+      // Thinking is signed against everything before it, so once an earlier message has changed
+      // (earlier searches left out when web tools are off, say) Claude refuses it. It goes once
+      // more without the thinking of earlier replies, as the chat does.
+      if (thinkingDropped || wrote || content.length || req.signal.aborted || !staleThinking(err)) throw err
+      thinkingDropped = true
+      messages = messages.map((m) => withoutThinking(m as Msg))
+      round--
+      continue
+    }
     // Stored whole (thinking included) and replayed unchanged, as tool use with thinking requires.
     content.push(...(final.content as unknown as Block[]))
     const u = final.usage
@@ -107,7 +133,8 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
     calls: callsOf(content),
     usage,
     error: stop === 'max_tokens' ? 'The reply ran out of room before it finished.' : stop === 'refusal' ? 'The model declined to continue.' : undefined,
-    cutOff: stop === 'max_tokens'
+    cutOff: stop === 'max_tokens',
+    ...(thinkingDropped ? { thinkingDropped } : {})
   }
 }
 
@@ -158,13 +185,17 @@ export function toOpenAI(system: string, messages: Msg[]): Record<string, unknow
 
 async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   const base = (req.config.baseUrl ?? '').replace(/\/+$/, '')
+  const messages = toOpenAI(req.system, req.messages)
+  markOpenRouterCache(base, req.modelId, messages, req.cacheTtl === undefined ? '5m' : req.cacheTtl)
   const res = await patientFetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(req.apiKey ? { authorization: `Bearer ${req.apiKey}` } : {}) },
     body: JSON.stringify({
       model: req.modelId,
-      messages: toOpenAI(req.system, req.messages),
+      messages,
       tools: req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })),
+      // llama.cpp makes one call at a time unless asked; OpenAI and most others make several by default.
+      ...(req.tools.length && isLocalUrl(base) ? { parallel_tool_calls: true } : {}),
       stream: true,
       stream_options: { include_usage: true }
     }),
@@ -192,10 +223,19 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
       if (!line.startsWith('data:')) continue
       const data = line.slice(5).trim()
       if (data === '[DONE]') continue
-      const chunk = JSON.parse(data) as {
+      let chunk: {
+        error?: { message?: string } | string
         choices?: { delta?: { content?: string; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]
         usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } }
       }
+      // A line that isn't JSON (a proxy's keep-alive, a cut-off frame) is passed over.
+      try {
+        chunk = JSON.parse(data)
+      } catch {
+        continue
+      }
+      // Some servers answer 200 and then report a failure inside the stream.
+      if (chunk.error) throw new Error(`${req.config.name} stopped the reply: ${(typeof chunk.error === 'string' ? chunk.error : chunk.error.message) || 'no reason given'}`.slice(0, 400))
       const choice = chunk.choices?.[0]
       if (choice?.delta?.content) {
         text += choice.delta.content

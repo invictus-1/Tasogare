@@ -623,6 +623,9 @@ function registerIpc(): void {
       await shell.openPath(local.modelsFolder())
     },
     installLlama: () => void local.installEngine(),
+    checkLlama: (_e, now?: boolean) => local.checkEngine(now === true),
+    setLlamaChannel: (_e, channel: string) => local.setEngineChannel(channel === 'newest' ? 'newest' : 'stable'),
+    goBackLlama: () => local.goBackEngine(),
     startLlama: () => local.startEngine(),
     stopLlama: () => local.stopEngine(),
     setLlamaAutoStart: (_e, on: boolean) => local.setAutoStart(on),

@@ -2029,6 +2029,10 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 /* Models on this PC: the fit of each size, downloads, and Hugging Face results. */
 .local-hardware { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--ink); font-size: 13px; }
 .local-engine-status { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 13px; }
+/* Updates sit under the server's own buttons, with the choice of builds at the end of their row. */
+.local-updates { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.local-updates .local-newer { margin: 0; }
+.local-channel { margin-left: auto; }
 .local-dot { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--ink-faint); }
 .local-dot.is-on { background: var(--success); box-shadow: 0 0 6px var(--success); }
 .local-name { font-family: var(--font-mono); font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }

@@ -258,7 +258,18 @@ export interface LocalState {
     /** The llama.cpp build installed, like b12015, and which kind (vulkan, cpu). */
     version: string | null
     kind: string | null
-    installing: { done: number; total: number } | null
+    /** The build used before the last update, kept to go back to. */
+    previous: string | null
+    /** Which builds updates follow: llama.cpp's stable releases, or every build (several a day). */
+    channel: 'stable' | 'newest'
+    /** A newer build on that track, if the last look found one. */
+    newer: { tag: string; size: number; page: string | null; date: string | null; stable: string | null } | null
+    /** When GitHub was last asked. */
+    checked: number | null
+    checking: boolean
+    checkError: string | null
+    /** A download under way; `testing` once it is being run to see that it works. */
+    installing: { done: number; total: number; testing?: boolean } | null
     running: boolean
     starting: boolean
     port: number | null

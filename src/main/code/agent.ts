@@ -15,7 +15,7 @@ import { stopEngines } from './claudeCode'
 import { beginCoder, coderView, missed, runCoder, setCoder, type CoderChoices, type CoderState } from './coder'
 import { forgetEngine, type EngineState, type SessionHost } from './engine'
 import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } from './gate'
-import { step, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
+import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { beginStory, forgetStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
@@ -738,6 +738,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
         messages: withFiles(s.id, s.messages),
         tools: TOOLS,
         web: !!s.web && config.kind === 'anthropic',
+        cacheTtl: getDefaults().caching ? getDefaults().cacheTtl : null,
         signal,
         onText: (delta) => {
           entry.text += delta
@@ -746,6 +747,8 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       })
       entry.text = result.text
       if (!entry.text) s.entries.splice(s.entries.indexOf(entry), 1)
+      // What Claude refused once it would refuse every time; the transcript keeps no thinking from before.
+      if (result.thinkingDropped) s.messages = s.messages.map(withoutThinking)
       s.messages.push({ role: 'assistant', content: result.content })
       s.tokens.input += result.usage.input + result.usage.cacheWrite
       s.tokens.output += result.usage.output

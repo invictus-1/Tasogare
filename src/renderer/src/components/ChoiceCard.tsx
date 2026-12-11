@@ -168,7 +168,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                 </button>
               </form>
             )}
-            {pick !== null && pickedIndex === -1 && <div className="choice-yours">{answered ? 'You chose' : 'Your pick'}: {pick}</div>}
+            {pick !== null && pickedIndex === -1 && <div className="choice-yours">{answered ? (onSend ? 'You wrote' : 'You chose') : 'Your pick'}: {pick}</div>}
           </section>
         )
       })}
