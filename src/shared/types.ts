@@ -850,6 +850,12 @@ export interface TwilightApi {
   checkOpenCode(now?: boolean): Promise<OpenCodeState>
   installOpenCode(): Promise<void>
   goBackOpenCode(): Promise<OpenCodeState>
+  /** Signs in to a service through OpenCode: its own page opens in your browser. Done when you are, or have given up. */
+  signInOpenCode(id: string): Promise<void>
+  cancelOpenCodeSignIn(): Promise<void>
+  signOutOpenCode(id: string): Promise<void>
+  /** Asks OpenCode what the services it is signed in to offer, unless it was just asked. */
+  refreshSignIns(): Promise<OpenCodeState>
   setStoryOptions(id: string, patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>

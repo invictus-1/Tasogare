@@ -12,7 +12,7 @@ export type StoryBilling = 'plan' | 'api'
 /** What runs a session: the Claude Code on this PC, or OpenCode. */
 export type StoryRunner = 'claude' | 'opencode'
 
-/** What OpenCode writes with: a provider's model, or Claude by its own method ("claude-agent"). */
+/** What OpenCode writes with: a provider's model, Claude by its own method ("claude-agent"), or a service it is signed in to ("signin:openai"). */
 export interface OpenChoice {
   provider: string
   model: string
@@ -29,6 +29,31 @@ export interface OpenCodeState {
   latest: string | null
   busy: { what: 'download' | 'test'; done: number; total: number } | null
   problem: string | null
+  signIns: OpenSignIn[]
+  /** The sign-in under way. */
+  signing: OpenSigning | null
+  signInProblem: string | null
+}
+
+/** How a service OpenCode is signed in to is told from a provider of yours with the same name. */
+export const SIGN_IN = 'signin:'
+
+/** A service you can use your plan with, by signing in to it through OpenCode. */
+export interface OpenSignIn {
+  id: string
+  name: string
+  about: string
+  /** The models it gives you; null while you are signed out. */
+  models: StoryModel[] | null
+}
+
+/** A sign-in waiting for you in your browser. The address and code are null until OpenCode has them. */
+export interface OpenSigning {
+  id: string
+  host: string | null
+  url: string | null
+  /** To be typed on the page, where a service asks for one. */
+  code: string | null
 }
 
 export interface StoryModel {

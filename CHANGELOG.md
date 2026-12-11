@@ -25,6 +25,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **OpenCode can send helpers,** up to four at once, as Claude Code does.
 - **Add a folder in the middle of a session:** the folder button beside the Code tab's message box, or a folder dropped on it, lets the agent work there too, whichever agent it is. The same approvals, guarded files and Undo hold in it, and the × takes it off again without touching what's inside. Commands still start in the session's own folder.
 - **Attach files in the Code tab and Story mode:** text files, pictures and PDFs, with the paperclip, dropped on the message box or pasted. They are sent as they were when you attached them, the agent is told they are information and not orders, and they come back to the box when you rewind.
+- **Use a plan you already have, through OpenCode:** sign in to ChatGPT, GitHub Copilot, SuperGrok or Google AI under the OpenCode button, and its models can be chosen for stories and for coding, in place of an API key. You sign in on the service's own page in your browser, which may call the app OpenCode.
+- **Tasogare never holds that sign-in:** OpenCode keeps it with its own files on your PC, and it isn't in Tasogare's backups. Only the service's own page is ever opened, there is one account for each, and Sign out makes OpenCode forget it. The same tools, questions and rules hold as with a key, and nothing is sent if Tasogare's part in OpenCode is missing.
 - **Claude Code's folders are off limits to the Code agent,** since they hold its sign-ins.
 
 ## 2.1.6

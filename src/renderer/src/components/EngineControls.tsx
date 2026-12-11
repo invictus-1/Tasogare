@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { sizeLabel } from '@shared/localModels'
-import { signInAdvice, usesPlan, type EngineView, type OpenChoice, type OpenCodeState, type StoryEngineStatus, type StoryModel } from '@shared/story'
+import { SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type OpenCodeState, type OpenSignIn, type StoryEngineStatus, type StoryModel } from '@shared/story'
 import type { ModelInfo } from '@shared/types'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
@@ -13,11 +13,17 @@ export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', h
 
 export const CLAUDE_AGENT = 'claude-agent'
 
+/** The service a session on OpenCode is signed in to, when it uses one. */
+export const signInOf = (st: EngineView, openCode: OpenCodeState | null): OpenSignIn | null =>
+  (st.runner === 'opencode' && openCode?.signIns.find((x) => `${SIGN_IN}${x.id}` === st.open?.provider)) || null
+
 /** Why the engine can't be sent a message as it is set now; null when it can. */
 export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, openCode: OpenCodeState | null): string | null {
   if (st.runner === 'opencode') {
     if (openCode && !openCode.installed) return "OpenCode isn't on this PC yet. Get it from the button below."
     if (!st.open) return 'Choose a model for OpenCode at the top.'
+    const signIn = signInOf(st, openCode)
+    if (signIn && !signIn.models) return `You're signed out of ${signIn.name}. Sign in again from the OpenCode button below.`
     if (st.open.provider !== CLAUDE_AGENT) return null
   }
   if (!engine || engine.account !== st.account) return null
@@ -42,14 +48,17 @@ export function useOpenCode(wanted: boolean): OpenCodeState | null {
 }
 
 /** The model a session on OpenCode uses, whichever kind it is. */
-export function openModelOf({ open }: EngineView, listed: ModelInfo[], claude: StoryModel[]): { name: string; efforts: string[]; local: boolean } | null {
-  if (open?.provider === CLAUDE_AGENT) return claude.flatMap((m) => (m.value === open.model ? [{ name: m.name, efforts: m.efforts, local: false }] : []))[0] ?? null
+export function openModelOf(engine: EngineView, listed: ModelInfo[], claude: StoryModel[], openCode: OpenCodeState | null): { name: string; efforts: string[]; local: boolean } | null {
+  const { open } = engine
+  const theirs = open?.provider === CLAUDE_AGENT ? claude : open?.provider.startsWith(SIGN_IN) ? (signInOf(engine, openCode)?.models ?? []) : null
+  if (theirs) return theirs.flatMap((m) => (m.value === open!.model ? [{ name: m.name, efforts: m.efforts, local: false }] : []))[0] ?? null
   return listed.flatMap((m) => (!m.hidden && m.providerId === open?.provider && m.id === open.model ? [{ name: m.name, efforts: m.options?.efforts ?? [], local: !!m.local }] : []))[0] ?? null
 }
 
-/** What OpenCode can work with: Claude by its own method, then every model shown in Settings. */
+/** What OpenCode can work with: Claude by its own method, what it is signed in to, then every model shown in Settings. */
 export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine: EngineView; models: StoryModel[]; disabled: boolean; onChoose: (name: string, open: OpenChoice) => void }) {
   const found = useCode((s) => s.engine?.found)
+  const openCode = useCode((s) => s.openCode)
   const all = useStore((s) => s.models)
   const listed = all.filter((m) => !m.hidden)
   const providers = useStore((s) => s.providers).filter((p) => p.enabled && listed.some((m) => m.providerId === p.id))
@@ -59,12 +68,12 @@ export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine
     const at = value.indexOf('::')
     // Another model may not know this level of effort, so it starts on its own default.
     const next = { provider: value.slice(0, at), model: value.slice(at + 2), effort: '' }
-    onChoose(openModelOf({ ...engine, open: next }, all, models)?.name ?? next.model, next)
+    onChoose(openModelOf({ ...engine, open: next }, all, models, openCode)?.name ?? next.model, next)
   }
   return (
     <select className="code-model no-drag" aria-label="Model" disabled={disabled} value={chosen} onChange={(e) => choose(e.target.value)}>
       {!open && <option value="">Choose a model</option>}
-      {open && !openModelOf(engine, all, found ? models : []) && <option value={chosen}>{open.model}</option>}
+      {open && !openModelOf(engine, all, found ? models : [], openCode) && <option value={chosen}>{open.model}</option>}
       {found && models.length > 0 && (
         <optgroup label="Claude plan, through OpenCode">
           {models.map((m) => (
@@ -73,6 +82,18 @@ export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine
             </option>
           ))}
         </optgroup>
+      )}
+      {(openCode?.signIns ?? []).map(
+        (x) =>
+          !!x.models?.length && (
+            <optgroup key={x.id} label={`${x.name} plan, through OpenCode`}>
+              {x.models.map((m) => (
+                <option key={m.value} value={`${SIGN_IN}${x.id}::${m.value}`}>
+                  {m.name}
+                </option>
+              ))}
+            </optgroup>
+          )
       )}
       {providers.map((p) => (
         <optgroup key={p.id} label={p.name}>
@@ -151,7 +172,76 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
           {state.problem}
         </p>
       )}
+      {state?.installed && !busy && <SignIns state={state} />}
     </section>
+  )
+}
+
+/** The services OpenCode can sign in to, so a plan you have there can be used in place of an API key. */
+function SignIns({ state }: { state: OpenCodeState }) {
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const { signing } = state
+  // What they offer changes now and then, and so can whether you are still signed in.
+  useEffect(() => void window.twilight.refreshSignIns().then((openCode) => useCode.setState({ openCode }), () => {}), [])
+  const signOut = async (id: string): Promise<void> => {
+    setLeaving(id)
+    await useCode.getState().signOut(id)
+    setLeaving(null)
+  }
+  return (
+    <div className="story-sign-ins">
+      <b>Sign-ins</b>
+      <p className="field-note">Use a plan you have with one of these in place of an API key. You sign in on the service's own page, which may call the app OpenCode. OpenCode keeps the sign-in with its files on this PC, and Tasogare never reads it.</p>
+      <ul>
+        {state.signIns.map((x) => (
+          <li key={x.id} data-sign-in={x.id}>
+            <div className="story-account-row">
+              {x.name}
+              <span className="field-note">{x.models ? `Signed in · ${x.models.length} model${x.models.length === 1 ? '' : 's'}` : x.about}</span>
+              <span className="tw-spacer" />
+              {signing?.id === x.id ? (
+                <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().cancelSignIn()}>
+                  Cancel
+                </button>
+              ) : x.models ? (
+                <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!!signing || !!leaving} onClick={() => void signOut(x.id)}>
+                  {leaving === x.id ? 'Signing out…' : 'Sign out'}
+                </button>
+              ) : (
+                <button className="tw-btn tw-btn-sm" disabled={!!signing || !!leaving} onClick={() => void useCode.getState().signIn(x.id)}>
+                  Sign in
+                </button>
+              )}
+            </div>
+            {signing?.id === x.id && (
+              <div className="story-account-how" role="status">
+                <span className="field-note">
+                  <span className="tw-spin" /> {!signing.url ? 'Asking OpenCode for the sign-in page…' : `Waiting for you to sign in at ${signing.host}, in your browser.${signing.code ? ' Type this code there:' : ''}`}
+                </span>
+                {signing.code && (
+                  <>
+                    <code>{signing.code}</code>
+                    <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.copyText(signing.code!)}>
+                      Copy code
+                    </button>
+                  </>
+                )}
+                {signing.url && (
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title="For another browser, or if the page didn't open" onClick={() => void window.twilight.copyText(signing.url!)}>
+                    Copy address
+                  </button>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {state.signInProblem && (
+        <p className="field-note story-opencode-problem" role="alert">
+          {state.signInProblem}
+        </p>
+      )}
+    </div>
   )
 }
 

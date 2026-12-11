@@ -15,6 +15,7 @@ import { kvGet } from './db'
 import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
 import { addedChecks } from './addedChecks'
+import { signInChecks } from './signInChecks'
 import { extrasChecks } from './extrasChecks'
 import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -753,6 +754,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— Folders and files added on the way (addedChecks.ts) ———
     await addedChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Signing in to a service through OpenCode (signInChecks.ts) ———
+    await signInChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

@@ -39,6 +39,11 @@ import { POWERSHELL } from '../winTools'
 // (openCodePlugin.js), and goes back with the exact path it may use. Commands and searches are run
 // here, so it starts no program either. Its permissions are set to ask about everything else, and
 // the answer is yes only for a call that has been through the plugin.
+//
+// It can also work with a sign-in of its own, such as a ChatGPT plan (openCodeSignIns.ts). OpenCode
+// keeps that sign-in and asks the model itself, so Tasogare never holds it, and nothing but the
+// tools goes through the door. What the door sees to otherwise the plugin does then, inside
+// OpenCode, and a message isn't sent until the plugin is known to be there.
 
 const PROVIDER = 'tasogare'
 export const CLAUDE_AGENT = 'claude-agent'
@@ -59,6 +64,7 @@ const SHELL_TOOL =
 export type OpenSource =
   | { kind: 'provider'; config: ProviderConfig; apiKey?: string; model: string; info?: ModelInfo }
   | { kind: 'claude'; model: string; models: StoryModel[]; accountFolder: string | null; plan: string | null }
+  | { kind: 'signin'; service: string; name: string; model: string }
 
 export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'media' | 'effort' | 'resume' | 'tools' | 'call' | 'coding' | 'signal' | 'on'> {
   source: OpenSource
@@ -71,6 +77,10 @@ export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'media' | 
  * side of the door.
  */
 const wired = (turn: Pick<OpenTurn, 'coding' | 'source'>): string => (turn.coding && turn.source.kind === 'provider' ? turn.source.model.replace(/gpt-/gi, 'gpt_') : turn.source.model)
+
+const providerOf = (source: OpenSource): string => (source.kind === 'claude' ? CLAUDE_AGENT : source.kind === 'signin' ? source.service : PROVIDER)
+/** Whether our plugin is needed: wherever OpenCode's own tools are, and where the door doesn't see the model. */
+const plugged = (turn: Pick<OpenTurn, 'coding' | 'source'>): boolean => !!turn.coding || turn.source.kind === 'signin'
 
 // ——— Helpers ———
 
@@ -87,6 +97,8 @@ const USUAL: Helper[] = [
 ]
 /** OpenCode's names for the tools a helper is held to. */
 const NAMED_HERE: Record<string, string> = { Read: 'read', Glob: 'glob', Grep: 'grep', Edit: 'edit', Write: 'write', PowerShell: 'shell', WebFetch: 'webfetch' }
+/** Our plugin's copies of edit and write (COPIES there), which go wherever those two do. */
+const COPIED = ['change_file', 'create_file']
 /** Whether one of Tasogare's tools is kept from a helper: one held to certain tools has only those. */
 const notItsOwn = (helper: Helper, tool: string): boolean => !!helper.tools || NOT_A_HELPERS.includes(tool)
 const agentOf = (helper: Helper): string => `helper-${helper.name.toLowerCase()}`
@@ -205,14 +217,15 @@ export function keptResult(path: string): string | null {
 
 function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
   const { source, coding } = turn
-  const provider = source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER
+  const provider = providerOf(source)
+  const signIn = source.kind === 'signin'
   const server = called(turn)
   const own = turn.tools.map((t) => named(turn, t.name))
   const denied = (action: string): object => ({ action, resource: '*', effect: 'deny' })
   const aides = Object.fromEntries(
     helpersOf(turn).map((h) => [
       agentOf(h),
-      { mode: 'all', description: h.description, ...(h.system ? { system: h.system } : {}), permissions: [...turn.tools.filter((t) => notItsOwn(h, t.name)).map((t) => denied(named(turn, t.name))), ...(h.tools ? Object.entries(NAMED_HERE).flatMap(([as, tool]) => (h.tools!.includes(as) ? [] : [denied(tool)])) : [])] }
+      { mode: 'all', description: h.description, ...(h.system ? { system: h.system } : {}), permissions: [...turn.tools.filter((t) => notItsOwn(h, t.name)).map((t) => denied(named(turn, t.name))), ...(h.tools ? Object.entries(NAMED_HERE).flatMap(([as, tool]) => (h.tools!.includes(as) ? [] : [denied(tool), ...(signIn && tool === 'edit' ? [denied(COPIED[0])] : signIn && tool === 'write' ? [denied(COPIED[1])] : [])])) : [])] }
     ])
   )
   return {
@@ -224,7 +237,7 @@ function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
     compaction: { auto: true, background: false },
     default_agent: server,
     model: `${provider}/${wired(turn)}`,
-    providers: { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door, wired(turn)) },
+    providers: source.kind === 'signin' ? signInService(source.service) : { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door, wired(turn)) },
     // Said twice, as what an agent may use and as what nothing may.
     permissions: [
       { action: '*', resource: '*', effect: 'deny' },
@@ -237,15 +250,16 @@ function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
       { action: 'provider.use', resource: provider, effect: 'allow' },
       { action: 'tool.use', resource: '*', effect: 'deny' },
       { action: 'tool.use', resource: `${named(turn, '*')}:*`, effect: 'allow' },
-      ...(coding ? [...coding.builtin, 'external_directory'].map((tool) => ({ action: 'tool.use', resource: `${tool}:*`, effect: 'allow' })) : [])
+      ...(signIn ? [{ action: 'integration.connect', resource: '*', effect: 'deny' }, { action: 'integration.connect', resource: provider, effect: 'allow' }] : []),
+      ...(coding ? [...coding.builtin, ...(signIn ? COPIED : []), 'external_directory'].map((tool) => ({ action: 'tool.use', resource: `${tool}:*`, effect: 'allow' })) : [])
     ],
     agents: { [server]: coding ? { mode: 'primary', description: 'Works in a project' } : { mode: 'primary', description: 'Writes a story', system: turn.system }, ...aides },
-    ...(coding
+    ...(coding ? { shell: POWERSHELL } : {}),
+    ...(plugged(turn)
       ? {
           websearch: false,
-          shell: POWERSHELL,
           // Ours last, so what it puts before Tasogare is what the others left.
-          plugins: [...(coding.plugins ?? []).map((p, n) => ({ package: pluginPackage(p.path, pluginFolder, n) })), { package: pluginFolder, options: { url: `${door.url}/coding`, key: door.codingKey, rules: turn.system, tools: [...coding.builtin, ...own], own, runs: RUN_HERE, shell: SHELL_TOOL } }]
+          plugins: [...(coding?.plugins ?? []).map((p, n) => ({ package: pluginPackage(p.path, pluginFolder, n) })), { package: pluginFolder, options: { url: `${door.url}/coding`, key: door.codingKey, rules: turn.system, tools: [...(coding?.builtin ?? []), ...own], own, runs: coding ? RUN_HERE : [], shell: SHELL_TOOL, story: !coding, signIn } }]
         }
       : {}),
     mcp: { servers: { [server]: { type: 'remote', url: `${door.url}/tools`, oauth: false, codemode: false, protocol: 'legacy', headers: { Authorization: `Bearer ${door.toolsKey}` } } } }
@@ -271,6 +285,12 @@ function claudeProvider(source: Extract<OpenSource, { kind: 'claude' }>): object
     models: Object.fromEntries(known.map((m) => [m.value, { name: m.name, variants: efforts(m.efforts, (effort) => ({ effort })) }]))
   }
 }
+
+let service: object | null = null
+/** The suite's made-up model, in place of the service a sign-in is for. */
+export const useTestService = (url: string | null, models: object = {}): void => void (service = url ? { settings: { baseURL: url }, models } : null)
+/** OpenCode knows its own services: there is nothing to tell it about one. */
+export const signInService = (id: string): object => (service ? { [id]: service } : {})
 
 const isOpenRouter = (config: ProviderConfig): boolean => /openrouter\.ai/i.test(config.baseUrl ?? '')
 
@@ -385,6 +405,7 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
   const passed = new Set<string>()
   const state = { failure: null as string | null, failures: 0, spent: null as number | null }
   let turnOfCalls: Promise<unknown> = Promise.resolve()
+  const replies = new Map<number, (text: string) => void>()
 
   const tools = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const m = JSON.parse(await bodyOf(req)) as { id?: string | number; method?: string; params?: Record<string, unknown> }
@@ -415,7 +436,14 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
 
   /** The plugin's side of it: a call before it runs, one to run here, and what came of one. */
   const coding = async (what: string, req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const x = JSON.parse(await bodyOf(req)) as { tool?: string; id: string; session?: string; input?: unknown; result?: { content?: unknown }; error?: string }
+    const x = JSON.parse(await bodyOf(req)) as { tool?: string; id: string; session?: string; input?: unknown; result?: { content?: unknown }; error?: string; reply?: number; text?: string }
+    if (what === 'heard') {
+      // A reply from a service OpenCode is signed in to, read along with there and passed on here.
+      const reply = Number(x.reply)
+      if (!replies.has(reply)) replies.set(reply, lines(anyReader(turn, calls, state)))
+      replies.get(reply)!(String(x.text ?? ''))
+      return json(res, 200, {})
+    }
     const id = String(x.id)
     if (what === 'call') {
       passed.delete(id)
@@ -437,7 +465,7 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
   const server = createServer((req, res) => {
     const at = (server.address() as AddressInfo).port
     const key = String(req.headers.authorization ?? '').replace(/^Bearer /, '') || String(req.headers['x-api-key'] ?? '')
-    const side = req.url === '/tools' ? 'tools' : /^\/model\/v1\/(messages|chat\/completions)$/.test(req.url ?? '') ? 'model' : turn.coding && /^\/coding\/(call|run|ran)$/.test(req.url ?? '') ? 'coding' : null
+    const side = req.url === '/tools' ? 'tools' : turn.source.kind === 'provider' && /^\/model\/v1\/(messages|chat\/completions)$/.test(req.url ?? '') ? 'model' : (turn.coding && /^\/coding\/(call|run|ran)$/.test(req.url ?? '')) || (turn.source.kind === 'signin' && !turn.coding && req.url === '/coding/heard') ? 'coding' : null
     // Only the program it was opened for, which knows the key. A web page could otherwise knock too.
     if (!side || req.headers.origin || req.headers.host !== `127.0.0.1:${at}` || !same(key, { tools: toolsKey, model: modelKey, coding: codingKey }[side])) return void json(res, 404)
     if (req.method !== 'POST') return void json(res, 405)
@@ -550,26 +578,14 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
     state.failures = 0
     state.failure = null
     res.writeHead(200, { 'content-type': answer.headers.get('content-type') ?? 'text/event-stream', 'cache-control': 'no-cache' })
-    const read = claude ? claudeReader(turn, calls, state) : openaiReader(turn, calls, state)
+    const read = lines(claude ? claudeReader(turn, calls, state) : openaiReader(turn, calls, state))
     const reader = answer.body.getReader()
     const decoder = new TextDecoder()
-    let rest = ''
     for (;;) {
       const { value, done } = await reader.read()
       if (done) break
       if (!res.write(value)) await new Promise<void>((go) => (res.once('drain', go), res.once('close', go)))
-      rest += decoder.decode(value, { stream: true })
-      const lines = rest.split('\n')
-      rest = lines.pop()!
-      for (const line of lines) {
-        const data = line.startsWith('data:') ? line.slice(5).trim() : ''
-        if (!data || data === '[DONE]') continue
-        try {
-          read(JSON.parse(data) as never)
-        } catch {
-          // Not for this side to judge: OpenCode reads the same line and says what is wrong with it.
-        }
-      }
+      read(decoder.decode(value, { stream: true }))
     }
     res.end()
   } catch (err) {
@@ -582,6 +598,25 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
     else json(res, 502, { error: { message: state.failure ?? 'Stopped.' } })
   } finally {
     stopped.removeEventListener('abort', leave)
+  }
+}
+
+/** Takes a reply in pieces of any size and has each event in it read once it is whole. */
+function lines(read: (event: never) => void): (text: string) => void {
+  let rest = ''
+  return (text) => {
+    rest += text
+    const whole = rest.split('\n')
+    rest = whole.pop()!
+    for (const line of whole) {
+      const data = line.startsWith('data:') ? line.slice(5).trim() : ''
+      if (!data || data === '[DONE]') continue
+      try {
+        read(JSON.parse(data) as never)
+      } catch {
+        // Not for this side to judge: OpenCode reads the same line and says what is wrong with it.
+      }
+    }
   }
 }
 
@@ -657,6 +692,23 @@ function openaiReader(turn: OpenTurn, calls: Calls, state: ReadState) {
   }
 }
 
+/** OpenAI's newer format, which a ChatGPT plan answers in. */
+function responsesReader(turn: OpenTurn, calls: Calls) {
+  const reading = callReader(turn, calls)
+  return (e: { type?: string; output_index?: number; delta?: string; item?: { type?: string; call_id?: string; name?: string } }): void => {
+    const at = e.output_index ?? 0
+    if (e.type === 'response.output_item.added' && e.item?.type === 'function_call') reading.begin(at, e.item.call_id ?? '', e.item.name ?? '')
+    else if (e.type === 'response.function_call_arguments.delta') reading.piece(at, e.delta ?? '')
+    else if (e.type === 'response.output_item.done') reading.end(at)
+  }
+}
+
+/** A service OpenCode is signed in to answers in whichever format it has; one that isn't known shows its scenes once they are whole. */
+function anyReader(turn: OpenTurn, calls: Calls, state: ReadState) {
+  const [claude, chat, responses] = [claudeReader(turn, calls, state), openaiReader(turn, calls, state), responsesReader(turn, calls)]
+  return (e: { type?: string; choices?: unknown }): void => (e.choices ? chat(e as never) : e.type?.startsWith('response.') ? responses(e as never) : claude(e as never))
+}
+
 // ——— OpenCode itself ———
 
 interface Happening {
@@ -671,6 +723,9 @@ interface Running {
   words(): string
   stop(): void
 }
+
+/** A service has ended its sign-in, or you did: nothing was sent. */
+export class SignedOut extends Error {}
 
 class Answered extends Error {
   constructor(
@@ -806,11 +861,14 @@ function sentFile(b: Block): { uri: string; name: string } {
 /** Sends one message and runs until the model has nothing left to do. Returns what it cost, and why it failed if it did. */
 export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ cost: number; error: string | null }> {
   const turn = asked.coding?.helpers ? { ...asked, tools: [...asked.tools, sendTool(helpersOf(asked))] } : asked
-  const { source, on } = turn
+  const { source } = turn
+  // A call can be heard of twice, as it is written and from OpenCode once it is whole. The first one counts.
+  const heard = new Set<string>()
+  const on: OpenTurn['on'] = { ...turn.on, tool: (id, name) => void (heard.has(id) || (heard.add(id), turn.on.tool(id, name))) }
   const calls = new Calls()
   const over = new AbortController()
   const crew: Crew = { aides: new Map(), by: new Map(), send: async () => ({ content: 'OpenCode is still starting.', error: true }) }
-  const door = await openDoor(turn, calls, crew, over.signal)
+  const door = await openDoor({ ...turn, on }, calls, crew, over.signal)
   const dir = await mkdtemp(join(folders().runs, 'run-'))
   let running: Running | null = null
   let stopping: NodeJS.Timeout | undefined
@@ -818,9 +876,9 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
   try {
     const file = join(dir, 'opencode.json')
     const pluginFolder = join(dir, 'gate')
-    if (turn.coding) {
+    if (plugged(turn)) {
       await writePackage(pluginFolder, 'tasogare-gate', plugin)
-      for (const [n, p] of (turn.coding.plugins ?? []).entries())
+      for (const [n, p] of (turn.coding?.plugins ?? []).entries())
         if (!statSync(p.path).isDirectory()) await writePackage(join(dir, `plugin-${n}`), `plugin-${n}`, `export { default } from ${JSON.stringify(pathToFileURL(p.path).href)}\n`)
     }
     await writeFile(file, settingsText(settings(turn, door, pluginFolder)))
@@ -828,7 +886,33 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
     const live = running
     if (turn.signal.aborted) return { cost: 0, error: null }
 
-    const model = { providerID: source.kind === 'claude' ? CLAUDE_AGENT : PROVIDER, id: wired(turn), ...(turn.effort ? { variant: turn.effort } : {}) }
+    if (source.kind === 'signin' || turn.coding?.plugins?.length) {
+      type Loaded = { source: { path?: string }; state: { status: string; error?: string } }
+      let loaded: Loaded[] = []
+      const of = (path: string): Loaded | undefined => loaded.find((x) => x.source.path && samePath(x.source.path, path))
+      // They load while it is already answering, and are all listed at once when the last is done.
+      for (const end = Date.now() + 20_000; Date.now() < end && !turn.signal.aborted; await new Promise((r) => setTimeout(r, 50))) {
+        loaded = (await live.call<{ data: Loaded[] }>('GET', '/api/plugin')).data
+        if (of(pluginFolder)) break
+      }
+      if (turn.signal.aborted) return { cost: 0, error: null }
+      for (const [n, p] of (turn.coding?.plugins ?? []).entries()) {
+        const there = of(pluginPackage(p.path, pluginFolder, n))
+        if (there?.state.status !== 'active') return { cost: 0, error: `OpenCode couldn't load the plugin ${p.name}${there?.state.error ? `: ${there.state.error}` : '.'} Turn it off under Extras to go on without it.` }
+      }
+      if (source.kind === 'signin') {
+        // Nothing else stands between OpenCode and the service.
+        if (of(pluginFolder)?.state.status !== 'active') throw new Error("OpenCode couldn't load Tasogare's part of it, so nothing was sent. Try again.")
+        let known: Integration[] = []
+        // Listed a moment after it is loaded, and one that isn't listed yet isn't one you are out of.
+        for (const end = Date.now() + 10_000; Date.now() < end && !turn.signal.aborted && !known.some((i) => i.id === source.service); await new Promise((r) => setTimeout(r, 50))) known = (await live.call<{ data: Integration[] }>('GET', '/api/integration')).data
+        if (turn.signal.aborted) return { cost: 0, error: null }
+        if (!known.some((i) => i.id === source.service)) throw new Error(`OpenCode didn't find its way to ${source.name}, so nothing was sent. Try again.`)
+        if (!signedInTo(known, source.service)) throw new SignedOut(`You're signed out of ${source.name}, so nothing was sent. Sign in again from the OpenCode button.`)
+      }
+    }
+
+    const model = { providerID: providerOf(source), id: wired(turn), ...(turn.effort ? { variant: turn.effort } : {}) }
     let session: string
     if (turn.resume) {
       session = turn.resume.session
@@ -842,22 +926,6 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
         throw err
       }
     } else session = (await live.call<{ data: { id: string } }>('POST', '/api/session', { title: turn.coding ? 'Tasogare' : 'Tasogare story', agent: called(turn), model })).data.id
-
-    if (turn.coding?.plugins?.length) {
-      type Loaded = { source: { path?: string }; state: { status: string; error?: string } }
-      let loaded: Loaded[] = []
-      const of = (path: string): Loaded | undefined => loaded.find((x) => x.source.path && samePath(x.source.path, path))
-      // They load while it is already answering, and are all listed at once when the last is done.
-      for (const end = Date.now() + 20_000; Date.now() < end && !turn.signal.aborted; await new Promise((r) => setTimeout(r, 50))) {
-        loaded = (await live.call<{ data: Loaded[] }>('GET', '/api/plugin')).data
-        if (of(pluginFolder)) break
-      }
-      if (turn.signal.aborted) return { cost: 0, error: null }
-      for (const [n, p] of turn.coding.plugins.entries()) {
-        const there = of(pluginPackage(p.path, pluginFolder, n))
-        if (there?.state.status !== 'active') return { cost: 0, error: `OpenCode couldn't load the plugin ${p.name}${there?.state.error ? `: ${there.state.error}` : '.'} Turn it off under Extras to go on without it.` }
-      }
-    }
 
     let cost = 0
     let failed: string | null = null
@@ -880,9 +948,9 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
         else if (e.type === 'session.text.started') on.text()
         else if (e.type === 'session.text.delta') on.delta(d.delta)
         else if (e.type === 'session.tool.called') {
-          // With Claude's own method this is the first that is heard of a call.
+          // Where the door doesn't see the model, this can be the first that is heard of a call.
           const name = plain(names.get(d.id) ?? '')
-          if (source.kind === 'claude' && !aide) on.tool(d.id, name)
+          if (source.kind !== 'provider' && !aide) on.tool(d.id, name)
           if (aide) crew.by.set(d.id, aide)
           calls.add(d.id, name, d.input)
         } else if (e.type === 'session.tool.input.started') names.set(d.id, d.name)
@@ -897,6 +965,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
         } else if (e.type === 'session.compaction.ended') on.compacted()
         else if (e.type === 'session.execution.failed') {
           failed = (d.error as { message?: string } | undefined)?.message ?? 'OpenCode stopped before it finished.'
+          if (failed.startsWith('Provider blocked the response')) failed = REFUSED
           finish('failed')
         } else if (e.type === 'session.execution.succeeded' || e.type === 'session.execution.interrupted') finish(e.type.split('.').pop()!)
       },
@@ -943,7 +1012,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
       stopping ??= setTimeout(() => finish('interrupted'), 4000)
     }
     if (turn.signal.aborted) return { cost: 0, error: null }
-    on.started(source.kind === 'claude' && source.plan ? { subscriptionType: source.plan } : {})
+    on.started(source.kind === 'claude' && source.plan ? { subscriptionType: source.plan } : source.kind === 'signin' ? { subscriptionType: source.name } : {})
     turn.signal.addEventListener('abort', stop, { once: true })
     const { data } = await live.call<{ data: { id: string } }>('POST', `/api/session/${session}/prompt`, { text: turn.text, ...(turn.media?.length ? { files: turn.media.map(sentFile) } : {}) })
     on.at(session, data.id)
@@ -964,20 +1033,34 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
   }
 }
 
-/** Deletes OpenCode's copies of conversations that were deleted here. */
-export async function forgetConversations(program: string, sessions: string[]): Promise<void> {
+/** What OpenCode says of a service it can sign in to. Never the sign-in itself: that has an address of its own, which nothing here asks for. */
+export interface Integration {
+  id: string
+  methods: { type: string; id?: string }[]
+  connections: { type: string; id?: string; method?: string; status?: { status: string } }[]
+}
+export const signedInTo = (list: Integration[], service: string): boolean => !!list.find((i) => i.id === service)?.connections.some((c) => c.type === 'credential' && c.method === 'oauth' && !c.status)
+
+/** Has OpenCode running for something other than a message: it may use no tool, and nothing beyond `more`. */
+export async function withOpenCode<T>(program: string, more: object, work: (call: Running['call']) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(folders().runs, 'run-'))
   let running: Running | null = null
   try {
     const file = join(dir, 'opencode.json')
-    await writeFile(file, settingsText({ update: 'disable', permissions: [{ action: '*', resource: '*', effect: 'deny' }] }))
+    await writeFile(file, settingsText({ update: 'disable', permissions: [{ action: '*', resource: '*', effect: 'deny' }], ...more }))
     running = await start(program, file, null)
-    for (const id of sessions)
-      await running.call('DELETE', `/api/session/${id}`).catch((err) => {
-        if (!(err instanceof Answered) || err.status !== 404) throw err
-      })
+    return await work(running.call)
   } finally {
     running?.stop()
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
+
+/** Deletes OpenCode's copies of conversations that were deleted here. */
+export const forgetConversations = (program: string, sessions: string[]): Promise<void> =>
+  withOpenCode(program, {}, async (call) => {
+    for (const id of sessions)
+      await call('DELETE', `/api/session/${id}`).catch((err) => {
+        if (!(err instanceof Answered) || err.status !== 404) throw err
+      })
+  })

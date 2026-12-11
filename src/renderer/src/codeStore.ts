@@ -31,6 +31,9 @@ interface CodeState {
   loadOpenCode(check?: boolean): Promise<void>
   installOpenCode(): Promise<void>
   goBackOpenCode(): Promise<void>
+  signIn(id: string): Promise<void>
+  cancelSignIn(): Promise<void>
+  signOut(id: string): Promise<void>
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
   setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean }): Promise<void>
@@ -104,6 +107,9 @@ export const useCode = create<CodeState>((set, get) => ({
   loadOpenCode: (check) => guard(async () => set({ openCode: check ? await api.checkOpenCode(true) : await api.openCodeState() })),
   installOpenCode: () => guard(() => api.installOpenCode()),
   goBackOpenCode: () => guard(async () => set({ openCode: await api.goBackOpenCode() })),
+  signIn: (id) => guard(() => api.signInOpenCode(id)),
+  cancelSignIn: () => guard(() => api.cancelOpenCodeSignIn()),
+  signOut: (id) => guard(() => api.signOutOpenCode(id)),
 
   async setStory(on) {
     localStorage.setItem(STORY, on ? '1' : '0')

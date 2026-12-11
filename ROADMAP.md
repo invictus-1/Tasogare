@@ -281,6 +281,7 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [~] **OpenCode in Story mode** · Code — a second engine for any provider, the models on this PC, or a Claude plan by its own method, downloaded and checked by Tasogare
 - [~] **Claude Code for coding** · Code — the Claude Code on your PC in the Code tab, with its own tools and helpers, every edit and command through the same checks, Undo and modes
 - [~] **OpenCode for coding** · Code — the same for OpenCode, with any provider or a model on this PC
+- [~] **Sign-ins through OpenCode** · Code — a ChatGPT, GitHub Copilot, SuperGrok or Google AI plan in place of an API key, for stories and for coding
 - [~] **Each engine's own extras** · Code — skills, helpers, MCP servers, hooks and OpenCode's plugins, turned on folder by folder once you've seen them
 - [~] **Folders and files on the way** · Code — add another folder to a session or attach files to a message, with any of the three agents
 - [ ] **Branches and new versions in Story mode** · Code — change a message or a reply and keep both

@@ -9,6 +9,7 @@ import type { OpenCodeState } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { fetchTo, findFile, getJson, ownProgram, unpack } from '../localModels'
 import { launch, openCodeEnv, runOpenCode, type OpenTurn } from './openCode'
+import { cancelSignIn, checkSignIns, onSignIn, signIn, signInState, signOut } from './openCodeSignIns'
 
 // Getting OpenCode and keeping it up to date. Nothing is fetched until you ask. It comes from its
 // official GitHub releases, and only a file that matches the checksum GitHub published with it is
@@ -72,6 +73,7 @@ let busy: OpenCodeState['busy'] = null
 let problem: string | null = null
 let tell: () => void = () => {}
 export const onOpenCode = (listener: () => void): void => void (tell = listener)
+onSignIn(() => tell())
 
 const copy = (c: Copy | undefined): Copy | null => {
   const exe = ownProgram(c?.exe, folder())
@@ -84,7 +86,21 @@ export const openCodeProgram = (): Copy | null => test ?? copy(saved().current)
 export function openCodeState(): OpenCodeState {
   const { latest } = saved()
   const installed = openCodeProgram()?.version ?? null
-  return { installed, previous: copy(saved().previous)?.version ?? null, latest: latest && (!installed || newer(latest, installed)) ? latest : null, busy, problem }
+  return { installed, previous: copy(saved().previous)?.version ?? null, latest: latest && (!installed || newer(latest, installed)) ? latest : null, busy, problem, ...signInState() }
+}
+
+const needed = (): Copy => {
+  const program = openCodeProgram()
+  if (!program) throw new Error('Get OpenCode first.')
+  return program
+}
+/** Signing in to a service through OpenCode, and out again (openCodeSignIns.ts). */
+export const signInOpenCode = (id: string): Promise<void> => signIn(needed().exe, id)
+export const signOutOpenCode = (id: string): Promise<void> => signOut(needed().exe, id)
+export const cancelOpenCodeSignIn = (): void => cancelSignIn()
+export async function refreshSignIns(now = false): Promise<OpenCodeState> {
+  await checkSignIns(openCodeProgram(), now)
+  return openCodeState()
 }
 
 const numbers = (version: string): number[] => version.split('.').map(Number)

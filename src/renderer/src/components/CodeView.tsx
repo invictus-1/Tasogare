@@ -5,7 +5,7 @@ import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode } from './EngineControls'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { StoryView } from './StoryView'
@@ -284,9 +284,10 @@ function CodingView() {
   const problem = engine && engineProblem(status, engine, openCode)
   const claudeModels = status?.models ?? []
   const claudeModel = claudeModels.find((m) => m.value === engine?.model)
-  const openModel = byOpenCode ? openModelOf(engine, models, claudeModels) : null
+  const openModel = byOpenCode ? openModelOf(engine, models, claudeModels, openCode) : null
   const efforts = (byOpenCode ? openModel?.efforts : claudeModel?.efforts) ?? []
   const plan = !!engine && usesPlan(engine)
+  const signIn = engine && signInOf(engine, openCode)
   const extrasOnCount = extras?.filter((x) => x.state === 'on' && (!x.only || x.only === engine?.runner)).length ?? 0
   const signedIn = engine && status?.account === engine.account ? status : null
   const asking = change?.id === id ? change : null
@@ -493,7 +494,7 @@ function CodingView() {
         )}
         {panel && !current.running && (
           <OpenCodePanel
-            about="Another agent to code with, using any provider in Settings, the models on this PC, or a Claude plan. It brings its own tools; what it does goes through the same checks, and asks you the same way."
+            about="Another agent to code with, using any provider in Settings, the models on this PC, a Claude plan, or a sign-in below. It brings its own tools; what it does goes through the same checks, and asks you the same way."
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}
@@ -554,8 +555,8 @@ function CodingView() {
               </button>
             )}
             {byOpenCode && !plan && engine.open && (
-              <span className={`code-chip story-paid story-paid-${openModel?.local ? 'plan' : 'api'}`} title={openModel?.local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider'}>
-                {openModel?.local ? 'This PC' : 'API key'}
+              <span className={`code-chip story-paid story-paid-${openModel?.local || signIn ? 'plan' : 'api'}`} title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : openModel?.local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider'}>
+                {signIn ? `${signIn.name} plan` : openModel?.local ? 'This PC' : 'API key'}
               </span>
             )}
             {byOpenCode && (

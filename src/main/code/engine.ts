@@ -8,8 +8,9 @@ import type { Stored } from './agent'
 import { fileMedia, fileNote, fileText } from './attached'
 import { accountFolder, listAccounts, MAIN } from './claudeAccounts'
 import { engineStatus, limitOf, LostConversation, noteLimit, planNow, runTurn, type StoryTurn } from './claudeCode'
-import { CLAUDE_AGENT, forgetConversations, runOpenCode, type OpenSource } from './openCode'
+import { CLAUDE_AGENT, forgetConversations, runOpenCode, SignedOut, type OpenSource } from './openCode'
 import { openCodeProgram } from './openCodeSetup'
+import { noteSignedOut, signInOf } from './openCodeSignIns'
 
 // A session that another program runs: Claude Code, or OpenCode. Story mode (story.ts) and the
 // Code tab (coder.ts) both have them, and what they share is here: which engine, who pays, which
@@ -92,7 +93,8 @@ export function engineView(st: EngineState): EngineView {
 function openChoice(choice: Partial<OpenChoice> | null | undefined): OpenChoice | null {
   const { provider, model, effort } = choice ?? {}
   if (typeof provider !== 'string' || typeof model !== 'string' || !/^[^#\p{Cc}]{1,200}$/u.test(model)) return null
-  if (provider !== CLAUDE_AGENT)
+  // One you are signed out of stays chosen, for when you are back.
+  if (provider !== CLAUDE_AGENT && !signInOf(provider))
     try {
       if (!getProvider(provider).enabled) return null
     } catch {
@@ -167,6 +169,14 @@ async function openSource(st: EngineState, account: string, folder: string | nul
     const { models } = await storyStatus(false, account)
     return { source: { kind: 'claude', model, models, accountFolder: folder, plan }, effort: models.find((m) => m.value === model)?.efforts.includes(effort) ? effort : '' }
   }
+  const signedIn = signInOf(provider)
+  if (signedIn) {
+    const { service, name, models } = signedIn
+    if (!models) throw new Error(`You're signed out of ${name}, so nothing was sent. Sign in again from the OpenCode button.`)
+    const known = models.find((m) => m.value === model)
+    if (!known) throw new Error(`${name} no longer lists ${model}, so nothing was sent. Choose another model at the top.`)
+    return { source: { kind: 'signin', service, name, model }, effort: known.efforts.includes(effort) ? effort : '' }
+  }
   const config = getProvider(provider)
   const info = { ...(modelInfo(provider, model) ?? { id: model, providerId: provider, name: model, local: false }) }
   // Room for the story is set per model on this PC, and OpenCode has to know it to sum up in time.
@@ -237,7 +247,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           gone = true
           if (aside) s.entries.push({ kind: 'note', text: aside })
           aside = ''
-          st.paidBy = runner === 'claude' ? st.billing : usesPlan({ runner, billing: st.billing, open: st.open ?? null }) ? 'plan' : 'api'
+          st.paidBy = runner === 'claude' ? st.billing : usesPlan({ runner, billing: st.billing, open: st.open ?? null }) || signInOf(st.open?.provider ?? '') ? 'plan' : 'api'
           st.plan = account.subscriptionType ?? null
           host.push()
         },
@@ -282,7 +292,10 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     }
     const { cost, error } =
       runner === 'opencode'
-        ? await runOpenCode(program!.exe, { ...turn, ...(await openSource(st, account, folder)) })
+        ? await runOpenCode(program!.exe, { ...turn, ...(await openSource(st, account, folder)) }).catch((err) => {
+            if (err instanceof SignedOut) noteSignedOut(signInOf(st.open!.provider)!.service)
+            throw err
+          })
         : await runTurn({ ...turn, model: st.model, effort: st.effort, billing: st.billing, apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined, account, accountFolder: folder })
     st.cost += cost
     if (error) s.error = signInAdvice(error, account)

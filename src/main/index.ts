@@ -54,7 +54,7 @@ import { storyStatus } from './code/engine'
 import { ruleText } from './code/storyFolder'
 import { extraMarks, keepKnownExtras, listExtras, setExtra, showExtra } from './code/extras'
 import { closeExtra, closeExtras } from './code/extrasRun'
-import { checkOpenCode, goBackOpenCode, installOpenCode, openCodeState } from './code/openCodeSetup'
+import { cancelOpenCodeSignIn, checkOpenCode, goBackOpenCode, installOpenCode, openCodeState, refreshSignIns, signInOpenCode, signOutOpenCode } from './code/openCodeSetup'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
@@ -445,6 +445,10 @@ function registerIpc(): void {
     checkOpenCode: (_e, now?: boolean) => checkOpenCode(now === true),
     installOpenCode: () => installOpenCode(),
     goBackOpenCode: () => goBackOpenCode(),
+    signInOpenCode: (_e, id: string) => signInOpenCode(id),
+    cancelOpenCodeSignIn: () => cancelOpenCodeSignIn(),
+    signOutOpenCode: (_e, id: string) => signOutOpenCode(id),
+    refreshSignIns: () => refreshSignIns(),
     setStoryOptions: (_e, id: string, patch: Parameters<typeof code.setStoryOptions>[1]) => code.setStoryOptions(id, patch),
     setCodeAgent: (_e, id: string, patch: Parameters<typeof code.setAgent>[1]) => code.setAgent(id, patch),
     agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),

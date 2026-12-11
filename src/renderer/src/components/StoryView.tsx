@@ -7,7 +7,7 @@ import { renderMarkdownLive } from '../markdown'
 import { useStore } from '../store'
 import { AttachButton, CodeBox, useAttached } from './CodeFiles'
 import { PendingCard, ToolEntry, UserEntry } from './CodeView'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, tokens, useOpenCode } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode } from './EngineControls'
 import { AlertIcon, BookIcon, FolderIcon, LockIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
@@ -183,7 +183,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const models = engine?.models ?? []
   const byOpenCode = story.runner === 'opencode'
   const way: Way = byOpenCode ? 'opencode' : story.billing
-  const openModel = openModelOf(story, useStore((s) => s.models), models)
+  const openModel = openModelOf(story, useStore((s) => s.models), models, openCode)
   const model = models.find((m) => m.value === story.model)
   const effortsOf = byOpenCode ? (openModel?.efforts ?? []) : (model?.efforts ?? [])
   const effort = byOpenCode ? (story.open?.effort ?? '') : story.effort
@@ -215,6 +215,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     })
   }
   const plan = usesPlan(story)
+  const signIn = signInOf(story, openCode)
   const paid = story.paidBy ?? (plan ? 'plan' : 'api')
   const local = byOpenCode && !!openModel?.local
   // With one account there is nothing to tell apart.
@@ -355,7 +356,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {panel && !current.running && (
           <OpenCodePanel
-            about="A second way to run Story mode, with any provider in Settings, the models on this PC, or a Claude plan. It gets the same story tools and nothing else."
+            about="A second way to run Story mode, with any provider in Settings, the models on this PC, a Claude plan, or a sign-in below. It gets the same story tools and nothing else."
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}
@@ -388,14 +389,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <div className="tw-composer-bar">
             <AttachButton attached={attached} />
             <button
-              className={`code-chip story-paid story-paid-${paid}`}
+              className={`code-chip story-paid story-paid-${signIn ? 'plan' : paid}`}
               disabled={current.running || !plan}
               aria-expanded={accounts}
-              title={byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
+              title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
               onClick={() => setAccounts(!accounts)}
             >
               <BookIcon size={13} />
-              {paid === 'plan' ? [accountName, (engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan'].filter(Boolean).join(' · ') : local ? 'This PC' : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+              {signIn ? `${signIn.name} plan` : paid === 'plan' ? [accountName, (engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan'].filter(Boolean).join(' · ') : local ? 'This PC' : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
             </button>
             {byOpenCode && (
               <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
@@ -404,7 +405,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             )}
             <span className="field-note code-usage">
               {[
-                story.limit && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
+                story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
                 begun && `${tokens(story.context)} tokens in view`,
                 story.cached !== null && `${Math.round(story.cached * 100)}% cached`
               ]
