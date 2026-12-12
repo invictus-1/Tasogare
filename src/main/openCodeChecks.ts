@@ -189,7 +189,10 @@ async function step(s, provider) {
   return m.calls.length > 0
 }
 async function use(s, m, c) {
-  tell('session.tool.called', { sessionID: s.id, assistantMessageID: m.id, id: c.id, input: c.input })
+  // LATE-NEWS: the call reaches the door before the news of it does, as it can on a busy PC.
+  const news = () => tell('session.tool.called', { sessionID: s.id, assistantMessageID: m.id, id: c.id, input: c.input })
+  if (JSON.stringify(c.input).includes('LATE-NEWS')) setTimeout(news, 400)
+  else news()
   if (own && !c.name.startsWith(server + '_')) return useOwn(s, m, c)
   const r = await mcp('tools/call', { name: c.name.replace(server + '_', ''), arguments: c.input, _meta: { progressToken: 1 } })
   m.calls.push({ ...c, result: r.content[0].text })

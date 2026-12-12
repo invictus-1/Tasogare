@@ -132,6 +132,8 @@ interface Crew {
   aides: Map<string, Aide>
   /** Which helper made a call, for a call that doesn't say. */
   by: Map<string, Aide>
+  /** Calls the session itself made, as OpenCode's news of them said. Only these may send a helper. */
+  mine: Set<string>
   send(input: Record<string, unknown>, id: string): Promise<{ content: string; error?: boolean }>
 }
 
@@ -360,15 +362,16 @@ class Calls {
     this.open.push({ id, name, args: inOrder(args) })
   }
 
-  async take(name: string, args: unknown): Promise<string> {
+  /** A strict call waits longer and is never paired by its name alone, as being paired wrongly matters for it. */
+  async take(name: string, args: unknown, strict = false): Promise<string> {
     const want = inOrder(args)
     // The news of a call and the call itself come by different ways, so either can be first.
-    for (let tries = 0; tries < 40; tries++) {
+    for (let n = 0; n < (strict ? 400 : 40); n++) {
       const at = this.open.findIndex((c) => c.name === name && c.args === want)
       if (at >= 0) return this.open.splice(at, 1)[0].id
       await new Promise((r) => setTimeout(r, 25))
     }
-    const at = this.open.findIndex((c) => c.name === name)
+    const at = strict ? -1 : this.open.findIndex((c) => c.name === name)
     return at >= 0 ? this.open.splice(at, 1)[0].id : `call_${randomUUID()}`
   }
 }
@@ -423,13 +426,19 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
     if (m.method !== 'tools/call') return json(res, 200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Not supported' } })
     const name = String(m.params?.name)
     const input = (m.params?.arguments ?? {}) as Record<string, unknown>
-    const id = await calls.take(name, input)
+    const id = await calls.take(name, input, name === SEND_HELPER)
+    // The model's words can reach the door before OpenCode's news of the call, and only the news
+    // says whose call it is: sending a helper waits for it, and so does every call while one is at work.
+    if (name === SEND_HELPER || crew.aides.size) for (let end = Date.now() + 10_000; !crew.mine.has(id) && !crew.by.has(id) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 25))
     // Its settings keep these from a helper too; this is for when they don't hold.
     const aide = crew.by.get(id)
     crew.by.delete(id)
     if (aide && notItsOwn(aide.helper, name)) return reply({ content: [{ type: 'text', text: `The ${aide.helper.name} helper doesn't have ${name}.` }], isError: true })
     // Helpers work side by side, and wait for nobody's turn.
     if (name === SEND_HELPER && turn.coding?.helpers) {
+      // A call whose news never came can't be told apart from a helper's, so it is refused.
+      if (!crew.mine.has(id)) return reply({ content: [{ type: 'text', text: aide ? `The ${aide.helper.name} helper doesn't have ${name}.` : "Tasogare couldn't tell who asked for this helper, so it wasn't sent." }], isError: true })
+      crew.mine.delete(id)
       const r = await crew.send(input, id).catch((err) => ({ content: err instanceof Error ? err.message : String(err), error: true }))
       return reply({ content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) })
     }
@@ -878,7 +887,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
   const on: OpenTurn['on'] = { ...turn.on, tool: (id, name) => void (heard.has(id) || (heard.add(id), turn.on.tool(id, name))) }
   const calls = new Calls()
   const over = new AbortController()
-  const crew: Crew = { aides: new Map(), by: new Map(), send: async () => ({ content: 'OpenCode is still starting.', error: true }) }
+  const crew: Crew = { aides: new Map(), by: new Map(), mine: new Set(), send: async () => ({ content: 'OpenCode is still starting.', error: true }) }
   const door = await openDoor({ ...turn, on }, calls, crew, over.signal)
   const dir = await mkdtemp(join(folders().runs, 'run-'))
   let running: Running | null = null
@@ -963,6 +972,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
           const name = plain(names.get(d.id) ?? '')
           if (source.kind !== 'provider' && !aide) on.tool(d.id, name)
           if (aide) crew.by.set(d.id, aide)
+          else crew.mine.add(d.id)
           calls.add(d.id, name, d.input)
         } else if (e.type === 'session.tool.input.started') names.set(d.id, d.name)
         else if (e.type === 'session.step.ended') {

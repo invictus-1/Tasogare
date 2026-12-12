@@ -57,6 +57,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **A long code block keeps Copy in view** as you scroll through it.
 - **Small windows fit:** below about 1000 pixels the chat list makes room by itself and comes back when the window is wide again. Settings' menu becomes rows along the top, header buttons keep only their icons, rows of buttons under a reply wrap, and the message box keeps Send and the controls beside it at the end of its last line, however many chips it has.
 - **The request logs' menus** look like the rest of the app.
+- **A helper can't send helpers on a busy PC either.** With OpenCode, the model's call can reach Tasogare a moment before OpenCode says whose call it is; Tasogare decided too early then, and a helper's call could pass for the agent's. Sending a helper, and every call while one is at work, now waits for that word, and a helper is refused if it never comes.
+- Build tools: electron-builder 26.18.0.
 
 ## 2.1.6
 

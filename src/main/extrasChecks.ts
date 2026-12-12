@@ -260,6 +260,9 @@ export async function extrasChecks({ check, js, shot, reload, widen, outDir, nod
         await code.undo(id, true)
         const nested = await run('Send one that sends one.', [helper('general', `Go on. CALLS ${JSON.stringify([helper('general', 'Deeper. NESTED-MARK')])}`)])
         check(`${what}: a helper can't send helpers`, nested.v.error === null && nested.did.filter((e) => e.title.includes('Sent a helper')).length === 1, nested.did)
+        // The same when OpenCode's news of each call comes after the call itself: whose it is waits for the news.
+        const lateNested = await run('Send one that sends one, late.', [helper('general', `Go on. LATE-NEWS CALLS ${JSON.stringify([helper('general', 'Deeper. LATE-NEWS NESTED-MARK')])}`)])
+        check(`${what}: a helper can't send helpers when the news of its calls comes late`, lateNested.v.error === null && lateNested.did.filter((e) => e.title.includes('Sent a helper')).length === 1 && lateNested.did[0]?.status === 'done', lateNested.did)
       }
 
       // ——— A server ———

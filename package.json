@@ -41,7 +41,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "6.1.2",
     "electron": "44.12.1",
-    "electron-builder": "26.17.0",
+    "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "markdown-it": "14.3.3",
     "markdown-it-footnote": "4.0.0",
