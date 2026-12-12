@@ -94,6 +94,8 @@ Open a project folder and give the agent a task: it lists, reads and searches fi
 - **What it reads is information, not orders.** Only your own messages tell the agent what to do. Invisible characters are taken out of what it reads and shows, files that hold keys are kept out of searches and ask before a read, and edits to files that run by themselves (editor tasks, CI, git hooks, npm scripts) ask every time. No check makes running commands safe, so read a command before you approve it.
 - **Plan mode** has it look around and write a plan first; nothing changes until you press **Run this plan**.
 - **Every change is snapshotted.** Undo puts back the last one, Undo all every one, and **Rewind to here** goes back to before any of your messages. Deleted files go to the Recycle Bin, and the agent can't reach outside its folder, follow a link out of it, touch `.git`, or be opened on a whole drive or your user folder.
+- **Choose what does the work:** Tasogare's own agent, the Claude Code on your PC with your API key, or OpenCode with any provider or a model on your PC. All three go through the same questions, modes and Undo.
+- **Story mode** writes a story in a folder of your own documents: the model reads what it needs, writes each section as you watch and adds it to the chapter. Your documents are locked, chapters are backed up first, and you can go between versions.
 - It keeps a task list you can follow, reads your project's `AGENTS.md`, `CLAUDE.md` or `TWILIGHT.md`, and can search the web with Claude.
 
 ### The Judge
@@ -167,7 +169,8 @@ Tasogare checks this repository's releases once a day (you can turn that off) an
 - Your chats, documents, settings and background picture stay on your computer.
 - Model requests go only to the providers you set up. Web search, when you switch it on, runs on your provider's side. MCP servers, image models and embedding models are reached only once you add them.
 - The document library's index and the Code tab's snapshots stay in Tasogare's data folder.
-- The once-a-day update check (which you can turn off) is the only request Tasogare makes on its own.
+- The only requests Tasogare makes on its own are the once-a-day update check (which you can turn off) and, if you've had it fetch llama.cpp or OpenCode, a daily look for a newer one.
+- Claude Code and OpenCode run only when you choose them for a session, and only with the key or model you picked.
 
 ## Download
 
@@ -199,6 +202,8 @@ npm start          # run the production build
 npm run dist       # Windows installer (.exe) and portable .zip in release/
 npm run typecheck
 ```
+
+`src/main/edition.ts` says how the published version differs from the owner's own copy, which is never published.
 
 `npm run dist` builds electron-builder's NSIS installer, then `installer/build.cjs` wraps it in the animated installer (a small WebView2 program; it needs Visual Studio's C++ tools, and without them the classic installer is published instead). The builds are unsigned for now; [.github/workflows/build.yml](.github/workflows/build.yml) builds the same on GitHub Actions. `npx electron scripts/make-icon.cjs` regenerates the app icon.
 

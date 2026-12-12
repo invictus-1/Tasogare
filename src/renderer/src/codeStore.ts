@@ -15,6 +15,9 @@ interface CodeState {
   /** Story mode is on: its sessions are listed, and a new one writes a story. */
   story: boolean
   engine: StoryEngineStatus | null
+  /** Whether this version may use a Claude plan or another sign-in, rather than API keys alone. */
+  plans: boolean
+  loadPlans(): Promise<void>
   accounts: StoryLogin[]
   /** Tasogare's copy of OpenCode; null until it has been asked about. */
   openCode: OpenCodeState | null
@@ -78,7 +81,11 @@ export const useCode = create<CodeState>((set, get) => ({
   current: null,
   story: localStorage.getItem(STORY) === '1',
   engine: null,
+  plans: false,
   accounts: [],
+
+  loadPlans: () => guard(async () => set({ plans: (await api.getAppInfo()).plans })),
+
   openCode: null,
   extras: null,
 

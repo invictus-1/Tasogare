@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { sizeLabel } from '@shared/localModels'
-import { SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type OpenCodeState, type OpenSignIn, type StoryEngineStatus, type StoryModel } from '@shared/story'
+import { needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type OpenCodeState, type OpenSignIn, type StoryEngineStatus, type StoryModel } from '@shared/story'
 import type { ModelInfo } from '@shared/types'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
@@ -17,8 +17,15 @@ export const CLAUDE_AGENT = 'claude-agent'
 export const signInOf = (st: EngineView, openCode: OpenCodeState | null): OpenSignIn | null =>
   (st.runner === 'opencode' && openCode?.signIns.find((x) => `${SIGN_IN}${x.id}` === st.open?.provider)) || null
 
+/** Whether a Claude plan or another sign-in can be chosen at all in this version. */
+export function usePlans(): boolean {
+  useEffect(() => void useCode.getState().loadPlans(), [])
+  return useCode((s) => s.plans)
+}
+
 /** Why the engine can't be sent a message as it is set now; null when it can. */
-export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, openCode: OpenCodeState | null): string | null {
+export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, openCode: OpenCodeState | null, plans: boolean): string | null {
+  if (!plans && needsPlan(st)) return NO_PLANS
   if (st.runner === 'opencode') {
     if (openCode && !openCode.installed) return "OpenCode isn't on this PC yet. Get it from the button below."
     if (!st.open) return 'Choose a model for OpenCode at the top.'
@@ -57,7 +64,8 @@ export function openModelOf(engine: EngineView, listed: ModelInfo[], claude: Sto
 
 /** What OpenCode can work with: Claude by its own method, what it is signed in to, then every model shown in Settings. */
 export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine: EngineView; models: StoryModel[]; disabled: boolean; onChoose: (name: string, open: OpenChoice) => void }) {
-  const found = useCode((s) => s.engine?.found)
+  // Claude is listed here by its own method, which is on a plan.
+  const found = useCode((s) => s.engine?.found && s.plans)
   const openCode = useCode((s) => s.openCode)
   const all = useStore((s) => s.models)
   const listed = all.filter((m) => !m.hidden)
@@ -172,7 +180,7 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
           {state.problem}
         </p>
       )}
-      {state?.installed && !busy && <SignIns state={state} />}
+      {state?.installed && !busy && state.signIns.length > 0 && <SignIns state={state} />}
     </section>
   )
 }

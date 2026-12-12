@@ -1,6 +1,8 @@
 node_modules/
 out/
 release/
+out-local/
+release-local/
 *.log
 *.tsbuildinfo
 build/*.preview.png

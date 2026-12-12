@@ -1,0 +1,167 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { CodeSessionView } from '@shared/code'
+import { NO_PLANS } from '@shared/story'
+import * as code from './code/agent'
+import { planNow, useTestClaudeCode } from './code/claudeCode'
+import { storyStatus } from './code/engine'
+import { useTestOpenCode } from './code/openCode'
+import { openCodeState, signInOpenCode, useTestReleases } from './code/openCodeSetup'
+import { kvDelete, kvGet, kvSet } from './db'
+import { EDITION, LOCAL, plansAllowed, useTestPlans } from './edition'
+import { FAKE_OPENCODE } from './openCodeChecks'
+import { deleteSecret, getSecret, setSecret } from './secrets'
+import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+
+// The two ways Tasogare is built (edition.ts), part of section 68: the one on GitHub uses no plan
+// and no sign-in, whatever asks for one, and a session your own copy began on a plan can be gone on
+// with there. It runs first, and leaves plans on for the checks after it, which need them.
+
+const KEY = 'sk-ant-dummy-for-tests'
+
+export async function editionChecks({ check, js, shot, reload, outDir, node }: StoryCheckTools): Promise<void> {
+  check('editions: plans are on only in your own copy, and the build says which it is', plansAllowed() === LOCAL && EDITION === `tasogare-edition:${LOCAL ? 'local' : 'github'}`, { EDITION, plans: plansAllowed() })
+
+  const home = join(outDir, 'edition-claude')
+  const openHome = join(outDir, 'edition-opencode')
+  const folder = join(outDir, 'Edition story')
+  const shed = join(outDir, 'Edition shed')
+  for (const dir of [home, openHome, folder, shed]) await mkdir(dir, { recursive: true })
+  await writeFile(join(folder, 'writer.md'), 'Plain sentences about the lamp.\n')
+  await writeFile(join(home, 'claude.cjs'), FAKE_CLAUDE)
+  await writeFile(join(openHome, 'opencode.cjs'), FAKE_OPENCODE)
+  await writeFile(join(openHome, 'mode.json'), '{}')
+  /** What each start of Claude Code was paid with, and how many messages reached it. */
+  const starts = async (): Promise<string[]> => (await readFile(join(home, 'starts.txt'), 'utf8').catch(() => '')).split('\n').filter(Boolean)
+  const sent = async (): Promise<number> => (await readFile(join(home, 'requests.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean).length
+  const said = (fn: () => unknown): string => {
+    try {
+      fn()
+      return ''
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err)
+    }
+  }
+  const ui = (cond: string): Promise<boolean> =>
+    js(`(async () => { for (let end = Date.now() + 6000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+  const press = (label: string, scope: string): Promise<boolean> =>
+    js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b || b.disabled) return false; b.click(); return true })()`)
+  const open = async (title: string): Promise<void> => {
+    await ui(`[...document.querySelectorAll('.code-session-item')].some((b) => b.textContent.includes(${JSON.stringify(title)}))`)
+    await js(`[...document.querySelectorAll('.code-session-item')].find((b) => b.textContent.includes(${JSON.stringify(title)}))?.click()`)
+  }
+  const idle = async (id: string): Promise<CodeSessionView> => {
+    for (const end = Date.now() + 20_000; Date.now() < end && code.openSession(id).running; ) await new Promise((r) => setTimeout(r, 25))
+    return code.openSession(id)
+  }
+
+  const choices = ['story.choices', 'code.choices'].map((k) => [k, kvGet(k)] as const)
+  const keyBefore = getSecret('provider:anthropic')
+  const configBefore = process.env.CLAUDE_CONFIG_DIR
+  delete process.env.CLAUDE_CONFIG_DIR
+  deleteSecret('provider:anthropic')
+  const mine: string[] = []
+  try {
+    useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
+    const program = join(openHome, 'opencode.cjs')
+    useTestOpenCode({ command: node, args: [program], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_OPENCODE_HOME: openHome } })
+    useTestReleases('http://127.0.0.1:9/', { version: '2.5.1', exe: program })
+
+    // Two sessions your own copy began on a plan, and the choices it left for the next.
+    useTestPlans(true)
+    kvSet('story.choices', { billing: 'plan' })
+    kvSet('code.choices', { agent: 'claude', billing: 'plan' })
+    const story = (await code.newSession(null, folder, true))!.id
+    const coding = (await code.newSession(null, shed))!.id
+    mine.push(story, coding)
+    code.agreeToRules(story, false)
+    const onPlan = code.openSession(story).story?.billing === 'plan' && code.openSession(coding).engine?.billing === 'plan'
+
+    useTestPlans(false)
+    const noKey = await storyStatus(true)
+    check('editions: without a key, the public version finds Claude Code but never starts it', onPlan && noKey.found && noKey.plan === null && noKey.email === null && !noKey.apiKey && (await starts()).length === 0, { onPlan, noKey, starts: await starts() })
+
+    setSecret('provider:anthropic', KEY)
+    const status = await storyStatus(true)
+    check('editions: with a key, it lists the models and says nothing of a plan', status.models.length === 2 && status.plan === null && status.email === null && status.apiKey && !status.problem && (await starts()).join() === KEY, { status, starts: await starts() })
+
+    // ——— What was begun on a plan ———
+    const stopped = []
+    for (const id of mine) {
+      code.send(id, 'Go on.')
+      stopped.push((await idle(id)).error)
+    }
+    const asked = await planNow('main', null).then(() => '', (err: Error) => err.message)
+    check('editions: a session begun on a plan sends nothing there, and says what to choose', stopped.every((e) => e?.includes(NO_PLANS)) && asked === NO_PLANS && (await sent()) === 0 && (await starts()).join() === KEY, { stopped, asked, starts: await starts() })
+
+    // ——— Nothing else turns one on ———
+    const refusals = [
+      () => code.setStoryOptions(story, { billing: 'plan' }),
+      () => code.setAgent(coding, { agent: 'claude', billing: 'plan' }),
+      () => code.setStoryOptions(story, { open: { provider: 'claude-agent', model: 'opus', effort: '' } }),
+      () => code.setAgent(coding, { open: { provider: 'signin:openai', model: 'gpt-9-lamp', effort: '' } })
+    ].map(said)
+    const signing = await signInOpenCode('openai').then(() => '', (err: Error) => err.message)
+    check('editions: a plan, Claude by OpenCode and a sign-in are all refused, not only hidden', refusals.every((r) => r === NO_PLANS) && signing === NO_PLANS && openCodeState().signIns.length === 0, { refusals, signing })
+
+    // ——— The pages ———
+    await reload()
+    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await ui(`!!document.querySelector('.code-kind')`)
+    await press('Story mode', '.code-kind')
+    await open('Edition story')
+    const ways = `[...document.querySelectorAll('.story-pay button')].map((b) => b.textContent.trim()).join()`
+    const note = (view: string): string => `(document.querySelector('${view} .story-engine-note')?.textContent ?? '').includes(${JSON.stringify(NO_PLANS)})`
+    check('editions: Story mode offers the API key and OpenCode, and says why an old session waits', (await ui(`${ways} === 'API key,OpenCode' && ${note('.story-view')}`)) && (await js<boolean>(`!!document.querySelector('.story-paid')?.disabled`)), await js(ways))
+    // Past the page's opening fade.
+    await new Promise((r) => setTimeout(r, 2500))
+    await shot('e2e-edition-story.png')
+    await press('API key', '.story-pay')
+    await ui(`!document.querySelector('.story-engine-note')`)
+    code.send(story, 'Wren waits.')
+    const wrote = await idle(story)
+    check('editions: choosing the key is all it takes to go on', !wrote.error && wrote.story?.billing === 'api' && wrote.story.paidBy === 'api' && (await sent()) === 1 && (await starts()).every((s) => s === KEY), { error: wrote.error, starts: await starts() })
+
+    await press('Code', '.code-kind')
+    await open('Edition shed')
+    const agents = `[...document.querySelectorAll('.code-agent option')].map((o) => (o.disabled ? '-' : '') + o.textContent.trim()).join()`
+    const listed = (await ui(`${note('.code-view')} && ${agents} === "Tasogare's agent,-Claude plan, not in this version,Claude Agent, API key,OpenCode"`)) && (await js<string>(`document.querySelector('.code-agent').value`)) === 'plan'
+    await new Promise((r) => setTimeout(r, 600))
+    await shot('e2e-edition-code.png')
+    code.setAgent(coding, { agent: 'claude', billing: 'api' })
+    await open('Edition story')
+    await reload()
+    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await open('Edition shed')
+    check("editions: the Code tab's menu has no plan once the session is off it", listed && (await ui(`${agents} === "Tasogare's agent,Claude Agent, API key,OpenCode"`)), await js(agents))
+    code.setAgent(coding, { agent: 'opencode' })
+    await ui(`[...document.querySelectorAll('.code-view .code-chip')].some((b) => /OpenCode 2/.test(b.textContent))`)
+    await js(`[...document.querySelectorAll('.code-view button.code-chip')].find((b) => /OpenCode 2/.test(b.textContent))?.click()`)
+    const panel = await ui(`/Another agent to code with/.test(document.querySelector('.story-opencode')?.textContent ?? '')`)
+    const words = await js<string>(`document.querySelector('.story-opencode')?.textContent ?? ''`)
+    check("editions: OpenCode's panel names no plan or sign-in", panel && !/Claude plan|sign-in|Sign in|SuperGrok/.test(words) && (await js<number>(`document.querySelectorAll('.story-sign-ins li').length`)) === 0, words)
+
+    // ——— Both copies keep their choices in the same place ———
+    const fresh = (await code.newSession(null, folder, true))!
+    mine.push(fresh.id)
+    code.setStoryOptions(fresh.id, { effort: 'low' })
+    const here = fresh.story?.billing
+    const kept = ['story.choices', 'code.choices'].map((k) => kvGet<{ billing?: string }>(k)?.billing)
+    useTestPlans(true)
+    const back = (await code.newSession(null, folder, true))!
+    mine.push(back.id)
+    check("editions: a new session there is on the key, and your own copy still begins on the plan you chose", here === 'api' && kept.join() === 'plan,plan' && back.story?.billing === 'plan', { here, kept, back: back.story?.billing })
+  } finally {
+    useTestPlans(true)
+    for (const id of mine) await code.deleteSession(id)
+    useTestClaudeCode(null)
+    useTestOpenCode(null)
+    useTestReleases(null)
+    for (const [k, v] of choices) if (v === undefined || v === null) kvDelete(k)
+      else kvSet(k, v)
+    if (configBefore) process.env.CLAUDE_CONFIG_DIR = configBefore
+    if (keyBefore) setSecret('provider:anthropic', keyBefore)
+    else deleteSecret('provider:anthropic')
+    await reload()
+  }
+}

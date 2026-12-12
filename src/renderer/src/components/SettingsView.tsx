@@ -894,13 +894,13 @@ function ExtrasSection() {
 }
 
 function AboutSection() {
-  const [info, setInfo] = useState<{ version: string; electron: string } | null>(null)
+  const [info, setInfo] = useState<{ version: string; electron: string; local: boolean } | null>(null)
   useEffect(() => {
     void window.twilight.getAppInfo().then(setInfo)
   }, [])
   return (
     <div className="settings-card">
-      <h3 className="t-heading">黄昏 Tasogare {info?.version}</h3>
+      <h3 className="t-heading">黄昏 Tasogare {info?.local ? 'Local ' : ''}{info?.version}</h3>
       <p className="field-note">Electron {info?.electron}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.</p>
       <p className="field-note">
         © 2026 invictus-1. Tasogare is free software under the GNU GPL, version 3, with additional terms, and comes without any warranty. The full texts are in the folder it's installed in (LICENSE.txt, ADDITIONAL-TERMS.md and Licences.txt), and the source is at{' '}

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { stripHidden } from '@shared/code'
 import type { StoryLogin } from '@shared/story'
 import { kvGet, kvSet } from '../db'
+import { plansAllowed } from '../edition'
 
 // The Claude accounts you can choose between. Claude Code keeps an account's sign-in and its
 // conversations in one folder, and a second account is a second folder (CLAUDE_CONFIG_DIR, as its
@@ -27,7 +28,8 @@ const folderOf = (id: string): string => join(process.env.TWILIGHT_E2E ? app.get
 
 /** The folder to run Claude Code with; null for its usual one. An account you took away is refused, never swapped for another. */
 export function accountFolder(id: string): string | null {
-  if (id === MAIN) return null
+  // With an API key the account has no part in who pays, so there is none to choose again.
+  if (id === MAIN || (!plansAllowed() && !saved().some((a) => a.id === id))) return null
   if (!saved().some((a) => a.id === id)) throw new Error('This session used a Claude account that is no longer in the list. Choose another from the account button.')
   return folderOf(id)
 }

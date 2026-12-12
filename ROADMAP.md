@@ -4,6 +4,20 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.7 · December 2026
+- [x] **Story mode** · Code — write a story in a folder of your own documents with Claude Code and your API key: sections written as you watch, documents locked, chapters backed up
+- [x] **OpenCode in Story mode** · Code — a second engine for any provider or a model on this PC, downloaded and checked by Tasogare
+- [x] **Claude Code for coding** · Code — the Claude Code on your PC in the Code tab, with its own tools and helpers, every edit and command through the same checks, Undo and modes
+- [x] **OpenCode for coding** · Code — the same for OpenCode, with any provider or a model on this PC
+- [x] **Versions of a story** · Code — change a message or ask again, and go between the versions, each with its own chapters
+- [x] **Choices in Story mode** · Code — a reply can end in a card of ways the story could go
+- [x] **llama.cpp updates** · Models — a newer build shown and installed when you ask, tried first, with the one before kept
+- [x] **Security review of Story mode and coding** · Code — patterns and documents that can't freeze the app, more risky commands caught, edits made only to the file you saw, no way to your own network
+- [x] **Encrypted request logs** · Core — readable only in Tasogare, a day at a time, and exported for any span
+- [x] **Each engine's own extras** · Code — skills, helpers, MCP servers, hooks and OpenCode's plugins, turned on folder by folder once you've seen them
+- [x] **Folders and files on the way** · Code — add another folder to a session or attach files to a message, with any of the three agents
+- [x] **Small windows** · Core — everything fits from the smallest window up
+
 ### 2.1.6 · December 2026
 - [x] **Security update** · Core — replies can't contact other computers, the Code agent refuses network paths, git warnings that can't be dodged
 
@@ -277,20 +291,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [x] **Installer** · Core — Windows installer and portable zip, with Tasogare artwork
 
 ## Next
-- [~] **Story mode** · Code — write a story in a folder of your own documents with Claude Code, on your plan (one Claude account or several) or an API key: sections written as you watch, documents locked, chapters backed up
-- [~] **OpenCode in Story mode** · Code — a second engine for any provider, the models on this PC, or a Claude plan by its own method, downloaded and checked by Tasogare
-- [~] **Claude Code for coding** · Code — the Claude Code on your PC in the Code tab, with its own tools and helpers, every edit and command through the same checks, Undo and modes
-- [~] **OpenCode for coding** · Code — the same for OpenCode, with any provider or a model on this PC
-- [~] **Versions of a story** · Code — change a message or ask again, and go between the versions, each with its own chapters
-- [~] **Choices in Story mode** · Code — a reply can end in a card of ways the story could go
-- [~] **llama.cpp updates** · Models — a newer build shown and installed when you ask, tried first, with the one before kept
-- [~] **Security review of Story mode and coding** · Code — patterns and documents that can't freeze the app, more risky commands caught, edits made only to the file you saw, no way to your own network
-- [~] **Encrypted request logs** · Core — readable only in Tasogare, a day at a time, and exported for any span
-- [~] **Sign-ins through OpenCode** · Code — a ChatGPT, GitHub Copilot, SuperGrok or Google AI plan in place of an API key, for stories and for coding
-- [~] **Each engine's own extras** · Code — skills, helpers, MCP servers, hooks and OpenCode's plugins, turned on folder by folder once you've seen them
-- [~] **Folders and files on the way** · Code — add another folder to a session or attach files to a message, with any of the three agents
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
 
 ## Later
+- [ ] **Your Claude plan** · Code — stories and coding on a plan in place of an API key, if Anthropic approves it
 - [ ] **The road to 3.0** · Core — Tasogare is feature complete; anything bigger has to earn its place in daily writing first
 

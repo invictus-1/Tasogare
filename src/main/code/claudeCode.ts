@@ -5,7 +5,8 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import type { HookJSONOutput, Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
-import { billingProblem, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
+import { plansAllowed } from '../edition'
+import { billingProblem, NO_PLANS, storyModelName, type StoryAccount, type StoryBilling, type StoryEngineStatus, type StoryModel, type StoryView } from '@shared/story'
 import { stripHidden } from '@shared/code'
 import type { Helper } from './extrasRun'
 import type { Block, ToolDef } from './llm'
@@ -35,6 +36,7 @@ export function useTestClaudeCode(with_: typeof override): typeof override {
   const before = override
   override = with_
   known.clear()
+  knownByKey.clear()
   limits.clear()
   return before
 }
@@ -189,8 +191,10 @@ interface Opened {
 const recentEnough = new Set<string>()
 
 async function open(options: { billing: StoryBilling; apiKey?: string; accountFolder?: string | null; controller: AbortController; more?: NodeJS.ProcessEnv } & Partial<Options>): Promise<Opened> {
+  // The last word on it, whatever asked: Claude Code isn't started on a plan in the public version.
+  if (options.billing === 'plan' && !plansAllowed()) throw new Error(NO_PLANS)
   const path = findClaudeCode()
-  if (!path) throw new Error('Claude Code isn\'t installed on this PC. Get it from claude.com/claude-code, then run "claude auth login" in a terminal.')
+  if (!path) throw new Error(`Claude Code isn't installed on this PC. Get it from claude.com/claude-code${plansAllowed() ? ', then run "claude auth login" in a terminal' : ''}.`)
   // An older one would ignore settings Tasogare's checks rely on (reading @file in a message as a
   // file to open, say), so it is asked every time it changes, not only on the status page.
   const which = `${path}|${statSync(path).mtimeMs}`
@@ -289,9 +293,15 @@ export function limitOf(account: string): StoryView['limit'] {
   return last.limit.resetsAt && last.limit.resetsAt < Date.now() ? null : last.limit
 }
 
+// The same, asked with your API key where plans aren't used: which models it offers is all it is for.
+const knownByKey = new Map<string, StoryEngineStatus>()
+
 /** Looks for Claude Code and asks how it is signed in. Sends nothing to a model and costs nothing. */
-export async function engineStatus(apiKey: boolean, refresh: boolean, account: string, accountFolder: string | null): Promise<StoryEngineStatus> {
-  const before = known.get(account)
+export async function engineStatus(key: string | undefined, refresh: boolean, account: string, accountFolder: string | null): Promise<StoryEngineStatus> {
+  const apiKey = !!key
+  const plans = plansAllowed()
+  const seen = plans ? known : knownByKey
+  const before = seen.get(account)
   if (before && !refresh) return { ...before, apiKey }
   const status: StoryEngineStatus = { account, email: null, found: false, version: null, plan: null, apiKey, models: [], problem: null }
   const path = findClaudeCode()
@@ -299,16 +309,20 @@ export async function engineStatus(apiKey: boolean, refresh: boolean, account: s
   status.found = true
   status.version = await claudeVersion(path)
   if (status.version && tooOld(status.version)) return { ...status, problem: `Claude Code ${status.version} is too old for Tasogare to run. Run "claude update" in a terminal.` }
+  // Without a key there is nothing to ask it with; the page says to add one.
+  if (!plans && !key) return status
   try {
-    const opened = await open({ billing: 'plan', accountFolder, controller: new AbortController(), persistSession: false })
+    const opened = await open({ ...(plans ? { billing: 'plan' } : { billing: 'api', apiKey: key }), accountFolder, controller: new AbortController(), persistSession: false })
     opened.close()
     status.models = opened.models
-    status.email = opened.email
-    status.plan = billingProblem('plan', opened.account) ? null : (opened.account.subscriptionType ?? null)
+    if (plans) {
+      status.email = opened.email
+      status.plan = billingProblem('plan', opened.account) ? null : (opened.account.subscriptionType ?? null)
+    }
   } catch (err) {
     return { ...status, problem: err instanceof Error ? err.message : String(err) }
   }
-  known.set(account, status)
+  seen.set(account, status)
   return status
 }
 
@@ -544,7 +558,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
         }
       } else if (m.type === 'assistant' || m.type === 'user') {
         if (!m.parent_tool_use_id && m.uuid && m.session_id) turn.on.at(m.session_id, m.uuid)
-        if (m.type === 'assistant' && m.error) refused = WORDS[m.error] ?? null
+        if (m.type === 'assistant' && m.error) refused = (turn.billing === 'api' ? KEY_WORDS : WORDS)[m.error] ?? null
       } else if (m.type === 'result') {
         const failed = m.subtype !== 'success' ? m.errors.join(' ') || 'Claude Code stopped before it finished.' : m.is_error ? m.result : null
         if (failed && /no (conversation|message) found/i.test(failed)) throw new LostConversation(failed)
@@ -566,4 +580,10 @@ const WORDS: Record<string, string> = {
   authentication_failed: 'Claude Code isn\'t signed in. Run "claude auth login" in a terminal, then send your message again.',
   billing_error: "Anthropic wouldn't take the payment for this request. Check the account it is billed to.",
   rate_limit: "You've reached your Claude limit for now. Send your message again when it resets, or switch this session to the API key."
+}
+/** The same where your API key pays: there is no sign-in to see to, and nothing to switch to. */
+const KEY_WORDS: Record<string, string> = {
+  ...WORDS,
+  authentication_failed: "Anthropic didn't take the API key. Check it in Settings → Model providers, then send your message again.",
+  rate_limit: 'Anthropic is limiting requests with this API key for now. Wait a little, then send your message again.'
 }

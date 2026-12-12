@@ -106,6 +106,7 @@ async function use(id, name, input, helper) {
 }
 const key = process.env.ANTHROPIC_API_KEY
 const source = mode.source ?? (key ? 'ANTHROPIC_API_KEY' : undefined)
+fs.appendFileSync(path.join(home, 'starts.txt'), (key ?? 'plan') + '\n')
 const MODELS = [
   { value: 'default', displayName: 'Default', description: 'Opus 5.5 · Recommended', supportsEffort: true, supportedEffortLevels: ['low', 'high'] },
   { value: 'opus', displayName: 'Opus', description: 'Opus 5.5 · For everyday work', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },

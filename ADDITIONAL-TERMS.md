@@ -14,6 +14,9 @@ These terms are added to that licence, as its section 7 allows. They cover all o
    to advertise or promote anything without written permission.
 4. **No rights to the names and logos** (section 7e). This licence gives no rights under trademark law to the names
    Tasogare, 黄昏, Twilight, Seikatsu and 生活 Suite, or to their logos. Saying truthfully that something is based on Tasogare is fine.
+5. **Anthropic's Claude Agent SDK** (an additional permission). If you change or pass on Tasogare, or a work based on it, linked
+   or combined with Anthropic's Claude Agent SDK or a changed version of that library, you have additional permission to pass on
+   the resulting work. The source code you pass on with it need not include the SDK's.
 
 ## In plain words
 
@@ -25,6 +28,10 @@ This part is a summary, not part of the terms.
 
 Tasogare is free. The official copy is at https://github.com/invictus-1/Tasogare. If you paid someone for it, the money didn't
 go to the people who made it.
+
+Tasogare talks to Claude Code through the Claude Agent SDK, which is Anthropic's and isn't free software. The fifth term lets the two
+be passed on together. It says nothing about the SDK itself: that stays under Anthropic's own terms, and you need to follow
+those too.
 
 ## What else applies
 

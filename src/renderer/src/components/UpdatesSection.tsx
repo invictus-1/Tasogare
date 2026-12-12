@@ -95,6 +95,18 @@ function ReleaseRow({ release, current }: { release: ReleaseInfo; current: strin
 export function UpdatesSection() {
   const u = useStore((s) => s.updates)
   if (!u) return null
+  if (u.local)
+    return (
+      <div className="settings-card">
+        <h3 className="t-heading">黄昏 Tasogare Local {u.current}</h3>
+        <p className="field-note">Your own copy, with Claude plans and other sign-ins. It isn't updated from GitHub, as that is the public version: it's built again from the source with each new one.</p>
+        <div className="field-inline">
+          <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => void window.twilight.openBackupsFolder()}>
+            Open backups folder
+          </button>
+        </div>
+      </div>
+    )
   const installedAt = u.history.findLast((h) => h.version === u.current)?.installedAt
   const earlier = u.history.filter((h) => h.version !== u.current).slice(-ROLLBACK_DEPTH).reverse()
   const newer = u.releases.filter((r) => compare(r.version, u.current) > 0)

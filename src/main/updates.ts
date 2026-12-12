@@ -12,6 +12,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { dirname, join } from 'node:path'
 import type { ReleaseInfo, UpdateState } from '@shared/types'
 import * as db from './db'
+import { LOCAL } from './edition'
 import { PAST_RELEASES } from './pastReleases'
 import { signedBy, SUITE_KEY } from './signature'
 
@@ -44,6 +45,9 @@ let pastReleases = PAST_RELEASES
 
 /** In test mode, the installer that would have run. */
 export const lastTestInstall = (): string | null => testInstalled
+
+/** The owner's own copy has no releases to follow. The suite checks updates with made-up ones all the same. */
+const own = (): boolean => LOCAL && !testMode
 
 const updatesFolder = (): string => join(app.getPath('userData'), 'updates')
 const backupsFolder = (): string => join(app.getPath('userData'), 'backups')
@@ -87,6 +91,7 @@ export function state(): UpdateState {
     downloading,
     cached: releases.filter((r) => existsSync(installerPath(r.version))).map((r) => r.version),
     canInstall: app.isPackaged,
+    local: own(),
     releasesPage: RELEASES_PAGE
   }
 }
@@ -131,7 +136,7 @@ async function github(path: string): Promise<Response> {
 }
 
 export async function check(): Promise<UpdateState> {
-  if (checking) return state()
+  if (checking || own()) return state()
   checking = true
   error = null
   broadcast()
@@ -261,6 +266,7 @@ async function prune(folder: string, pattern: RegExp, keep: number, protect?: st
 
 /** Installs a listed version, newer or older. Returns only if something went wrong. */
 export async function install(version: string): Promise<UpdateState> {
+  if (own()) throw new Error("Tasogare Local isn't updated from GitHub. Build it again with npm run dist:local.")
   const release = releases.find((r) => r.version === version)
   if (!release) throw new Error('Check for updates first.')
   if (downloading || installing) throw new Error('A download is already running.')

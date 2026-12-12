@@ -1,7 +1,8 @@
 import { THIS_PC } from '@shared/localModels'
 import type { CodeEntry, CodeEvent, CodeFile, CodePending, CodeResponse } from '@shared/code'
-import { signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
+import { needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
 import { kvGet, kvSet } from '../db'
+import { plansAllowed } from '../edition'
 import { getApiKey, getProvider, modelInfo } from '../providers'
 import { contextOf } from '../localModels'
 import type { Stored } from './agent'
@@ -50,7 +51,7 @@ export interface SessionHost {
 const CLAUDE = 'anthropic'
 
 const hasKey = (): boolean => !!getApiKey(CLAUDE)
-export const storyStatus = async (refresh: boolean, account = MAIN): Promise<StoryEngineStatus> => engineStatus(hasKey(), refresh, account, accountFolder(account))
+export const storyStatus = async (refresh: boolean, account = MAIN): Promise<StoryEngineStatus> => engineStatus(hasKey() ? getApiKey(CLAUDE) : undefined, refresh, account, accountFolder(account))
 const hasAccount = (id: string): boolean => listAccounts().some((a) => a.id === id)
 
 export interface EngineChoices {
@@ -64,10 +65,11 @@ export interface EngineChoices {
 
 /** A session's engine as it begins, from what you chose last. */
 export function beginEngine(last: EngineChoices): EngineState {
+  const open = openChoice(last.open)
   return {
     runner: last.runner === 'opencode' && openCodeProgram() ? 'opencode' : 'claude',
-    open: openChoice(last.open),
-    billing: last.billing ?? 'plan',
+    open: open && !plansAllowed() && byPlan(open.provider) ? null : open,
+    billing: plansAllowed() ? (last.billing ?? 'plan') : 'api',
     account: last.account && hasAccount(last.account) ? last.account : MAIN,
     paidBy: null,
     plan: null,
@@ -80,8 +82,14 @@ export function beginEngine(last: EngineChoices): EngineState {
   }
 }
 
-/** The choices as they stand, for the next session to begin with. */
-export const choicesOf = ({ runner, open, billing, account, model, effort }: EngineState): EngineChoices => ({ runner, open, billing, account, model, effort })
+/** Whether OpenCode would use a plan of yours for this, rather than a provider in Settings. */
+const byPlan = (provider: string): boolean => provider === CLAUDE_AGENT || provider.startsWith(SIGN_IN)
+
+/**
+ * The choices as they stand, for the next session to begin with. The version without plans leaves
+ * out who pays, so your own copy, which shares them, doesn't start billing your key by itself.
+ */
+export const choicesOf = ({ runner, open, billing, account, model, effort }: EngineState): EngineChoices => ({ runner, open, ...(plansAllowed() ? { billing } : {}), account, model, effort })
 
 export function engineView(st: EngineState): EngineView {
   const { billing, paidBy, plan, model, effort, context, cached, cost } = st
@@ -111,9 +119,11 @@ export function setEngine(st: EngineState, patch: EngineChoices): void {
   if (patch.open) {
     const open = openChoice({ ...st.open, ...patch.open })
     if (!open) throw new Error("That model isn't set up in Settings → Model providers.")
+    if (byPlan(open.provider) && !plansAllowed()) throw new Error(NO_PLANS)
     if (open.provider !== st.open?.provider || open.model !== st.open?.model) Object.assign(st, { paidBy: null, plan: null, cached: null })
     st.open = open
   }
+  if (patch.billing === 'plan' && !plansAllowed()) throw new Error(NO_PLANS)
   if (patch.billing === 'plan' || patch.billing === 'api') {
     if (patch.billing === 'api' && !hasKey()) throw new Error('Add an Anthropic API key in Settings → Model providers first.')
     st.billing = patch.billing
@@ -214,6 +224,7 @@ export interface EngineJob {
  */
 export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Promise<boolean> {
   const { host, signal } = job
+  if (!plansAllowed() && needsPlan({ runner: st.runner ?? 'claude', billing: st.billing, open: st.open ?? null })) throw new Error(NO_PLANS)
   let reply: Extract<CodeEntry, { kind: 'assistant' }> | null = null
   let sent = 0
   let gone = false

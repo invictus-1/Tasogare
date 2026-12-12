@@ -50,6 +50,10 @@ for (const name of [`Tasogare-Setup-${version}.exe`, 'latest.yml']) {
   if (!good) fail(`release/${name}.sig isn't the suite's signature of this build; sign it again.`)
 }
 
+// Only the version without Claude plans is published (src/main/edition.ts).
+const app = readFileSync(join(root, 'release', 'win-unpacked', 'resources', 'app.asar'), 'latin1')
+if (!app.includes('tasogare-edition:github') || app.includes('tasogare-edition:local')) fail('release/ holds your own copy, with Claude plans; run npm run dist without TASOGARE_LOCAL.')
+
 // The built app must not carry paths from this machine (a home folder holds the user's name).
 const leaks = [homedir(), root].flatMap((p) => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')])
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))

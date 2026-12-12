@@ -51,6 +51,7 @@ import { searchAll } from './search'
 import * as code from './code/agent'
 import { addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { storyStatus } from './code/engine'
+import { EDITION, LOCAL, plansAllowed } from './edition'
 import { ruleText } from './code/storyFolder'
 import { extraMarks, keepKnownExtras, listExtras, setExtra, showExtra } from './code/extras'
 import { closeExtra, closeExtras } from './code/extrasRun'
@@ -204,7 +205,7 @@ function createWindow(): BrowserWindow {
     // A maximized window shows as it maximizes, so it never flashes at its smaller size first.
     show: !place.maximized,
     backgroundColor: frame.night,
-    title: '黄昏',
+    title: LOCAL ? '黄昏 Local' : '黄昏',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: frame.night, symbolColor: frame.symbol, height: 40 },
     webPreferences: {
@@ -596,7 +597,7 @@ function registerIpc(): void {
       db.kvSet('continuityPresets', presets)
       return presets
     },
-    getAppInfo: () => ({ version: app.getVersion(), dataFolder: app.getPath('userData'), electron: process.versions.electron }),
+    getAppInfo: () => ({ version: app.getVersion(), dataFolder: app.getPath('userData'), electron: process.versions.electron, local: LOCAL, plans: plansAllowed(), edition: EDITION }),
     getDocLibrary: () => ({ settings: librarySettings(), status: libraryStatus() }),
     setDocLibrarySettings: (_e, patch: Partial<LibrarySettings>) => setLibrarySettings(patch),
     addDocLibraryFolder: async (e) => {

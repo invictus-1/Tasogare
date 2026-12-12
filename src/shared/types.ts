@@ -427,6 +427,8 @@ export interface UpdateState {
   cached: string[]
   /** False in a dev build: installers download but don't run. */
   canInstall: boolean
+  /** The owner's own copy, which isn't updated from GitHub: that would be the public version. */
+  local: boolean
   releasesPage: string
 }
 
@@ -724,7 +726,8 @@ export interface TwilightApi {
   setPrices(list: CustomPrice[]): Promise<CustomPrice[]>
   /** Tokens and spend over a range: totals, a series, and splits by model and by chat. */
   usageStats(range: UsageRange): Promise<UsageStats>
-  getAppInfo(): Promise<{ version: string; dataFolder: string; electron: string }>
+  /** `local` is the owner's own copy, and `plans` whether a Claude plan or another sign-in may be used (src/main/edition.ts). */
+  getAppInfo(): Promise<{ version: string; dataFolder: string; electron: string; local: boolean; plans: boolean; edition: string }>
   // ——— Document library ———
   getDocLibrary(): Promise<{ settings: LibrarySettings; status: LibraryStatus }>
   setDocLibrarySettings(patch: Partial<LibrarySettings>): Promise<LibrarySettings>

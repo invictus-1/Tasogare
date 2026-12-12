@@ -5,7 +5,7 @@ import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { StoryView } from './StoryView'
@@ -229,6 +229,7 @@ function CodingView() {
   const extras = useCode((s) => s.extras)
   const [change, setChange] = useState<{ id: string; label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setAgent']>[0]; why?: string } | null>(null)
   useEffect(() => void useCode.getState().init(), [])
+  const plans = usePlans()
   const engine = current?.engine ?? null
   const byOpenCode = engine?.runner === 'opencode'
   // Looked at from the start, so the menu knows whether there is a copy to use.
@@ -292,7 +293,7 @@ function CodingView() {
     )
   }
   const shownModels = models.filter((m) => !m.hidden)
-  const problem = engine && engineProblem(status, engine, openCode)
+  const problem = engine && engineProblem(status, engine, openCode, plans)
   const claudeModels = status?.models ?? []
   const claudeModel = claudeModels.find((m) => m.value === engine?.model)
   const openModel = byOpenCode ? openModelOf(engine, models, claudeModels, openCode) : null
@@ -316,7 +317,7 @@ function CodingView() {
     const patch = to === 'opencode' ? { agent: 'opencode' as const } : { agent: 'claude' as const, billing: to as 'plan' | 'api' }
     if (!engine) void useCode.getState().setAgent(patch)
     // Each engine keeps its own copy of the conversation, unlike a change of payer.
-    else if (byOpenCode !== (to === 'opencode')) choose(to === 'opencode' ? 'OpenCode' : 'Claude Code', patch, `${to === 'opencode' ? 'OpenCode' : 'Claude Code'} keeps its own copy of the conversation, so the session goes on there from the recent part.`)
+    else if (byOpenCode !== (to === 'opencode')) choose(to === 'opencode' ? 'OpenCode' : 'Claude Agent', patch, `${to === 'opencode' ? 'OpenCode' : 'Claude Code'} keeps its own copy of the conversation, so the session goes on there from the recent part.`)
     else choose(to === 'plan' ? 'your Claude plan' : 'your API key', patch)
   }
   const send = (): void => {
@@ -505,7 +506,7 @@ function CodingView() {
         )}
         {panel && !current.running && (
           <OpenCodePanel
-            about="Another agent to code with, using any provider in Settings, the models on this PC, a Claude plan, or a sign-in below. It brings its own tools; what it does goes through the same checks, and asks you the same way."
+            about={`Another agent to code with, using any provider in Settings${plans ? ', the models on this PC, a Claude plan, or a sign-in below' : ' or the models on this PC'}. It brings its own tools; what it does goes through the same checks, and asks you the same way.`}
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}
@@ -513,7 +514,7 @@ function CodingView() {
           />
         )}
         {extrasOpen && engine && !current.running && <ExtrasPanel key={id} session={id} engine={engine} onClose={() => setExtrasOpen(false)} />}
-        {choosing && plan && !current.running && (
+        {choosing && plan && plans && !current.running && (
           <Accounts
             inUse={engine!.account}
             onClose={() => setChoosing(false)}
@@ -542,19 +543,24 @@ function CodingView() {
             <select
               className="code-model code-agent"
               aria-label="Agent"
-              title="What does the work. Claude Code and OpenCode bring their own tools; what they do goes through the same checks, and asks you the same way."
+              title="What does the work. Claude Agent is the Claude Code on this PC. It and OpenCode bring their own tools; what they do goes through the same checks, and asks you the same way."
               disabled={current.running}
               value={byOpenCode ? 'opencode' : engine ? engine.billing : 'own'}
               onChange={(e) => chooseAgent(e.target.value)}
             >
               <option value="own">Tasogare's agent</option>
-              <option value="plan">Claude Code, plan</option>
+              {plans && <option value="plan">Claude Agent, plan</option>}
+              {!plans && engine && !byOpenCode && plan && (
+                <option value="plan" disabled>
+                  Claude plan, not in this version
+                </option>
+              )}
               <option value="api" disabled={status?.apiKey === false}>
-                Claude Code, API key
+                Claude Agent, API key
               </option>
               <option value="opencode">{openCode?.installed ? 'OpenCode' : 'Get OpenCode'}</option>
             </select>
-            {engine && plan && (
+            {engine && plan && plans && (
               <button
                 className={`code-chip story-paid story-paid-${engine.paidBy ?? 'plan'}`}
                 disabled={current.running}

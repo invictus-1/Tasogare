@@ -88,7 +88,8 @@ export function setStory(s: Stored, patch: Choices): void {
   setEngine(st, patch)
   if (typeof patch.askSaves === 'boolean') st.askSaves = patch.askSaves
   if (typeof patch.choices === 'boolean') st.choices = patch.choices
-  kvSet('story.choices', { ...choicesOf(st), askSaves: st.askSaves, choices: !!st.choices })
+  const { billing: before } = kvGet<Choices>('story.choices') ?? {}
+  kvSet('story.choices', { ...(before ? { billing: before } : {}), ...choicesOf(st), askSaves: st.askSaves, choices: !!st.choices })
 }
 
 /** You read the folder's rules and agree to them. A session that hasn't begun takes them as they are now. */

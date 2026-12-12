@@ -1,6 +1,7 @@
 import { shell } from 'electron'
-import { SIGN_IN, type OpenSigning, type OpenSignIn, type StoryModel } from '@shared/story'
+import { NO_PLANS, SIGN_IN, type OpenSigning, type OpenSignIn, type StoryModel } from '@shared/story'
 import { kvGet, kvSet } from '../db'
+import { plansAllowed } from '../edition'
 import { signedInTo, signInService, withOpenCode, type Integration } from './openCode'
 
 // Signing in to a service through OpenCode, to use a plan you have there in place of an API key.
@@ -56,7 +57,7 @@ let open: (url: string) => void = (url) => void shell.openExternal(url)
 export const useTestBrowser = (with_: (url: string) => void): void => void (open = with_)
 
 export const signInState = (): { signIns: OpenSignIn[]; signing: OpenSigning | null; signInProblem: string | null } => ({
-  signIns: SERVICES.map(({ id, name, about }) => ({ id, name, about, models: saved().models?.[id] ?? null })),
+  signIns: plansAllowed() ? SERVICES.map(({ id, name, about }) => ({ id, name, about, models: saved().models?.[id] ?? null })) : [],
   signing,
   signInProblem: problem
 })
@@ -128,7 +129,7 @@ async function modelsOf(call: Call, ids: string[]): Promise<Record<string, Story
 export async function checkSignIns(copy: { exe: string; version: string } | null, now = false): Promise<void> {
   const { at = 0, version, models = {} } = saved()
   const ids = Object.keys(models)
-  if (!copy || signing || !ids.length || (!now && version === copy.version && Date.now() - at < FRESH)) return
+  if (!plansAllowed() || !copy || signing || !ids.length || (!now && version === copy.version && Date.now() - at < FRESH)) return
   kvSet(KEY, { ...saved(), at: Date.now(), version: copy.version })
   const found = await withServices(copy.exe, ids, async (call) => {
     const list = await integrations(call)
@@ -162,6 +163,7 @@ type Standing = { status: 'pending' | 'complete' | 'failed' | 'expired'; message
 
 /** Signs in to a service: its page opens in your browser, and this waits until you are done there. */
 export async function signIn(exe: string, id: string): Promise<void> {
+  if (!plansAllowed()) throw new Error(NO_PLANS)
   const { name, method, answer, at } = serviceOf(id)
   if (signing) throw new Error('Finish the other sign-in first, or cancel it.')
   signing = { id, host: null, url: null, code: null }

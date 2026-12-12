@@ -9,7 +9,7 @@ import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { PendingCard, ToolEntry } from './CodeView'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
@@ -282,8 +282,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     // A card of choices comes once the reply is done.
   }, [current.entries.length, length, current.pending?.id, current.running])
 
+  const plans = usePlans()
   const begun = story.context > 0
-  const problem = engineProblem(engine, story, openCode)
+  const problem = engineProblem(engine, story, openCode, plans)
   const models = engine?.models ?? []
   const byOpenCode = story.runner === 'opencode'
   const way: Way = byOpenCode ? 'opencode' : story.billing
@@ -358,7 +359,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         </span>
         <span className="tw-spacer" />
         <div className="tw-seg no-drag story-pay" role="radiogroup" aria-label="How this session reaches the model">
-          {(['plan', 'api', 'opencode'] as const).map((b) => (
+          {(['plan', 'api', 'opencode'] as const).filter((b) => plans || b !== 'plan').map((b) => (
             <button
               key={b}
               role="radio"
@@ -487,14 +488,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {panel && !current.running && (
           <OpenCodePanel
-            about="A second way to run Story mode, with any provider in Settings, the models on this PC, a Claude plan, or a sign-in below. It gets the same story tools and nothing else."
+            about={`A second way to run Story mode, with any provider in Settings${plans ? ', the models on this PC, a Claude plan, or a sign-in below' : ' or the models on this PC'}. It gets the same story tools and nothing else.`}
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}
             onUse={() => chooseWay('opencode')}
           />
         )}
-        {accounts && plan && !current.running && (
+        {accounts && plan && plans && !current.running && (
           <Accounts
             inUse={story.account}
             onClose={() => setAccounts(false)}
@@ -521,7 +522,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             <AttachButton attached={attached} />
             <button
               className={`code-chip story-paid story-paid-${signIn ? 'plan' : paid}`}
-              disabled={current.running || !plan}
+              disabled={current.running || !plan || !plans}
               aria-expanded={accounts}
               title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
               onClick={() => setAccounts(!accounts)}

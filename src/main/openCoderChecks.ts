@@ -347,7 +347,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
         useTestReleases('http://127.0.0.1:9/', { version: '2.5.1', exe: program })
         check("opencode, coding: with OpenCode gone, a new session is Tasogare's agent's, never Claude's by itself", gone !== 'claude', gone)
         await ui(`!!document.querySelector('.code-view select[aria-label="Agent"]')`)
-        const asksFirst = (await choose('Agent', 'plan')) && (await ui(`/Change to Claude Code\\?/.test(document.querySelector('.story-change')?.textContent ?? '')`)) && view().engine?.runner === 'opencode'
+        const asksFirst = (await choose('Agent', 'plan')) && (await ui(`/Change to Claude Agent\\?/.test(document.querySelector('.story-change')?.textContent ?? '')`)) && view().engine?.runner === 'opencode'
         await press('Keep it as it is')
         check('opencode, coding: another agent in a session under way says what happens first', asksFirst, view().engine?.runner)
         await shot('e2e-opencoder.png')

@@ -332,6 +332,11 @@ export class SceneStream {
 /** Whether a session is paid for by a Claude plan, whichever engine runs Claude Code for it. */
 export const usesPlan = (s: Pick<StoryView, 'runner' | 'billing' | 'open'>): boolean => (s.runner === 'claude' ? s.billing === 'plan' : s.open?.provider === 'claude-agent')
 
+/** Whether a session is paid for by a plan of yours with anyone: Claude's, or a service OpenCode is signed in to. */
+export const needsPlan = (s: Pick<StoryView, 'runner' | 'billing' | 'open'>): boolean => usesPlan(s) || (s.runner === 'opencode' && !!s.open?.provider.startsWith(SIGN_IN))
+
+export const NO_PLANS = "This version of Tasogare doesn't use Claude plans or other sign-ins. Choose an API key or a model on this PC to go on."
+
 /** Advice to sign in, for the account it is about: the plain command would sign in to the main one. */
 export const signInAdvice = (text: string, account: string): string =>
   account === 'main' ? text : text.replace('Run "claude auth login" in a terminal', 'Sign in to this account with the line under the account button')
