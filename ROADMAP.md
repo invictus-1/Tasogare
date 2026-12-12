@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.8 · December 2026
+- [x] **A tidier message bar** · Code — one line of buttons, two lined-up rows in a small window, and what was used under the box
+
 ### 2.1.7 · December 2026
 - [x] **Story mode** · Code — write a story in a folder of your own documents with Claude Code and your API key: sections written as you watch, documents locked, chapters backed up
 - [x] **OpenCode in Story mode** · Code — a second engine for any provider or a model on this PC, downloaded and checked by Tasogare

@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.8
+
+- **A tidier bar under the message box in Code and Story mode:** its buttons share one line, one height and one shape. In a small window they take two rows that both start at the left, with Send in the corner, where the second row used to step off to the right.
+- What a session has used (tokens in view, how much was cached, a plan's limit) sits on a line of its own under the box.
+
 ## 2.1.7
 
 Stories written in your own folder, and two more agents to code with.

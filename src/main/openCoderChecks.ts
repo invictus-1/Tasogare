@@ -13,6 +13,7 @@ import { kvDelete } from './db'
 import { FAKE_OPENCODE, madeUpModel, namesOf, systemOf } from './openCodeChecks'
 import * as providers from './providers'
 import type { StoryCheckTools } from './storyChecks'
+import { barFaults, namedAccount } from './barCheck'
 
 // OpenCode working in the Code tab, part of section 68 (storyChecks.ts): the same promises as with
 // Claude Code (coderChecks.ts), on the stand-ins of openCodeChecks.ts, and on a real OpenCode when
@@ -352,17 +353,22 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
         check('opencode, coding: another agent in a session under way says what happens first', asksFirst, view().engine?.runner)
         await shot('e2e-opencoder.png')
         const tight: unknown[] = []
+        const bar: string[] = []
+        await js(namedAccount(true))
         for (const width of [1400, 1100, 980, 820, 720]) {
           await widen(width)
+          bar.push(...(await js<string[]>(barFaults(2))))
           const wrongs = await js<string[]>(`(() => {
             const inside = (box) => { const r = box.getBoundingClientRect(), s = getComputedStyle(box); return [r.left + parseFloat(s.paddingLeft) - 1, r.right - parseFloat(s.paddingRight) + 1] }
             const lines = (b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round((x.top + x.bottom) / 20))).size }
             return ['.chat-head', '.tw-composer-bar'].map((q) => document.querySelector('.code-view ' + q)).flatMap((box) => { const [from, to] = inside(box); return [...box.querySelectorAll('button, select, .story-paid')].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < from || r.right > to || (b.tagName !== 'SELECT' && lines(b) > 1) }).map((b) => b.textContent.slice(0, 30)) })
           })()`)
           if (wrongs.length) tight.push({ width, wrongs })
-          if (width !== 1400 && width !== 1100) await shot(`e2e-opencoder-${width}.png`)
+          await shot(`e2e-opencoder-${width}.png`)
         }
+        await js(namedAccount(false))
         await widen()
+        check('opencode, coding: the bar under the message box is one row, or two that both start at the left', bar.length === 0, bar)
         check('opencode, coding: in a narrow window the choices stay whole and on one line', tight.length === 0, tight)
         // With Claude by OpenCode's own method the calls come the same way.
         code.setAgent(id, { open: { provider: 'claude-agent', model: 'opus', effort: '' } })

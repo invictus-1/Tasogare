@@ -14,6 +14,7 @@ import { goBackOpenCode, installOpenCode, openCodeState, pickRelease, proveOpenC
 import * as providers from './providers'
 import type { StoryCheckTools } from './storyChecks'
 import { TAR } from './winTools'
+import { barFaults, namedAccount } from './barCheck'
 
 // Story mode on OpenCode, part of section 68 (storyChecks.ts), with stand-ins at both ends: one for
 // OpenCode, which speaks its API and keeps its conversations on disk, and a made-up model in both
@@ -756,8 +757,11 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
     await shot('e2e-opencode.png')
     // As narrow as the window goes: nothing on two lines, cut off, or under the window's own buttons.
     const tight: unknown[] = []
+    const bar: string[] = []
+    await js(namedAccount(true))
     for (const width of [1400, 1100, 950, 820, 720]) {
       await widen(width)
+      bar.push(...(await js<string[]>(barFaults(width >= 1100 ? 1 : 2))))
       const wrong = await js<string[]>(`(() => {
         const head = document.querySelector('.story-view .chat-head'), bar = document.querySelector('.story-view .tw-composer-bar')
         const inside = (box) => { const r = box.getBoundingClientRect(), s = getComputedStyle(box); return [r.left + parseFloat(s.paddingLeft) - 1, r.right - parseFloat(s.paddingRight) + 1] }
@@ -767,7 +771,9 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
       if (wrong.length || (await js<number>('window.innerWidth')) > width) tight.push({ width, inner: await js<number>('window.innerWidth'), wrong })
       await shot(`e2e-opencode-${width}.png`)
     }
+    await js(namedAccount(false))
     await widen()
+    check('story: the bar under the message box is one row, or two that both start at the left', bar.length === 0, bar)
     check('story: the choices stay whole and on one line in a narrow window', tight.length === 0, tight)
     const ran = (await starts()).length
     const signIn = join(outDir, 'fake-claude', 'mode.json')

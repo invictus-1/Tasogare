@@ -302,6 +302,7 @@ function CodingView() {
   const signIn = engine && signInOf(engine, openCode)
   const extrasOnCount = extras?.filter((x) => x.state === 'on' && (!x.only || x.only === engine?.runner)).length ?? 0
   const signedIn = engine && status?.account === engine.account ? status : null
+  const accountName = accounts.find((a) => a.id === engine?.account)?.name ?? ''
   const asking = change?.id === id ? change : null
   // Another model, account or payer starts with an empty cache, so a session under way asks first.
   const choose = (label: string, patch: NonNullable<typeof change>['patch'], why?: string): void => {
@@ -538,68 +539,60 @@ function CodingView() {
             }}
           />
           <div className="tw-composer-bar">
-            <AttachButton attached={attached} />
-            <AddFolderButton busy={current.running} />
-            <select
-              className="code-model code-agent"
-              aria-label="Agent"
-              title="What does the work. Claude Agent is the Claude Code on this PC. It and OpenCode bring their own tools; what they do goes through the same checks, and asks you the same way."
-              disabled={current.running}
-              value={byOpenCode ? 'opencode' : engine ? engine.billing : 'own'}
-              onChange={(e) => chooseAgent(e.target.value)}
-            >
-              <option value="own">Tasogare's agent</option>
-              {plans && <option value="plan">Claude Agent, plan</option>}
-              {!plans && engine && !byOpenCode && plan && (
-                <option value="plan" disabled>
-                  Claude plan, not in this version
-                </option>
-              )}
-              <option value="api" disabled={status?.apiKey === false}>
-                Claude Agent, API key
-              </option>
-              <option value="opencode">{openCode?.installed ? 'OpenCode' : 'Get OpenCode'}</option>
-            </select>
-            {engine && plan && plans && (
-              <button
-                className={`code-chip story-paid story-paid-${engine.paidBy ?? 'plan'}`}
+            <span className="composer-start">
+              <AttachButton attached={attached} />
+              <AddFolderButton busy={current.running} />
+              <select
+                className="code-model code-agent"
+                aria-label="Agent"
+                title="What does the work. Claude Agent is the Claude Code on this PC. It and OpenCode bring their own tools; what they do goes through the same checks, and asks you the same way."
                 disabled={current.running}
-                aria-expanded={choosing}
-                title={`${engine.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${signedIn?.email ? `. Signed in as ${signedIn.email}` : ''}. Click to choose another Claude account.`}
-                onClick={() => setChoosing(!choosing)}
+                value={byOpenCode ? 'opencode' : engine ? engine.billing : 'own'}
+                onChange={(e) => chooseAgent(e.target.value)}
               >
-                {[accounts.length > 1 && (accounts.find((a) => a.id === engine.account)?.name ?? 'Choose an account'), signedIn?.plan ?? engine.plan ?? 'Claude plan'].filter(Boolean).join(' · ')}
-              </button>
-            )}
-            {byOpenCode && !plan && engine.open && (
-              <span className={`code-chip story-paid story-paid-${openModel?.local || signIn ? 'plan' : 'api'}`} title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : openModel?.local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider'}>
-                {signIn ? `${signIn.name} plan` : openModel?.local ? 'This PC' : 'API key'}
-              </span>
-            )}
-            {byOpenCode && (
-              <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
-                {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
-              </button>
-            )}
-            {engine && (
-              <button className="code-chip" disabled={current.running} aria-expanded={extrasOpen} title="Skills, helpers, MCP servers and more for this folder, each off until you turn it on" onClick={() => setExtrasOpen(!extrasOpen)}>
-                {['Extras', extrasOnCount > 0 && `${extrasOnCount} on`, extras?.some((x) => x.state === 'changed') && 'one changed'].filter(Boolean).join(' · ')}
-              </button>
-            )}
-            <span className="field-note code-usage">
-              {engine
-                ? [
-                    plan && engine.limit && engine.limit.percent >= 75 && `${engine.limit.percent}% of your ${engine.limit.window} limit used`,
-                    !plan && engine.cost > 0 && `$${engine.cost.toFixed(2)}`,
-                    engine.context > 0 && `${tokens(engine.context)} tokens in view`,
-                    engine.cached !== null && `${Math.round(engine.cached * 100)}% cached`
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                : current.tokens.input + current.tokens.cacheRead > 0 &&
-                `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
+                <option value="own">Tasogare's agent</option>
+                {plans && <option value="plan">Claude Agent, plan</option>}
+                {!plans && engine && !byOpenCode && plan && (
+                  <option value="plan" disabled>
+                    Claude plan, not in this version
+                  </option>
+                )}
+                <option value="api" disabled={status?.apiKey === false}>
+                  Claude Agent, API key
+                </option>
+                <option value="opencode">{openCode?.installed ? 'OpenCode' : 'Get OpenCode'}</option>
+              </select>
+              {engine && plan && plans && (
+                <button
+                  className={`code-chip story-paid story-paid-${engine.paidBy ?? 'plan'}`}
+                  disabled={current.running}
+                  aria-expanded={choosing}
+                  title={`${accounts.length > 1 && accountName ? `${accountName}. ` : ''}${engine.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${signedIn?.email ? `. Signed in as ${signedIn.email}` : ''}. Click to choose another Claude account.`}
+                  onClick={() => setChoosing(!choosing)}
+                >
+                  <span className="chip-text">
+                    {accounts.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : 'Choose an account · ')}
+                    {signedIn?.plan ?? engine.plan ?? 'Claude plan'}
+                  </span>
+                </button>
+              )}
+              {byOpenCode && !plan && engine.open && (
+                <span className={`code-chip story-paid story-paid-${openModel?.local || signIn ? 'plan' : 'api'}`} title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : openModel?.local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider'}>
+                  {signIn ? `${signIn.name} plan` : openModel?.local ? 'This PC' : 'API key'}
+                </span>
+              )}
+              {byOpenCode && (
+                <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
+                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
+                </button>
+              )}
+              {engine && (
+                <button className="code-chip" disabled={current.running} aria-expanded={extrasOpen} title="Skills, helpers, MCP servers and more for this folder, each off until you turn it on" onClick={() => setExtrasOpen(!extrasOpen)}>
+                  {['Extras', extrasOnCount > 0 && `${extrasOnCount} on`, extras?.some((x) => x.state === 'changed') && 'one changed'].filter(Boolean).join(' · ')}
+                </button>
+              )}
             </span>
-            {/* Effort and Send stay together at the end, on the next line when the bar runs out of room. */}
+            {/* Beside the rest while there's room; otherwise a second row that starts at the left as well. */}
             <span className="composer-end">
               {engine && efforts.length > 0 && (
                 <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it acts" disabled={current.running} value={byOpenCode ? (engine.open?.effort ?? '') : engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
@@ -623,6 +616,19 @@ function CodingView() {
             </span>
           </div>
         </CodeBox>
+        <p className="field-note code-usage">
+          {engine
+            ? [
+                plan && engine.limit && engine.limit.percent >= 75 && `${engine.limit.percent}% of your ${engine.limit.window} limit used`,
+                !plan && engine.cost > 0 && `$${engine.cost.toFixed(2)}`,
+                engine.context > 0 && `${tokens(engine.context)} tokens in view`,
+                engine.cached !== null && `${Math.round(engine.cached * 100)}% cached`
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : current.tokens.input + current.tokens.cacheRead > 0 &&
+            `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
+        </p>
       </div>
     </main>
   )

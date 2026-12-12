@@ -345,7 +345,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   // With one account there is nothing to tell apart.
   const known = useCode((s) => s.accounts)
   useEffect(() => void useCode.getState().loadAccounts(), [])
-  const accountName = known.length > 1 ? (known.find((a) => a.id === story.account)?.name ?? 'Choose an account') : ''
+  const accountName = known.length > 1 ? (known.find((a) => a.id === story.account)?.name ?? '') : ''
   return (
     <main className="chat code-view story-view">
       <header className="chat-head drag">
@@ -519,32 +519,28 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             }}
           />
           <div className="tw-composer-bar">
-            <AttachButton attached={attached} />
-            <button
-              className={`code-chip story-paid story-paid-${signIn ? 'plan' : paid}`}
-              disabled={current.running || !plan || !plans}
-              aria-expanded={accounts}
-              title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
-              onClick={() => setAccounts(!accounts)}
-            >
-              <BookIcon size={13} />
-              {signIn ? `${signIn.name} plan` : paid === 'plan' ? [accountName, (engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan'].filter(Boolean).join(' · ') : local ? 'This PC' : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
-            </button>
-            {byOpenCode && (
-              <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
-                {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
+            <span className="composer-start">
+              <AttachButton attached={attached} />
+              <button
+                className={`code-chip story-paid story-paid-${signIn ? 'plan' : paid}`}
+                disabled={current.running || !plan || !plans}
+                aria-expanded={accounts}
+                title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${paid === 'plan' && accountName ? `${accountName}. ` : ''}${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
+                onClick={() => setAccounts(!accounts)}
+              >
+                <BookIcon size={13} />
+                <span className="chip-text">
+                  {!signIn && paid === 'plan' && known.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : 'Choose an account · ')}
+                  {signIn ? `${signIn.name} plan` : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan') : local ? 'This PC' : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+                </span>
               </button>
-            )}
-            <span className="field-note code-usage">
-              {[
-                story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
-                begun && `${tokens(story.context)} tokens in view`,
-                story.cached !== null && `${Math.round(story.cached * 100)}% cached`
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {byOpenCode && (
+                <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
+                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
+                </button>
+              )}
             </span>
-            {/* What sends goes to the end of the last line together, so a full bar never pushes it out. */}
+            {/* Beside the rest while there's room; otherwise a second row that starts at the left as well. */}
             <span className="composer-end">
               {effortsOf.length > 0 && (
                 <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it writes" disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
@@ -584,6 +580,15 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </span>
           </div>
         </CodeBox>
+        <p className="field-note code-usage">
+          {[
+            story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
+            begun && `${tokens(story.context)} tokens in view`,
+            story.cached !== null && `${Math.round(story.cached * 100)}% cached`
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
       </div>
     </main>
   )

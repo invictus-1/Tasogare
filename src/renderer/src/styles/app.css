@@ -2141,12 +2141,23 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
   .code-view .chat-head .code-modes button { padding: 0 6px; }
   .code-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
 }
-/* The bar wraps whenever its chips run out of room (an account's name, extras, an update), and
-   Effort and Send go to the end of the last line together, so neither is pushed out of the box. */
-@container story (max-width: 980px) {
-  .code-view .tw-composer-bar .code-usage { order: -1; flex: 1 0 100%; }
-  .code-view .tw-composer-bar .code-usage:empty { display: none; }
-}
+/* Under the message box: what runs the session on the left, how it goes on the right. The left
+   group takes nearly all the spare room, so the two sit at either end of one line. Out of room,
+   the right group has a row to itself and fills it: both rows start at the left and Send stays
+   in the corner, where one long row used to break into steps. */
+.code-view .tw-composer-bar { gap: var(--space-1) var(--space-2); }
+.composer-start { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); flex: 1000 1 auto; min-width: 0; }
+.code-view .composer-end { display: flex; flex: 1 0 auto; max-width: 100%; margin-left: 0; }
+.code-view .composer-end .tw-send { margin-left: auto; }
+/* One height and one shape for everything in the bar. */
+.code-view .tw-composer-bar .code-chip, .code-view .tw-composer-bar .code-model { height: 28px; border-radius: var(--radius-sm); max-width: 100%; }
+.code-view .tw-composer-bar .code-model { padding-left: var(--space-2); }
+.chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The account's name goes before anything wraps; it's still there on hover. */
+@container story (max-width: 800px) { .chip-who { display: none; } }
+/* What the session has used sits under the box, its line always kept so the box never jumps. */
+.code-view .composer-wrap { padding-bottom: var(--space-1); }
+.code-view .code-usage { max-width: var(--thread); min-height: 18px; margin: var(--space-1) auto 0; padding: 0 var(--space-3); line-height: 18px; text-align: right; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .story-view .empty-sub { max-width: 56ch; text-align: center; }
 .story-effort { max-width: 130px; flex: none; }
 .code-view .tw-composer-bar .code-agent { max-width: none; flex: none; }
@@ -2155,7 +2166,6 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .code-view .code-modes button { white-space: nowrap; }
 .code-view .chat-title { flex-shrink: 1; min-width: 0; }
 .code-view .tw-send, .code-view .tw-composer-bar .code-chip { flex: none; }
-.code-view .tw-composer-bar .code-usage { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Your message in a story: its versions and what can be done with it sit under it. */
 .story-user-row { flex-direction: column; align-items: flex-end; gap: 2px; }
 .story-user-actions { display: flex; align-items: center; gap: var(--space-1); min-height: 24px; }
