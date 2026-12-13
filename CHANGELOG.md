@@ -8,6 +8,7 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Nothing private is in it:** only fixed sentences and numbers, never what you or a model wrote, names of stories, files or folders, or keys. It stays on this PC, entries older than 30 days are removed, and you can empty it or switch it off.
 - If Tasogare didn't close properly last time, it says so once and shows what's known.
 - If the whole window breaks, a page with a Reload button takes its place instead of an empty window.
+- **From 2.1.8, which wasn't published by itself:** the buttons under the message box in Code and Story mode share one line, one height and one shape, and in a small window take two rows that both start at the left. What a session has used sits on a line of its own under the box.
 
 ## 2.1.8
 
