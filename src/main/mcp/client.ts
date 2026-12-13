@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { TASKKILL } from '../winTools'
 import { homedir } from 'node:os'
+import { fetchSameServer, SentElsewhere } from '../sameServer'
 
 // A small Model Context Protocol client: JSON-RPC 2.0 to a program Tasogare starts (one message
 // per line on stdin/stdout) or to a server at a URL (Streamable HTTP: each message is a POST,
@@ -122,7 +123,7 @@ export class McpClient {
     }
     if (this.options.kind === 'http' && this.session) {
       // Ending the session is a courtesy; the server cleans up on its own if it doesn't arrive.
-      void fetch(this.options.url, { method: 'DELETE', headers: this.headers() }).catch(() => undefined)
+      void fetchSameServer(this.options.url, { method: 'DELETE', headers: this.headers() }).catch(() => undefined)
     }
   }
 
@@ -239,12 +240,13 @@ export class McpClient {
     }
     let res: Response
     try {
-      res = await fetch(this.options.url, {
+      res = await fetchSameServer(this.options.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...this.headers() },
         body: JSON.stringify(msg)
       })
     } catch (err) {
+      if (err instanceof SentElsewhere) throw new McpError(err.message, { cause: err })
       throw new McpError(`Couldn't reach ${this.options.url} (${(err as Error).message})`, { cause: err })
     }
     const session = res.headers.get('mcp-session-id')

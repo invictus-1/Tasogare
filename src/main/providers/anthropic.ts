@@ -9,6 +9,7 @@ import { domainOf } from '@shared/webTools'
 import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS, mergeExtraParams, textBlocks, wantsChoiceTool, type ClientOutcome, type ClientToolDef, type GenerateRequest, type GenerateResult, type Provider } from './types'
 import { noteModel } from './failures'
 import { NotSent } from '../problems'
+import { fetchSameServer, SentElsewhere } from '../sameServer'
 
 // Prompt caching is a prefix match, so every request is built to be the previous request plus
 // the new turns: frozen system prompt first (with its own breakpoint), then the history with
@@ -680,7 +681,7 @@ export const staleThinking = (err: unknown): boolean => /signature\W+in\W+thinki
 export function anthropicClient(config: ProviderConfig, apiKey: string): Anthropic {
   // The SDK adds /v1 itself; an endpoint written with it would become /v1/v1.
   const base = config.baseUrl?.trim().replace(/\/+$/, '').replace(/\/v1$/, '')
-  return new Anthropic({ apiKey, authToken: null, baseURL: base || ANTHROPIC_DEFAULT_URL })
+  return new Anthropic({ apiKey, authToken: null, baseURL: base || ANTHROPIC_DEFAULT_URL, fetch: fetchSameServer })
 }
 
 export function describeAnthropicError(err: unknown): string | undefined {
@@ -690,6 +691,7 @@ export function describeAnthropicError(err: unknown): string | undefined {
   }
   if (err instanceof Anthropic.RateLimitError) return 'Rate limited by Anthropic. Wait a moment and regenerate.'
   if (err instanceof Anthropic.BadRequestError) return `Anthropic rejected the request: ${err.message}`
+  if (err instanceof Anthropic.APIConnectionError && err.cause instanceof SentElsewhere) return err.cause.message
   if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Anthropic. Check your connection."
   if (err instanceof Anthropic.APIError) return `Anthropic error ${err.status ?? ''}: ${err.message}`
   return undefined

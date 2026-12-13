@@ -59,6 +59,7 @@ import { backgroundVersion, setBackgroundFile } from './background'
 import { THEMES } from '@shared/themes'
 import { BUILT_IN_PRICES, cacheSaved, costOf, setCustomPrices } from '@shared/pricing'
 import * as providers from './providers'
+import { anthropicClient, describeAnthropicError } from './providers/anthropic'
 import * as problems from './problems'
 import { setSecret } from './secrets'
 import * as updates from './updates'
@@ -7581,6 +7582,41 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       http45 = await mcp.testServer(lib45.id)
       const good45 = http45.find((s) => s.id === lib45.id)!.status
       check('a server at an address connects over HTTP', good45.state === 'ready' && good45.info === 'library 2.1' && good45.tools[0]?.name === 'find_book', good45)
+      // A server that sends you on: a key goes along on the same server only.
+      const heard45: { from: string; method?: string; token?: unknown; key?: unknown; body: string }[] = []
+      const listen45 = async (answer: (path: string) => string | null): Promise<{ server: Server; at: string }> => {
+        const server = createServer((req, res) => {
+          let body = ''
+          req.on('data', (d) => (body += d)).on('end', () => {
+            heard45.push({ from: `${req.headers.host}${req.url}`, method: req.method, token: req.headers['x-token'], key: req.headers['x-api-key'], body })
+            const to = answer(req.url ?? '')
+            if (to) return void res.writeHead(307, { location: to }).end()
+            res.writeHead(404).end()
+          })
+        })
+        await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+        return { server, at: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+      }
+      const other45 = await listen45(() => null)
+      const moved45 = await listen45((path) => (path === '/here' ? '/there' : path.startsWith('/round') ? '/round' : path === '/there' ? null : `${other45.at}/taken`))
+      const at45 = async (url: string): Promise<string> => {
+        mcp.saveServer({ ...lib45, url, headers: { 'x-token': 'shelf' } })
+        return (await mcp.testServer(lib45.id)).find((s) => s.id === lib45.id)!.status.error ?? ''
+      }
+      const away45 = await at45(`${moved45.at}/mcp`)
+      const within45 = await at45(`${moved45.at}/here`)
+      const circle45 = await at45(`${moved45.at}/round`)
+      const claude45 = await new Promise<string>((r) => void anthropicClient({ id: 'x', kind: 'anthropic', name: 'x', baseUrl: moved45.at, enabled: true } as Parameters<typeof anthropicClient>[0], 'dummy-lamp-key').messages.create({ model: 'claude-opus-5-5', max_tokens: 5, messages: [{ role: 'user', content: 'The lamp' }] }, { maxRetries: 0 }).then(() => r('answered'), (err: unknown) => r(describeAnthropicError(err) ?? String(err))))
+      const strangers45 = heard45.filter((h) => h.from.startsWith(other45.at.slice(7)))
+      const there45 = heard45.find((h) => h.from.endsWith('/there'))
+      check(
+        'a server that sends Tasogare on to another address gets no key there, nor a word, and the same server is followed',
+        strangers45.length === 0 && /sent Tasogare on to another address/.test(away45) && /sent Tasogare on to another address/.test(claude45) && there45?.method === 'POST' && there45.token === 'shelf' && there45.body.includes('initialize') && /404/.test(within45) && /keeps sending/.test(circle45),
+        { away45, within45, circle45, claude45, strangers45 }
+      )
+      other45.server.close()
+      moved45.server.close()
+      mcp.saveServer({ ...lib45, headers: { 'x-token': 'shelf' } })
       chat.updateSettings(c45, { mcpServers: [lib45.id] })
       chat.send(contents, c45, 'MCPCALL library__find_book {"title":"The Lamplighter\'s Log"}')
       await idle(c45)
