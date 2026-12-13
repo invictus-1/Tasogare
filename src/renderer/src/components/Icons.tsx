@@ -62,6 +62,7 @@ export const SplitIcon = (p: Props) => (
 export const SidebarIcon = (p: Props) => (
   <Icon {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></Icon>
 )
+export const PanelIcon = (p: Props) => <Icon {...p}><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M14.5 5v14" /></Icon>
 export const TrashIcon = (p: Props) => (
   <Icon {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>
 )

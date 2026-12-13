@@ -18,9 +18,12 @@ import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } fr
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
-import type { StoryPlace, StorySettings } from '@shared/story'
+import { isComplete, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
 import { setStorySettings, storyPlaces } from './storyFolder'
-import { beginStory, forgetStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
+import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
+import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
+import { inTurn, STORY_TOOLS } from './storyTools'
+import { beginStory, forgetStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
 import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
@@ -429,9 +432,53 @@ export function setAgent(id: string, patch: CoderChoices): CodeSessionView {
   return view(s)
 }
 
-/** A Story mode session's own choices: who pays, the model, how hard it thinks, and whether saves ask. */
 /** What can be set for a story's files. */
 export const placesOf = (id: string): StoryPlace[] => storyPlaces(load(id).folder)
+
+/** The panel beside a story: its tabs, and the documents there are for them. */
+export const panelOf = (id: string): StoryPanel => storyPanel(load(id).folder)
+export const docOf = (id: string, path: string, section?: string): StoryDoc => panelDoc(load(id).folder, path, section)
+
+/** What the model always has in front of it in a story, by size. */
+export const contextOfStory = (id: string): StoryContext => ({ parts: contextParts(storyPrompt(load(id)) ?? '', JSON.stringify(STORY_TOOLS).length) })
+
+let unwatch: (() => void) | null = null
+/** The story whose panel is open: you hear when something in its folder changes. null when none is. */
+export function watchStory(id: string | null): void {
+  unwatch?.()
+  unwatch = id ? watchFolder(load(id).folder, () => emit({ kind: 'files', sessionId: id })) : null
+}
+
+/** How a story's memory stands: your workflow, and the sections since the checkpoint. */
+export const memoryOf = (id: string): Promise<StoryMemory> => {
+  const { folder } = load(id)
+  return inTurn(folder, () => memoryView(folder))
+}
+
+/** You read the workflow for completing a session and agree to it. */
+export async function agreeToComplete(id: string, shown: string): Promise<StoryMemory> {
+  agreeToWorkflow(load(id).folder, shown)
+  return memoryOf(id)
+}
+
+/** You say through which section the memory is up to date already. */
+export async function setCheckpoint(id: string, section: number): Promise<StoryMemory> {
+  const { folder } = idle(id)
+  await inTurn(folder, () => markMemory(folder, section))
+  return memoryOf(id)
+}
+
+/** Ends the completing of a session before it is done. */
+export function endCompleting(id: string): CodeSessionView {
+  const s = idle(id)
+  if (s.story?.completing) {
+    s.story.completing = undefined
+    s.notes.push('The author has ended the completing of the session. Files kept for that are closed again.')
+    s.entries.push({ kind: 'note', text: 'You ended the completing of the session. Sections that were not gone over come up again the next time.' })
+    push(s)
+  }
+  return view(s)
+}
 
 /** What you set for a story; every session on its folder goes by it from its next step on. */
 export function setSettings(id: string, patch: Partial<StorySettings>): CodeSessionView {
@@ -482,6 +529,7 @@ export async function deleteSession(id: string): Promise<void> {
 export function stopAll(): void {
   for (const id of [...live.keys()]) stop(id)
   flushSaves()
+  watchStory(null)
   ws.stopAll()
   stopEngines()
 }
@@ -636,6 +684,8 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   const problem = folderProblem(s.folder)
   if (problem) throw new Error(problem)
   if (s.story) mayWrite(s)
+  const not = s.story && isComplete(text) ? cannotComplete(s.folder) : null
+  if (not) throw new Error(not)
   // An added folder that has gone, or is now somewhere the agent doesn't work, is left out from here on.
   for (const folder of s.folders ?? []) {
     const why = folderProblem(folder)

@@ -4,7 +4,7 @@ import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
-import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryPlace, StoryRunner, StorySettings } from './story'
+import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryRunner, StorySettings } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -888,6 +888,17 @@ export interface TwilightApi {
   setStoryOptions(id: string, patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<CodeSessionView>
   /** The files and folders of a story, and what the model may do to each. */
   storyPlaces(id: string): Promise<StoryPlace[]>
+  /** The panel beside a story. A secret note is never given, whatever is asked for. */
+  storyPanel(id: string): Promise<StoryPanel>
+  storyDoc(id: string, path: string, section?: string): Promise<StoryDoc>
+  storyContext(id: string): Promise<StoryContext>
+  /** Says when something in this story's folder changes (the 'files' event), until null is given. */
+  watchStory(id: string | null): Promise<void>
+  storyMemory(id: string): Promise<StoryMemory>
+  /** Agrees to the workflow for completing a session, as it was shown. */
+  agreeToComplete(id: string, shown: string): Promise<StoryMemory>
+  setCheckpoint(id: string, section: number): Promise<StoryMemory>
+  endCompleting(id: string): Promise<CodeSessionView>
   setStorySettings(id: string, patch: Partial<StorySettings>): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>

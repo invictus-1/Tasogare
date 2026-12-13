@@ -1,10 +1,11 @@
 import { createHash, randomInt } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
-import { changesLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
-import { docSections, findSections, headingOf, levelOf, levelsFor, onlyAdds, pathOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
+import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
+import { COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, onlyAdds, pathOf, permissionsOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { permissionsText, storySettings, storyWords } from './storyFolder'
+import { archiveTexts, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import * as ws from './workspace'
 
 // The only things a model can do in Story mode, whichever engine runs it. There is no command
@@ -58,6 +59,12 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
     readOnly: true
   },
   {
+    name: 'read_sections',
+    description: "Read saved sections of the story by their numbers, word for word. Without numbers: all those saved since the story's memory was last brought up to date.",
+    input_schema: { type: 'object', properties: { from: { type: 'integer', description: 'The first one.' }, to: { type: 'integer', description: 'The last one. The newest when left out.' }, page: PAGE } },
+    readOnly: true
+  },
+  {
     name: 'write_draft',
     description: 'Write the current section of the story. The author reads it in the conversation as you write. It replaces the draft in scenes/current.md. To correct a draft you have already written, use edit_file on scenes/current.md instead of sending it again.',
     input_schema: { type: 'object', properties: { text: text('The whole section, in Markdown.') }, required: ['text'] }
@@ -98,11 +105,13 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
               new_text: text('For edit: what to put in its place.'),
               content: text('For write: the whole new text.'),
               to: text('For rename: the new name, as a path in the story folder.'),
-              needs: { type: 'array', items: { type: 'string' }, description: "Paths of other files in this proposal that this one can't go without. If the author leaves one of those out, this one is left out too." }
+              needs: { type: 'array', items: { type: 'string' }, description: "Paths of other files in this proposal that this one can't go without. If the author leaves one of those out, this one is left out too." },
+              sections: { type: 'array', items: { type: 'integer' }, description: 'While a session is completed: the numbers of the saved sections this change is about.' }
             },
             required: ['kind', 'path']
           }
-        }
+        },
+        checkpoint: { type: 'integer', description: "Only while a session is completed: the story's memory is up to date through this section once these changes are made. With an empty \"changes\" when there is nothing to remember." }
       },
       required: ['summary', 'changes']
     }
@@ -140,6 +149,8 @@ export interface StoryHost {
   ask(request: Omit<CodePending, 'id'>): Promise<CodeResponse>
   /** The scene's place in the conversation, made when the model began to write it. */
   scene(callId: string): Extract<CodeEntry, { kind: 'scene' }>
+  /** While you complete a session: what you left out of it so far. */
+  readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
 }
 
 type Result = { content: string; error?: boolean }
@@ -153,6 +164,9 @@ export { storyWords }
 const ASKED = "The author is asked before this file changes."
 const ONLY_ADD = 'can only be added to: every line that is there has to stay as it is. Put new text before, between or after them.'
 const AT_END = 'is changed only while the author completes a session, which they start themselves. Leave it as it is for now.'
+const SHOWN = 'is changed through propose_changes, so the author sees it with the rest of the session.'
+const short = (s: string): string => `"${s.replace(/\s+/g, ' ').slice(0, 200)}${s.length > 200 ? '…' : ''}"`
+const KEEP_FIRST = "is taken out of the memory file, or changed in it, and isn't in the archive word for word. Put the old paragraph in the archive in the same proposal, exactly as it stands"
 const closed = (rel: string): string => `${rel} is locked. The author can open it under "What it may change". Give them the new text in your reply instead, or say what you would change.`
 const RULES = "The model works by this file as if you had said it yourself. You will be asked to agree to it again."
 const MOST_CHANGES = 60
@@ -391,6 +405,18 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         return end(`${clean(part.text)}${part.more}${more ? `\n[${count(more, 'more passage')} beyond these pages. Look in one file, or for more exact words.]` : ''}`)
       }
 
+      case 'read_sections': {
+        const { sections, checkpoint } = await inTurn(host.folder, () => numbered(host.folder))
+        const given = i.from !== undefined || i.to !== undefined
+        const first = given ? Math.floor(Number(i.from ?? 1)) || 1 : checkpoint + 1
+        const to = i.to === undefined ? Infinity : Math.floor(Number(i.to)) || 0
+        const wanted = sections.filter((s) => s.n >= first && s.n <= to).sort((a, b) => a.n - b.n)
+        show(wanted.length ? `Read ${count(wanted.length, 'section')} of the story` : 'Read the sections of the story')
+        if (!wanted.length) return end(given ? `There are no such sections. ${sections.length ? `There are ${runs(sections.map((s) => s.n))}.` : 'None was saved yet.'}` : `No section was saved since the story's memory was last brought up to date (section ${checkpoint}).`)
+        const { text, more } = paged(wanted.map((s) => `[Section ${s.n}, ${s.chapter}]\n${s.text}`), '\n\n', MAX_WHOLE, i.page)
+        return end(clean(text) + more)
+      }
+
       case 'write_draft': {
         const body = str(i.text).trim()
         const scene = host.scene(call.id)
@@ -437,17 +463,20 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         show(whole ? `Write ${name}` : `Edit ${name}`)
         if (whole && area === 'draft') return end('Use write_draft for the draft, so the author can read it as you write.', 'error')
         if (whole && area === 'chapters') return end('A chapter is never written over. Add to it with save_section; correct a line in it with edit_file.', 'error')
-        const level: StoryLevel = area === 'draft' || area === 'chapters' || sealed ? 'open' : levelOf(rel, storySettings(host.folder).permissions)
+        const level: StoryLevel = area === 'draft' || area === 'chapters' || sealed ? 'open' : levelOf(rel, permissionsOf(storySettings(host.folder)))
         if (level === 'locked') return end(closed(rel), 'error')
-        if (level === 'end') return end(`${rel} ${AT_END}`, 'error')
+        if (level === 'end') return end(`${rel} ${host.completing ? SHOWN : AT_END}`, 'error')
         const before = await now(full, rel)
         if (before === null && !whole) throw new Error(`There is no ${rel} yet. Use write_file to start it.`)
         const after = whole ? str(i.content) : ws.applyEdit(before!.replace(/\r\n/g, '\n'), str(i.old_text).replace(/\r\n/g, '\n'), str(i.new_text), false)
         if (stripHidden(after) !== after && hiddenCharacters(after) > hiddenCharacters(before ?? '')) throw new Error('That text holds invisible characters. Send it in plain characters.')
         if (level === 'add' && !onlyAdds(lf(before ?? ''), lf(after))) return end(`${rel} ${ONLY_ADD}`, 'error')
+        const memory = isMemory(host.folder, rel)
+        const gone = memory && before !== null ? unarchived(before, after, [...archiveTexts(host.folder).values()]) : []
+        if (gone.length) return end(`Nothing was changed: ${short(gone[0])} ${KEEP_FIRST}.`, 'error')
         const diff = sealed ? undefined : lineDiff(lf(before ?? ''), lf(after))
         entry.diff = diff
-        const must = area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
+        const must = memory || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
         const no = await approve(must, {
           kind: before === null ? 'write' : 'edit',
           title: `Change ${name}`,
@@ -485,13 +514,26 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const area = storyArea(rel)
         if (area === 'draft') return end(`${rel}: the draft. Write it with write_draft, correct it with edit_file.`)
         if (area === 'chapters') return end(`${rel}: save_section adds to the end. The author is asked before anything already in it changes.`)
-        return end(`${rel}: ${levelOf(rel, storySettings(host.folder).permissions)}. ${permissionsText(host.folder)}`)
+        return end(`${rel}: ${levelOf(rel, permissionsOf(storySettings(host.folder)))}. ${permissionsText(host.folder)}`)
       }
 
       case 'propose_changes': {
         const summary = stripHidden(str(i.summary)).replace(/\s+/g, ' ').trim().slice(0, 200) || 'Changes to the story'
         show(summary)
-        const items = await proposed(host, Array.isArray(i.changes) ? i.changes : [])
+        if (i.checkpoint !== undefined && !host.completing) return end('The checkpoint moves only while the author completes a session. Nothing was put to the author.', 'error')
+        const items = await proposed(host, Array.isArray(i.changes) ? i.changes : [], i.checkpoint !== undefined)
+        // How far the memory would be up to date: no further than there are sections, nor past one whose update was left out earlier on.
+        const memory = i.checkpoint === undefined && !items.some((x) => x.sections.length) ? null : await inTurn(host.folder, () => numbered(host.folder))
+        const newest = memory ? memory.sections.reduce((n, s) => Math.max(n, s.n), memory.checkpoint) : 0
+        for (const x of items) for (const n of x.sections) if (!memory!.sections.some((s) => s.n === n)) return end(`There is no section ${n}. The newest is ${newest}. Nothing was put to the author.`, 'error')
+        const from = memory?.checkpoint ?? 0
+        const held = host.completing?.held ?? []
+        const covers = (x: Proposed, h: (typeof held)[number]): boolean => [x.from, x.to].some((p) => p.toLowerCase() === h.path.toLowerCase()) && h.sections.every((n) => x.sections.includes(n))
+        const open = held.filter((h) => !items.some((x) => covers(x, h)))
+        const asked = Math.min(newest, Math.max(from, Math.floor(Number(i.checkpoint)) || 0))
+        const to = i.checkpoint === undefined ? from : checkpointLeft(open.map((h, n) => ({ id: String(n), sections: h.sections })), new Set(), from, asked)
+        if (!items.length && to === from) return end(asked === from ? `The story's memory is up to date through section ${from} already, so there was nothing to ask the author.` : `The author left out ${open.map((h) => h.path).join(' and ')} before, so the checkpoint can't move yet. Propose that again, or tell them.`, asked === from ? 'done' : 'error')
+        const about = new Set(items.flatMap((x) => x.sections))
         const changes = items.map((x): CodeChange => ({
           id: x.id,
           kind: x.folder ? 'folder' : x.from !== x.to ? 'rename' : x.before === null ? 'write' : 'edit',
@@ -499,23 +541,49 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           ...(x.from !== x.to ? { to: x.to } : {}),
           ...(x.folder || x.before === x.after ? {} : { diff: lineDiff(lf(x.before ?? ''), lf(x.after)) }),
           needs: x.needs,
-          ...(x.note ? { note: x.note } : {})
+          ...(x.note ? { note: x.note } : {}),
+          ...(x.sections.length ? { sections: x.sections } : {})
         }))
-        const r = await host.ask({ kind: 'changes', title: summary, changes, once: true })
+        const r = await host.ask({
+          kind: 'changes',
+          title: summary,
+          changes,
+          once: true,
+          ...(i.checkpoint === undefined ? {} : { checkpoint: { from, to, without: runs(memory!.sections.map((s) => s.n).filter((n) => n > from && n <= to && !about.has(n))) } })
+        })
+        // What you leave out of a session that is being completed holds the checkpoint back until it is made after all.
+        const hold = (list: Proposed[]): void => {
+          if (!host.completing) return
+          const { held } = host.completing
+          for (const x of list) if (!x.folder && !held.some((h) => h.path === x.to && h.sections.join() === x.sections.join())) held.push({ path: x.to, sections: x.sections })
+        }
+        if (!r.approve) hold(items)
         if (!r.approve) return end(`The author said no, so nothing was changed.${r.text ? ` They said: ${r.text}` : ''}`, 'declined')
         const yes = new Set(r.chosen ?? changes.map((c) => c.id))
         const left = changesLeft(changes, new Set(changes.map((c) => c.id).filter((id) => !yes.has(id))))
         const chosen = items.filter((x) => left.has(x.id))
         const out = items.filter((x) => !left.has(x.id))
-        if (!chosen.length) return end('The author left every one of them out, so nothing was changed.', 'declined')
-        entry.snapshot = await inTurn(host.folder, () => apply(host, chosen, summary))
+        hold(out)
+        if (!chosen.length && items.length) return end('The author left every one of them out, so nothing was changed.', 'declined')
+        const reached = checkpointLeft(changes, left, from, to)
+        try {
+          entry.snapshot = await inTurn(host.folder, () => apply(host, chosen, summary, reached > from ? reached : null))
+        } catch (err) {
+          hold(chosen)
+          throw err
+        }
+        if (host.completing) {
+          host.completing.held = host.completing.held.filter((h) => !chosen.some((x) => covers(x, h)))
+          if (memory && Math.max(from, reached) >= newest && !host.completing.held.length) host.completing.done = true
+        }
         entry.diff = chosen.flatMap((x) => (x.folder ? [] : [{ kind: 'gap' as const, text: x.from === x.to ? x.to : `${x.from} → ${x.to}` }, ...(x.before === x.after ? [] : lineDiff(lf(x.before ?? ''), lf(x.after)))]))
         entry.title = `${summary} · ${count(chosen.length, 'change')}${out.length ? `, ${out.length} left out` : ''}`
         return end(
           [
-            `The author said yes, and this was done:\n${chosen.map((x) => `- ${x.from === x.to ? x.to : `${x.from}, now ${x.to}`}`).join('\n')}`,
+            ...(chosen.length ? [`The author said yes, and this was done:\n${chosen.map((x) => `- ${x.from === x.to ? x.to : `${x.from}, now ${x.to}`}`).join('\n')}`] : ['The author said yes.']),
             ...(out.length ? [`Left out by the author, and not changed:\n${out.map((x) => `- ${x.from}${yes.has(x.id) ? ' (it needs one that was left out)' : ''}`).join('\n')}`] : []),
-            ...(chosen.some((x) => ruleFile(x.to)) ? ['The rules changed. This conversation goes by the ones it began with until the author takes up the new ones.'] : [])
+            ...(i.checkpoint === undefined ? [] : [reached > from ? `The story's memory is now up to date through section ${reached}.${reached < newest ? ` Sections after it were not counted as done: ${out.length || open.length ? 'an update was left out' : 'they were not in this'}.` : ''}` : `The checkpoint stays at section ${from}${out.length || open.length ? ', since an update was left out' : ''}.`]),
+            ...(chosen.some((x) => ruleFile(x.to) && x.to.toLowerCase() !== COMPLETE_FILE) ? ['The rules changed. This conversation goes by the ones it began with until the author takes up the new ones.'] : [])
           ].join('\n\n')
         )
       }
@@ -531,6 +599,8 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         if (!draft) throw new Error('There is no draft to save. Write one with write_draft first.')
         const last = drafts.get(key)
         if (last && last.session !== host.id && last.hash === hash(held)) throw new Error('The draft was written by another session on this story since, so it is not yours to save. Send your section again with write_draft, then save it.')
+        let number = 0
+        let unnumbered = ''
         const stood = await now(full, rel)
         const before = (stood ?? '').replace(/\r\n/g, '\n').trimEnd()
         if (before === draft || before.endsWith(BREAK + draft)) return end(`Already saved: this section is the end of ${name}.`)
@@ -540,7 +610,21 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           await same(full, rel, stood)
           await same(at(host.folder, DRAFT).full, DRAFT, held)
           if (before) await copyTo(host.folder, full, 'backups')
-          await write(rel, `${before ? before + BREAK : ''}${draft}\n`, `${name}, the new section`)
+          const content = `${before ? before + BREAK : ''}${draft}\n`
+          // Its number is kept in the same step. A list of numbers that can't be read never keeps a section from being saved.
+          let numbers: ReturnType<typeof ledgerWith> | null = null
+          try {
+            numbers = ledgerWith(host.folder, basename(full), content)
+          } catch (err) {
+            unnumbered = ` ${err instanceof Error ? err.message : String(err)} Tell the author.`
+          }
+          const n = host.nextSnapshot()
+          await ws.snapshot(host.id, n, host, numbers ? [rel, LEDGER] : [rel])
+          if (numbers) await ws.writeWhole(host.folder, LEDGER, numbers.content)
+          await ws.writeWhole(host.folder, rel, content)
+          host.snapshots.push({ n, label: `${name}, the new section`, undone: false, after: { [rel]: hash(content) } })
+          entry.snapshot = n
+          number = numbers?.n ?? 0
         })
         const scene = host.entries.filter((e) => e.kind === 'scene' && e.status === 'draft').at(-1) as Extract<CodeEntry, { kind: 'scene' }> | undefined
         if (scene) {
@@ -548,7 +632,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           scene.chapter = name
         }
         entry.title = `${before ? 'Added to' : 'Started'} ${name}`
-        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}.`)
+        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unnumbered}`)
       }
 
       case 'roll_dice': {
@@ -610,6 +694,8 @@ interface Proposed {
   before: string | null
   after: string
   needs: string[]
+  /** The saved sections it is about. */
+  sections: number[]
   note?: string
 }
 
@@ -617,10 +703,11 @@ interface Proposed {
 const roomFor = async (full: string): Promise<boolean> => !existsSync(full) || (await fs.readdir(full).catch(() => ['a file'])).length === 0
 
 /** What a proposal's changes come to, one for each file, with everything that can be refused refused. */
-async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
+async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): Promise<Proposed[]> {
+  if (!list.length && mayBeNone) return []
   if (!list.length) throw new Error('There are no changes in it. Give at least one in "changes".')
   if (list.length > MOST_CHANGES) throw new Error(`That is too much to look through at once. Send at most ${MOST_CHANGES} changes.`)
-  const { permissions } = storySettings(host.folder)
+  const permissions = permissionsOf(storySettings(host.folder))
   const items: Proposed[] = []
   const wants: [Proposed, string[]][] = []
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
@@ -633,7 +720,7 @@ async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
     if (!levelsFor(rel)) throw new Error(`${rel} can't be changed here: only .md and .txt documents, outside backups/ and hidden folders.`)
     const level = levelOf(rel, permissions)
     if (level === 'locked') throw new Error(closed(rel))
-    if (level === 'end') throw new Error(`${rel} ${AT_END}`)
+    if (level === 'end' && !host.completing) throw new Error(`${rel} ${AT_END}`)
   }
   for (const [n, raw] of list.entries()) {
     const c = (raw ?? {}) as Record<string, unknown>
@@ -650,7 +737,7 @@ async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
         allowed(`${rel}/a.md`)
         if (storyArea(`${rel}/a.md`) === 'chapters') throw new Error('chapters are kept in chapters/ itself.')
         if (item || !(await roomFor(full))) throw new Error(`there is already a ${rel}.`)
-        item = { id: String(items.length + 1), folder: true, from: rel, to: rel, before: null, after: '', needs: [] }
+        item = { id: String(items.length + 1), folder: true, from: rel, to: rel, before: null, after: '', needs: [], sections: [] }
         items.push(item)
       } else {
         if (item?.folder) throw new Error(`${rel} is a folder.`)
@@ -659,7 +746,7 @@ async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
           if (items.some((x) => same(x.from, rel))) throw new Error(`${rel} has another name by then. Use the new one.`)
           const before = existsSync(full) ? await read(full, rel) : null
           if (before === null && c.kind !== 'write') throw new Error(`there is no ${rel}.`)
-          item = { id: String(items.length + 1), folder: false, from: rel, to: rel, before, after: before ?? '', needs: [] }
+          item = { id: String(items.length + 1), folder: false, from: rel, to: rel, before, after: before ?? '', needs: [], sections: [] }
           items.push(item)
         }
         const area = storyArea(rel)
@@ -675,6 +762,7 @@ async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
           if (area === 'chapters' || storyArea(next.rel) === 'chapters') throw new Error("chapters keep their names. The author can rename one in the folder.")
           if (ruleFile(rel) || ruleFile(next.rel)) throw new Error('the writing guide and the workflow keep their names.')
           allowed(next.rel)
+          if (isMemory(host.folder, rel)) throw new Error('the memory file keeps its name.')
           if (levelOf(rel, permissions) === 'add') throw new Error(`${rel} can only be added to, so it keeps its name.`)
           if (existsSync(next.full) || items.some((x) => same(x.to, next.rel))) throw new Error(`there is already a ${next.rel}, and nothing is written over.`)
           item.to = next.rel
@@ -682,6 +770,7 @@ async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
         if (hiddenCharacters(item.after) > hiddenCharacters(stood)) throw new Error('its text holds invisible characters. Send it in plain characters.')
         if (item.after.length > MAX_FILE) throw new Error('its text is too long.')
       }
+      if (Array.isArray(c.sections)) for (const n of c.sections.map((x) => Math.floor(Number(x)))) if (n > 0 && !item.sections.includes(n)) item.sections.push(n)
       wants.push([item, Array.isArray(c.needs) ? c.needs.map(String) : []])
     } catch (err) {
       throw new Error(`${where}${err instanceof Error ? err.message : String(err)} Nothing was put to the author.`)
@@ -701,13 +790,28 @@ async function proposed(host: StoryHost, list: unknown[]): Promise<Proposed[]> {
       if (!other) throw new Error(`${item.from} needs ${rel}, which is not in this proposal. Nothing was put to the author.`)
       if (other !== item && !item.needs.includes(other.id)) item.needs.push(other.id)
     }
+  // What leaves the memory file is kept in the archive first, and what is there already isn't put there again.
+  const archive = archiveTexts(host.folder)
+  for (const item of items) {
+    if (item.folder || (!isMemory(host.folder, item.to) && !inArchive(host.folder, item.to))) continue
+    const again = item.before === null ? [] : twice(item.before, item.after)
+    if (again.length) throw new Error(`${item.to} already has ${short(again[0])}. Leave out what is there, so nothing is in it twice. Nothing was put to the author.`)
+    if (!isMemory(host.folder, item.to) || item.before === null) continue
+    const untouched = [...archive].flatMap(([rel, x]) => (items.some((y) => same(y.from, rel)) ? [] : [x]))
+    for (const p of unarchived(item.before, item.after, untouched)) {
+      const holds = (x: string): boolean => !unarchived(p, '', [x]).length
+      const into = items.find((x) => x !== item && !x.folder && inArchive(host.folder, x.to) && holds(x.after))
+      if (!into) throw new Error(`${short(p)} ${storySettings(host.folder).archive ? KEEP_FIRST : "is taken out of the memory file, or changed in it, and the author has chosen no archive to keep it in. Only add to the memory file"}. Nothing was put to the author.`)
+      if (!(into.before !== null && inArchive(host.folder, into.from) && holds(into.before)) && !item.needs.includes(into.id)) item.needs.push(into.id)
+    }
+  }
   // What goes into a new folder goes with it.
   for (const folder of items.filter((x) => x.folder)) for (const x of items) if (x !== folder && x.to.toLowerCase().startsWith(`${folder.to.toLowerCase()}/`) && !x.needs.includes(folder.id)) x.needs.push(folder.id)
   return items
 }
 
 /** Makes the changes you said yes to: all of them, or none. The number of their snapshot. */
-async function apply(host: StoryHost, items: Proposed[], label: string): Promise<number> {
+async function apply(host: StoryHost, items: Proposed[], label: string, checkpoint: number | null): Promise<number> {
   const changed = (rel: string): Error => new Error(`${rel} changed while the author was looking at this, so nothing was changed. Read it again and make a new proposal.`)
   for (const x of items) {
     const { full, rel } = at(host.folder, x.from)
@@ -717,10 +821,18 @@ async function apply(host: StoryHost, items: Proposed[], label: string): Promise
     if (x.to !== x.from && existsSync(at(host.folder, x.to).full)) throw changed(x.to)
   }
   const files = items.filter((x) => !x.folder)
+  // The archive, as it will be: looked at once more, with only what you said yes to.
+  const archive = archiveTexts(host.folder)
+  for (const x of files) archive.delete(x.from.toLowerCase())
+  const kept = [...archive.values(), ...files.filter((x) => inArchive(host.folder, x.to)).map((x) => x.after)]
+  for (const x of files) {
+    const gone = isMemory(host.folder, x.to) && x.before !== null ? unarchived(x.before, x.after, kept) : []
+    if (gone.length) throw new Error(`Nothing was changed: ${short(gone[0])} ${KEEP_FIRST}.`)
+  }
   const paths = files.flatMap((x) => (x.from === x.to ? [x.to] : [x.to, x.from]))
   for (const x of files) if (x.before !== null && ['chapters', 'locked'].includes(storyArea(x.from))) await copyTo(host.folder, at(host.folder, x.from).full, 'backups')
   const n = host.nextSnapshot()
-  await ws.snapshot(host.id, n, host, paths)
+  await ws.snapshot(host.id, n, host, checkpoint === null ? paths : [...paths, LEDGER])
   const made: string[] = []
   try {
     for (const x of items.filter((y) => y.folder)) {
@@ -731,6 +843,8 @@ async function apply(host: StoryHost, items: Proposed[], label: string): Promise
       await ws.writeWhole(host.folder, x.to, x.after)
       if (x.from !== x.to) await ws.place(host.folder, x.from, null)
     }
+    // Last of all, so it never says more than what is there.
+    if (checkpoint !== null) await ws.writeWhole(host.folder, LEDGER, ledgerAt(host.folder, checkpoint))
   } catch (err) {
     for (const f of await ws.snapshotFiles(host.id, n)) await ws.place(host.folder, f.path, f.backup).catch(() => undefined)
     // Only the folders this made, and only empty ones.

@@ -2151,7 +2151,7 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 /* Story mode (the Code tab): sections in the manuscript's type, its rules and who pays. */
 .code-kind { display: flex; margin: 0 var(--space-2) var(--space-2); }
 .code-kind button { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-.story-view .chat-title { flex-shrink: 1; }
+.story-view .chat-title { flex-shrink: 1000; }
 /* The title gives way before the choices do, which stay on one line each. */
 .story-pay { flex: none; }
 .story-pay button { white-space: nowrap; }
@@ -2159,6 +2159,8 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .story-view .chat-head .tw-btn { flex: none; }
 @container (max-width: 1240px) { .story-view .code-folder { display: none; } }
 @container (max-width: 540px) { .story-view .chat-title { display: none; } }
+@container story (max-width: 700px) { .story-view .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; } }
+.story-view .chat-head .tw-btn[aria-pressed='true'], .story-view .chat-head .tw-btn[aria-expanded='true'] { color: var(--ink); background: var(--surface-raised); }
 /* In the narrowest windows the choices get a row of their own, clear of the window's buttons, and
    so do the settings under the message box. */
 .code-view { container: story / inline-size; }
@@ -2234,6 +2236,51 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-accounts { max-width: var(--thread); margin: 0 auto var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
 .story-accounts-head { display: flex; align-items: center; justify-content: space-between; }
 .story-accounts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* The panel beside a story. The page makes room for it, so what the story shows follows the room it has left. */
+.story-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 4; display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); background: var(--surface); }
+.story-panel-over { left: 0; top: var(--titlebar); border-left: 0; z-index: 16; }
+.story-panel-over .story-panel-top { display: none; }
+/* The window's own buttons are over the panel now, not over the story. */
+.story-beside .chat-head { padding-right: var(--space-2); }
+.story-beside .chat-title { margin-right: 0; }
+.story-panel-top { height: var(--titlebar); flex: none; }
+.story-panel-handle { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; }
+.story-panel-head { flex: none; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-bottom: 1px solid var(--line); }
+.story-tabs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px; }
+.story-tab { max-width: 100%; height: 28px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-tab:hover { color: var(--ink); background: var(--surface-raised); }
+.story-tab[aria-selected='true'] { color: var(--ink); background: var(--dusk-soft); }
+.story-tab-edit { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--line); font-size: 13px; }
+.story-tab-edit label { display: grid; gap: 2px; color: var(--ink-muted); }
+.story-tab-edit .code-model, .story-tab-edit .tw-input { width: 100%; max-width: none; }
+.story-tab-actions { display: flex; justify-content: space-between; }
+.story-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4) var(--space-6); overflow-wrap: anywhere; outline-offset: -2px; }
+.story-panel-empty { padding: var(--space-4); }
+.story-doc { font-size: 14px; line-height: 21px; user-select: text; }
+.story-doc h1, .story-doc h2, .story-doc h3 { font-size: 15px; line-height: 22px; }
+.story-doc table { font-size: 13px; }
+.story-context h3 { margin: var(--space-3) 0 var(--space-1); font-size: 13px; }
+.story-context dl { margin: 0; font-size: 13px; }
+.story-context dt { color: var(--ink-muted); }
+.story-context dd { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.story-context-row { display: flex; justify-content: space-between; gap: var(--space-3); }
+.story-context-row dt { min-width: 0; }
+.story-context-row dd { flex: none; }
+.story-context-sum { border-top: 1px solid var(--line); padding-top: var(--space-1); }
+.story-context-sum dt { color: var(--ink); }
+.story-under { display: flex; align-items: center; gap: var(--space-2); max-width: var(--thread); margin: var(--space-1) auto 0; padding-left: var(--space-3); }
+.code-view .story-under .code-usage { flex: 1; min-width: 0; margin: 0; }
+.story-finish { flex: none; height: 24px; margin: -3px 0 -3px -6px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 12px; }
+.story-finish:hover, .story-finish[aria-expanded='true'] { color: var(--ink); background: var(--surface-raised); }
+.story-complete > .story-place > label, .story-complete > .story-place > span { min-width: 0; }
+.story-complete .story-place { flex-wrap: wrap; }
+.story-complete .code-model { max-width: 60%; }
+.story-complete p { margin: 0; }
+.story-complete summary { cursor: pointer; }
+.story-complete .story-rule-text { max-height: min(30vh, 320px); margin-top: var(--space-2); }
+.story-through { display: flex; align-items: center; gap: var(--space-2); }
+.story-through .tw-input { width: 88px; }
+.code-pending > .code-checkpoint { color: var(--ink); }
 .story-place-list { display: flex; flex-direction: column; max-height: min(44vh, 460px); overflow-y: auto; }
 .story-place { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 32px; }
 .story-place-rest { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }

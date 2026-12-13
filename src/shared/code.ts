@@ -111,6 +111,8 @@ export interface CodePending {
   once?: boolean
   /** Changes to several files, to say yes to together. */
   changes?: CodeChange[]
+  /** Through which section the story's memory is up to date, now and after these changes; and the ones between that no change here is about. */
+  checkpoint?: { from: number; to: number; without: string }
 }
 
 /** One file or folder of several that are to be changed together. You can leave it out. */
@@ -125,6 +127,20 @@ export interface CodeChange {
   needs: string[]
   /** Why it deserves a second look. */
   note?: string
+  /** The sections of the story it is about. */
+  sections?: number[]
+}
+
+/**
+ * How far the story's memory is up to date once these changes are made: never past a section whose
+ * update you left out, and no further than it was when one you left out doesn't say what it is about.
+ */
+export function checkpointLeft(changes: Pick<CodeChange, 'id' | 'sections'>[], left: ReadonlySet<string>, from: number, to: number): number {
+  for (const c of changes) {
+    if (left.has(c.id)) continue
+    to = Math.min(to, c.sections?.length ? Math.min(...c.sections) - 1 : from)
+  }
+  return Math.max(from, to)
 }
 
 /** Which of these changes can go ahead when you leave some out: none without another it needs. */
@@ -170,7 +186,7 @@ export interface CodeSessionView {
   engine: EngineView | null
 }
 
-export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'scene'; sessionId: string; id: string; delta: string } | { kind: 'list' } | { kind: 'opencode' }
+export type CodeEvent = { kind: 'view'; view: CodeSessionView } | { kind: 'text'; sessionId: string; delta: string } | { kind: 'scene'; sessionId: string; id: string; delta: string } | { kind: 'list' } | { kind: 'opencode' } | { kind: 'files'; sessionId: string }
 
 /** Your answer to a pending approval or question. */
 export interface CodeResponse {

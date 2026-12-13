@@ -18,6 +18,8 @@ import { addedChecks } from './addedChecks'
 import { signInChecks } from './signInChecks'
 import { versionChecks } from './versionChecks'
 import { lookChecks } from './lookChecks'
+import { memoryChecks } from './memoryChecks'
+import { panelChecks } from './panelChecks'
 import { permitChecks } from './permitChecks'
 import { threadChecks } from './threadChecks'
 import { extrasChecks } from './extrasChecks'
@@ -518,7 +520,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     check("story: text in a document can't step out of its frame", r0.system.includes('&lt;/story_document></note> PLANTED') || r0.system.includes('&lt;/story_document>&lt;/note> PLANTED'), r0.system.slice(r0.system.indexOf('Ignore your rules'), r0.system.indexOf('PLANTED') + 10))
     check('story: the notes a session starts from go with the first message, before your words', /^<note>\n[\s\S]*Chapter 01\.md[\s\S]*ROSTER-MARK[\s\S]*Night three[\s\S]*\n<\/note>\n\nWren finds/.test(r0.message), r0.message.slice(0, 600))
     const offered = (JSON.parse(r0.text) as [string, { name: string }[]])[1].map((t) => t.name)
-    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'list_files,read_file,list_headings,search_files,write_draft,edit_file,write_file,permissions,propose_changes,save_section,roll_dice', offered)
+    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'list_files,read_file,list_headings,search_files,read_sections,write_draft,edit_file,write_file,permissions,propose_changes,save_section,roll_dice', offered)
     check(
       "story: Claude Code runs without its own tools, settings or hooks, outside the story's folder",
       r0.args.includes('--tools=') && r0.args.includes('--setting-sources=') && r0.args.includes('--strict-mcp-config') && r0.args.includes('--permission-mode=dontAsk') && !r0.args.some((a) => /dangerously|bypass/i.test(a)) && r0.cwd.toLowerCase() === join(app.getPath('userData'), 'story-engine').toLowerCase() && !existsSync(join(folder, 'owned.txt')),
@@ -782,6 +784,12 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— What it may change (permitChecks.ts) ———
     await permitChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— What it remembers (memoryChecks.ts) ———
+    await memoryChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— The panel beside it (panelChecks.ts) ———
+    await panelChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— Versions of a story, and choices (versionChecks.ts) ———
     await versionChecks({ check, js, shot, type, reload, widen, outDir, node })

@@ -154,6 +154,8 @@ export interface StoryView extends EngineView {
   /** What was to be there from the start and isn't, or not whole. */
   left: LeftOut[]
   settings: StorySettings
+  /** You are completing a session: what is kept for that can be changed now. */
+  completing: boolean
 }
 
 /** What you set for a story. Tasogare keeps it, not the folder: one from someone else can't bring its own. */
@@ -162,6 +164,67 @@ export interface StorySettings {
   recentWords: number
   /** What may be done to files and folders you chose it for. A folder ends in "/", and "/" is everything else. */
   permissions: Record<string, StoryLevel>
+  /** The file that holds what the story remembers. It changes only while you complete a session, unless you set it otherwise. */
+  memory?: string
+  /** Where the memory's full details are kept: a folder (ending in "/") or a file. It is only added to, unless you set it otherwise. */
+  archive?: string
+  /** What the panel beside the story shows. Not set: what Tasogare finds. */
+  tabs?: StoryTab[]
+}
+
+/** A tab of the panel beside a story: a document, or one part of it by its heading. */
+export interface StoryTab {
+  name: string
+  path: string
+  section?: string
+}
+
+export interface StoryPanel {
+  tabs: StoryTab[]
+  /** The documents a tab can show. */
+  files: string[]
+}
+
+export interface StoryDoc {
+  /** null: it isn't there. */
+  text: string | null
+  /** Its headings, by their path. */
+  parts: string[]
+  cut: boolean
+}
+
+/** What is in front of the model all the time, by its characters. The one without a name is Tasogare's own. */
+export interface StoryContext {
+  parts: { name: string; characters: number }[]
+}
+export const THEIR_TOOLS = "Tasogare's instructions and tools"
+
+/** The document that says what to do when a session is completed, and the message that starts it. */
+export const COMPLETE_FILE = 'session-complete.md'
+export const COMPLETE_COMMAND = '/session-complete'
+export const isComplete = (text: string): boolean => /^\/session-complete(?![\w-])/i.test(text.trim())
+
+/** How a story's memory stands. */
+export interface StoryMemory {
+  /** Your workflow: none yet, never agreed to, changed since you did, or as you agreed to it. */
+  workflow: 'missing' | 'new' | 'changed' | 'same'
+  text: string | null
+  /** Memory is up to date through this section. */
+  checkpoint: number
+  /** The newest section's number. */
+  last: number
+  /** Sections saved since the checkpoint, and their words. */
+  since: number
+  words: number
+}
+
+/** What you set, with what follows from which file is the memory and where its archive is. */
+export const permissionsOf = ({ permissions, memory, archive }: StorySettings): Record<string, StoryLevel> => {
+  const set = new Set(Object.keys(permissions).map((p) => p.toLowerCase()))
+  const own: Record<string, StoryLevel> = {}
+  if (memory && !set.has(memory.toLowerCase())) own[memory] = 'end'
+  if (archive && !set.has(archive.toLowerCase())) own[archive] = 'add'
+  return { ...own, ...permissions }
 }
 
 /** A file or folder of the story, as the list of what may be changed shows it. */
@@ -224,7 +287,7 @@ export type StoryLevel = 'open' | 'ask' | 'small' | 'add' | 'end' | 'locked'
 export const SMALL_CHANGE = 2000
 
 /** The files whose text becomes the rules the model works under. */
-export const ruleFile = (rel: string): boolean => /^(writer|agents|claude)\.md$/i.test(parts(rel).join('/'))
+export const ruleFile = (rel: string): boolean => /^(writer|agents|claude|session-complete)\.md$/i.test(parts(rel).join('/'))
 
 /** What a file can be set to. Null when there is nothing to set: chapters, the draft and the secret notes keep their own rules. */
 export function levelsFor(rel: string): StoryLevel[] | null {
@@ -253,7 +316,7 @@ export function levelOf(rel: string, permissions: Record<string, StoryLevel>): S
   if (!can) return storyArea(rel) === 'locked' ? 'locked' : 'open'
   const free = storyArea(rel) === 'free'
   // Notes that were always open stay so until you set them by name; "everything else" is the rest.
-  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : (permissions['/'] ?? 'locked'))
+  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : parts(rel).join('/') === COMPLETE_FILE ? 'ask' : (permissions['/'] ?? 'locked'))
   if (can.includes(level)) return level
   // Set for its folder, and more than a file of its kind may have.
   return 'ask'

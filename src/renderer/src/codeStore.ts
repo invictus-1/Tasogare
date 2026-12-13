@@ -40,6 +40,7 @@ interface CodeState {
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
   setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<void>
+  endCompleting(): Promise<void>
   setStorySettings(patch: Partial<StorySettings>): Promise<void>
   /** What runs a coding session, and how Claude Code is paid and set when it does. */
   setAgent(patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
@@ -166,6 +167,12 @@ export const useCode = create<CodeState>((set, get) => ({
     guard(async () => {
       const current = get().current
       if (current) set({ current: await api.setStoryOptions(current.id, patch) })
+    }),
+
+  endCompleting: () =>
+    guard(async () => {
+      const current = get().current
+      if (current) set({ current: await api.endCompleting(current.id) })
     }),
 
   setStorySettings: (patch) =>

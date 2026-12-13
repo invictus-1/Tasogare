@@ -95,7 +95,7 @@ Open a project folder and give the agent a task: it lists, reads and searches fi
 - **Plan mode** has it look around and write a plan first; nothing changes until you press **Run this plan**.
 - **Every change is snapshotted.** Undo puts back the last one, Undo all every one, and **Rewind to here** goes back to before any of your messages. Deleted files go to the Recycle Bin, and the agent can't reach outside its folder, follow a link out of it, touch `.git`, or be opened on a whole drive or your user folder.
 - **Choose what does the work:** Tasogare's own agent, the Claude Code on your PC with your API key, or OpenCode with any provider or a model on your PC. All three go through the same questions, modes and Undo.
-- **Story mode** writes a story in a folder of your own documents: the model reads what it needs, writes each section as you watch and adds it to the chapter. Your documents are locked, chapters are backed up first, and you can go between versions.
+- **Story mode** writes a story in a folder of your own documents: the model reads what it needs, writes each section as you watch and adds it to the chapter. Your documents are locked until you choose what it may change, chapters are backed up first, and you can go between versions. Completing a session brings the story's memory up to date, and a panel keeps the status, the roster and any document beside it.
 - It keeps a task list you can follow, reads your project's `AGENTS.md`, `CLAUDE.md` or `TWILIGHT.md`, and can search the web with Claude.
 
 ### The Judge

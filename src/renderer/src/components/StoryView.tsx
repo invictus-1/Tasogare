@@ -1,7 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { COMPLETE_COMMAND, isComplete, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
@@ -9,11 +9,13 @@ import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
-import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
+import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
 import { SentAt } from './SentAt'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
+import { StoryComplete } from './StoryComplete'
+import { StoryPanel, usePanelWidth } from './StoryPanel'
 import { StoryPlaces } from './StoryPlaces'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
@@ -265,6 +267,16 @@ type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getSt
 
 const drafts = new Map<string, string>()
 
+/** Whether the panel beside the story is open, which stays as you left it. */
+const PANEL = 'twilight.storyPanel'
+const beside = (): boolean => {
+  try {
+    return localStorage.getItem(PANEL) === '1'
+  } catch {
+    return false
+  }
+}
+
 export function StoryView() {
   const current = useCode((s) => s.current)
   const engine = useCode((s) => s.engine)
@@ -312,6 +324,27 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [accounts, setAccounts] = useState(false)
   const [panel, setPanel] = useState(false)
   const [places, setPlaces] = useState(false)
+  const [completing, setCompleting] = useState(false)
+  const [docs, setDocs] = useState(beside)
+  const showDocs = (on: boolean): void => {
+    setDocs(on)
+    try {
+      localStorage.setItem(PANEL, on ? '1' : '')
+    } catch {
+      // It just isn't remembered.
+    }
+  }
+  const page = useRef<HTMLElement>(null)
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    const el = page.current!
+    const measure = (): void => setRoom(el.offsetWidth)
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(el, { box: 'border-box' })
+    return () => seen.disconnect()
+  }, [])
+  const { width: docsWidth, setWidth: setDocsWidth } = usePanelWidth(room)
   const openCode = useOpenCode(true)
   // Each account has its own sign-in and its own models.
   useEffect(() => {
@@ -386,6 +419,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   }
   const send = (): void => {
     if (!(text.trim() || attached.files.length) || current.running || !ready || problem) return
+    // Its workflow is read and agreed to first.
+    if (isComplete(text)) return void window.twilight.storyMemory(id).then((m) => (m.workflow === 'same' ? sendNow() : setCompleting(true)), () => setCompleting(true))
+    sendNow()
+  }
+  const sendNow = (): void => {
     const { files } = attached
     toEnd()
     setText('')
@@ -405,7 +443,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   useEffect(() => void useCode.getState().loadAccounts(), [])
   const accountName = known.length > 1 ? (known.find((a) => a.id === story.account)?.name ?? '') : ''
   return (
-    <main className="chat code-view story-view">
+    <main ref={page} className={`chat code-view story-view${docs && docsWidth !== null ? ' story-beside' : ''}`} style={docs && docsWidth !== null ? { paddingRight: docsWidth } : undefined}>
       <header className="chat-head drag">
         <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
           <SidebarIcon />
@@ -443,8 +481,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             ))}
           </select>
         )}
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="What it may change" aria-expanded={places} title="What it may change in this folder" onClick={() => setPlaces(!places)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="What it may change" aria-expanded={places} title="What it may change in this folder" onClick={() => (setCompleting(false), setPlaces(!places))}>
           <LockIcon />
+        </button>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag story-panel-open" aria-label="Story panel" aria-pressed={docs} title="Status, roster and other documents beside the story" onClick={() => showDocs(!docs)}>
+          <PanelIcon />
         </button>
         <SessionBookmarks session={id} ids={current.entries.map((e) => ('id' in e ? e.id : undefined))} />
         <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" disabled={current.running || current.undoable.length === 0} title={current.undoable.length ? `Undo: ${current.undoable.at(-1)!.label}` : 'Nothing to undo'} onClick={() => void useCode.getState().undo(false)}>
@@ -535,6 +576,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </button>
         </div>
       )}
+      {story.completing && !current.running && (
+        <div className="code-plan-bar story-completing" role="group" aria-label="Completing the session">
+          <span>Completing the session. What is kept for that can be changed until it is done, each time with your yes.</span>
+          <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().endCompleting()}>
+            End it here
+          </button>
+        </div>
+      )}
       {begun && story.changed.length > 0 && !current.running && (
         <div className="code-plan-bar story-changed" role="group" aria-label="The rules changed">
           <span>
@@ -553,6 +602,26 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               Check again
             </button>
           </p>
+        )}
+        {completing && (
+          <StoryComplete
+            id={id}
+            story={story}
+            busy={!canSend}
+            onClose={() => setCompleting(false)}
+            onStart={() => {
+              setCompleting(false)
+              toEnd()
+              void useCode.getState().send(isComplete(text) ? text.trim() : COMPLETE_COMMAND, isComplete(text) ? attached.files : [])
+              if (!isComplete(text)) return
+              setText('')
+              attached.set([])
+            }}
+            onAsk={(words) => {
+              setCompleting(false)
+              setText(text.trim() && !isComplete(text) ? `${text.trim()}\n\n${words}` : words)
+            }}
+          />
         )}
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {panel && !current.running && (
@@ -649,16 +718,30 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </span>
           </div>
         </CodeBox>
-        <p className="field-note code-usage">
-          {[
-            story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
-            begun && `${tokens(story.context)} tokens in view`,
-            story.cached !== null && `${Math.round(story.cached * 100)}% cached`
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        <div className="story-under">
+          <button
+            className="story-finish"
+            aria-expanded={completing}
+            title={`Go over what was written since the last time and bring the story's memory up to date (${COMPLETE_COMMAND})`}
+            onClick={() => {
+              setPlaces(false)
+              setCompleting(!completing)
+            }}
+          >
+            Complete session
+          </button>
+          <p className="field-note code-usage">
+            {[
+              story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
+              begun && `${tokens(story.context)} tokens in view`,
+              story.cached !== null && `${Math.round(story.cached * 100)}% cached`
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
       </div>
+      {docs && room > 0 && <StoryPanel id={id} story={story} running={current.running} width={docsWidth} setWidth={setDocsWidth} onClose={() => showDocs(false)} />}
     </main>
   )
 }

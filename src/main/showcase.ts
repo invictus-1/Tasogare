@@ -392,7 +392,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['code', `document.querySelector('.rail-item[data-mode="code"]').click(); await wait(400);
       [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
-    ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story')?.click(); await wait(600);
+    ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
     ['storytop', `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = 0; await wait(300)`],
     ['settings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);

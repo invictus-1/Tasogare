@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { changesLeft, type CodeChange } from '@shared/code'
+import { changesLeft, checkpointLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
 import { usesPlan } from '@shared/story'
 import { useCode } from '../codeStore'
@@ -121,6 +121,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
   const [out, setOut] = useState<ReadonlySet<string>>(new Set())
   const [text, setText] = useState('')
   const left = changesLeft(changes, out)
+  const at = p.checkpoint && checkpointLeft(changes, left, p.checkpoint.from, p.checkpoint.to)
   const toggle = (id: string): void => {
     const next = new Set(out)
     if (!next.delete(id)) next.add(id)
@@ -129,7 +130,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
   return (
     <div className="code-pending code-changes" role="dialog" aria-label="Make these changes?">
       <div className="code-pending-head">
-        {changes.length === 1 ? 'Make this change?' : `Make these ${changes.length} changes?`} <span className="code-changes-what">{p.title}</span>
+        {!changes.length ? 'Nothing to remember?' : changes.length === 1 ? 'Make this change?' : `Make these ${changes.length} changes?`} <span className="code-changes-what">{p.title}</span>
       </div>
       <ul>
         {changes.map((c) => {
@@ -161,11 +162,19 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
           )
         })}
       </ul>
+      {p.checkpoint && (
+        <p className="field-note code-checkpoint" role="status">
+          {at! > p.checkpoint.from
+            ? `After this, the story's memory counts as up to date through section ${at}${at! < p.checkpoint.to ? `, not ${p.checkpoint.to}, as you left out something that comes after it` : ''}.`
+            : `The story's memory stays up to date through section ${p.checkpoint.from} only${left.size < changes.length ? ', as you left something out' : ''}. The sections after it come up again next time.`}
+          {p.checkpoint.without && at! > p.checkpoint.from && ` Nothing here is about section ${p.checkpoint.without}.`}
+        </p>
+      )}
       <p className="field-note">Nothing has been changed yet. What you say yes to is done all together or not at all, and can be undone.</p>
       <div className="code-pending-actions">
-        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} disabled={!left.size} onClick={() => void respond({ approve: true, chosen: [...left] })}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} disabled={!left.size && changes.length > 0} onClick={() => void respond({ approve: true, chosen: [...left] })}>
           <CheckIcon size={14} />
-          {left.size === changes.length ? (changes.length === 1 ? 'Make the change' : 'Make all changes') : `Make ${left.size} of ${changes.length}`}
+          {!changes.length ? 'Yes' : left.size === changes.length ? (changes.length === 1 ? 'Make the change' : 'Make all changes') : `Make ${left.size} of ${changes.length}`}
         </button>
         <input className="code-decline-note" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void respond({ approve: false, text: text.trim() || undefined })}>

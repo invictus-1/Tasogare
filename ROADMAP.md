@@ -4,6 +4,13 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.2.0 · December 2026
+- [x] **The chat's look in Code and Story mode** · Code — your sky, text size, colours and effects, with copy, bookmarks and text you can select while it is written
+- [x] **Keeping the thread of a long story** · Code — each new conversation gets the story's last words and tracking notes, headings are found by their path, and what couldn't be loaded is named
+- [x] **What a story's model may change** · Code — a choice for each file or folder, and one window to say yes to several changes at once
+- [x] **Complete session** · Code — the story's memory brought up to date by a workflow of yours, with numbered sections and an archive that is checked word for word
+- [x] **A panel beside the story** · Code — status, roster, active arc and any document you choose, and what the conversation holds
+
 ### 2.1.9 · December 2026
 - [x] **Problems** · Core — a list of what went wrong and where, with nothing private in it, to copy when you ask for help
 

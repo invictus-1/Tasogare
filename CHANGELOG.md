@@ -2,6 +2,24 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.2.0
+
+Story mode for long novels: it keeps the thread, you decide what it may change, and a session ends by bringing the story's memory up to date.
+
+- **Code and Story mode look like your chats:** the sky, text size, colours, message style and effects are the ones you chose for chats, and a session opens where you left off. Copy, Copy for a game, bookmarks and the time are there too. Sections of a story keep the book's type.
+- **Copy while it is still writing:** select text in a reply or a section as it comes in, and the selection stays.
+- **A new conversation starts with the story's last words:** about 1,500 of them, or as many as you choose, with your tracking notes. They are sent again after a long conversation was summarized, and when you change engine or account.
+- **What couldn't be loaded is said:** a document that index.md asks for and that is too long, missing or empty is named at the top of the session, the essential ones first.
+- **Headings by their path:** "Wren › PAST" means only the PAST under Wren, in the index too. The model can list a document's headings, and long answers come in pages.
+- **What it may change:** set it for each file or folder: free, ask you, small edits, adding only, only when a session is completed, or locked. Documents are locked until you choose.
+- **Several changes, one answer:** the model can put changes to several documents, new files, folders and names to you at once. You see each difference and can leave any of them out; what can't go without it is left out too. They are made all together or not at all, and Undo takes them back together.
+- **Complete session:** a button, or /session-complete, has the model go over the sections written since the last time and propose what the story should remember, by a workflow of yours (session-complete.md) that you agree to first.
+- **Sections have numbers that stay,** so it is known how far the memory goes. That mark never passes a section whose update you left out, and going back in the story takes it along.
+- **Nothing leaves the memory file unless the same words are in its archive.** Tasogare compares them itself.
+- **A panel beside the story:** status, roster, active arc and any document or part of one, read from your folder and read again when it changes. Its Context tab shows what is in view, with the provider's count apart from estimates. It is closed until you open it.
+- **Safer saving:** a story's file is written whole or not at all, and two sessions in one folder take turns.
+- **Newer models through OpenCode's sign-ins:** Check for updates also fetches the list of models, so one that came out since is found.
+
 ## 2.1.9
 
 - **A list of what went wrong, in Settings → Problems:** each entry says what failed, where, when and what may help, so a problem is easier to fix. You can copy it as a report.

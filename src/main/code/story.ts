@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { SceneStream, type LeftOut, type StoryView } from '@shared/story'
+import { isComplete, permissionsOf, SceneStream, type LeftOut, type StoryView } from '@shared/story'
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { buildPrompt, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
+import { cannotComplete, completeNote } from './storyMemory'
 import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
 
 // A Story mode session: a Code session whose agent writes a story. It shares the session list, the
@@ -35,6 +36,8 @@ export interface StoryState extends EngineState {
   stale?: boolean
   /** What it was last told it may change (shortened), so it hears when you set that differently. */
   toldLevels?: string
+  /** You are completing a session: the changes you left out on the way, and whether it is done. */
+  completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
 }
 
 interface Choices extends EngineChoices {
@@ -85,7 +88,7 @@ export function storyView(s: Stored): StoryView | null {
   } catch {
     // The folder is gone; sending says so.
   }
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -154,7 +157,16 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   let told = choices
   const levels = permissionsText(s.folder)
   const mark = createHash('sha256').update(levels).digest('hex').slice(0, 16)
-  const unset = !Object.keys(storySettings(s.folder).permissions).length
+  const unset = !Object.keys(permissionsOf(storySettings(s.folder))).length
+  const asked = isComplete(text)
+  const why = asked ? cannotComplete(s.folder) : null
+  if (why) throw new Error(why)
+  const completing = st.completing
+  if (asked) st.completing = { held: [] }
+  // Told when it begins, and again when the conversation has lost it.
+  const complete = asked || (completing && (st.stale || !st.engine)) ? await completeNote(s.folder) : null
+  // With nothing new to go over, it is done when this reply is.
+  if (asked && !complete!.some) st.completing!.done = true
   let stale = false
   const scenes = new Map<string, SceneStream>()
   const scene = (id: string): Extract<CodeEntry, { kind: 'scene' }> => {
@@ -178,13 +190,17 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     },
     push: host.push,
     ask: host.ask,
-    scene
+    scene,
+    get completing() {
+      return st.completing
+    }
   }
+  let sent = false
   try {
-    const sent = await runEngine(s, st, {
+    sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`])],
+      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : [])],
       signal,
       host,
       system: () => storyPrompt(s) ?? buildPrompt(s.folder).system,
@@ -223,8 +239,14 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       st.toldLevels = mark
       st.stale = stale
     }
+    if (sent && st.completing?.done) {
+      st.completing = undefined
+      s.entries.push({ kind: 'note', text: 'The session is complete. What is kept for that is closed again.' })
+    }
     return sent
   } finally {
+    // Nothing went, so nothing was begun.
+    if (!sent) st.completing = completing
     for (const e of s.entries) if (e.kind === 'scene' && e.status === 'writing') e.status = 'stopped'
     s.entries.splice(0, s.entries.length, ...s.entries.filter((e) => !(e.kind === 'scene' && e.status === 'stopped' && !e.text)))
   }

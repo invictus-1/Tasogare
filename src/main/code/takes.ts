@@ -136,7 +136,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
   s.error = null
   // The engine goes on from there in a copy of its own.
   const engine = cp.engine ?? null
-  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, stale: !!cp.story?.stale, unsent: null, unsentFiles: [] })
+  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, stale: !!cp.story?.stale, completing: undefined, unsent: null, unsentFiles: [] })
   if (cp.story) useEra(st, cp.story.prompt)
   // A conversation that begins again takes the documents as they are now. When they are the same,
   // so is what is sent, and the cache holds.
@@ -186,7 +186,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
   s.notes = take.notes
   s.error = take.error
   const { prompt, ...engine } = take.engine
-  Object.assign(st, engine, { unsent: null, unsentFiles: [] })
+  Object.assign(st, engine, { completing: undefined, unsent: null, unsentFiles: [] })
   useEra(st, prompt ?? 0)
   if (yours.length) s.entries.push({ kind: 'note', text: `You had changed ${yours.join(' and ')} since. A copy from just before this is in the backups folder${yours.includes('the secret notes') ? ' (the secret notes: state/archive)' : ''}.` })
   s.takes = s.takes?.filter((x) => x !== id)
