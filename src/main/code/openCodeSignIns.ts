@@ -70,8 +70,8 @@ export function signInOf(provider: string): { service: string; name: string; mod
 
 type Call = Parameters<Parameters<typeof withOpenCode>[2]>[0]
 
-/** Has OpenCode running with nothing allowed but these services, once it has loaded what it knows of them. */
-const withServices = <T>(exe: string, ids: string[], work: (call: Call) => Promise<T>): Promise<T> =>
+/** Has OpenCode running with nothing allowed but these services, once it has loaded what it knows of them. With `lists` it looks for newer models too. */
+const withServices = <T>(exe: string, ids: string[], lists: boolean, work: (call: Call) => Promise<T>): Promise<T> =>
   withOpenCode(
     exe,
     {
@@ -86,7 +86,8 @@ const withServices = <T>(exe: string, ids: string[], work: (call: Call) => Promi
         if (ids.every((id) => list.some((i) => i.id === id && i.methods.some((m) => m.type === 'oauth')))) return work(call)
         if (Date.now() > end) throw new Error('OpenCode has no way to sign in there. Update it, and try again.')
       }
-    }
+    },
+    lists
   )
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -100,6 +101,12 @@ interface Listed {
   variants?: { id: string }[]
   capabilities?: { tools?: boolean; output?: string[] }
 }
+
+/**
+ * How long the models must have stayed the same. OpenCode answers with the ones it knew, then adds
+ * what it fetches, and doesn't say when that is done. Stopped before it, it would never have them.
+ */
+const QUIET = 4000
 
 /** The models these services give you. Some ask the service itself which those are, which takes a moment. */
 async function modelsOf(call: Call, ids: string[]): Promise<Record<string, StoryModel[]>> {
@@ -120,7 +127,7 @@ async function modelsOf(call: Call, ids: string[]): Promise<Record<string, Story
     const now = JSON.stringify(found)
     if (now !== last) since = Date.now()
     last = now
-    if (Date.now() - since > 2000 && ids.every((id) => found[id].length)) break
+    if (Date.now() - since > QUIET && ids.every((id) => found[id].length)) break
   }
   return found
 }
@@ -131,7 +138,7 @@ export async function checkSignIns(copy: { exe: string; version: string } | null
   const ids = Object.keys(models)
   if (!plansAllowed() || !copy || signing || !ids.length || (!now && version === copy.version && Date.now() - at < FRESH)) return
   kvSet(KEY, { ...saved(), at: Date.now(), version: copy.version })
-  const found = await withServices(copy.exe, ids, async (call) => {
+  const found = await withServices(copy.exe, ids, true, async (call) => {
     const list = await integrations(call)
     return modelsOf(call, ids.filter((id) => signedInTo(list, id)))
   })
@@ -171,7 +178,7 @@ export async function signIn(exe: string, id: string): Promise<void> {
   const stopped = (stop = new AbortController()).signal
   tell()
   try {
-    await withServices(exe, [id], async (call) => {
+    await withServices(exe, [id], true, async (call) => {
       const before = (await integrations(call)).find((i) => i.id === id)?.connections ?? []
       if (stopped.aborted) return
       const { data: attempt } = await call<{ data: Attempt }>('POST', `/api/integration/${id}/connect/oauth`, { methodID: method, ...(answer ? { answer } : {}) })
@@ -215,7 +222,7 @@ export async function signOut(exe: string, id: string): Promise<void> {
   const { name } = serviceOf(id)
   if (signing) throw new Error('Finish the other sign-in first, or cancel it.')
   problem = null
-  await withServices(exe, [id], async (call) => {
+  await withServices(exe, [id], false, async (call) => {
     for (const c of (await integrations(call)).find((i) => i.id === id)?.connections ?? []) if (c.type === 'credential' && c.id) await call('DELETE', `/api/credential/${encodeURIComponent(c.id)}`)
     if ((await integrations(call)).find((i) => i.id === id)?.connections.some((c) => c.type === 'credential')) throw new Error(`OpenCode is still signed in to ${name}. Try again.`)
   })

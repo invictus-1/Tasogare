@@ -118,6 +118,9 @@ export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine
   )
 }
 
+/** Has OpenCode look again at what the services it is signed in to offer. Without `now`, not if it just did. */
+const askSignIns = (now?: boolean): Promise<void> => window.twilight.refreshSignIns(now).then((openCode) => useCode.setState({ openCode }), () => {})
+
 /** Tasogare's own copy of OpenCode: getting it, keeping it up to date, and going back. */
 export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: string; state: OpenCodeState | null; inUse: boolean; onUse: () => void; onClose: () => void }) {
   const [checked, setChecked] = useState(false)
@@ -162,8 +165,8 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
               Update to {state.latest}
             </button>
           )}
-          {state?.installed && !state.latest && (
-            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().loadOpenCode(true).then(() => setChecked(true))}>
+          {state?.installed && (
+            <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().loadOpenCode(true).then(() => (setChecked(true), askSignIns(true)))}>
               Check for updates
             </button>
           )}
@@ -189,8 +192,8 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
 function SignIns({ state }: { state: OpenCodeState }) {
   const [leaving, setLeaving] = useState<string | null>(null)
   const { signing } = state
-  // What they offer changes now and then, and so can whether you are still signed in.
-  useEffect(() => void window.twilight.refreshSignIns().then((openCode) => useCode.setState({ openCode }), () => {}), [])
+  // What they offer changes now and then, and so can whether you are still signed in. Another version of OpenCode may know other models.
+  useEffect(() => void askSignIns(), [state.installed])
   const signOut = async (id: string): Promise<void> => {
     setLeaving(id)
     await useCode.getState().signOut(id)

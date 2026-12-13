@@ -129,7 +129,7 @@
 
 /* —— Small touches —— */
 /* Your message lifts out of the box into its place. */
-:root[data-fx-touches] .msg-user-row.msg-enter { animation: fx-lift 260ms cubic-bezier(.2, .8, .2, 1) both; }
+:root[data-fx-touches] :is(.msg-user-row, .code-user-row).msg-enter { animation: fx-lift 260ms cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes fx-lift { from { opacity: .3; transform: translateY(32px) scale(.97); } to { opacity: 1; transform: none; } }
 /* Switching versions slides the reply the way you went. */
 :root[data-fx-touches] .msg.fx-from-right { animation: fx-from-right 220ms cubic-bezier(.2, .8, .2, 1) both; }
@@ -204,7 +204,7 @@
 :root[data-motion='reduced'] .sky-egg, :root[data-motion='off'] .sky-egg,
 :root[data-motion='reduced'] .sky-weather, :root[data-motion='off'] .sky-weather { display: none; }
 :root[data-motion='reduced'] .msg.fx-from-right, :root[data-motion='reduced'] .msg.fx-from-left,
-:root[data-motion='reduced'] .choice-list > li, :root[data-motion='reduced'] .msg-user-row.msg-enter { animation-name: fade-only; }
+:root[data-motion='reduced'] .choice-list > li, :root[data-motion='reduced'] :is(.msg-user-row, .code-user-row).msg-enter { animation-name: fade-only; }
 :root[data-motion='reduced'] .tw-btn:active:not(:disabled) { transform: none; }
 :root[data-motion='reduced'] .rail-glide { transition: none; }
 

@@ -17,6 +17,9 @@ import { openCodeChecks } from './openCodeChecks'
 import { addedChecks } from './addedChecks'
 import { signInChecks } from './signInChecks'
 import { versionChecks } from './versionChecks'
+import { lookChecks } from './lookChecks'
+import { permitChecks } from './permitChecks'
+import { threadChecks } from './threadChecks'
 import { extrasChecks } from './extrasChecks'
 import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -304,7 +307,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     )
   }
   check('story: a heading finds the section of every character', voices.length === 2 && voices[0].under.join() === 'Wren' && voices[1].text.includes('ROWAN-VOICE') && !voices.some((v) => v.text.includes('PAST')), voices)
-  check('story: the index says what to load first, and what can wait', JSON.stringify(loadFirst(INDEX)) === JSON.stringify([{ path: 'docs/world.md', sections: [] }, { path: 'docs/people.md', sections: ['VOICE'] }, { path: 'docs/light.md', sections: ['0. The board', 'XI. Open threads'] }]), loadFirst(INDEX))
+  check('story: the index says what to load first, and what can wait', JSON.stringify(loadFirst(INDEX)) === JSON.stringify([{ path: 'docs/world.md', sections: [], essential: true }, { path: 'docs/people.md', sections: ['VOICE'] }, { path: 'docs/light.md', sections: ['0. The board', 'XI. Open threads'] }]), loadFirst(INDEX))
   const whole = JSON.stringify({ text: SCENE })
   const streamed = [1, 2, 3, 5, 64, 1000].map((size) => {
     const s = new SceneStream()
@@ -492,7 +495,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     const done = view()
     const saved = SCENE.replace('was dark', 'was dim')
     check('story: the finished section is added to the chapter exactly as written', (await at('chapters/Chapter 01.md')) === `${CHAPTER.trimEnd()}\n\n---\n\n${saved}\n`, await at('chapters/Chapter 01.md'))
-    check('story: the scene on the page is the corrected draft, marked with its chapter', scenes(done).length === 1 && scenes(done)[0].text === saved && scenes(done)[0].status === 'saved' && (await ui(`document.querySelector('.story-scene-foot')?.textContent === 'Saved to Chapter 01'`)), scenes(done))
+    check('story: the scene on the page is the corrected draft, marked with its chapter', scenes(done).length === 1 && scenes(done)[0].text === saved && scenes(done)[0].status === 'saved' && (await ui(`document.querySelector('.story-scene-state')?.textContent === 'Saved to Chapter 01'`)), scenes(done))
     const backups = readdirSync(join(folder, 'backups'))
     check('story: the chapter is copied to backups first', backups.length === 1 && /^Chapter 01 \d{4}-\d\d-\d\d \d{6}\.md$/.test(backups[0]) && (await at(`backups/${backups[0]}`)) === CHAPTER, backups)
     const archive = readdirSync(join(folder, 'state', 'archive'))
@@ -515,7 +518,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     check("story: text in a document can't step out of its frame", r0.system.includes('&lt;/story_document></note> PLANTED') || r0.system.includes('&lt;/story_document>&lt;/note> PLANTED'), r0.system.slice(r0.system.indexOf('Ignore your rules'), r0.system.indexOf('PLANTED') + 10))
     check('story: the notes a session starts from go with the first message, before your words', /^<note>\n[\s\S]*Chapter 01\.md[\s\S]*ROSTER-MARK[\s\S]*Night three[\s\S]*\n<\/note>\n\nWren finds/.test(r0.message), r0.message.slice(0, 600))
     const offered = (JSON.parse(r0.text) as [string, { name: string }[]])[1].map((t) => t.name)
-    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'list_files,read_file,search_files,write_draft,edit_file,write_file,save_section,roll_dice', offered)
+    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'list_files,read_file,list_headings,search_files,write_draft,edit_file,write_file,permissions,propose_changes,save_section,roll_dice', offered)
     check(
       "story: Claude Code runs without its own tools, settings or hooks, outside the story's folder",
       r0.args.includes('--tools=') && r0.args.includes('--setting-sources=') && r0.args.includes('--strict-mcp-config') && r0.args.includes('--permission-mode=dontAsk') && !r0.args.some((a) => /dangerously|bypass/i.test(a)) && r0.cwd.toLowerCase() === join(app.getPath('userData'), 'story-engine').toLowerCase() && !existsSync(join(folder, 'owned.txt')),
@@ -559,7 +562,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     const long = await say(calls('Look it up.', [['read_file', { path: 'docs/ships.md' }], ['search_files', { text: 'HERON-mark' }], ['read_file', { path: 'docs/ships.md', section: 'The log' }], ['read_file', { path: 'docs/people.md', section: 'FUTURE' }]]))
     const looked = await results()
-    check('story: a long file answers with its headings, and a search with the passage and where it is', looked[0].includes('The Heron') && looked[0].length < 1000 && looked[1].startsWith('docs/ships.md › Ships › The Heron\n') && looked[2].includes('[Cut here') && looked[3].includes('VOICE') && tool(long, 'search_files').at(-1)?.title === 'Searched for "HERON-mark" · 1 passage', looked.map((x) => x.slice(0, 160)))
+    check('story: a long file answers with its headings, and a search with the passage and where it is', looked[0].includes('The Heron') && looked[0].length < 1000 && looked[1].startsWith('docs/ships.md › Ships › The Heron\n') && /\[Page 1 of \d+\. Ask again/.test(looked[2]) && looked[3].includes('VOICE') && tool(long, 'search_files').at(-1)?.title === 'Searched for "HERON-mark" · 1 passage', looked.map((x) => x.slice(0, 160)))
 
     // ——— A finished chapter asks, whatever the settings ———
     const chapter = await at('chapters/Chapter 01.md')
@@ -770,6 +773,15 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— Signing in to a service through OpenCode (signInChecks.ts) ———
     await signInChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— What the page shares with a chat (lookChecks.ts) ———
+    await lookChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Never losing the thread (threadChecks.ts) ———
+    await threadChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— What it may change (permitChecks.ts) ———
+    await permitChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— Versions of a story, and choices (versionChecks.ts) ———
     await versionChecks({ check, js, shot, type, reload, widen, outDir, node })

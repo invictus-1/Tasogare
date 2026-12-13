@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from '@shared/code'
 import type { Attachment } from '@shared/types'
 import type { ExtraDetail, ExtraView } from '@shared/extras'
-import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from '@shared/story'
+import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner, StorySettings } from '@shared/story'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -40,6 +40,7 @@ interface CodeState {
   setStory(on: boolean): Promise<void>
   checkEngine(refresh?: boolean): Promise<void>
   setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<void>
+  setStorySettings(patch: Partial<StorySettings>): Promise<void>
   /** What runs a coding session, and how Claude Code is paid and set when it does. */
   setAgent(patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
@@ -165,6 +166,12 @@ export const useCode = create<CodeState>((set, get) => ({
     guard(async () => {
       const current = get().current
       if (current) set({ current: await api.setStoryOptions(current.id, patch) })
+    }),
+
+  setStorySettings: (patch) =>
+    guard(async () => {
+      const current = get().current
+      if (current) set({ current: await api.setStorySettings(current.id, patch) })
     }),
 
   setAgent: (patch) =>

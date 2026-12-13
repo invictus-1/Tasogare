@@ -146,6 +146,18 @@ export async function signInChecks({ check, js, shot, reload, widen, outDir, nod
     await press('Sign in', row('openai'))
     await until(() => !!signedIn(), 'the sign-in')
     check('sign-in: once done, the models it gives you are there to choose, and only those that can work with tools', signedIn()!.join() === 'gpt-9-lamp,lamp-plan' && (await ui(`/Signed in · 2 models/.test(${says('openai')}) && [...document.querySelectorAll('.code-view select[aria-label="Model"] optgroup')].some((g) => g.label === 'ChatGPT plan, through OpenCode' && g.children.length === 2)`)), signedIn())
+
+    // ——— A model that came out since ———
+    // Asked once since the sign-in, so that the next time is too soon.
+    await mode({})
+    await refreshSignIns()
+    await mode({ newer: ['lamp-next'] })
+    await refreshSignIns()
+    const soon = signedIn()
+    const began = Date.now()
+    const pressed = await press('Check for updates', '.story-opencode')
+    const came = await ui(`/Signed in · 3 models/.test(${says('openai')})`)
+    check('sign-in: a model that came out since is found by Check for updates, and the service is not asked again before that', soon?.length === 2 && came && !!signedIn()?.includes('lamp-next'), { soon, now: signedIn(), pressed, took: Date.now() - began, latest: openCodeState().latest, problem: openCodeState().problem })
     await mode({})
 
     const real = process.env.TWILIGHT_OPENCODE
@@ -197,6 +209,10 @@ export async function signInChecks({ check, js, shot, reload, widen, outDir, nod
         namesOf(first).sort().join() === 'edit,glob,grep,read,shell,tasogare_ask_user,tasogare_delete_file,tasogare_send_helper,tasogare_update_tasks,webfetch,write' && first.headers.authorization === `Bearer ${ACCESS}` && first.body.model === name && systemOf(first).includes('Tasogare checks every call') && systemOf(first).includes('NOTES-MARK') && !/PC-MARK|<env>|Today's date|NEARBY-NOTES/.test(text()) && systemOf(first).split(`\\${userInfo().username}\\`).length <= 2,
         { names: namesOf(first), system: systemOf(first).slice(0, 600) }
       )
+      if (standIn) {
+        const starts = (await readFile(join(home, 'starts.jsonl'), 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { env: Record<string, string> }).env.OPENCODE_DISABLE_MODELS_FETCH)
+        check('sign-in: a message never has OpenCode look for newer models', starts.length > 0 && starts.every((x) => x === '1'), starts)
+      }
       await code.undo(id, true)
       check(`${what}, coding: and Undo puts it back`, (await readFile(join(folder, 'lamp.txt'), 'utf8')) === LAMP && !existsSync(join(folder, 'log.txt')))
       check(`${what}: it is paid for by your plan there, and costs nothing here`, view().engine?.paidBy === 'plan' && view().engine?.plan === 'ChatGPT' && view().engine?.cost === 0, view().engine)
@@ -221,7 +237,7 @@ export async function signInChecks({ check, js, shot, reload, widen, outDir, nod
       const told = model.asked[0]
       check(
         `${what}, story: the service gets the story's rules and tools, and nothing else`,
-        systemOf(told).trim().startsWith('You') && systemOf(told).includes('GUIDE-MARK') && namesOf(told).sort().join() === 'story_edit_file,story_list_files,story_read_file,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' && !/OWN-PROMPT-MARK|PC-MARK|<env>|Your Model|Today's date|OpenCode/.test(systemOf(told)) && !told.body.verbosity && !told.body.text?.verbosity,
+        systemOf(told).trim().startsWith('You') && systemOf(told).includes('GUIDE-MARK') && namesOf(told).sort().join() === 'story_edit_file,story_list_files,story_list_headings,story_permissions,story_propose_changes,story_read_file,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' && !/OWN-PROMPT-MARK|PC-MARK|<env>|Your Model|Today's date|OpenCode/.test(systemOf(told)) && !told.body.verbosity && !told.body.text?.verbosity,
         { names: namesOf(told), system: [systemOf(told).slice(0, 300), systemOf(told).slice(-300)], verbosity: told.body.text }
       )
       const on = await say('And then?')

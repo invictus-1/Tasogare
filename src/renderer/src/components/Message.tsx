@@ -5,7 +5,7 @@ import { readGameFormat } from '../gameFormatSettings'
 import type { NodeView, WebSource, WebStep } from '@shared/types'
 import type { GeneratedImage, ToolApproval, ToolStep } from '@shared/mcp'
 import { domainOf } from '@shared/webTools'
-import { renderMarkdown, renderMarkdownLive } from '../markdown'
+import { renderMarkdown } from '../markdown'
 import { usePane } from '../pane'
 import { focusUnlessTyping } from '../focus'
 import { EarlierPrompt } from './ChatTop'
@@ -20,6 +20,7 @@ import { ChoiceCard } from './ChoiceCard'
 import { BlindContext } from './Arena'
 import { ConfidenceView } from './Confidence'
 import { ReadAloudButton } from './Dictate'
+import { LiveText } from './LiveText'
 import { SentAt } from './SentAt'
 import { DiffBody, useDiffed } from './SplitDiff'
 import { AlertIcon, BookIcon, BranchIcon, CalendarIcon, ChevronLeft, CloseIcon, ImageIcon, UndoIcon, SlidersIcon, ChevronRight, CheckIcon, CopyIcon, DocIcon, GridIcon, PaperclipIcon, PenIcon, PulseIcon, RefreshIcon, SearchIcon, SplitIcon, StarIcon, ToolIcon, TrashIcon } from './Icons'
@@ -526,31 +527,6 @@ function Thoughts({ nodeId, text, live, ms }: { nodeId: string; text: string; li
   )
 }
 
-/**
- * A streaming reply in blocks (split at blank lines outside code fences): finished blocks are drawn
- * once and never touched again, so text in them can be selected and copied while the rest streams.
- * Only the block still being written is redrawn as text arrives.
- */
-function liveBlocks(text: string): string[] {
-  const blocks: string[] = []
-  let current: string[] = []
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1].slice(0, 3)
-    if (marker) fence = fence === null ? marker : marker === fence ? null : fence
-    if (fence === null && !marker && line.trim() === '' && current.length) {
-      blocks.push(current.join('\n'))
-      current = []
-    } else current.push(line)
-  }
-  blocks.push(current.join('\n'))
-  return blocks
-}
-
-const LiveBlock = memo(function LiveBlock({ md }: { md: string }) {
-  return <div className="md-block" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(md) }} />
-})
-
 function StreamingBody({ nodeId }: { nodeId: string }) {
   const subscribe = (cb: () => void): (() => void) => subscribeStream(nodeId, cb)
   const text = useSyncExternalStore(subscribe, () => readStream(nodeId).text)
@@ -583,9 +559,7 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
       )}
       {text && (
         <div className="tw-msg-body md">
-          {liveBlocks(extractChoices(text, false, fenced).body).map((block, i) => (
-            <LiveBlock key={i} md={block} />
-          ))}
+          <LiveText text={extractChoices(text, false, fenced).body} />
         </div>
       )}
       {approval && <ApprovalCard key={approval.id} approval={approval} />}
@@ -603,7 +577,7 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
 }
 
 /** Copies the reply reflowed for a game's text boxes (see shared/gameFormat.ts). */
-function GameFormatButton({ text }: { text: string }) {
+export function GameFormatButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <button

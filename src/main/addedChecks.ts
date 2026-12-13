@@ -307,7 +307,7 @@ export async function addedChecks({ check, js, shot, reload, widen, outDir, node
         check('added: they are sent by themselves, and shown with your message', shown && (await since(from)).includes('DROP-MARK'))
         await new Promise((r) => setTimeout(r, 300))
         await shot('e2e-added-sent.png')
-        await js(`(async () => { const row = [...document.querySelectorAll('.code-user')].at(-1).parentElement; row.querySelector('button')?.click(); await new Promise((r) => setTimeout(r, 100)); row.querySelector('.tw-btn-danger')?.click() })()`)
+        await js(`(async () => { const row = [...document.querySelectorAll('.code-user')].at(-1).closest('.code-user-row'); row.querySelector('.code-rewind')?.click(); await new Promise((r) => setTimeout(r, 100)); row.querySelector('.tw-btn-danger')?.click() })()`)
         check('added: going back puts them in the box again', await ui(`document.querySelectorAll('${box} .attach-remove').length === 3 && document.querySelectorAll('.code-user .attach-chip').length === 0`))
         await js(`document.querySelector('.code-folders .attach-remove')?.click()`)
         check('added: the folder comes off with its ×, and nothing in it is touched', (await ui(`!document.querySelector('.code-folders')`)) && !view().folders.length && (await at(log)) === LOG)

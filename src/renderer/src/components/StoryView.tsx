@@ -1,16 +1,20 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { usesPlan, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
-import { renderMarkdownLive } from '../markdown'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
-import { PendingCard, ToolEntry } from './CodeView'
+import { endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
+import { CopyIconButton } from './Message'
+import { SentAt } from './SentAt'
+import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
+import { EmptySky } from './Sky'
+import { StoryPlaces } from './StoryPlaces'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
@@ -29,13 +33,17 @@ const SCENE_STATE: Record<Extract<CodeEntry, { kind: 'scene' }>['status'], strin
   undone: 'Undone'
 }
 
-const Scene = memo(function Scene({ e }: { e: Extract<CodeEntry, { kind: 'scene' }> }) {
+const Scene = memo(function Scene({ e, session }: { e: Extract<CodeEntry, { kind: 'scene' }>; session: string }) {
+  const writing = e.status === 'writing'
+  // Only one you watched being written eases in.
+  const [came] = useState(writing ? 'msg-enter' : '')
   return (
-    <article className={`story-scene story-scene-${e.status}`} aria-label="A section of the story" aria-busy={e.status === 'writing'}>
-      <div className="story-scene-body md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(e.text) }} />
+    <article className={`story-scene story-scene-${e.status} ${came}`} data-node={e.id} aria-label="A section of the story" aria-busy={writing}>
+      <SessionText text={e.text} live={writing} className="story-scene-body md" />
       <footer className="story-scene-foot">
-        {e.status === 'writing' && <span className="tw-spin" />}
-        {e.status === 'saved' && e.chapter ? `Saved to ${e.chapter}` : SCENE_STATE[e.status]}
+        {writing && <span className="tw-spin" />}
+        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? `Saved to ${e.chapter}` : SCENE_STATE[e.status]}</span>
+        {!writing && e.text && <SessionTools session={session} id={e.id} text={e.text} />}
       </footer>
     </article>
   )
@@ -47,6 +55,7 @@ const edits = new Map<string, string>()
 /** Your message, with its versions: changing it or asking again keeps what followed, and ‹ › goes between them. */
 function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: Extract<CodeEntry, { kind: 'user' }>; index: number; version?: Version; busy: boolean; canSend: boolean; onRewound: (back: { text: string; files: CodeFile[] }) => void; onSend: () => void }) {
   const key = `${useCode((s) => s.current?.id)}:${index}`
+  const fresh = useNew(e.at)
   const [draft, setDraft] = useState<string | null>(() => edits.get(key) ?? null)
   const change = (text: string | null): void => {
     if (text === null) edits.delete(key)
@@ -88,15 +97,17 @@ function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: E
       </div>
     )
   return (
-    <div className="code-user-row story-user-row">
-      <div className="code-user">
+    <div className={`code-user-row story-user-row ${fresh}`} data-node={index}>
+      <div className="code-user tw-msg-user">
         <SentFiles files={e.files} />
         {e.text}
       </div>
       {e.checkpoint && (
         <div className="story-user-actions">
+          {e.at && <SentAt at={e.at} />}
           {!busy && (
             <span className="story-user-tools">
+              {e.text && <CopyIconButton text={() => e.text} />}
               <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Change this message and send it as a new version" onClick={() => change(e.text)}>
                 <PenIcon size={14} />
               </button>
@@ -126,13 +137,14 @@ function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: E
 }
 
 /** A reply, and the card when it ends in choices. `last` is the one you can still answer. */
-const Reply = memo(function Reply({ text, plain, last, writing, answer, onSend }: { text: string; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => void }) {
+const Reply = memo(function Reply({ text, node, session, ends, plain, last, writing, answer, onSend }: { text: string; node: string | number; session: string; ends: boolean; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => void }) {
   const { body, choices } = useMemo(() => extractChoices(text, plain && !writing), [text, plain, writing])
   return (
-    <>
-      {body && <div className="code-assistant md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(body) }} />}
+    <div className="code-reply" data-node={node}>
+      {body && <SessionText text={body} live={writing} className="code-assistant tw-msg-body md" />}
       {choices && !writing && <ChoiceCard choices={choices} active={last} answer={answer} onSend={onSend} />}
-    </>
+      {ends && body && <SessionTools session={session} id={typeof node === 'string' ? node : undefined} text={body} />}
+    </div>
   )
 })
 
@@ -172,24 +184,70 @@ function Rules({ story }: { story: Story }) {
   )
 }
 
-/** What the model has in front of it from the start, and what it costs to keep there. */
+/** Why a document isn't in front of the model, in a few words. */
+function whyLeft(x: LeftOut): string {
+  if (x.why === 'long') return `too long to load (${words(x.characters ?? 0)})`
+  if (x.why === 'cut') return `too long: its last ${words(x.characters ?? 0)} are missing`
+  if (x.why === 'missing') return "isn't in the folder, or isn't a .md or .txt file"
+  if (x.why === 'empty') return 'is empty'
+  if (x.why === 'sealed') return 'is a secret note, so it only goes with the first message'
+  return `has no heading ${x.sections!.map((h) => `"${h}"`).join(' or ')}`
+}
+
+const RECENT = [0, 500, 1000, 1500, 2500, 4000, 7000, 10_000]
+
+/** What the model has in front of it from the start, what it costs to keep there, and what didn't make it. */
 function Loaded({ story }: { story: Story }) {
-  if (!story.loaded.length) return <p className="field-note">No documents are loaded from the start. List the ones it should always have under an "Essential" heading in index.md; it looks the rest up as it needs them.</p>
   const total = story.loaded.reduce((n, d) => n + d.characters, 0)
+  const left = [...story.left].sort((a, b) => Number(b.essential) - Number(a.essential))
+  const recent = story.settings.recentWords
   return (
-    <details className="story-loaded">
-      <summary>
-        {story.loaded.length} {story.loaded.length === 1 ? 'document' : 'documents'} always in view, {words(total)}. It looks the rest up as it needs them.
-      </summary>
-      <ul>
-        {story.loaded.map((d) => (
-          <li key={d.path}>
-            {nameOf(d.path)}
-            {d.sections.length > 0 && <span className="field-note"> · only {d.sections.join(', ')}</span>}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="story-start">
+      {left.length > 0 && (
+        <div className="story-left-out" role="status">
+          <AlertIcon size={14} />
+          <div>
+            <b>{left.some((x) => x.essential) ? 'Something essential is missing from what it always has in view' : "Some documents couldn't be loaded from the start"}</b>
+            <ul>
+              {left.map((x, i) => (
+                <li key={i}>
+                  {x.essential && <span className="tw-badge">Essential</span>} {x.path} {whyLeft(x)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      {story.loaded.length ? (
+        <details className="story-loaded">
+          <summary>
+            {story.loaded.length} {story.loaded.length === 1 ? 'document' : 'documents'} always in view, {words(total)}. It looks the rest up as it needs them.
+          </summary>
+          <ul>
+            {story.loaded.map((d) => (
+              <li key={d.path}>
+                {nameOf(d.path)}
+                {d.sections.length > 0 && <span className="field-note"> · only {d.sections.join(', ')}</span>}
+                <span className="field-note"> · {words(d.characters)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <p className="field-note">No documents are loaded from the start. List the ones it should always have under an "Essential" heading in index.md; it looks the rest up as it needs them.</p>
+      )}
+      <label className="field-note story-recent" title="Sent when a conversation begins, after it was summarized, and when you change engine or account">
+        A new conversation also gets the story's last
+        <select className="code-model" aria-label="How many of the story's last words a new conversation gets" value={recent} onChange={(e) => void useCode.getState().setStorySettings({ recentWords: Number(e.target.value) })}>
+          {[...new Set([...RECENT, recent])].sort((a, b) => a - b).map((n) => (
+            <option key={n} value={n}>
+              {n.toLocaleString('en-US')} words
+            </option>
+          ))}
+        </select>
+        and your tracking notes.
+      </label>
+    </div>
   )
 }
 
@@ -226,20 +284,23 @@ export function StoryView() {
         <h1 className="chat-title">Story mode</h1>
       </header>
       <div className="empty">
-        <h2 className="t-display">Write in your story's folder</h2>
-        <p className="empty-sub">Choose the folder with your documents. Claude reads what it needs, writes each section here, and saves it to your chapters. Your documents stay as they are.</p>
-        <button className="tw-btn tw-btn-primary" onClick={() => void useCode.getState().create()}>
-          <FolderIcon />
-          Open a story folder
-        </button>
-        {engine?.problem && (
-          <p className="field-note story-engine-note" role="status">
-            {engine.problem} You can also use OpenCode, with any provider, once a folder is open.{' '}
-            <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
-              Check again
-            </button>
-          </p>
-        )}
+        <EmptySky watch />
+        <div className="empty-copy">
+          <h2 className="t-display empty-title">Write in your story's folder</h2>
+          <p className="empty-sub">Choose the folder with your documents. Claude reads what it needs, writes each section here, and saves it to your chapters. Your documents stay as they are.</p>
+          <button className="tw-btn tw-btn-primary" onClick={() => void useCode.getState().create()}>
+            <FolderIcon />
+            Open a story folder
+          </button>
+          {engine?.problem && (
+            <p className="field-note story-engine-note" role="status">
+              {engine.problem} You can also use OpenCode, with any provider, once a folder is open.{' '}
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
+                Check again
+              </button>
+            </p>
+          )}
+        </div>
       </div>
     </main>
   )
@@ -250,6 +311,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [change, setChange] = useState<Change | null>(null)
   const [accounts, setAccounts] = useState(false)
   const [panel, setPanel] = useState(false)
+  const [places, setPlaces] = useState(false)
   const openCode = useOpenCode(true)
   // Each account has its own sign-in and its own models.
   useEffect(() => {
@@ -271,16 +333,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   useEffect(() => {
     if (unsent !== null && !drafts.get(id) && !attached.files.length) takeBack({ text: unsent, files: story.unsentFiles })
   }, [unsent])
-  // Follows the writing only while you are at the end of it, so you can read back meanwhile.
-  const scroller = useRef<HTMLDivElement>(null)
-  const atEnd = useRef(true)
   const last = current.entries.at(-1)
   const length = last?.kind === 'scene' || last?.kind === 'assistant' ? last.text.length : 0
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (el && (atEnd.current || current.pending)) el.scrollTop = el.scrollHeight
-    // A card of choices comes once the reply is done.
-  }, [current.entries.length, length, current.pending?.id, current.running])
+  // Your own message brings the page back to its end, as do a question and a choice you pick.
+  const asked = current.entries.filter((e) => e.kind === 'user').length
 
   const plans = usePlans()
   const begun = story.context > 0
@@ -308,7 +364,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   }
   const ready = story.trusted || begun
   const canSend = ready && !problem && !current.running
-  const toEnd = (): void => void (atEnd.current = true)
+  // Sending again puts a message where another was, so its count alone wouldn't tell.
+  const [sends, setSends] = useState(0)
+  const toEnd = (): void => setSends((n) => n + 1)
   // Kept the same from one drawing to the next, so a card isn't drawn again with every word.
   const pick = useRef<(text: string) => void>(() => {})
   pick.current = (words) => {
@@ -329,7 +387,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const send = (): void => {
     if (!(text.trim() || attached.files.length) || current.running || !ready || problem) return
     const { files } = attached
-    atEnd.current = true
+    toEnd()
     setText('')
     attached.set([])
     void useCode.getState().send(text.trim(), files).then((sent) => {
@@ -385,69 +443,79 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             ))}
           </select>
         )}
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="What it may change" aria-expanded={places} title="What it may change in this folder" onClick={() => setPlaces(!places)}>
+          <LockIcon />
+        </button>
+        <SessionBookmarks session={id} ids={current.entries.map((e) => ('id' in e ? e.id : undefined))} />
         <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" disabled={current.running || current.undoable.length === 0} title={current.undoable.length ? `Undo: ${current.undoable.at(-1)!.label}` : 'Nothing to undo'} onClick={() => void useCode.getState().undo(false)}>
           <UndoIcon size={14} />
           Undo
         </button>
       </header>
-      <div
-        className="code-scroll"
-        ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-        }}
-      >
-        <div className="code-thread">
-          {current.entries.length === 0 && (
-            <div className="code-intro story-intro">
-              <p>
-                Say what happens next in <b>{current.folder.split(/[\\/]/).pop()}</b>, and where to stop.
-              </p>
+      <SessionThread
+        id={id}
+        grows={`${current.entries.length}:${length}:${current.pending?.id ?? ''}`}
+        jump={`${current.pending?.id ?? ''}:${asked}:${sends}`}
+        running={current.running}
+        top={
+          current.entries.length > 0 && (
+            <div className="chat-prompt story-top">
               <Loaded story={story} />
-              <p className="field-note">
-                <LockIcon size={13} /> Your documents are locked. It can write the draft, its notes and your chapters, and every change can be undone.
-              </p>
             </div>
-          )}
-          {!ready && <Rules story={story} />}
-          {current.entries.map((e, i) =>
-            e.kind === 'user' ? (
-              <Message key={`${id}:${i}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onRewound={takeBack} onSend={toEnd} />
-            ) : e.kind === 'assistant' ? (
-              e.text && <Reply key={i} text={e.text} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
-            ) : e.kind === 'scene' ? (
-              <Scene key={e.id} e={e} />
-            ) : e.kind === 'tool' ? (
-              <ToolEntry key={e.id} e={e} />
-            ) : e.kind === 'note' ? (
-              <div key={i} className="code-note">
-                {e.text}
-              </div>
-            ) : null
-          )}
-          {left && !current.running && (
-            <div className="code-note story-left" role="group" aria-label="What followed is kept">
-              You went back to here. What followed is kept{left.of > 1 ? `, ${left.of} versions of it` : ''}.
-              <button className="tw-btn tw-btn-sm" onClick={() => void bringBack(left)}>
-                Show it again
+          )
+        }
+      >
+        {current.entries.length === 0 && (
+          <div className="code-intro story-intro">
+            <p>
+              Say what happens next in <b>{current.folder.split(/[\\/]/).pop()}</b>, and where to stop.
+            </p>
+            <Loaded story={story} />
+            <p className="field-note">
+              <LockIcon size={13} /> {Object.values(story.settings.permissions).some((l) => l !== 'locked') ? 'It can change what you opened for it, and' : 'Your documents are locked. It can'} write the draft, its notes and your chapters. Every change can be undone.
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setPlaces(true)}>
+                Choose what it may change
               </button>
+            </p>
+          </div>
+        )}
+        {!ready && <Rules story={story} />}
+        {current.entries.map((e, i) =>
+          e.kind === 'user' ? (
+            <Message key={`${id}:${i}:${e.at ?? ''}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onRewound={takeBack} onSend={toEnd} />
+          ) : e.kind === 'assistant' ? (
+            e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={id} ends={endsTurn(current.entries, i, current.running)} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
+          ) : e.kind === 'scene' ? (
+            <Scene key={e.id} e={e} session={id} />
+          ) : e.kind === 'tool' ? (
+            <ToolEntry key={e.id} e={e} />
+          ) : e.kind === 'note' ? (
+            <div key={i} className="code-note">
+              {e.text}
             </div>
-          )}
-          {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
-          {current.running && !current.pending && !(last?.kind === 'scene' && last.status === 'writing') && (
-            <div className="code-working">
-              <span className="tw-spin" /> Working
-            </div>
-          )}
-          {current.error && (
-            <div className="tw-msg-error" role="alert">
-              <AlertIcon className="err-icon" />
-              <div>{current.error}</div>
-            </div>
-          )}
-        </div>
-      </div>
+          ) : null
+        )}
+        {left && !current.running && (
+          <div className="code-note story-left" role="group" aria-label="What followed is kept">
+            You went back to here. What followed is kept{left.of > 1 ? `, ${left.of} versions of it` : ''}.
+            <button className="tw-btn tw-btn-sm" onClick={() => void bringBack(left)}>
+              Show it again
+            </button>
+          </div>
+        )}
+        {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
+        {current.running && !current.pending && !(last?.kind === 'scene' && last.status === 'writing') && (
+          <div className="code-working">
+            <span className="tw-spin" /> Working
+          </div>
+        )}
+        {current.error && (
+          <div className="tw-msg-error" role="alert">
+            <AlertIcon className="err-icon" />
+            <div>{current.error}</div>
+          </div>
+        )}
+      </SessionThread>
       {change && (
         <div className="code-plan-bar story-change" role="group" aria-label={`Change to ${change.label}`}>
           <span>
@@ -486,6 +554,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </button>
           </p>
         )}
+        {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {panel && !current.running && (
           <OpenCodePanel
             about={`A second way to run Story mode, with any provider in Settings${plans ? ', the models on this PC, a Claude plan, or a sign-in below' : ' or the models on this PC'}. It gets the same story tools and nothing else.`}

@@ -326,7 +326,62 @@ async function idle(id: string): Promise<void> {
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-/** Every theme on the chat, the sky by itself, an empty chat, Appearance, Insights and Writing: <theme>-<surface>.png. */
+/** A small fix in a demo project and an evening's section of the lighthouse story, as their agents left them. */
+async function demoSessions(): Promise<void> {
+  const project = join(app.getPath('userData'), '..', 'lighthouse-log')
+  mkdirSync(project, { recursive: true })
+  const before = "import { lamps } from './lamps'\n\nexport function logEntry(night: string): string {\n  return `${night}: lit eight lamps on the bridge`\n}\n"
+  const after = "import { lamps } from './lamps'\n\nexport function logEntry(night: string): string {\n  return `${night}: lit ${lamps.length} lamps on the bridge`\n}\n"
+  writeFileSync(join(project, 'log.ts'), after)
+  writeFileSync(join(project, 'lamps.ts'), "export const lamps = ['quay', 'quay', 'quay', 'bridge', 'bridge', 'bridge', 'hill', 'hill', 'hill']\n")
+  writeFileSync(join(project, 'AGENTS.md'), 'Keep changes small. Run npm test after each one.\n')
+  const session = (await code.newSession(null, project))!
+  code.showcaseSession(session.id, {
+    title: 'The log says eight lamps; there are nine',
+    tasks: [
+      { title: 'Find where the log gets its count', status: 'done' },
+      { title: 'Read the count from lamps.ts', status: 'done' },
+      { title: 'Run the tests', status: 'done' }
+    ],
+    entries: [
+      { kind: 'user', text: 'The bridge has nine lamps but the nightly log says eight. Fix it so the log always matches the lamp list.' },
+      { kind: 'assistant', text: "I'll find where the log writes its count first." },
+      { kind: 'tool', id: 't1', tool: 'search_files', title: 'Searched for "eight"', status: 'done', output: 'log.ts:4:  return `${night}: lit eight lamps on the bridge`' },
+      { kind: 'tool', id: 't2', tool: 'read_file', title: 'Read lamps.ts', status: 'done' },
+      { kind: 'tool', id: 't3', tool: 'edit_file', title: 'Edited log.ts', status: 'done', diff: lineDiff(before, after), snapshot: 1 },
+      { kind: 'tool', id: 't4', tool: 'run_command', title: 'Ran npm test', status: 'done', output: ' ✓ logEntry counts every lamp (3 ms)\n\n Tests  1 passed' },
+      {
+        kind: 'assistant',
+        text: 'Done. The log hard-coded **eight**; it now counts `lamps` from `lamps.ts`, so adding a lamp updates the log too. The test passes. Undo puts `log.ts` back if you\'d rather keep it as it was.'
+      }
+    ]
+  })
+  const tale = join(app.getPath('userData'), '..', 'The Lantern Coast')
+  mkdirSync(join(tale, 'chapters'), { recursive: true })
+  writeFileSync(join(tale, 'writer.md'), 'Short, plain sentences.\n')
+  writeFileSync(join(tale, 'world.md'), '# The coast\n\nGull Point has nine lamps and one keeper.\n')
+  writeFileSync(join(tale, 'index.md'), '# Index\n\n## Essential\n- `world.md`\n')
+  const story = (await code.newSession(null, tale, true))!
+  code.agreeToRules(story.id, false)
+  code.showcaseSession(story.id, {
+    title: 'Nine lamps',
+    tasks: [],
+    entries: [
+      { kind: 'user', text: 'Wren climbs to the lamp room on the ninth night. Stop when they see the boat.', at: Date.now() - 6 * 60_000 },
+      { kind: 'tool', id: 'd1', tool: 'read_file', title: 'Read world.md', status: 'done' },
+      {
+        kind: 'scene',
+        id: 'scene-1',
+        status: 'saved',
+        chapter: 'Chapter 04',
+        text: 'Wren counted the stairs without meaning to. Forty-one, and the rail cold the whole way.\n\nThe ninth lamp was the one that always sulked. They turned the wick down, waited, and turned it up again. *Slowly,* Rowan used to say. **Never** like you want it.\n\n"You want it, though," Wren told the lamp.\n\nIt caught. The glass went gold, then the floor, then the window, and past the window the water gave a piece of it back.\n\nThere was a boat in it.'
+      },
+      { kind: 'assistant', id: 'reply-1', text: 'Saved to **Chapter 04**. I stopped at the boat, and left *whose* it is open.' }
+    ]
+  })
+}
+
+/** Every theme on the chat, the Code tab, Story mode, the sky by itself, an empty chat, Appearance, Insights and Writing: <theme>-<surface>.png. */
 async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string): Promise<void> {
   const only = process.env.TWILIGHT_SHOWCASE_THEMES === '1' ? null : (process.env.TWILIGHT_SHOWCASE_THEMES ?? '').split(',')
   const surfaces: [string, string][] = [
@@ -334,6 +389,12 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(600);
       const t = document.querySelector('.thread-scroll'); if (t) t.scrollTop = t.scrollHeight`],
     ['top', `const s = document.querySelector('.thread-scroll'); if (s) s.scrollTop = 0; await wait(300)`],
+    ['code', `document.querySelector('.rail-item[data-mode="code"]').click(); await wait(400);
+      [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600);
+      const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
+    ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story')?.click(); await wait(600);
+      const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
+    ['storytop', `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = 0; await wait(300)`],
     ['settings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
       [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.includes('Appearance'))?.click(); await wait(400)`],
     ['insights', `document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(700)`],
@@ -524,8 +585,9 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         const style = document.createElement('style')
         style.textContent = '.folder-btn, .updates-dev-note { display: none !important; }'
         document.head.appendChild(style)`)
-      // TWILIGHT_SHOWCASE_THEMES=1 photographs every theme instead, on five surfaces, to check them by eye.
+      // TWILIGHT_SHOWCASE_THEMES=1 photographs every theme instead, on nine surfaces, to check them by eye.
       if (process.env.TWILIGHT_SHOWCASE_THEMES) {
+        await demoSessions()
         await themeTour(win, js, shot, ch1.path)
         writeFileSync(join(outDir, 'showcase.json'), JSON.stringify({ ok: true }))
         return
@@ -633,35 +695,8 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         document.querySelector('.library-card')?.scrollIntoView({ block: 'start' })`)
       await shot('library')
 
-      // The Code tab: a small fix in a demo project, as the agent left it.
-      const project = join(app.getPath('userData'), '..', 'lighthouse-log')
-      mkdirSync(project, { recursive: true })
-      const before = "import { lamps } from './lamps'\n\nexport function logEntry(night: string): string {\n  return `${night}: lit eight lamps on the bridge`\n}\n"
-      const after = "import { lamps } from './lamps'\n\nexport function logEntry(night: string): string {\n  return `${night}: lit ${lamps.length} lamps on the bridge`\n}\n"
-      writeFileSync(join(project, 'log.ts'), after)
-      writeFileSync(join(project, 'lamps.ts'), "export const lamps = ['quay', 'quay', 'quay', 'bridge', 'bridge', 'bridge', 'hill', 'hill', 'hill']\n")
-      writeFileSync(join(project, 'AGENTS.md'), 'Keep changes small. Run npm test after each one.\n')
-      const session = (await code.newSession(null, project))!
-      code.showcaseSession(session.id, {
-        title: 'The log says eight lamps; there are nine',
-        tasks: [
-          { title: 'Find where the log gets its count', status: 'done' },
-          { title: 'Read the count from lamps.ts', status: 'done' },
-          { title: 'Run the tests', status: 'done' }
-        ],
-        entries: [
-          { kind: 'user', text: 'The bridge has nine lamps but the nightly log says eight. Fix it so the log always matches the lamp list.' },
-          { kind: 'assistant', text: "I'll find where the log writes its count first." },
-          { kind: 'tool', id: 't1', tool: 'search_files', title: 'Searched for "eight"', status: 'done', output: 'log.ts:4:  return `${night}: lit eight lamps on the bridge`' },
-          { kind: 'tool', id: 't2', tool: 'read_file', title: 'Read lamps.ts', status: 'done' },
-          { kind: 'tool', id: 't3', tool: 'edit_file', title: 'Edited log.ts', status: 'done', diff: lineDiff(before, after), snapshot: 1 },
-          { kind: 'tool', id: 't4', tool: 'run_command', title: 'Ran npm test', status: 'done', output: ' ✓ logEntry counts every lamp (3 ms)\n\n Tests  1 passed' },
-          {
-            kind: 'assistant',
-            text: 'Done. The log hard-coded **eight**; it now counts `lamps` from `lamps.ts`, so adding a lamp updates the log too. The test passes. Undo puts `log.ts` back if you\'d rather keep it as it was.'
-          }
-        ]
-      })
+      // The Code tab, and Story mode beside it.
+      await demoSessions()
       await js(`document.querySelector('.rail-item[data-mode="code"]').click(); await wait(600);
         document.querySelector('.code-tool[data-tool="edit_file"] .code-tool-head')?.click(); await wait(300)`)
       await shot('code')

@@ -1,5 +1,6 @@
 import { app, shell } from 'electron'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, promises as fs, readFileSync, readdirSync, readlinkSync, realpathSync, type Stats } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import type { Worker } from 'node:worker_threads'
@@ -523,9 +524,47 @@ export async function place(root: string, rel: string, from: string | null): Pro
   const full = inside(root, rel)
   refuseGitInternals(root, full)
   if (!from) return void (existsSync(full) && (await fs.unlink(full)))
+  const bytes = await fs.readFile(from)
   await fs.mkdir(dirname(full), { recursive: true })
-  await ownFile(root, rel)
-  await fs.copyFile(from, full)
+  await swapIn(full, bytes)
+}
+
+/**
+ * Puts a file in place whole or not at all: it is written beside its place first and then takes
+ * it in one step, so a crash or a full disk never leaves half of one. A second name the old file
+ * had elsewhere keeps the old text. One that another program holds open is tried a few times.
+ */
+async function swapIn(full: string, content: string | Buffer): Promise<void> {
+  const next = join(dirname(full), `.tasogare-${randomUUID()}.tmp`)
+  try {
+    const file = await fs.open(next, 'wx')
+    try {
+      await file.writeFile(content)
+      await file.sync()
+    } finally {
+      await file.close()
+    }
+    for (let left = 8; ; left--) {
+      try {
+        return await fs.rename(next, full)
+      } catch (err) {
+        if (!left || !['EPERM', 'EBUSY', 'EACCES'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err
+        await new Promise((r) => setTimeout(r, 40))
+      }
+    }
+  } catch (err) {
+    await fs.unlink(next).catch(() => {})
+    const code = (err as NodeJS.ErrnoException).code
+    throw ['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '') ? new Error(`${basename(full)} couldn't be saved, so it is as it was. It may be open in another program, or set to read-only.`) : err
+  }
+}
+
+/** Writes a file whole or not at all. */
+export async function writeWhole(root: string, rel: string, text: string): Promise<void> {
+  const full = inside(root, rel)
+  refuseGitInternals(root, full)
+  await fs.mkdir(dirname(full), { recursive: true })
+  await swapIn(full, text)
 }
 
 /** Puts a step's files back as they were. A file the step created goes to the Recycle Bin. */

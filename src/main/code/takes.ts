@@ -38,7 +38,7 @@ interface KeptFile {
   was: string | null
 }
 
-type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices'>
+type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices' | 'toldLevels' | 'stale'>
 
 interface Take {
   entries: CodeEntry[]
@@ -116,7 +116,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
     notes: s.notes,
     error: s.error,
     forks: forks.filter((f) => f.at > index),
-    engine: { engine: st.engine, fork: st.fork, context: st.context, cached: st.cached, prompt: st.prompt, toldChoices: st.toldChoices },
+    engine: { engine: st.engine, fork: st.fork, context: st.context, cached: st.cached, prompt: st.prompt, toldChoices: st.toldChoices, toldLevels: st.toldLevels, stale: st.stale },
     files
   }
   // Its snapshots keep their numbers, so the next ones have to come after them.
@@ -136,7 +136,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
   s.error = null
   // The engine goes on from there in a copy of its own.
   const engine = cp.engine ?? null
-  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, unsent: null, unsentFiles: [] })
+  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, stale: !!cp.story?.stale, unsent: null, unsentFiles: [] })
   if (cp.story) useEra(st, cp.story.prompt)
   // A conversation that begins again takes the documents as they are now. When they are the same,
   // so is what is sent, and the cache holds.
@@ -194,6 +194,20 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
   // It is on the page and in your folder again, so what was kept of it can go.
   kvDelete(takeKey(s.id, id))
   await fs.rm(dir, { recursive: true, force: true })
+}
+
+/** Copies of the files that are no longer as this change left them, before it is undone. Their names, as you may see them. */
+export async function keepNewer(s: Stored, snap: Stored['snapshots'][number]): Promise<string[]> {
+  const kept: string[] = []
+  for (const [path, left] of Object.entries(snap.after ?? {})) {
+    const full = ws.inside(s.folder, path)
+    const now = await hashOf(full)
+    if (!now || now === left) continue
+    const sealed = sealedFile(path)
+    await copyTo(s.folder, full, sealed ? 'state/archive' : 'backups')
+    kept.push(sealed ? 'the secret notes' : path)
+  }
+  return kept
 }
 
 /** A message sent where versions part is the newest of them. */

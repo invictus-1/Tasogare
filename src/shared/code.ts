@@ -50,6 +50,8 @@ export type CodeEntry =
       kind: 'user'
       text: string
       files?: CodeFile[]
+      /** When it was sent (messages from before 2.2 have none). */
+      at?: number
       /** Where the session stood before this message, so it can be rewound to here. */
       checkpoint?: {
         messages: number
@@ -60,10 +62,10 @@ export type CodeEntry =
         /** What the model was still to be told, and went with this message. */
         notes?: string[]
         /** A story's: the prompt it went by, how much was in view, and whether it knew of choices. */
-        story?: { prompt: number; context: number; told: boolean }
+        story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** It was to be told again where the story stands. */ stale?: boolean }
       }
     }
-  | { kind: 'assistant'; text: string }
+  | { kind: 'assistant'; text: string; /** What a bookmark remembers (replies from before 2.2 have none). */ id?: string }
   | {
       kind: 'tool'
       id: string
@@ -93,7 +95,7 @@ export type CodeEntry =
 /** What the agent is waiting for you to decide. */
 export interface CodePending {
   id: string
-  kind: 'edit' | 'write' | 'delete' | 'command' | 'question' | 'read' | 'page' | 'tool'
+  kind: 'edit' | 'write' | 'delete' | 'command' | 'question' | 'read' | 'page' | 'tool' | 'changes'
   title: string
   path?: string
   diff?: DiffLine[]
@@ -105,6 +107,34 @@ export interface CodePending {
   note?: string
   question?: string
   options?: string[]
+  /** It asks every time: there is no approving the ones after it as well. */
+  once?: boolean
+  /** Changes to several files, to say yes to together. */
+  changes?: CodeChange[]
+}
+
+/** One file or folder of several that are to be changed together. You can leave it out. */
+export interface CodeChange {
+  id: string
+  kind: 'edit' | 'write' | 'folder' | 'rename'
+  path: string
+  /** What it is to be called from now on. */
+  to?: string
+  diff?: DiffLine[]
+  /** Others it can't go without. */
+  needs: string[]
+  /** Why it deserves a second look. */
+  note?: string
+}
+
+/** Which of these changes can go ahead when you leave some out: none without another it needs. */
+export function changesLeft(changes: Pick<CodeChange, 'id' | 'needs'>[], out: ReadonlySet<string>): Set<string> {
+  const left = new Set(changes.map((c) => c.id).filter((id) => !out.has(id)))
+  for (let before = -1; before !== left.size; ) {
+    before = left.size
+    for (const c of changes) if (left.has(c.id) && c.needs.some((n) => !left.has(n))) left.delete(c.id)
+  }
+  return left
 }
 
 export interface CodeSessionView {
@@ -149,6 +179,8 @@ export interface CodeResponse {
   always?: boolean
   /** Your words: a question's answer, or why you declined. */
   text?: string
+  /** Of several changes, the ones you said yes to. */
+  chosen?: string[]
 }
 
 // ——— What the agent may not do unseen ———

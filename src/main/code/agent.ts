@@ -18,8 +18,10 @@ import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } fr
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
+import type { StoryPlace, StorySettings } from '@shared/story'
+import { setStorySettings, storyPlaces } from './storyFolder'
 import { beginStory, forgetStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
-import { bringBack, forgetTakes, joinFork, leaveFork, setAside, type Fork } from './takes'
+import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
 
@@ -49,7 +51,7 @@ export interface Stored {
   system: string
   messages: Msg[]
   entries: CodeEntry[]
-  snapshots: { n: number; label: string; undone: boolean }[]
+  snapshots: { n: number; label: string; undone: boolean; /** What each file held right after it (a hash), in a story. */ after?: Record<string, string> }[]
   /** Things to tell the model with your next message (an undo, say). */
   notes: string[]
   tokens: { input: number; output: number; cacheRead: number }
@@ -428,6 +430,17 @@ export function setAgent(id: string, patch: CoderChoices): CodeSessionView {
 }
 
 /** A Story mode session's own choices: who pays, the model, how hard it thinks, and whether saves ask. */
+/** What can be set for a story's files. */
+export const placesOf = (id: string): StoryPlace[] => storyPlaces(load(id).folder)
+
+/** What you set for a story; every session on its folder goes by it from its next step on. */
+export function setSettings(id: string, patch: Partial<StorySettings>): CodeSessionView {
+  const s = load(id)
+  if (s.story) setStorySettings(s.folder, patch)
+  push(s)
+  return view(s)
+}
+
 export function setStoryOptions(id: string, patch: Parameters<typeof setStory>[1]): CodeSessionView {
   // Asking before saves and choices can be changed at any moment; the rest belongs to the next message.
   const s = Object.keys(patch).every((k) => k === 'askSaves' || k === 'choices') ? load(id) : idle(id)
@@ -492,11 +505,14 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before undoing.')
   const open = s.snapshots.filter((x) => !x.undone).reverse()
   for (const snap of all ? open : open.slice(0, 1)) {
+    // A story can be open twice, and you can write in its files yourself: what came since is kept.
+    const yours = s.story ? await keepNewer(s, snap) : []
     const files = await ws.restore(id, snap.n, s.folder)
     snap.undone = true
     for (const e of s.entries) if ((e.kind === 'tool' || e.kind === 'scene') && e.snapshot === snap.n) e.status = 'undone'
     s.entries.push({ kind: 'note', text: `Undid: ${snap.label}` })
     s.notes.push(`The ${s.story ? 'author' : 'user'} undid your change "${snap.label}"; ${files.join(', ')} ${files.length === 1 ? 'is' : 'are'} back as before it.`)
+    if (yours.length) s.entries.push({ kind: 'note', text: `${yours.join(' and ')} had changed since. A copy from just before this is in the backups folder${yours.includes('the secret notes') ? ' (the secret notes: state/archive)' : ''}.` })
   }
   push(s)
   return view(s)
@@ -651,7 +667,7 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   const content = [...keptBlocks(files), ...(textFiles ? [{ type: 'text', text: textFiles }] : []), ...notes, ...(text ? [{ type: 'text', text }] : [])]
   if (last?.role === 'user') last.content.push(...content)
   else s.messages.push({ role: 'user', content })
-  s.entries.push({ kind: 'user', text, ...(files.length ? { files } : {}), checkpoint })
+  s.entries.push({ kind: 'user', text, at: Date.now(), ...(files.length ? { files } : {}), checkpoint })
   if (s.entries.filter((e) => e.kind === 'user').length === 1) s.title = titleOf(text, files) || s.title
   s.error = null
   const controller = new AbortController()
@@ -708,11 +724,12 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   s.notes = []
   st.unsent = null
   st.unsentFiles = []
-  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices }
+  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.stale ? { stale: true } : {}) }
   joinFork(s)
   s.entries.push({
     kind: 'user',
     text,
+    at: Date.now(),
     ...(files.length ? { files } : {}),
     checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine, ...(untold.length ? { notes: untold } : {}), ...(story ? { story } : {}) }
   })
@@ -750,7 +767,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
     for (let n = 0; n < MAX_STEPS; n++) {
       if (signal.aborted) return
       const config = getProvider(s.providerId)
-      const entry: CodeEntry = { kind: 'assistant', text: '' }
+      const entry: CodeEntry = { kind: 'assistant', text: '', id: randomUUID() }
       s.entries.push(entry)
       push(s)
       const result = await step({

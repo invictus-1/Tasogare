@@ -232,6 +232,8 @@ async function run(s, text) {
 // ——— Signing in to a service: what it keeps, and the attempts under way ———
 const vault = path.join(process.env.XDG_DATA_HOME, 'signins.json')
 const credentials = () => { try { return JSON.parse(fs.readFileSync(vault, 'utf8')) } catch { return [] } }
+// The list of models there are: it looks for a newer one only where it may, and keeps what it found.
+const catalog = (newer) => { const kept = path.join(process.env.XDG_CACHE_HOME, 'models.json'); if (newer && !process.env.OPENCODE_DISABLE_MODELS_FETCH) fs.writeFileSync(kept, JSON.stringify(newer)); try { return JSON.parse(fs.readFileSync(kept, 'utf8')) } catch { return [] } }
 const METHODS = { openai: 'chatgpt-token-sharing', 'github-copilot': 'device', xai: 'device', 'google-ai-plan': 'google' }
 const attempts = new Map(), born = Date.now()
 const may = (action, id) => { let yes = true; for (const p of config.policies ?? []) if (p.action === action && (p.resource === '*' || p.resource === id)) yes = p.effect === 'allow'; return yes }
@@ -242,7 +244,7 @@ function signIns(req, url, body, reply) {
     if (req.method === 'DELETE') { fs.writeFileSync(vault, JSON.stringify(credentials().filter((c) => c.id !== id))); return reply(204) }
     fs.writeFileSync(path.join(home, 'looked.txt'), 'at the sign-ins'); return reply(200, { data: credentials() })
   }
-  if (what === 'model') return reply(200, { data: credentials().filter((c) => may('provider.use', c.integrationID)).flatMap((c) => (now.models ?? ['gpt-9-lamp', 'lamp-plan']).map((m) => ({ id: m, providerID: c.integrationID, name: m.toUpperCase(), enabled: true, capabilities: { tools: true, output: ['text'] }, variants: [{ id: 'low' }, { id: 'high' }] })).concat({ id: 'lamp-draws', providerID: c.integrationID, enabled: true, capabilities: { tools: false, output: ['image'] } })) })
+  if (what === 'model') return reply(200, { data: credentials().filter((c) => may('provider.use', c.integrationID)).flatMap((c) => [...(now.models ?? ['gpt-9-lamp', 'lamp-plan']), ...catalog(now.newer)].map((m) => ({ id: m, providerID: c.integrationID, name: m.toUpperCase(), enabled: true, capabilities: { tools: true, output: ['text'] }, variants: [{ id: 'low' }, { id: 'high' }] })).concat({ id: 'lamp-draws', providerID: c.integrationID, enabled: true, capabilities: { tools: false, output: ['image'] } })) })
   // It answers before it has loaded these.
   if (!id) return reply(200, { data: Date.now() - born < 150 ? [] : Object.entries(METHODS).filter(([i]) => may('integration.connect', i)).map(([i, method]) => ({ id: i, name: i, methods: [{ type: 'oauth', id: method }], connections: credentials().filter((c) => c.integrationID === i).map((c) => ({ type: 'credential', id: c.id, label: 'default', method: 'oauth', ...(now.ended ? { status: { status: 'needs_auth', message: 'Sign in again' } } : {}) })) })) })
   if (!may('integration.connect', id) || (!attempt && body.methodID !== METHODS[id])) return reply(400, { message: 'No such way in' })
@@ -643,7 +645,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
         check(
           `${what}: it is given the story's rules and tools, and nothing of this PC`,
           ['GUIDE-MARK', 'WORLD-MARK'].every((m) => system.includes(m)) &&
-            namesOf(first).sort().join() === 'story_edit_file,story_list_files,story_read_file,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
+            namesOf(first).sort().join() === 'story_edit_file,story_list_files,story_list_headings,story_permissions,story_propose_changes,story_read_file,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
             !/PC-MARK|<env>|Your Model|Today's date/.test(system) &&
             !JSON.stringify(first.body.tools).concat(system.replace(planted, '')).toLowerCase().includes(`\\${userInfo().username.toLowerCase()}\\`),
           { names: namesOf(first), system: system.slice(-700) }

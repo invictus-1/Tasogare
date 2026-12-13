@@ -1,9 +1,10 @@
 import type { NodeView } from '@shared/types'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { usePane } from '../pane'
 import { ChatTop } from './ChatTop'
 import { PassageTools } from './PassageTools'
 import { paneOf, useStore } from '../store'
+import { useSpot } from '../spots'
 import { subscribeStream } from '../stream'
 import { Message } from './Message'
 import { useMotion, useScrollFx } from '../look'
@@ -13,31 +14,6 @@ import { attachScrollFx } from '../scrollFx'
 // virtual list. Each message uses content-visibility: auto (see app.css), so off-screen
 // messages skip layout and paint, and the thread is a plain block (not flex) so a message
 // coming into view lays out alone. Measured with `TWILIGHT_SELFTEST` (src/main/selftest.ts).
-
-// Where each chat was left: the message at the top of the view and how far into it, so it reopens
-// there, or at the newest message when it was left at the bottom. Kept across restarts.
-const SPOTS_KEY = 'twilight.chatSpots'
-type Spot = { node: string; offset: number }
-const readSpots = (): Record<string, Spot> => {
-  try {
-    return JSON.parse(localStorage.getItem(SPOTS_KEY) ?? '{}') as Record<string, Spot>
-  } catch {
-    return {}
-  }
-}
-function saveSpot(key: string, spot: Spot | null): void {
-  try {
-    const all = readSpots()
-    delete all[key]
-    if (spot) all[key] = spot
-    // The 200 chats seen most recently are plenty.
-    const keys = Object.keys(all)
-    for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete all[k]
-    localStorage.setItem(SPOTS_KEY, JSON.stringify(all))
-  } catch {
-    // Storage unavailable: the chat opens at its newest message.
-  }
-}
 
 /** The path as it reads: each summary moved in front of the messages it kept. */
 function inReadingOrder(path: NodeView[]): NodeView[] {
@@ -63,58 +39,8 @@ export function Thread() {
   const sentinel = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
 
-  // Open where it was left, or at the newest message; and remember the place when leaving it.
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    const spot = readSpots()[spotKey]
-    const target = spot ? el.querySelector<HTMLElement>(`[data-node="${spot.node}"]`) : null
-    let placed = -1
-    const place = (): void => {
-      if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top + spot!.offset
-      else el.scrollTop = el.scrollHeight
-      placed = el.scrollTop
-    }
-    if (target) atBottom.current = false
-    place()
-    // Messages above lay out at their real height over the next moments (they start as estimates),
-    // which moves things; place it again as they settle, unless the chat has been scrolled since
-    // (by you or anything else). The listener lives only for that first second.
-    // The browser nudges the view itself as heights settle (a few pixels); a move further than that
-    // is someone scrolling.
-    let yours = false
-    const mine = (): void => {
-      if (Math.abs(el.scrollTop - placed) > 120) yours = true
-    }
-    const hand = (): void => void (yours = true)
-    el.addEventListener('scroll', mine, { passive: true })
-    el.addEventListener('wheel', hand, { passive: true })
-    el.addEventListener('pointerdown', hand)
-    // The last one comes after the idle pass that lays every message out for good (Thread, below).
-    const timers = [0, 120, 350, 800, 1300].map((ms) => setTimeout(() => !yours && place(), ms))
-    timers.push(
-      setTimeout(() => {
-        el.removeEventListener('scroll', mine)
-        el.removeEventListener('wheel', hand)
-        el.removeEventListener('pointerdown', hand)
-      }, 1400)
-    )
-    const leave = (): void => {
-      if (atBottom.current) return saveSpot(spotKey, null)
-      const top = el.getBoundingClientRect().top
-      const msg = [...(content.current?.querySelectorAll<HTMLElement>('.msg[data-node]') ?? [])].find((m) => m.getBoundingClientRect().bottom > top)
-      saveSpot(spotKey, msg ? { node: msg.dataset.node!, offset: top - msg.getBoundingClientRect().top } : null)
-    }
-    window.addEventListener('beforeunload', leave)
-    return () => {
-      timers.forEach(clearTimeout)
-      el.removeEventListener('scroll', mine)
-      el.removeEventListener('wheel', hand)
-      el.removeEventListener('pointerdown', hand)
-      window.removeEventListener('beforeunload', leave)
-      leave()
-    }
-  }, [spotKey])
+  // Opens where it was left, or at the newest message; and remembers the place when leaving it.
+  useSpot(spotKey, scroller, content, atBottom)
 
   // Track whether the reader is at the bottom without a scroll listener.
   useEffect(() => {
@@ -222,7 +148,7 @@ export function Thread() {
 }
 
 /** The scroll particles, when they're on and motion is Full (Windows' reduce motion turns them off too). */
-function ScrollParticles({ scroller }: { scroller: React.RefObject<HTMLDivElement | null> }) {
+export function ScrollParticles({ scroller }: { scroller: React.RefObject<HTMLDivElement | null> }) {
   const fx = useScrollFx()
   const motion = useMotion()
   const canvas = useRef<HTMLCanvasElement>(null)

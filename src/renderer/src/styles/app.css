@@ -1680,11 +1680,11 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-folder { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); background: var(--surface-raised); border: 1px solid var(--line); padding: 2px var(--space-2); border-radius: var(--radius-sm); white-space: nowrap; }
 .code-modes { margin-left: auto; }
 .code-model { max-width: 180px; background: var(--surface-raised); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 3px var(--space-2); font: inherit; font-size: 12px; }
-.code-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .code-thread { max-width: var(--thread); margin: 0 auto; padding: var(--space-6) var(--space-6) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .code-intro { color: var(--ink-muted); }
 .code-intro p { margin: 0 0 var(--space-2); }
-.code-user { align-self: flex-end; max-width: 85%; background: var(--iris-soft); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Your message wears the chat's own look (.tw-msg-user); here it only finds its side. */
+.code-user { align-self: flex-end; max-width: 85%; }
 .code-user .msg-attachments:last-child { margin-bottom: 0; }
 .code-user .attach-chip { white-space: nowrap; }
 .code-folders .attach-chip { color: var(--ink-muted); }
@@ -1719,6 +1719,20 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-pending-actions { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); flex-wrap: wrap; }
 .code-decline-note { flex: 1; min-width: 160px; }
 .code-pending input, .code-answer input { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px var(--space-2); font: inherit; font-size: 13px; }
+.story-view .code-diff { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-changes-what { font-weight: 400; color: var(--ink-muted); }
+.code-changes > ul { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 620px); overflow-y: auto; border-block: 1px solid var(--line); }
+.code-changes li { padding: var(--space-2) var(--space-3); }
+.code-changes li + li { border-top: 1px solid var(--line); }
+.code-changes li > label { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; cursor: pointer; }
+.code-changes li > label code { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.code-changes input[type='checkbox'] { flex: none; margin: 0; accent-color: var(--iris); }
+.code-changes li.is-out > label code, .code-changes li.is-out > details { opacity: 0.55; }
+.code-changes summary { font-size: 12px; color: var(--ink-muted); cursor: pointer; padding: var(--space-1) 0; }
+.code-changes .code-diff { border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.code-change-note { display: flex; align-items: flex-start; gap: var(--space-1); margin: var(--space-1) 0 0; font-size: 12px; color: var(--ink-muted); }
+.code-change-note svg { flex: none; margin-top: 2px; }
+.code-change-careful { color: var(--warning); }
 .code-question { border-color: var(--dusk); }
 .code-question-text { margin: 0; padding: 0 var(--space-3) var(--space-2); white-space: pre-wrap; }
 .code-options { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-3) var(--space-2); }
@@ -2001,6 +2015,16 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 /* A streaming reply is drawn in blocks; they lay out as if the markdown were one piece. */
 .md-block { display: contents; }
 
+/* Code and Story mode: what stands around their messages. */
+.code-reply { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.code-user-said { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+.code-user-foot { display: flex; align-items: center; gap: var(--space-1); min-height: 24px; }
+.code-user-foot .tw-btn { opacity: 0; transition: opacity 120ms ease; }
+.code-user-row:hover .code-user-foot .tw-btn, .code-user-foot .tw-btn:focus-visible, .code-user-foot .copy-done { opacity: 1; }
+.session-tools { gap: 2px; }
+.story-scene-foot .session-tools { margin-left: auto; }
+.code-top .story-top { font-size: 13px; }
+
 /* Continue, under a reply that stopped at the max output tokens. */
 .msg-continue { display: flex; align-items: center; gap: var(--space-2); }
 
@@ -2186,12 +2210,18 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .code-user-row:has(.edit-box) { width: 85%; }
 .story-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .story-scene { border-left: 2px solid var(--horizon); padding: var(--space-1) 0 var(--space-1) var(--space-6); }
-.story-scene-body { font-family: var(--font-serif); font-size: 17px; line-height: 29px; max-width: 68ch; overflow-wrap: anywhere; }
+/* The book's own type, a step above the chat text size. */
+.story-scene-body { font-family: var(--font-serif); font-size: calc(var(--chat-size) + 2px); line-height: calc(var(--chat-line) + 5px); max-width: 68ch; overflow-wrap: anywhere; }
 .story-scene-body p { margin: 0 0 var(--space-4); }
-.story-scene-foot { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; line-height: 16px; color: var(--ink-faint); }
+.story-scene-foot { display: flex; align-items: center; min-height: 28px; gap: var(--space-2); font-size: 12px; line-height: 16px; color: var(--ink-faint); }
 .story-scene-declined, .story-scene-undone, .story-scene-stopped { border-left-color: var(--line-strong); }
 .story-scene-declined .story-scene-body, .story-scene-undone .story-scene-body { color: var(--ink-muted); }
 .story-intro .field-note { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-2) 0 0; }
+.story-start { display: flex; flex-direction: column; gap: var(--space-2); }
+.story-recent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.story-left-out { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--warning) 50%, transparent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 12%, transparent); font-size: 13px; }
+.story-left-out > svg { flex: none; margin-top: 3px; color: var(--warning); }
+.story-left-out ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); overflow-wrap: anywhere; }
 .story-loaded { font-size: 13px; margin: 0; }
 .story-loaded summary { cursor: pointer; }
 .story-loaded ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); }
@@ -2204,6 +2234,17 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-accounts { max-width: var(--thread); margin: 0 auto var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
 .story-accounts-head { display: flex; align-items: center; justify-content: space-between; }
 .story-accounts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.story-place-list { display: flex; flex-direction: column; max-height: min(44vh, 460px); overflow-y: auto; }
+.story-place { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 32px; }
+.story-place-rest { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.story-place-name { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.story-place-name svg { flex: none; }
+.story-place-name .field-note { display: inline-flex; align-items: center; gap: 2px; }
+.story-place select { flex: none; }
+.story-place.is-set select { border-color: var(--iris); }
+.story-places summary { cursor: pointer; }
+.story-places p { margin: var(--space-1) 0 0; }
+.story-accounts ul.story-levels { margin: var(--space-2) 0 0; gap: var(--space-1); }
 .story-account-row { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 .story-account-row label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .story-account-row input { accent-color: var(--iris); margin: 0; }

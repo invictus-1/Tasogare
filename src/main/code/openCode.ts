@@ -161,8 +161,11 @@ function folders(): { home: string; work: string; runs: string } {
  * The environment it gets: nothing named like a key, none of its own settings from this PC, and
  * every folder it would look for settings in pointing at Tasogare's. Only Claude Code, when it is
  * to run that, needs to know your real one, as that is where its sign-in is.
+ *
+ * With `lists` it may fetch the list of models there are (from models.dev, as it does by itself
+ * elsewhere). It keeps that among its files, so a message, which never fetches it, knows them too.
  */
-export function openCodeEnv(configFile: string, password: string, claude: { accountFolder: string | null } | null): NodeJS.ProcessEnv {
+export function openCodeEnv(configFile: string, password: string, claude: { accountFolder: string | null } | null, lists = false): NodeJS.ProcessEnv {
   const { home } = folders()
   const env: NodeJS.ProcessEnv = {}
   const from = claude ? engineEnv('plan', undefined, claude.accountFolder) : commandEnv()
@@ -190,7 +193,7 @@ export function openCodeEnv(configFile: string, password: string, claude: { acco
     OPENCODE_CONFIG_PROJECT_DISABLE: '1',
     OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_CLAUDE_CODE: '1',
-    OPENCODE_DISABLE_MODELS_FETCH: '1',
+    ...(lists ? {} : { OPENCODE_DISABLE_MODELS_FETCH: '1' }),
     OPENCODE_FILEWATCHER_DISABLE: '1'
   })
   const path = claude && findClaudeCode()
@@ -760,9 +763,9 @@ class Answered extends Error {
 }
 
 /** Starts OpenCode as a server only Tasogare can talk to. It ends when Tasogare does. */
-async function start(program: string, configFile: string, claude: { accountFolder: string | null } | null): Promise<Running> {
+async function start(program: string, configFile: string, claude: { accountFolder: string | null } | null, lists = false): Promise<Running> {
   const password = secret()
-  const child = spawn(...launch(program, ['serve', '--stdio']), { cwd: folders().work, env: openCodeEnv(configFile, password, claude), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(...launch(program, ['serve', '--stdio']), { cwd: folders().work, env: openCodeEnv(configFile, password, claude, lists), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
   let said = ''
   let out = ''
   child.stdin.on('error', () => {})
@@ -1066,14 +1069,14 @@ export interface Integration {
 }
 export const signedInTo = (list: Integration[], service: string): boolean => !!list.find((i) => i.id === service)?.connections.some((c) => c.type === 'credential' && c.method === 'oauth' && !c.status)
 
-/** Has OpenCode running for something other than a message: it may use no tool, and nothing beyond `more`. */
-export async function withOpenCode<T>(program: string, more: object, work: (call: Running['call']) => Promise<T>): Promise<T> {
+/** Has OpenCode running for something other than a message: it may use no tool, and nothing beyond `more`. `lists` as in openCodeEnv. */
+export async function withOpenCode<T>(program: string, more: object, work: (call: Running['call']) => Promise<T>, lists = false): Promise<T> {
   const dir = await mkdtemp(join(folders().runs, 'run-'))
   let running: Running | null = null
   try {
     const file = join(dir, 'opencode.json')
     await writeFile(file, settingsText({ update: 'disable', permissions: [{ action: '*', resource: '*', effect: 'deny' }], ...more }))
-    running = await start(program, file, null)
+    running = await start(program, file, null, lists)
     return await work(running.call)
   } finally {
     running?.stop()

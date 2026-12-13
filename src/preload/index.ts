@@ -188,6 +188,8 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'signOutOpenCode',
   'refreshSignIns',
   'setStoryOptions',
+  'setStorySettings',
+  'storyPlaces',
   'setCodeAgent',
   'agreeToStoryRules',
   'storyRuleText',

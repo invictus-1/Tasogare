@@ -151,7 +151,45 @@ export interface StoryView extends EngineView {
   changed: string[]
   /** Documents loaded with the rules, for the whole session. */
   loaded: { path: string; sections: string[]; characters: number }[]
+  /** What was to be there from the start and isn't, or not whole. */
+  left: LeftOut[]
+  settings: StorySettings
 }
+
+/** What you set for a story. Tasogare keeps it, not the folder: one from someone else can't bring its own. */
+export interface StorySettings {
+  /** How many of the story's last words go with the start of a conversation. */
+  recentWords: number
+  /** What may be done to files and folders you chose it for. A folder ends in "/", and "/" is everything else. */
+  permissions: Record<string, StoryLevel>
+}
+
+/** A file or folder of the story, as the list of what may be changed shows it. */
+export interface StoryPlace {
+  path: string
+  folder: boolean
+  level: StoryLevel
+  /** The levels it can be given. */
+  levels: StoryLevel[]
+  /** You chose it for this very one. */
+  set: boolean
+  /** The model works by it, as by the guide. */
+  rule: boolean
+}
+
+/** A document that was to be in front of the model from the start, and why it isn't. */
+export interface LeftOut {
+  path: string
+  why: 'long' | 'cut' | 'missing' | 'empty' | 'heading' | 'sealed'
+  /** The index lists it under "Essential". */
+  essential: boolean
+  characters?: number
+  /** The headings that weren't found. */
+  sections?: string[]
+}
+
+export const RECENT_WORDS = 1500
+export const MOST_RECENT_WORDS = 10_000
 
 // ——— The folder ———
 
@@ -174,6 +212,68 @@ export function storyArea(rel: string): StoryArea {
   if (p.join('/') === 'scenes/current.md') return 'draft'
   if (p[0] === 'chapters') return 'chapters'
   return p[0] === 'scenes' || p[0] === 'state' ? 'free' : 'locked'
+}
+
+/**
+ * What the model may do to a file: change it freely; only after you said yes each time; small
+ * changes freely and others after a yes; only add to it; only while you complete a session; nothing.
+ */
+export type StoryLevel = 'open' | 'ask' | 'small' | 'add' | 'end' | 'locked'
+
+/** The most a small change may take out, and put in. */
+export const SMALL_CHANGE = 2000
+
+/** The files whose text becomes the rules the model works under. */
+export const ruleFile = (rel: string): boolean => /^(writer|agents|claude)\.md$/i.test(parts(rel).join('/'))
+
+/** What a file can be set to. Null when there is nothing to set: chapters, the draft and the secret notes keep their own rules. */
+export function levelsFor(rel: string): StoryLevel[] | null {
+  const p = parts(rel)
+  const area = storyArea(rel)
+  if (area === 'chapters' || area === 'draft' || sealedFile(rel)) return null
+  // Copies of older texts, what other programs keep in a hidden folder, and anything that isn't a text stay out of reach.
+  if (p.includes('..') || p[0] === 'backups' || p.some((x) => x.startsWith('.')) || !/\.(md|txt)$/.test(p[p.length - 1] ?? '')) return null
+  if (ruleFile(rel)) return ['locked', 'ask', 'end']
+  return area === 'free' ? ['open', 'ask', 'small', 'add', 'end', 'locked'] : ['locked', 'ask', 'small', 'add', 'end']
+}
+
+/** What you set for the nearest of a path and the folders it is in. */
+function setFor(p: string[], permissions: Record<string, StoryLevel>, folder: boolean): StoryLevel | undefined {
+  const set = new Map(Object.entries(permissions).map(([path, level]) => [path.toLowerCase(), level]))
+  for (let n = p.length; n > 0; n--) {
+    const at = set.get(`${p.slice(0, n).join('/')}${n < p.length || folder ? '/' : ''}`)
+    if (at) return at
+  }
+  return undefined
+}
+
+/** What may be done to a file that isn't a chapter, the draft or a secret note. */
+export function levelOf(rel: string, permissions: Record<string, StoryLevel>): StoryLevel {
+  const can = levelsFor(rel)
+  if (!can) return storyArea(rel) === 'locked' ? 'locked' : 'open'
+  const free = storyArea(rel) === 'free'
+  // Notes that were always open stay so until you set them by name; "everything else" is the rest.
+  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : (permissions['/'] ?? 'locked'))
+  if (can.includes(level)) return level
+  // Set for its folder, and more than a file of its kind may have.
+  return 'ask'
+}
+
+/** Whether a text still has every line it had, in the same order. */
+export function onlyAdds(before: string, after: string): boolean {
+  const had = before.trimEnd().split('\n')
+  let at = 0
+  for (const line of after.split('\n')) if (at < had.length && line.trimEnd() === had[at].trimEnd()) at++
+  return at === had.length || !before.trim()
+}
+
+/** Whether a change is a small one, counted from the first thing it changes to the last. */
+export function smallChange(before: string, after: string): boolean {
+  let start = 0
+  while (start < before.length && start < after.length && before[start] === after[start]) start++
+  let end = 0
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++
+  return before.length - start - end <= SMALL_CHANGE && after.length - start - end <= SMALL_CHANGE
 }
 
 /** Notes the model keeps from the author (what happens next): never shown, in any form. */
@@ -241,12 +341,33 @@ export function docSections(text: string): DocSection[] {
   })
 }
 
-/** Every section with this heading (one per character, say); failing that, those whose heading holds it. */
+/** A section's heading with the ones above it: "Wren › PAST". */
+export const pathOf = (s: DocSection): string => [...s.under, s.heading].join(' › ')
+
+/**
+ * Every section with this heading (one per character, say); failing that, those whose heading holds
+ * it. A path, "Wren › PAST", means only the PAST that is under Wren: headings in between may be
+ * left out. ">" does as well as "›", unless it is part of a heading itself.
+ */
 export function findSections(sections: DocSection[], heading: string): DocSection[] {
   const want = plain(heading).toLowerCase()
   if (!want) return []
   const same = sections.filter((s) => s.heading.toLowerCase() === want)
   if (same.length) return same
+  const path = want.split(/\s*[›»>]\s*/).filter(Boolean)
+  if (path.length > 1) {
+    const last = path.pop()!
+    for (const fits of [(a: string, b: string) => a === b, (a: string, b: string) => a.includes(b)]) {
+      const found = sections.filter((s) => {
+        if (!fits(s.heading.toLowerCase(), last)) return false
+        let at = 0
+        for (const h of s.under) if (at < path.length && fits(h.toLowerCase(), path[at])) at++
+        return at === path.length
+      })
+      if (found.length) return found.filter((s) => !found.some((o) => o !== s && o.level < s.level && o.text.includes(s.text)))
+    }
+    return []
+  }
   const holds = sections.filter((s) => s.heading.toLowerCase().includes(want)).slice(0, 200)
   // A match inside another match is already in its text.
   return holds.filter((s) => !holds.some((o) => o !== s && o.level < s.level && o.text.includes(s.text)))
@@ -262,10 +383,11 @@ function sentences(line: string): string[] {
 /**
  * What an index.md asks to have read at the start: the files named under a heading that begins
  * "Essential", whole, and those under "Read at session start", by the headings it names. A heading
- * mentioned only to say it can wait ("search the PAST sections only when…") is left out.
+ * mentioned only to say it can wait ("search the PAST sections only when…") is left out. One can be
+ * named by its path (`## Wren › VOICE`), for that character's alone.
  */
-export function loadFirst(index: string): { path: string; sections: string[] }[] {
-  const found: { path: string; sections: string[] }[] = []
+export function loadFirst(index: string): { path: string; sections: string[]; essential?: boolean }[] {
+  const found: { path: string; sections: string[]; essential?: boolean }[] = []
   for (const s of docSections(index).filter((x) => x.level === 2)) {
     const whole = /^essential/i.test(s.heading)
     if (!whole && !/^read (at|first)/i.test(s.heading)) continue
@@ -277,7 +399,7 @@ export function loadFirst(index: string): { path: string; sections: string[] }[]
         : sentences(line.slice(line.indexOf(path) + path.length + 1))
             .filter((sentence) => !/\b(only (when|if)|on demand|search)\b/i.test(sentence))
             .flatMap((sentence) => [...sentence.matchAll(/`(#{1,6}\s+[^`]+)`/g)].map((m) => plain(m[1])))
-      if (whole || sections.length) found.push({ path, sections })
+      if (whole || sections.length) found.push({ path, sections, ...(whole ? { essential: true } : {}) })
     }
   }
   return found

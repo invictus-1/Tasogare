@@ -4,7 +4,7 @@ import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
-import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner } from './story'
+import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryPlace, StoryRunner, StorySettings } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -883,9 +883,12 @@ export interface TwilightApi {
   signInOpenCode(id: string): Promise<void>
   cancelOpenCodeSignIn(): Promise<void>
   signOutOpenCode(id: string): Promise<void>
-  /** Asks OpenCode what the services it is signed in to offer, unless it was just asked. */
-  refreshSignIns(): Promise<OpenCodeState>
+  /** Asks OpenCode what the services it is signed in to offer, unless it was just asked and `now` isn't set. */
+  refreshSignIns(now?: boolean): Promise<OpenCodeState>
   setStoryOptions(id: string, patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<CodeSessionView>
+  /** The files and folders of a story, and what the model may do to each. */
+  storyPlaces(id: string): Promise<StoryPlace[]>
+  setStorySettings(id: string, patch: Partial<StorySettings>): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>
   storyRuleText(id: string, file: string): Promise<string | null>

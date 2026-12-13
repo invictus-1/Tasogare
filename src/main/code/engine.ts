@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { THIS_PC } from '@shared/localModels'
 import type { CodeEntry, CodeEvent, CodeFile, CodePending, CodeResponse } from '@shared/code'
 import { needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
@@ -207,6 +208,8 @@ export interface EngineJob {
   system(): string
   /** What a conversation is told when it begins: where things stand, and what was said before. */
   opening(): Promise<string[]>
+  /** What one that goes on is told again, when it has lost it. */
+  again?(): string
   tools: StoryTurn['tools']
   call: StoryTurn['call']
   /** For a session that codes: where, with which of the engine's own tools, and what may run. */
@@ -246,7 +249,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     const here = st.engine && stays && (runner === 'opencode' || (st.engine.account ?? MAIN) === account)
     if (st.engine && !here) aside = job.words.moved(stays ? 'another Claude account' : NAMES[runner])
     const resume = st.engine && here ? { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) } : null
-    const said = [fileText(s.id, job.files), noted([...(resume ? [] : await job.opening()), ...job.notes, fileNote(job.files)], job.text).trim()].filter(Boolean).join('\n\n')
+    const said = [fileText(s.id, job.files), noted([...(resume ? [job.again?.() ?? ''] : await job.opening()), ...job.notes, fileNote(job.files)], job.text).trim()].filter(Boolean).join('\n\n')
     const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
       system: job.system(),
       text: said,
@@ -266,7 +269,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           host.push()
         },
         text: () => {
-          reply = { kind: 'assistant', text: '' }
+          reply = { kind: 'assistant', text: '', id: randomUUID() }
           s.entries.push(reply)
           host.push()
         },

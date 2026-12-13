@@ -1,9 +1,10 @@
-import { SceneStream, type StoryView } from '@shared/story'
+import { createHash } from 'node:crypto'
+import { SceneStream, type LeftOut, type StoryView } from '@shared/story'
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
-import { buildPrompt, prepareFolder, ruleHashes, startingNotes, storyRules, trustRules } from './storyFolder'
+import { buildPrompt, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
 
 // A Story mode session: a Code session whose agent writes a story. It shares the session list, the
@@ -25,10 +26,15 @@ export interface StoryState extends EngineState {
   /** Which of the session's prompts the conversation goes by, when the rules were taken up anew on the way. */
   prompt?: number
   /** The rules and documents of each of them. */
-  eras?: Pick<StoryState, 'rules' | 'loaded'>[]
+  eras?: Pick<StoryState, 'rules' | 'loaded' | 'left'>[]
   /** The rule files as they were when this session began. */
   rules: Record<string, string>
   loaded: StoryView['loaded']
+  left?: LeftOut[]
+  /** The conversation was summarized since it was last told where the story stands, so the next message says it again. */
+  stale?: boolean
+  /** What it was last told it may change (shortened), so it hears when you set that differently. */
+  toldLevels?: string
 }
 
 interface Choices extends EngineChoices {
@@ -56,9 +62,9 @@ const NO_OFFER = "The author has turned off choices. Don't end replies with a bl
 /** What a new session starts with: your last choices. */
 export async function beginStory(id: string, folder: string): Promise<StoryState> {
   const last = kvGet<Choices>('story.choices') ?? {}
-  const { system, rules, loaded } = buildPrompt(folder)
+  const { system, rules, loaded, left } = buildPrompt(folder)
   kvSet(promptKey(id), system)
-  return { ...beginEngine(last), askSaves: last.askSaves ?? false, choices: last.choices ?? false, rules, loaded }
+  return { ...beginEngine(last), askSaves: last.askSaves ?? false, choices: last.choices ?? false, rules, loaded, left }
 }
 
 /** Forgets a deleted session, OpenCode's copies of it too (Claude Code clears its own after a while). */
@@ -79,7 +85,7 @@ export function storyView(s: Stored): StoryView | null {
   } catch {
     // The folder is gone; sending says so.
   }
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -115,11 +121,11 @@ export function useEra(st: StoryState, n: number): void {
 export function renewStory(s: Stored): void {
   const st = s.story
   if (!st) return
-  const { system, rules, loaded } = buildPrompt(s.folder)
+  const { system, rules, loaded, left } = buildPrompt(s.folder)
   const said = !!s.forks?.length || s.entries.some((e) => e.kind === 'user')
-  st.eras ??= [{ rules: st.rules, loaded: st.loaded }]
+  st.eras ??= [{ rules: st.rules, loaded: st.loaded, left: st.left }]
   const n = said ? st.eras.length : (st.prompt ?? 0)
-  st.eras[n] = { rules, loaded }
+  st.eras[n] = { rules, loaded, left }
   kvSet(promptKey(s.id, n), system)
   useEra(st, n)
 }
@@ -146,6 +152,10 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   // A change of mind about choices goes with the message, and a conversation that has lost it is told again.
   const { choices = false, toldChoices = false } = st
   let told = choices
+  const levels = permissionsText(s.folder)
+  const mark = createHash('sha256').update(levels).digest('hex').slice(0, 16)
+  const unset = !Object.keys(storySettings(s.folder).permissions).length
+  let stale = false
   const scenes = new Map<string, SceneStream>()
   const scene = (id: string): Extract<CodeEntry, { kind: 'scene' }> => {
     const found = s.entries.find((e) => e.kind === 'scene' && e.id === id)
@@ -174,11 +184,17 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     const sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER])],
+      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`])],
       signal,
       host,
       system: () => storyPrompt(s) ?? buildPrompt(s.folder).system,
-      opening: async () => [await startingNotes(s.folder), recap(before), choices && toldChoices ? OFFER : ''],
+      opening: async () => {
+        const { text, last } = startingNotes(s.folder)
+        // A section that is in those last words isn't said twice.
+        const rest = before.map((e) => (e.kind === 'scene' && e.status === 'saved' && e.text && last.includes(e.text) ? { ...e, text: '(It is in the last words above.)' } : e))
+        return [text, recap(rest), choices && toldChoices ? OFFER : '']
+      },
+      again: () => (st.stale ? `The conversation was summarized since you were last told where the story stands, so here it is again.\n\n${startingNotes(s.folder).text}` : ''),
       tools: STORY_TOOLS,
       call: (name, input, id) => (signal.aborted ? Promise.resolve({ content: 'Stopped by the author before this ran.', error: true }) : runStoryTool(tools, { id, name, input })),
       tool: (id, name) => {
@@ -193,13 +209,20 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
         scene(id).text += words
         host.emit({ kind: 'scene', sessionId: s.id, id, delta: words })
       },
-      summed: () => (told = false),
+      summed: () => {
+        told = false
+        stale = true
+      },
       words: {
         moved: (where) => `This story now goes on in ${where}, which was given the recent part.`,
         summed: 'The conversation grew long, so its earlier part was summarized. Your rules and loaded documents are still there in full.'
       }
     })
-    if (sent) st.toldChoices = told
+    if (sent) {
+      st.toldChoices = told
+      st.toldLevels = mark
+      st.stale = stale
+    }
     return sent
   } finally {
     for (const e of s.entries) if (e.kind === 'scene' && e.status === 'writing') e.status = 'stopped'

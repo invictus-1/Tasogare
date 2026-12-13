@@ -91,6 +91,9 @@ import { useTestPlans } from './edition'
 import { signInChecks } from './signInChecks'
 import { versionChecks } from './versionChecks'
 import { extrasChecks } from './extrasChecks'
+import { lookChecks } from './lookChecks'
+import { permitChecks } from './permitChecks'
+import { threadChecks } from './threadChecks'
 import { storyChecks } from './storyChecks'
 import { problemChecks } from './problemChecks'
 
@@ -919,7 +922,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       chat.setDefaults({ providerId: 'mock', modelId: 'mock-a', systemPrompt: 'You are a test.' })
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
-      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =editions its first part, and =extras, =added, =signin or =versions one of its last.
+      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =editions its first part, and =extras, =added, =signin, =look, =thread, =permit or =versions one of its last.
       // =llama runs the updates of llama.cpp from section 49.
       const only = process.env.TWILIGHT_E2E_ONLY
       if (only === 'llama') {
@@ -940,13 +943,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await story(problemChecks)
         return
       }
-      if (only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'versions') {
+      if (only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
         if (only === 'story' || only === 'editions') await story(editionChecks)
         // The rest use plans, which the version on GitHub doesn't have.
         useTestPlans(true)
-        if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'versions' ? versionChecks : storyChecks)
+        if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'versions' ? versionChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }

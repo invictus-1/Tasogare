@@ -9,14 +9,14 @@ export const FILES: readonly string[] = [
   'code/prompt.ts', 'code/story.ts', 'code/storyFolder.ts', 'code/storyTools.ts', 'code/takes.ts', 'code/workspace.ts', 'coderChecks.ts',
   'contextMenu.ts', 'db.ts', 'docLibrary.ts', 'docs.ts', 'doneNotice.ts', 'e2e.ts', 'edition.ts', 'editionChecks.ts', 'engineKey.ts',
   'extrasChecks.ts', 'generated.ts', 'images.ts', 'index.ts', 'insights.ts', 'insights.worker.ts', 'insightsAi.ts', 'judge.ts', 'library.ts',
-  'llamaChecks.ts', 'localModels.ts', 'location.ts', 'logs.ts', 'mcp/client.ts', 'mcp/index.ts', 'openCodeChecks.ts', 'openCoderChecks.ts',
-  'pastReleases.ts', 'problemChecks.ts', 'problemList.ts', 'problems.ts', 'providers/anthropic.ts', 'providers/compactionBlocks.ts',
+  'llamaChecks.ts', 'localModels.ts', 'location.ts', 'logs.ts', 'lookChecks.ts', 'mcp/client.ts', 'mcp/index.ts', 'openCodeChecks.ts', 'openCoderChecks.ts',
+  'pastReleases.ts', 'permitChecks.ts', 'problemChecks.ts', 'problemList.ts', 'problems.ts', 'providers/anthropic.ts', 'providers/compactionBlocks.ts',
   'providers/failures.ts', 'providers/index.ts', 'providers/openai.ts', 'providers/types.ts', 'reports.ts', 'sameServer.ts', 'scout.ts', 'search.ts', 'secrets.ts',
   'selftest.ts', 'settle.ts', 'shared/attachments.ts', 'shared/backups.ts', 'shared/battle.ts', 'shared/branchMap.ts', 'shared/choices.ts',
   'shared/code.ts', 'shared/confidence.ts', 'shared/diff.ts', 'shared/docLibrary.ts', 'shared/extras.ts', 'shared/fallback.ts',
   'shared/gameFormat.ts', 'shared/insights.ts', 'shared/judge.ts', 'shared/library.ts', 'shared/localModels.ts', 'shared/mcp.ts',
   'shared/modelDefaults.ts', 'shared/order.ts', 'shared/passage.ts', 'shared/pricing.ts', 'shared/problems.ts', 'shared/roadmap.ts', 'shared/sky.ts',
   'shared/story.ts', 'shared/themes.ts', 'shared/time.ts', 'shared/types.ts', 'shared/voice.ts', 'shared/webTools.ts', 'shared/wrapped.ts',
-  'showcase.ts', 'signInChecks.ts', 'signature.ts', 'sourceFiles.ts', 'storyChecks.ts', 'updates.ts', 'usage.ts', 'versionChecks.ts', 'voice.ts', 'winTools.ts',
+  'showcase.ts', 'signInChecks.ts', 'signature.ts', 'sourceFiles.ts', 'storyChecks.ts', 'threadChecks.ts', 'updates.ts', 'usage.ts', 'versionChecks.ts', 'voice.ts', 'winTools.ts',
   'windowState.ts', 'workspaces.ts', 'wrapped.ts', 'writing.ts'
 ]

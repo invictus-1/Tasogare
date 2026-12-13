@@ -1,14 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { changesLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
 import { usesPlan } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
-import { renderMarkdownLive } from '../markdown'
 import { modelName, useStore } from '../store'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
+import { SentAt } from './SentAt'
+import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
+import { EmptySky } from './Sky'
 import { StoryView } from './StoryView'
+import { CopyIconButton } from './Message'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 
 // The Code tab: one session's transcript, the agent's approvals and questions, and your messages.
@@ -38,7 +42,7 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
   const has = !!e.output || !!e.diff
   const mark = { running: '…', done: '✓', declined: '✕', error: '!', undone: '↶' }[e.status]
   return (
-    <div className={`code-tool code-tool-${e.status}`} data-tool={e.tool}>
+    <div className={`code-tool code-tool-${e.status}`} data-tool={e.tool} data-node={e.id}>
       <button className="code-tool-head" disabled={!has} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="code-tool-mark" aria-hidden="true">
           {mark}
@@ -77,10 +81,11 @@ function Tasks({ tasks }: { tasks: CodeTask[] }) {
 }
 
 /** Your message, with Rewind to here (asks once more: it puts files back and cuts what came after). */
-export function UserEntry({ text, files, index, onRewound, busy }: { text: string; files?: CodeFile[]; index: number; onRewound: (back: { text: string; files: CodeFile[] }) => void; busy: boolean }) {
+export function UserEntry({ text, files, at, index, onRewound, busy }: { text: string; files?: CodeFile[]; at?: number; index: number; onRewound: (back: { text: string; files: CodeFile[] }) => void; busy: boolean }) {
   const [sure, setSure] = useState(false)
+  const fresh = useNew(at)
   return (
-    <div className="code-user-row">
+    <div className={`code-user-row ${fresh}`} data-node={index}>
       {!busy &&
         (sure ? (
           <button className="tw-btn tw-btn-sm tw-btn-danger code-rewind" autoFocus onBlur={() => setSure(false)} onClick={() => void useCode.getState().rewind(index).then((back) => back && onRewound(back))}>
@@ -92,18 +97,90 @@ export function UserEntry({ text, files, index, onRewound, busy }: { text: strin
             Rewind to here
           </button>
         ))}
-      <div className="code-user">
-        <SentFiles files={files} />
-        {text}
+      <div className="code-user-said">
+        <div className="code-user tw-msg-user">
+          <SentFiles files={files} />
+          {text}
+        </div>
+        <div className="code-user-foot">
+          {at && <SentAt at={at} />}
+          {text && <CopyIconButton text={() => text} />}
+        </div>
       </div>
     </div>
   )
 }
 
 /** The agent is waiting on you: approve or decline a change or command, or answer a question. */
+const WHAT: Record<CodeChange['kind'], string> = { edit: 'Change', write: 'New file', folder: 'New folder', rename: 'New name' }
+const nameOfChange = (c: CodeChange): string => (c.to ? `${c.path} → ${c.to}` : c.path)
+
+/** Several changes to say yes to together. One you leave out takes along the ones that need it. */
+function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) {
+  const respond = useCode((s) => s.respond)
+  const [out, setOut] = useState<ReadonlySet<string>>(new Set())
+  const [text, setText] = useState('')
+  const left = changesLeft(changes, out)
+  const toggle = (id: string): void => {
+    const next = new Set(out)
+    if (!next.delete(id)) next.add(id)
+    setOut(next)
+  }
+  return (
+    <div className="code-pending code-changes" role="dialog" aria-label="Make these changes?">
+      <div className="code-pending-head">
+        {changes.length === 1 ? 'Make this change?' : `Make these ${changes.length} changes?`} <span className="code-changes-what">{p.title}</span>
+      </div>
+      <ul>
+        {changes.map((c) => {
+          const missing = out.has(c.id) ? [] : c.needs.filter((n) => !left.has(n)).map((n) => changes.find((x) => x.id === n)!)
+          return (
+            <li key={c.id} className={left.has(c.id) ? '' : 'is-out'}>
+              <label>
+                <input type="checkbox" checked={left.has(c.id)} disabled={missing.length > 0} onChange={() => toggle(c.id)} />
+                <span className="tw-badge">{WHAT[c.kind]}</span>
+                <code>{nameOfChange(c)}</code>
+              </label>
+              {missing.length > 0 && (
+                <p className="code-change-note" role="status">
+                  Left out too: it can't go without {missing.map(nameOfChange).join(' and ')}.
+                </p>
+              )}
+              {c.note && (
+                <p className="code-change-note code-change-careful">
+                  <AlertIcon size={13} /> {c.note}
+                </p>
+              )}
+              {c.diff && (
+                <details open={changes.length < 4}>
+                  <summary>What changes</summary>
+                  <Diff lines={c.diff} />
+                </details>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="field-note">Nothing has been changed yet. What you say yes to is done all together or not at all, and can be undone.</p>
+      <div className="code-pending-actions">
+        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} disabled={!left.size} onClick={() => void respond({ approve: true, chosen: [...left] })}>
+          <CheckIcon size={14} />
+          {left.size === changes.length ? (changes.length === 1 ? 'Make the change' : 'Make all changes') : `Make ${left.size} of ${changes.length}`}
+        </button>
+        <input className="code-decline-note" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void respond({ approve: false, text: text.trim() || undefined })}>
+          <CloseIcon size={14} />
+          Decline
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function PendingCard({ p }: { p: CodePending }) {
   const respond = useCode((s) => s.respond)
   const [text, setText] = useState('')
+  if (p.changes) return <ChangesCard p={p} changes={p.changes} />
   if (p.kind === 'question') {
     return (
       <div className="code-pending code-question" role="dialog" aria-label="The agent asks">
@@ -171,7 +248,7 @@ export function PendingCard({ p }: { p: CodePending }) {
           <CheckIcon size={14} />
           {p.kind === 'command' ? 'Run it' : 'Approve'}
         </button>
-        {(p.kind === 'edit' || p.kind === 'write') && !p.risk && (
+        {(p.kind === 'edit' || p.kind === 'write') && !p.risk && !p.once && (
           <button className="tw-btn tw-btn-sm" title="Approve, and let later edits in this session through without asking" onClick={() => void respond({ approve: true, always: true })}>
             Approve all edits
           </button>
@@ -194,6 +271,12 @@ export function PendingCard({ p }: { p: CodePending }) {
       </div>
     </div>
   )
+}
+
+/** Whether this reply is the last thing the agent said before your next message: its tools go there. */
+export const endsTurn = (entries: CodeEntry[], i: number, running: boolean): boolean => {
+  const next = entries.slice(i + 1).find((e) => e.kind !== 'note')
+  return next ? next.kind === 'user' : !running
 }
 
 /** What's typed for each session and not sent yet; it outlives the page. */
@@ -220,7 +303,6 @@ function CodingView() {
     setText(back.text)
     void attached.restore(back.files)
   }
-  const scroller = useRef<HTMLDivElement>(null)
   const status = useCode((s) => s.engine)
   const accounts = useCode((s) => s.accounts)
   const [choosing, setChoosing] = useState(false)
@@ -256,21 +338,8 @@ function CodingView() {
   }, [unsent])
   const count = current?.entries.length ?? 0
   const lastText = current?.entries.at(-1)?.kind === 'assistant' ? (current.entries.at(-1) as { text: string }).text.length : 0
-  const lastKind = current?.entries.at(-1)?.kind
-  // The page follows what is being written only while you are at the bottom: scroll up and it
-  // stays where you are. Your own message, a question for you or another session brings it back.
-  const pinned = useRef(true)
-  const onScroll = (): void => {
-    const el = scroller.current
-    if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-  }
-  useLayoutEffect(() => {
-    pinned.current = true
-  }, [id, current?.pending?.id, lastKind === 'user' ? count : -1])
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [id, count, lastText, current?.pending?.id])
+  // Your own message brings the page back to its end, as does a question for you.
+  const asked = current?.entries.filter((e) => e.kind === 'user').length ?? 0
 
   if (!current) {
     return (
@@ -282,12 +351,15 @@ function CodingView() {
           <h1 className="chat-title">Code</h1>
         </header>
         <div className="empty">
-          <h2 className="t-display">Code with an agent</h2>
-          <p className="empty-sub">Choose a project folder. The agent reads, edits and runs things there, and asks before it changes anything.</p>
-          <button className="tw-btn tw-btn-primary" onClick={() => void useCode.getState().create()}>
-            <FolderIcon />
-            Open a folder
-          </button>
+          <EmptySky watch />
+          <div className="empty-copy">
+            <h2 className="t-display empty-title">Code with an agent</h2>
+            <p className="empty-sub">Choose a project folder. The agent reads, edits and runs things there, and asks before it changes anything.</p>
+            <button className="tw-btn tw-btn-primary" onClick={() => void useCode.getState().create()}>
+              <FolderIcon />
+              Open a folder
+            </button>
+          </div>
         </div>
       </main>
     )
@@ -405,6 +477,7 @@ function CodingView() {
           <UndoIcon size={14} />
           Undo
         </button>
+        <SessionBookmarks session={id} ids={current.entries.map((e) => ('id' in e ? e.id : undefined))} />
         <button
           className="tw-btn tw-btn-ghost tw-btn-sm no-drag code-undo-all"
           disabled={current.running || current.undoable.length < 2}
@@ -414,54 +487,57 @@ function CodingView() {
           Undo all
         </button>
       </header>
-      <div className="code-scroll" ref={scroller} onScroll={onScroll}>
-        <div className="code-thread">
-          {current.entries.length === 0 && (
-            <div className="code-intro">
-              <p>
-                Ask for something in <b>{current.folder.split(/[\\/]/).pop()}</b>: fix a bug, explain a file, add a feature, run the tests.
-              </p>
-              <p className="field-note">{MODES.find((m) => m.id === current.mode)!.note} Every change is snapshotted first, so Undo puts it back.</p>
-            </div>
-          )}
-          {current.entries.map((e, i) =>
-            e.kind === 'user' ? (
-              e.checkpoint ? (
-                <UserEntry key={i} text={e.text} files={e.files} index={i} busy={current.running} onRewound={takeBack} />
-              ) : (
-                <div key={i} className="code-user">
-                  {e.text}
-                </div>
-              )
-            ) : e.kind === 'assistant' ? (
-              e.text && <div key={i} className="code-assistant md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(e.text) }} />
-            ) : e.kind === 'tool' ? (
-              <ToolEntry key={e.id} e={e} />
-            ) : e.kind === 'question' ? (
-              <div key={i} className="code-asked">
-                <span>Asked: {e.question}</span>
-                {e.answer && <span className="code-asked-answer">You: {e.answer}</span>}
-              </div>
+      <SessionThread key={id} id={id} grows={`${count}:${lastText}:${current.pending?.id ?? ''}`} jump={`${current.pending?.id ?? ''}:${asked}`} running={current.running}>
+        {current.entries.length === 0 && (
+          <div className="code-intro">
+            <p>
+              Ask for something in <b>{current.folder.split(/[\\/]/).pop()}</b>: fix a bug, explain a file, add a feature, run the tests.
+            </p>
+            <p className="field-note">{MODES.find((m) => m.id === current.mode)!.note} Every change is snapshotted first, so Undo puts it back.</p>
+          </div>
+        )}
+        {current.entries.map((e, i) =>
+          e.kind === 'user' ? (
+            e.checkpoint ? (
+              <UserEntry key={`${i}:${e.at ?? ''}`} text={e.text} files={e.files} at={e.at} index={i} busy={current.running} onRewound={takeBack} />
             ) : (
-              <div key={i} className="code-note">
+              <div key={i} className="code-user tw-msg-user" data-node={i}>
                 {e.text}
               </div>
             )
-          )}
-          {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
-          {current.running && !current.pending && (
-            <div className="code-working">
-              <span className="tw-spin" /> Working
+          ) : e.kind === 'assistant' ? (
+            e.text && (
+              <div key={i} className="code-reply" data-node={e.id ?? i}>
+                <SessionText text={e.text} live={current.running && i === count - 1} className="code-assistant tw-msg-body md" />
+                {endsTurn(current.entries, i, current.running) && <SessionTools session={id} id={e.id} text={e.text} />}
+              </div>
+            )
+          ) : e.kind === 'tool' ? (
+            <ToolEntry key={e.id} e={e} />
+          ) : e.kind === 'question' ? (
+            <div key={i} className="code-asked">
+              <span>Asked: {e.question}</span>
+              {e.answer && <span className="code-asked-answer">You: {e.answer}</span>}
             </div>
-          )}
-          {current.error && (
-            <div className="tw-msg-error" role="alert">
-              <AlertIcon className="err-icon" />
-              <div>{current.error}</div>
+          ) : (
+            <div key={i} className="code-note">
+              {e.text}
             </div>
-          )}
-        </div>
-      </div>
+          )
+        )}
+        {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
+        {current.running && !current.pending && (
+          <div className="code-working">
+            <span className="tw-spin" /> Working
+          </div>
+        )}
+        {current.error && (
+          <div className="tw-msg-error" role="alert">
+            <AlertIcon className="err-icon" />
+            <div>{current.error}</div>
+          </div>
+        )}
+      </SessionThread>
       {current.planReady && (
         <div className="code-plan-bar" role="group" aria-label="Run the plan">
           <span>The plan is ready. Nothing has changed yet.</span>
