@@ -14,7 +14,7 @@ import * as mcp from './mcp'
 import { implFor } from './providers'
 import { noteModel } from './providers/failures'
 import * as problems from './problems'
-import { because, boot, dayOf, DAYS, detailText, entryLine, files, HEAD, KEEP, Log, MAX_FILE, NEW_PER_RUN, NONE, note, noteMistake, NotSent, now, page, PER_FILE, Problem, readDetail, readEntry, readWhen, spotOf, system, SYSTEM, VERSION, web, webError, type Detail, type Entry, type When } from './problems'
+import { because, boot, dayOf, DAYS, detailText, entryLine, files, HEAD, KEEP, Log, MAX_FILE, NEW_PER_DAY, NONE, note, noteMistake, NotSent, now, page, PER_FILE, Problem, readDetail, readEntry, readWhen, spotOf, system, SYSTEM, VERSION, web, webError, type Detail, type Entry, type When } from './problems'
 import { APP, PROBLEMS } from './problemList'
 import { FILES } from './sourceFiles'
 import type { StoryCheckTools } from './storyChecks'
@@ -191,7 +191,7 @@ export async function problemChecks({ check, js, shot, reload, widen, outDir }: 
     assert.deepEqual([l.list.length, l.list[0].times], [1, 1000])
     // A problem that is different every time can't push everything else out.
     for (let n = 0; n < 1000; n++) add(l, Problem.Page, page(1, n), 2, day(10, 11))
-    assert.equal(l.list.length, NEW_PER_RUN)
+    assert.equal(l.list.length, NEW_PER_DAY)
     assert.equal(l.list[0].problem, Problem.Crash)
     // Over many runs: never more than 200.
     for (let run = 0; run < 10; run++) {
@@ -209,6 +209,50 @@ export async function problemChecks({ check, js, shot, reload, widen, outDir }: 
     l.list.push(entry(Problem.Crash, NONE, day(20, 1)))
     l.tidy(day(12, 1))
     assert.equal(l.list.length, 0)
+    away(dir)
+  })
+
+  // An app that stays open for months: every day counts anew, and a crash always gets in.
+  await test('it never stops listening', () => {
+    const dir = folder()
+    const l = new Log(dir)
+    const days = Array.from({ length: 120 }, (_, n): When => {
+      const d = new Date(2026, 0, 2 + n)
+      return [d.getFullYear(), d.getMonth() + 1, d.getDate(), 9, 0]
+    })
+    for (const when of days) {
+      add(l, Problem.Page, NONE, 1, when)
+      add(l, Problem.Page, NONE, 2, when)
+      assert.equal(l.list.filter((e) => e.when === when).length, 2, String(when))
+    }
+    const last = days.at(-1)!
+    for (let n = 0; n < 500; n++) add(l, Problem.Page, NONE, 10 + n, last)
+    assert.equal(l.added, NEW_PER_DAY)
+    for (const p of [Problem.Crash, Problem.ClosedUnexpectedly]) {
+      add(l, p, NONE, 5, last)
+      assert.equal(l.list.at(-1)?.problem, p)
+    }
+    away(dir)
+  })
+
+  // Another program holds open.txt just as Tasogare closes: that is no crash.
+  await test('a held sign is no crash', async () => {
+    const dir = folder()
+    const sign = join(dir, 'open.txt')
+    assert.ok(!new Log(dir).opened())
+    let free = await hold(sign, 'ReadWrite')
+    new Log(dir).closed()
+    assert.ok(existsSync(sign), 'it was really held')
+    await free()
+    assert.ok(!new Log(dir).opened())
+    assert.ok(new Log(dir).opened(), 'and the next one is noticed again')
+    // Not even that: closing doesn't wait for long.
+    free = await hold(sign, 'Read')
+    const t = Date.now()
+    new Log(dir).closed()
+    const took = Date.now() - t
+    await free()
+    assert.ok(took > 500 && took < 3000, String(took))
     away(dir)
   })
 

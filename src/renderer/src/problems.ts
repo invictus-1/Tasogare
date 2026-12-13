@@ -3,12 +3,16 @@
 // a story's words, a file's name or a prompt.
 
 /** Plenty to see what's wrong; an error on every frame mustn't keep the app busy. */
-let left = 40
+const PARTS = 40
 /** That the whole window broke is counted apart from those, or many small ones would hide it. */
-let leftWhole = 10
+const WHOLES = 10
+/** Every day counts anew, or a window left open for weeks would stop telling. */
+let sent = { day: '', parts: 0, wholes: 0 }
 
 function send(everything: boolean, [line, column]: [number, number]): void {
-  if ((everything ? leftWhole-- : left--) <= 0) return
+  const day = new Date().toDateString()
+  if (sent.day !== day) sent = { day, parts: 0, wholes: 0 }
+  if (everything ? sent.wholes++ >= WHOLES : sent.parts++ >= PARTS) return
   const n = (x: number): number => (Number.isInteger(x) && x >= 0 && x < 1e9 ? x : 0)
   void window.twilight.pageProblem(everything, n(line), n(column)).catch(() => undefined)
 }

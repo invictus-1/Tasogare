@@ -33,8 +33,8 @@ export { Problem } from './problemList'
 
 export const KEEP = 200
 export const DAYS = 30
-/** New entries one run may add, so that a problem that keeps changing can't push out all the others. */
-export const NEW_PER_RUN = 60
+/** New entries one run may add in a day, so that a problem that keeps changing can't push out all the others. Crashes always get in. */
+export const NEW_PER_DAY = 60
 /** Far more than 200 entries need. A bigger file isn't ours. */
 export const MAX_FILE = 256 << 10
 const OFF = 'Recording is off.'
@@ -286,7 +286,9 @@ const linesOf = (text: string): string[] => text.split('\n').map((l) => (l.endsW
 export class Log {
   on = true
   list: Entry[] = []
+  /** New entries of this run on `day`. */
   added = 0
+  day = 0
   /** The list holds something the file doesn't yet. */
   unsaved = false
   /** There is a file that couldn't be read, so `on` is a guess. */
@@ -441,7 +443,11 @@ export class Log {
       if (Number.isInteger(Math.log2(e.run))) this.save()
       return true
     }
-    if (this.added >= NEW_PER_RUN) return true
+    if (this.day !== dayOf(when)) {
+      this.day = dayOf(when)
+      this.added = 0
+    }
+    if (this.added >= NEW_PER_DAY && problem !== Problem.Crash && problem !== Problem.ClosedUnexpectedly) return true
     this.added++
     this.list.push({ when, version: VERSION, problem, detail, spot, times: 1, run: 1 })
     this.tidy(when)
@@ -466,7 +472,12 @@ export class Log {
   closed(): void {
     if (!this.ours()) return
     if (this.on && this.unsaved) this.save()
-    gone(this.marker)
+    // Another program may have it open so that it can't go. Then it says so instead, if it's ours. Where
+    // neither works, it's tried for a second: backup tools and antivirus let go soon.
+    for (let tries = 0; tries < 10 && !gone(this.marker); tries++) {
+      if (plain(this.marker, 31) && /^[0-9]{1,15}$/.test(textOf(this.marker)?.trim() ?? '') && works(() => write(this.marker, 'r+', 'closed'))) break
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
   }
 }
 
@@ -639,16 +650,18 @@ function inWindow(line: number, column: number): boolean {
   return column > 0 && column <= (windowLines.get(line) ?? 0)
 }
 
-/** Plenty to see what's wrong; a page that fails on every frame mustn't fill the list, nor keep out that the whole of it failed. */
+/** A day's. Plenty to see what's wrong; a page that fails on every frame mustn't fill the list, nor keep out that the whole of it failed. */
 const PARTS = 40
 const WHOLES = 10
-const fromPage = { parts: 0, wholes: 0 }
+const fromPage = { day: 0, parts: 0, wholes: 0 }
 /**
  * An error in the window, as it hands it over: the whole of it or a part, and a line and column in its
  * own code. Numbers that are no place in that code are left out, so they can't stand for anything else.
  */
 export function notePage(everything: unknown, line: unknown, column: unknown): boolean {
   if (typeof everything !== 'boolean' || !sound(KIND.page, line, column)) return false
+  const today = dayOf(now())
+  if (fromPage.day !== today) Object.assign(fromPage, { day: today, parts: 0, wholes: 0 })
   if (everything ? fromPage.wholes >= WHOLES : fromPage.parts >= PARTS) return false
   const known = inWindow(line as number, column as number)
   const taken = note(__HERE__, everything ? Problem.Screen : Problem.Page, known ? page(line as number, column as number) : page(0, 0))
