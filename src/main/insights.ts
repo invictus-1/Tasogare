@@ -29,6 +29,7 @@ import createWorker from './insights.worker?nodeWorker'
 import * as db from './db'
 import * as docs from './docs'
 import * as judge from './judge'
+import { because, note, Problem } from './problems'
 
 /** How many large additions are listed, and how many removed ones can still be put back. */
 const ADDITIONS_KEPT = 300
@@ -68,6 +69,8 @@ function analyze(file: string, characters: TrackedCharacter[]): Promise<DocAnaly
       else p?.reject(new Error(m.error ?? 'Analysis failed'))
     })
     worker.on('error', (err) => {
+      // Whoever waits for it is told, and the scan notes it.
+      if (!pending.size) note(__HERE__, Problem.Insights, because(err))
       for (const p of pending.values()) p.reject(err)
       pending.clear()
       worker = null
@@ -133,7 +136,10 @@ export function scan(): Promise<void> {
     return queued
   }
   scanning = runScan()
-    .catch((err) => console.error('insights scan failed', err))
+    .catch((err) => {
+      note(__HERE__, Problem.Insights, because(err))
+      console.error('insights scan failed', err)
+    })
     .finally(() => {
       scanning = null
       emitInsights({ kind: 'updated' })

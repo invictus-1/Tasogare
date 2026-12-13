@@ -10,6 +10,8 @@ import type { NodeRow } from '../db'
 import { readLogprobs, SAMPLER_FIELDS, TOP_ALTERNATIVES, type Samplers, type TokenProb } from '@shared/confidence'
 import { savePictureFrom } from '../generated'
 import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS, mergeExtraParams, textBlocks, wantsChoiceTool, type ClientOutcome, type GenerateRequest, type GenerateResult, type Provider } from './types'
+import { noteModel } from './failures'
+import { webError } from '../problems'
 
 /** A stored image or PDF block (Claude's format). */
 type Block = { type: string; title?: string; text?: string; source?: { media_type?: string; data?: string } }
@@ -330,7 +332,7 @@ export const openaiProvider: Provider = {
         })
         if (!res.ok || !res.body) {
           const detail = await res.text().catch(() => '')
-          throw new Error(`${req.config.name} returned ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`)
+          throw webError(res.status, `${req.config.name} returned ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`)
         }
         const reader = res.body.getReader()
         const decoder = new TextDecoder()
@@ -441,7 +443,10 @@ export const openaiProvider: Provider = {
     } catch (err) {
       // Failed after tools had run: what they did (and the pictures they made) stays with the reply.
       if (!req.signal.aborted && !rounds.length) throw err
-      if (!req.signal.aborted) error = err instanceof Error ? err.message : String(err)
+      if (!req.signal.aborted) {
+        noteModel(__HERE__, err)
+        error = err instanceof Error ? err.message : String(err)
+      }
     }
     // Saved with the reply and shown under it; the prompt kept with each is what you asked.
     const asked = [...req.history].reverse().find((n) => n.role === 'user')?.text ?? ''

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { ownThousands, places } from './electron.vite.places'
 
 /**
  * Bundlers write module ids into the output (the worker import's source comment, for one), and an
@@ -62,7 +63,7 @@ export default defineConfig({
   main: {
     define: { __TASOGARE_LOCAL__: JSON.stringify(local) },
     resolve: { alias: { '@shared': resolve('src/shared') } },
-    plugins: [clearFirst(), scrubLocalPaths()],
+    plugins: [clearFirst(), places(), scrubLocalPaths()],
     build: { minify: true }
   },
   preload: {
@@ -78,6 +79,6 @@ export default defineConfig({
         '@shared': resolve('src/shared')
       }
     },
-    plugins: [clearFirst(), react(), scrubLocalPaths()]
+    plugins: [clearFirst(), react(), scrubLocalPaths(), ownThousands()]
   }
 })

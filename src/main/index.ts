@@ -73,6 +73,8 @@ import * as mcp from './mcp'
 import { imageConfig, setImageConfig } from './images'
 import type { ImageConfig, McpServerInput, ToolApprovalResponse } from '@shared/mcp'
 import type { CodeFile, CodeMode, CodeResponse } from '@shared/code'
+import * as problems from './problems'
+import { APP } from './problemList'
 import { backgroundVersion, chooseBackground, clearBackgroundFile, registerBackgroundScheme, serveBackground } from './background'
 import { themeInfo, type Theme } from '@shared/themes'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
@@ -125,6 +127,18 @@ else
     win.show()
     win.focus()
   })
+
+// What goes wrong is written down, without anything private (problems.ts): from here on, and by the
+// one Tasogare that is open. It has a folder of its own, which the uninstaller removes; it isn't kept
+// with the data, as that can be moved, backed up, and shared by both editions. The development build keeps none.
+if (alone && (testDir || !devUrl))
+  problems.start(testDir ? join(testDir, 'Problems') : join(process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local'), APP, 'Problems'))
+app.on('render-process-gone', (_e, _contents, gone) => {
+  if (gone.reason !== 'clean-exit') problems.note(__HERE__, problems.Problem.WindowEnded, problems.system(gone.exitCode))
+})
+app.on('child-process-gone', (_e, gone) => {
+  if (gone.reason !== 'clean-exit' && gone.reason !== 'killed') problems.note(__HERE__, problems.Problem.HelperEnded, problems.system(gone.exitCode))
+})
 
 /** Starts again (after a restore or a move is staged). Leaving this way skips will-quit, so what Tasogare started is ended here. */
 function restart(): void {
@@ -219,6 +233,8 @@ function createWindow(): BrowserWindow {
   if (place.maximized) win.maximize()
   if (!testDir) trackWindow(win, (state) => db.kvSet('windowState', state))
   mark('windowShown')
+  // Windows signs out or shuts down: it doesn't wait for the usual goodbyes.
+  win.on('session-end', problems.finish)
   attachContextMenu(win)
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isWebUrl(url)) void shell.openExternal(url)
@@ -737,6 +753,12 @@ function registerIpc(): void {
       openSettings = false
       return open
     },
+    getProblems: () => problems.view(),
+    clearProblems: () => problems.clear(),
+    setProblems: (_e, on: boolean) => problems.setOn(on),
+    pageProblem: (_e, everything: unknown, line: unknown, column: unknown) => void problems.notePage(everything, line, column),
+    reloadWindow: (e) => e.sender.reload(),
+    takeClosedUnexpectedly: () => problems.takeCrashed(),
     setWelcomed: () => db.kvSet('welcomed', true),
     getUpdateState: (e) => updates.subscribe(e.sender),
     checkForUpdates: () => updates.check(),
@@ -747,7 +769,14 @@ function registerIpc(): void {
     }
   }
   for (const [name, handler] of Object.entries(handlers)) {
-    const run = handler as (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    const run = async (event: Electron.IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown> => {
+      try {
+        return await (handler as (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown)(event, ...args)
+      } catch (err) {
+        problems.noteMistake(err)
+        throw err
+      }
+    }
     if (!e2eDir) {
       ipcMain.handle(`twilight:${name}`, run)
       continue
@@ -820,6 +849,7 @@ app.whenReady().then(() => {
 }).catch((err: unknown) => {
   // A start that fails (a database that won't open, say) says why, instead of leaving a
   // process running with no window.
+  problems.note(problems.placeOf(err) || __HERE__, problems.Problem.StartFailed, problems.because(err))
   dialog.showErrorBox("Tasogare couldn't start", err instanceof Error ? err.message : String(err))
   app.exit(1)
 })

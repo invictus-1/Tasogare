@@ -7,6 +7,8 @@ import { CHOICES_TOOL } from '@shared/choices'
 import { FILE_REMOVED_NOTE, isContextText } from '@shared/attachments'
 import { domainOf } from '@shared/webTools'
 import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS, mergeExtraParams, textBlocks, wantsChoiceTool, type ClientOutcome, type ClientToolDef, type GenerateRequest, type GenerateResult, type Provider } from './types'
+import { noteModel } from './failures'
+import { NotSent } from '../problems'
 
 // Prompt caching is a prefix match, so every request is built to be the previous request plus
 // the new turns: frozen system prompt first (with its own breakpoint), then the history with
@@ -422,7 +424,7 @@ const MAX_CONTINUATIONS = 4
 const sendable = (content: Block[]): Message[] => replyTurns(echoFallback(content.filter((b) => REPLAYED.has(b.type)), true))
 
 async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> {
-  if (!req.apiKey) throw new Error('Add an Anthropic API key in Settings → Model providers.')
+  if (!req.apiKey) throw new NotSent('Add an Anthropic API key in Settings → Model providers.')
   const client = anthropicClient(req.config, req.apiKey)
   const model = req.settings.modelId
   const started = Date.now()
@@ -508,6 +510,7 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
       // under it), with what they cost; such a reply replays as text. The rounds before this one
       // are in `content` with their words; only what came since is added.
       if (!req.signal.aborted && !content.length) throw err
+      if (!req.signal.aborted) noteModel(__HERE__, err)
       if (live) {
         usage.input += live.input_tokens
         usage.cacheRead += live.cache_read_input_tokens ?? 0

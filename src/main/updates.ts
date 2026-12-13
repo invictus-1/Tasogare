@@ -15,6 +15,7 @@ import * as db from './db'
 import { LOCAL } from './edition'
 import { PAST_RELEASES } from './pastReleases'
 import { signedBy, SUITE_KEY } from './signature'
+import { because, note, Problem, webError } from './problems'
 
 export const RELEASES_REPO = 'invictus-1/Tasogare'
 const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`
@@ -131,11 +132,13 @@ async function github(path: string): Promise<Response> {
     headers: { accept: 'application/vnd.github+json', 'user-agent': `Tasogare/${app.getVersion()}` },
     signal: AbortSignal.timeout(15000)
   })
-  if (!res.ok) throw new Error(res.status === 403 ? 'GitHub is rate limiting checks right now; try again in an hour.' : `GitHub answered ${res.status}.`)
+  if (!res.ok) throw webError(res.status, res.status === 403 ? 'GitHub is rate limiting checks right now; try again in an hour.' : `GitHub answered ${res.status}.`)
   return res
 }
 
-export async function check(): Promise<UpdateState> {
+/** Whether a check by itself has failed in this run: on a day without internet it tries every hour, and once says it. */
+let quietlyFailed = false
+export async function check(byItself = false): Promise<UpdateState> {
   if (checking || own()) return state()
   checking = true
   error = null
@@ -162,6 +165,8 @@ export async function check(): Promise<UpdateState> {
     db.kvSet('updates.lastChecked', Date.now())
   } catch (err) {
     error = err instanceof Error ? (err.name === 'TimeoutError' ? 'GitHub did not answer in time.' : err.message) : String(err)
+    if (!byItself || !quietlyFailed) note(__HERE__, Problem.UpdateCheck, because(err))
+    quietlyFailed ||= byItself
   } finally {
     checking = false
     broadcast()
@@ -173,11 +178,14 @@ export async function check(): Promise<UpdateState> {
 export function startDailyCheck(): void {
   const due = (): void => {
     const s = state()
-    if (s.autoCheck && !s.checking && Date.now() - (s.lastChecked ?? 0) > DAY) void check()
+    if (s.autoCheck && !s.checking && Date.now() - (s.lastChecked ?? 0) > DAY) void check(true)
   }
   setTimeout(due, 15000)
   setInterval(due, 60 * 60 * 1000).unref()
 }
+
+/** How far an update has got, for the problem log. */
+let stage: number = Problem.UpdateDownload
 
 interface Expected {
   algorithm: 'sha256' | 'sha512'
@@ -202,8 +210,10 @@ async function expectedFor(release: ReleaseInfo): Promise<Expected> {
   if (!yml || !sig) ({ yml, sig } = await readFile(kept, 'utf8').then((t) => JSON.parse(t) as { yml: string; sig: string }, () => ({ yml, sig })))
   if (!yml || (!sig && release.signatureUrl)) throw new Error("The release's checksum couldn't be read, so nothing was installed. Try again in a moment.")
   const hash = /^sha512:\s*(\S+)\s*$/m.exec(yml)?.[1]
+  stage = Problem.UpdateUnsafe
   if (!sig || !hash || !signedBy(signingKey, Buffer.from(yml), sig) || /^version:\s*(\S+)\s*$/m.exec(yml)?.[1] !== release.version)
     throw new Error("This release doesn't carry Tasogare's signature, so it wasn't installed.")
+  stage = Problem.UpdateSave
   await mkdir(updatesFolder(), { recursive: true })
   await writeFile(kept, JSON.stringify({ yml, sig }))
   return { algorithm: 'sha512', encoding: 'base64', hash }
@@ -223,10 +233,11 @@ async function download(release: ReleaseInfo): Promise<string> {
     if ((await hashOf(target, expected)) === expected.hash) return target
     await rm(target, { force: true })
   }
+  stage = Problem.UpdateDownload
   if (!release.installer) throw new Error(`Release ${release.version} has no installer attached.`)
   await mkdir(updatesFolder(), { recursive: true })
   const res = await fetch(release.installer.url)
-  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}).`)
+  if (!res.ok || !res.body) throw webError(res.status, `Download failed (${res.status}).`)
   const total = Number(res.headers.get('content-length')) || release.installer.size
   downloading = { version: release.version, received: 0, total }
   broadcast()
@@ -243,7 +254,9 @@ async function download(release: ReleaseInfo): Promise<string> {
       broadcast()
     }
   }
+  stage = Problem.UpdateDamaged
   if (hash.digest(expected.encoding) !== expected.hash) throw new Error('The download does not match the release checksum, so it was discarded. Try again.')
+  stage = Problem.UpdateSave
   // Written whole, then renamed, so a half-finished download never looks like an installer.
   downloading = null
   await writeFile(`${target}.part`, Buffer.concat(chunks))
@@ -272,8 +285,10 @@ export async function install(version: string): Promise<UpdateState> {
   if (downloading || installing) throw new Error('A download is already running.')
   installing = true
   error = null
+  stage = Problem.UpdateDownload
   try {
     const file = await download(release)
+    stage = Problem.UpdateSave
     // A copy of everything from before the switch, in case the other version needs it.
     await mkdir(backupsFolder(), { recursive: true })
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
@@ -287,12 +302,13 @@ export async function install(version: string): Promise<UpdateState> {
     // An installed copy updates quietly and starts again by itself; a portable copy gets the
     // installer's usual pages.
     const installed = ['Uninstall Tasogare.exe', 'Uninstall Twilight.exe'].some((f) => existsSync(join(dirname(app.getPath('exe')), f)))
+    stage = Problem.UpdateStart
     await new Promise<void>((started, failed) => {
       const child = spawn(file, installed ? ['/S', '--updated', '--force-run'] : [], { detached: true, stdio: 'ignore' })
       child.once('spawn', () => started())
       // An installer that won't run (blocked, or damaged on disk) is removed, so the next try downloads it afresh.
       child.once('error', (err) => {
-        void rm(file, { force: true }).finally(() => failed(new Error(`The installer couldn't start: ${err.message}`)))
+        void rm(file, { force: true }).finally(() => failed(new Error(`The installer couldn't start: ${err.message}`, { cause: err })))
       })
       child.unref()
     })
@@ -300,6 +316,7 @@ export async function install(version: string): Promise<UpdateState> {
     return state()
   } catch (err) {
     error = err instanceof Error ? err.message : String(err)
+    note(__HERE__, stage, because(err))
     throw err
   } finally {
     installing = false

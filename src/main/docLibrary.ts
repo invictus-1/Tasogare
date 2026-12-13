@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import type { LibraryHit, LibrarySettings, LibraryStatus } from '@shared/docLibrary'
 import { kvGet, kvSet } from './db'
 import { getApiKey, getProvider } from './providers'
+import { because, note, Problem, webError } from './problems'
 
 // The document library's index: every .md and .txt file in the folders you add, cut into
 // passages of a few paragraphs, in a full-text index of its own (library.db, rebuilt from your
@@ -200,6 +201,7 @@ export function reindex(): Promise<void> {
       setMeta('lastIndexed', String(Date.now()))
     } catch (err) {
       status.error = (err as Error).message
+      note(__HERE__, Problem.DocumentLibrary, because(err))
     } finally {
       status = { ...status, indexing: false, progress: null }
       running = null
@@ -276,7 +278,7 @@ async function embed(texts: string[]): Promise<Float32Array[]> {
     headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
     body: JSON.stringify({ model: embedModelId, input: texts })
   })
-  if (!res.ok) throw new Error(`Embeddings from ${provider.name}: ${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  if (!res.ok) throw webError(res.status, `Embeddings from ${provider.name}: ${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`)
   const json = (await res.json()) as { data?: { embedding: number[]; index?: number }[] }
   const rows = [...(json.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
   if (rows.length !== texts.length) throw new Error(`Embeddings from ${provider.name} came back incomplete.`)

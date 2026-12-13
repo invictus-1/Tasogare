@@ -3,6 +3,7 @@ import type { CodeEntry, CodeEvent, CodeFile, CodePending, CodeResponse } from '
 import { needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { plansAllowed } from '../edition'
+import { because, note, NotSent, Problem } from '../problems'
 import { getApiKey, getProvider, modelInfo } from '../providers'
 import { contextOf } from '../localModels'
 import type { Stored } from './agent'
@@ -171,20 +172,20 @@ const NAMES: Record<StoryRunner, string> = { claude: 'Claude Code', opencode: 'O
 /** What OpenCode is run with. For a Claude plan, how Claude Code is signed in is settled first, as OpenCode doesn't say. */
 async function openSource(st: EngineState, account: string, folder: string | null): Promise<{ source: OpenSource; effort: string }> {
   const choice = openChoice(st.open)
-  if (!choice) throw new Error('Choose a model for OpenCode first.')
+  if (!choice) throw new NotSent('Choose a model for OpenCode first.')
   const { provider, model, effort } = choice
   if (provider === CLAUDE_AGENT) {
     const { plan, problem } = await planNow(account, folder)
-    if (problem) throw new Error(signInAdvice(problem, account))
+    if (problem) throw new NotSent(signInAdvice(problem, account))
     const { models } = await storyStatus(false, account)
     return { source: { kind: 'claude', model, models, accountFolder: folder, plan }, effort: models.find((m) => m.value === model)?.efforts.includes(effort) ? effort : '' }
   }
   const signedIn = signInOf(provider)
   if (signedIn) {
     const { service, name, models } = signedIn
-    if (!models) throw new Error(`You're signed out of ${name}, so nothing was sent. Sign in again from the OpenCode button.`)
+    if (!models) throw new NotSent(`You're signed out of ${name}, so nothing was sent. Sign in again from the OpenCode button.`)
     const known = models.find((m) => m.value === model)
-    if (!known) throw new Error(`${name} no longer lists ${model}, so nothing was sent. Choose another model at the top.`)
+    if (!known) throw new NotSent(`${name} no longer lists ${model}, so nothing was sent. Choose another model at the top.`)
     return { source: { kind: 'signin', service, name, model }, effort: known.efforts.includes(effort) ? effort : '' }
   }
   const config = getProvider(provider)
@@ -315,16 +316,21 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     if (error) s.error = signInAdvice(error, account)
   }
 
+  // Being signed out, having no model chosen, or stopped, isn't something that went wrong.
+  const failed = (err: unknown): never => {
+    if (!signal.aborted && !(err instanceof NotSent)) note(__HERE__, runner === 'opencode' ? Problem.OpenCode : Problem.ClaudeCode, because(err))
+    throw err
+  }
   try {
     await attempt()
   } catch (err) {
-    if (!(err instanceof LostConversation) || signal.aborted || !st.engine) throw err
+    if (!(err instanceof LostConversation) || signal.aborted || !st.engine) return failed(err)
     // Claude Code clears conversations it hasn't used for a while, and a restored backup doesn't
     // bring an engine's copies along. The work itself is in the folder's files.
     st.engine = null
     st.fork = false
     aside = `${NAMES[runner]} no longer had its copy of this conversation, so it was given the recent part again.`
-    await attempt()
+    await attempt().catch(failed)
   } finally {
     s.entries.splice(0, s.entries.length, ...s.entries.filter((e) => !(e.kind === 'assistant' && !e.text)))
   }

@@ -160,6 +160,7 @@ export const COMMANDS: Command[] = [
   { id: 'go-prices', title: 'Prices', group: 'Go to', hint: 'cost price list settings', run: () => settings('prices') },
   { id: 'go-usage', title: 'Usage', group: 'Go to', hint: 'tokens spend cost stats settings', run: () => settings('usage') },
   { id: 'go-updates', title: 'Updates', group: 'Go to', hint: 'version settings', run: () => settings('updates') },
+  { id: 'go-problems', title: 'Problems', group: 'Go to', hint: 'errors crash log report went wrong settings', run: () => settings('problems') },
   { id: 'go-roadmap', title: 'Roadmap', group: 'Go to', run: () => settings('roadmap') },
   { id: 'go-tools', title: 'Tools and MCP servers', group: 'Go to', hint: 'mcp server tools pictures image generation settings', run: () => settings('tools') },
   { id: 'go-extras', title: 'Extras', group: 'Go to', hint: 'fun particles scrolling settings', run: () => settings('extras') },

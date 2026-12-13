@@ -15,6 +15,7 @@ import { useWriting } from '../writingStore'
 import { savedTheme, setTheme, type Theme } from '../theme'
 import { readHidden, writeHidden } from './ChatSettingsPanel'
 import { readChatsOpenLast, writeChatsOpenLast } from '../commands'
+import { ProblemsSection } from './ProblemsSection'
 import { RoadmapSection } from './RoadmapSection'
 import { UpdatesSection } from './UpdatesSection'
 import { ToolsSection } from './ToolsSection'
@@ -28,7 +29,7 @@ import { WrappedSection } from './WrappedSettings'
 // The Settings page: a section list on the left, one section on the right. Each section opens
 // with a line saying what it's for.
 
-type Section = 'providers' | 'local' | 'tools' | 'voice' | 'prices' | 'usage' | 'general' | 'appearance' | 'library' | 'rubrics' | 'writing' | 'wrapped' | 'data' | 'shortcuts' | 'extras' | 'updates' | 'roadmap' | 'about'
+type Section = 'providers' | 'local' | 'tools' | 'voice' | 'prices' | 'usage' | 'general' | 'appearance' | 'library' | 'rubrics' | 'writing' | 'wrapped' | 'data' | 'shortcuts' | 'extras' | 'updates' | 'problems' | 'roadmap' | 'about'
 
 // Grouped by what people come looking for: how the app behaves and looks, what you write with,
 // the models, and Tasogare itself. Each page holds one kind of thing, named the way you'd ask for it.
@@ -49,6 +50,7 @@ const SECTIONS: { id: Section; group: string; label: string; description: string
   { id: 'prices', group: 'Models', label: 'Prices', description: 'What replies cost: your own prices per model, and the built-in ones. A cost the provider reports itself comes first.' },
   { id: 'usage', group: 'Models', label: 'Usage', description: 'Tokens and spend over time, by model and by chat, counted from every reply and Judge run.' },
   { id: 'updates', group: 'About', label: 'Updates', description: 'Your version, new releases, and rolling back to an earlier one. The daily check is the only request Tasogare makes on its own.' },
+  { id: 'problems', group: 'About', label: 'Problems', description: "When something goes wrong, Tasogare writes down what, where and when, so it's easier to fix. It never writes down what you or a model wrote, names of stories, files or folders, or keys. The list stays on this PC, and entries older than 30 days are removed." },
   { id: 'roadmap', group: 'About', label: 'Roadmap', description: 'What has shipped, what comes next, and the ideas further out.' },
   { id: 'about', group: 'About', label: 'About', description: 'Version, and the welcome again.' }
 ]
@@ -974,6 +976,7 @@ export function SettingsView() {
           {section === 'shortcuts' && <ShortcutsSection />}
           {section === 'extras' && <ExtrasSection />}
           {section === 'updates' && <UpdatesSection />}
+          {section === 'problems' && <ProblemsSection />}
           {section === 'roadmap' && <RoadmapSection />}
           {section === 'about' && <AboutSection />}
         </div>

@@ -1,6 +1,7 @@
 import type { ChatSettings, ModelInfo, ModelOptions, ProviderConfig, Usage } from '@shared/types'
 import type { NodeRow } from '../db'
 import type { TokenProb } from '@shared/confidence'
+import { NotSent } from '../problems'
 
 export interface GenerateRequest {
   config: ProviderConfig
@@ -81,7 +82,7 @@ export function mergeExtraParams(body: Record<string, unknown>, extra: string): 
   try {
     parsed = JSON.parse(extra)
   } catch {
-    throw new Error("The extra request parameters aren't valid JSON. Fix them in Model settings.")
+    throw new NotSent("The extra request parameters aren't valid JSON. Fix them in Model settings.")
   }
   if (!isPlainObject(parsed)) throw new Error('The extra request parameters must be a JSON object, like {"top_k": 40}.')
   const merge = (target: Record<string, unknown>, source: Record<string, unknown>): void => {

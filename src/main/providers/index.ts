@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import type { ModelInfo, ModelOptions, ProviderConfig, ProviderStatus } from '@shared/types'
 import { kvDelete, kvGet, kvSet } from '../db'
 import { copySecret, deleteSecret, getSecret, hasSecret, setSecret } from '../secrets'
-import { anthropicProvider, describeAnthropicError } from './anthropic'
+import { anthropicProvider, describeAnthropicError, staleThinking } from './anthropic'
+import { noteModel } from './failures'
 import { openaiProvider } from './openai'
 import type { Provider } from './types'
 
@@ -31,7 +32,19 @@ let modelCache: ModelInfo[] | null = null
 const statuses = new Map<string, ProviderStatus>()
 
 export function implFor(config: ProviderConfig): Provider {
-  return config.kind === 'anthropic' ? anthropicProvider : openaiProvider
+  const own = config.kind === 'anthropic' ? anthropicProvider : openaiProvider
+  return {
+    ...own,
+    generate: async (req) => {
+      try {
+        return await own.generate(req)
+      } catch (err) {
+        // One refused for its old thinking is sent again without it (chat.ts), so nothing went wrong.
+        if (!req.signal.aborted && !staleThinking(err)) noteModel(__HERE__, err)
+        throw err
+      }
+    }
+  }
 }
 
 type Stored = Omit<ProviderConfig, 'hasKey' | 'keys' | 'status'>

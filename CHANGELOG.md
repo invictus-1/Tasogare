@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.1.9
+
+- **A list of what went wrong, in Settings → Problems:** each entry says what failed, where, when and what may help, so a problem is easier to fix. You can copy it as a report.
+- **Nothing private is in it:** only fixed sentences and numbers, never what you or a model wrote, names of stories, files or folders, or keys. It stays on this PC, entries older than 30 days are removed, and you can empty it or switch it off.
+- If Tasogare didn't close properly last time, it says so once and shows what's known.
+- If the whole window breaks, a page with a Reload button takes its place instead of an empty window.
+
 ## 2.1.8
 
 - **A tidier bar under the message box in Code and Story mode:** its buttons share one line, one height and one shape. In a small window they take two rows that both start at the left, with Send in the corner, where the second row used to step off to the right.

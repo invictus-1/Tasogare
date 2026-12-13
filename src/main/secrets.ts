@@ -1,5 +1,6 @@
 import { safeStorage } from 'electron'
 import { kvDelete, kvGet, kvSet } from './db'
+import { note, Problem } from './problems'
 
 // API keys are encrypted with the OS keychain (DPAPI on Windows) and never sent to the renderer.
 
@@ -13,7 +14,13 @@ export function setSecret(name: string, value: string): void {
 export function getSecret(name: string): string | undefined {
   const stored = kvGet<{ enc: boolean; data: string }>(`secret:${name}`)
   if (!stored) return undefined
-  return stored.enc ? safeStorage.decryptString(Buffer.from(stored.data, 'base64')) : stored.data
+  if (!stored.enc) return stored.data
+  try {
+    return safeStorage.decryptString(Buffer.from(stored.data, 'base64'))
+  } catch (err) {
+    note(__HERE__, Problem.KeyRead)
+    throw err
+  }
 }
 
 export function hasSecret(name: string): boolean {

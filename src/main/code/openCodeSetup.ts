@@ -10,6 +10,7 @@ import { kvGet, kvSet } from '../db'
 import { fetchTo, findFile, getJson, ownProgram, unpack } from '../localModels'
 import { launch, openCodeEnv, runOpenCode, type OpenTurn } from './openCode'
 import { cancelSignIn, checkSignIns, onSignIn, signIn, signInState, signOut } from './openCodeSignIns'
+import { because, note, Problem } from '../problems'
 
 // Getting OpenCode and keeping it up to date. Nothing is fetched until you ask. It comes from its
 // official GitHub releases, and only a file that matches the checksum GitHub published with it is
@@ -182,6 +183,7 @@ export async function installOpenCode(): Promise<void> {
     if (old && old.exe !== before?.exe) await discard(join(old.exe, '..'))
   } catch (err) {
     problem = err instanceof Error ? err.message : String(err)
+    note(__HERE__, Problem.OpenCodeGet, because(err))
   } finally {
     if (timer) clearTimeout(timer)
     busy = null

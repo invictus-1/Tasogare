@@ -21,6 +21,7 @@ import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemProm
 import { beginStory, forgetStory, restartStory, runStory, setStory, storyView, trustStory, type StoryState } from './story'
 import { bringBack, forgetTakes, joinFork, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
+import { noteModel } from '../providers/failures'
 
 // The Code tab's agent. A session is a folder (and any you add), a model and a transcript. The agent works in
 // steps: it answers, may call tools, gets their results, and goes on until it has nothing left
@@ -804,7 +805,10 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
     }
     s.entries.push({ kind: 'note', text: `Paused after ${MAX_STEPS} steps. Say "go on" to continue.` })
   } catch (err) {
-    if (!signal.aborted) s.error = describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err))
+    if (!signal.aborted) {
+      noteModel(__HERE__, err)
+      s.error = describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err))
+    }
   } finally {
     // A stop between a call and its result would leave the transcript unanswerable; close it.
     const last = s.messages.at(-1)

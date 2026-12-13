@@ -14,6 +14,7 @@ import type { ChoiceSet } from './choices'
 import type { BranchMap } from './branchMap'
 import type { ReplyConfidence, Samplers } from './confidence'
 import type { VoiceState } from './voice'
+import type { ProblemLog } from './problems'
 import type { BattleSetup, BattleSummary, BattleView } from './battle'
 import type { ModelFallback } from './fallback'
 import type { AiConfig, AiState, InsightsSummary, StoryOptions, StoryPlan, TrackedCharacter } from './insights'
@@ -728,6 +729,17 @@ export interface TwilightApi {
   usageStats(range: UsageRange): Promise<UsageStats>
   /** `local` is the owner's own copy, and `plans` whether a Claude plan or another sign-in may be used (src/main/edition.ts). */
   getAppInfo(): Promise<{ version: string; dataFolder: string; electron: string; local: boolean; plans: boolean; edition: string }>
+  // ——— The problem log (src/main/problems.ts) ———
+  getProblems(): Promise<ProblemLog>
+  /** Both say whether it worked: another program can hold the file. */
+  clearProblems(): Promise<boolean>
+  setProblems(on: boolean): Promise<boolean>
+  /** An error in the window: the whole of it or a part, and a line and column in its own code. Nothing else is taken. */
+  pageProblem(everything: boolean, line: number, column: number): Promise<void>
+  /** Loads the window again after it broke: it can't go anywhere by itself, also not to where it is. */
+  reloadWindow(): Promise<void>
+  /** Whether the last run ended without closing, told once. */
+  takeClosedUnexpectedly(): Promise<boolean>
   // ——— Document library ———
   getDocLibrary(): Promise<{ settings: LibrarySettings; status: LibraryStatus }>
   setDocLibrarySettings(patch: Partial<LibrarySettings>): Promise<LibrarySettings>

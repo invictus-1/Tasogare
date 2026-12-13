@@ -7,6 +7,7 @@ import type { BackupInfo, BackupSettings } from '@shared/backups'
 import { backupDatabase, kvGet, kvSet } from './db'
 import { toRecycleBin } from './code/workspace'
 import { documentsFolder } from './location'
+import { because, note, Problem } from './problems'
 
 // Backups of everything Tasogare keeps: the database (chats, workspaces, settings, encrypted
 // keys), your background picture, the pictures chats made, and the window's own settings (theme,
@@ -73,6 +74,15 @@ async function folderSize(dir: string): Promise<number> {
 
 /** Makes a backup now; returns it. */
 export async function createBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
+  try {
+    return await makeBackup(reason)
+  } catch (err) {
+    note(__HERE__, Problem.BackupMake, because(err))
+    throw err
+  }
+}
+
+async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   const root = backupFolder()
   const now = new Date()
   let dir = join(root, `Tasogare ${stamp(now)}`)
@@ -240,7 +250,8 @@ export function applyPendingRestore(dataDir: string): string | null {
     // What's there moves aside rather than being deleted, so a file that won't move undoes it all.
     for (const f of SWAPPED) if (existsSync(join(dataDir, f))) renameFirmly(join(dataDir, f), aside(f))
     for (const f of [DB, ...folders]) renameFirmly(spare(f), join(dataDir, f))
-  } catch {
+  } catch (err) {
+    note(__HERE__, Problem.BackupRestore, because(err))
     putBack()
     clearSpare()
     return finish()

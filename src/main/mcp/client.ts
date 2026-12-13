@@ -245,7 +245,7 @@ export class McpClient {
         body: JSON.stringify(msg)
       })
     } catch (err) {
-      throw new McpError(`Couldn't reach ${this.options.url} (${(err as Error).message})`)
+      throw new McpError(`Couldn't reach ${this.options.url} (${(err as Error).message})`, { cause: err })
     }
     const session = res.headers.get('mcp-session-id')
     if (session) this.session = session

@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { kvGet, kvSet } from './db'
+import { because, note, Problem } from './problems'
 
 // Request logs: every chat turn and writing-tool run is added to a daily file (logs/2026-10-28.tlog)
 // as a safety net: the prompt, the reply and what produced it. Files are only ever added to; API
@@ -91,7 +92,10 @@ export function appendLog(entry: Record<string, unknown>): void {
   void inTurn(async () => {
     await fs.mkdir(logsFolder(), { recursive: true })
     await fs.appendFile(join(logsFolder(), `${dayOf(now)}.tlog`), line, 'utf8')
-  }).catch((err) => console.error('Request log write failed:', err))
+  }).catch((err) => {
+    note(__HERE__, Problem.LogWrite, because(err))
+    console.error('Request log write failed:', err)
+  })
 }
 
 /**

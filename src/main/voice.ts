@@ -7,6 +7,7 @@ import { POWERSHELL, REG } from './winTools'
 import { cleanTranscript, VOICE_MODELS, type VoiceState } from '@shared/voice'
 import { kvGet, kvSet } from './db'
 import { fetchTo, findFile, getJson, ownProgram, unpack } from './localModels'
+import { because, note, Problem, system } from './problems'
 
 // Offline voice (see shared/voice.ts). Reading aloud uses the voices Windows already has, through
 // System.Speech; dictation runs whisper.cpp on this PC. The only network use is fetching
@@ -109,7 +110,7 @@ export function speak(text: string): Promise<Uint8Array> {
     return new Uint8Array(await fs.readFile(wav))
   }
   const next = speaking.then(run, run)
-  speaking = next.catch(() => undefined)
+  speaking = next.catch((err) => void note(__HERE__, Problem.ReadAloud, because(err)))
   return next
 }
 
@@ -155,6 +156,7 @@ export async function installWhisper(): Promise<void> {
     save({ whisper: { version: pick.tag, exe } })
   } catch (err) {
     error = (err as Error).message
+    note(__HERE__, Problem.DictationGet, because(err))
   } finally {
     installing = null
     announce()
@@ -177,7 +179,10 @@ export async function downloadVoiceModel(file: string): Promise<void> {
     })
     if (!settings().model) save({ model: file })
   } catch (err) {
-    if (!job.controller.signal.aborted) error = (err as Error).message
+    if (!job.controller.signal.aborted) {
+      error = (err as Error).message
+      note(__HERE__, Problem.DictationGet, because(err))
+    }
   } finally {
     downloads.delete(file)
     announce()
@@ -237,8 +242,10 @@ export async function transcribe(wav: Uint8Array): Promise<string> {
   // Run in the voice folder with short names, so letters in the data folder's path can't trip whisper.cpp.
   const args = [...(whisperOverride?.args ?? []), '-m', relative(voiceDir(), modelPath), '-f', 'dictation.wav', '-nt', '-np', '-l', language, '-t', threads]
   const out = await new Promise<string>((resolve, reject) =>
-    execFile(exe, args, { windowsHide: true, cwd: voiceDir(), timeout: 180_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...(whisperOverride?.env ?? {}) } }, (err, stdout, stderr) =>
+    execFile(exe, args, { windowsHide: true, cwd: voiceDir(), timeout: 180_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...(whisperOverride?.env ?? {}) } }, (err, stdout, stderr) => {
+      if (err) note(__HERE__, Problem.Dictation, typeof err.code === 'number' ? system(err.code) : because(err))
       err ? reject(new Error(String(stderr).trim().split(/\r?\n/).pop() || err.message)) : resolve(String(stdout))
+    }
     )
   )
   return cleanTranscript(out)

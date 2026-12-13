@@ -10,6 +10,7 @@ import { fitFor, hasOptions, helpOptions, isSidecar, parseExtra, moeOf, quantOf,
 import { kvGet, kvSet } from './db'
 import { ENGINE_KEY } from './engineKey'
 import { getProviders, saveProvider } from './providers'
+import { because, note, Problem, system, webError } from './problems'
 
 // Models on this PC (see shared/localModels.ts). Everything that reaches the network is here, in
 // the main process, and only when you ask: a search, a download, fetching llama.cpp.
@@ -94,7 +95,7 @@ export function hardware(): Promise<Hardware> {
 
 export async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await fetch(url, { headers: { accept: 'application/json', ...headers } })
-  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}.`)
+  if (!res.ok) throw webError(res.status, `${new URL(url).host} answered ${res.status}.`)
   return (await res.json()) as T
 }
 
@@ -217,8 +218,10 @@ export async function downloadModel(repo: string, variant: HubVariant): Promise<
     await showModel(name)
   } catch (err) {
     // Cancelled and started again, the entry is the new download's by now.
-    if (!controller.signal.aborted) job.error = (err as Error).message
-    else if (downloads.get(key) === job) downloads.delete(key)
+    if (!controller.signal.aborted) {
+      job.error = (err as Error).message
+      note(__HERE__, Problem.ModelDownload, because(err))
+    } else if (downloads.get(key) === job) downloads.delete(key)
   }
   announce()
 }
@@ -249,7 +252,7 @@ const BLOCK_TRIES = 4
 const ENDED_EARLY = 'The download ended early. Start it again and it picks up where it left off.'
 const MISMATCH = "The download didn't match the file's size. Start it again."
 const failedWith = (status: number): Error =>
-  new Error(status === 401 || status === 403 ? 'This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.' : `The download failed: ${status}.`)
+  webError(status, status === 401 || status === 403 ? 'This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.' : `The download failed: ${status}.`)
 
 /** Which blocks of a download are on disk, kept beside its .part so a stopped download resumes. */
 interface BlockMap {
@@ -735,6 +738,7 @@ export async function checkEngine(now = false): Promise<void> {
     kvSet(CHECK_KEY, { at: Date.now(), pick: await offered(channel, !!(await hardware()).gpu), channel } satisfies EngineCheck)
   } catch (err) {
     checkError = `Couldn't look for a newer llama.cpp: ${(err as Error).message}`
+    note(__HERE__, Problem.LlamaCheck, because(err))
   } finally {
     checking = false
     announce()
@@ -803,6 +807,7 @@ export async function installEngine(): Promise<void> {
     await moveTo({ version: pick.tag, kind: pick.kind, exe }, old, true)
   } catch (err) {
     engineError = (err as Error).message
+    note(__HERE__, Problem.LlamaGet, because(err))
     if (dir) await shell.trashItem(dir).catch(() => fs.rm(dir!, { recursive: true, force: true }).catch(() => undefined))
   } finally {
     installing = null
@@ -924,13 +929,17 @@ export async function startEngine(): Promise<void> {
       engine = null
       port = null
       engineError = `llama.cpp couldn't start: ${err.message}`
+      note(__HERE__, Problem.LlamaRun, because(err))
       announce()
     })
     child.on('exit', (code) => {
       if (engine !== child) return
       engine = null
       port = null
-      if (code) engineError = `llama.cpp stopped (code ${code}). ${lastOutput.trim().split(/\r?\n/).slice(-2).join(' ')}`.trim()
+      if (code) {
+        engineError = `llama.cpp stopped (code ${code}). ${lastOutput.trim().split(/\r?\n/).slice(-2).join(' ')}`.trim()
+        note(__HERE__, Problem.LlamaRun, system(code))
+      }
       announce()
     })
     // Up when it answers its health check (within half a minute).
@@ -939,7 +948,10 @@ export async function startEngine(): Promise<void> {
       if (!engine) throw new Error(engineError ?? 'llama.cpp stopped as it started.')
       const ok = await fetch(`${base}/health`).then((r) => r.ok).catch(() => false)
       if (ok) break
-      if (Date.now() > end) throw new Error("llama.cpp didn't start within 30 seconds.")
+      if (Date.now() > end) {
+        note(__HERE__, Problem.LlamaRun)
+        throw new Error("llama.cpp didn't start within 30 seconds.")
+      }
       await new Promise((r) => setTimeout(r, 250))
     }
     const had = getProviders().find((p) => p.id === THIS_PC)

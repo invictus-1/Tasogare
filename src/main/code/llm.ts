@@ -2,6 +2,7 @@ import type { ModelOptions, ProviderConfig } from '@shared/types'
 import { isLocalUrl } from '@shared/webTools'
 import { anthropicClient, staleThinking } from '../providers/anthropic'
 import { markOpenRouterCache, patientFetch } from '../providers/openai'
+import { NotSent, webError } from '../problems'
 
 // One step of the agent's conversation: send the transcript and the tools, stream the text, and
 // return the reply's blocks and the tool calls in it. The transcript is kept in Claude's block
@@ -69,7 +70,7 @@ export function step(req: StepRequest): Promise<StepResult> {
 }
 
 async function stepAnthropic(req: StepRequest): Promise<StepResult> {
-  if (!req.apiKey) throw new Error('Add an Anthropic API key in Settings → Model providers.')
+  if (!req.apiKey) throw new NotSent('Add an Anthropic API key in Settings → Model providers.')
   const client = anthropicClient(req.config, req.apiKey)
   const ttl = req.cacheTtl === undefined ? '5m' : req.cacheTtl
   const cache = ttl ? { cache_control: { type: 'ephemeral' as const, ...(ttl === '1h' ? { ttl } : {}) } } : {}
@@ -203,7 +204,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   })
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => '')
-    throw new Error(`${req.config.name} returned ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`)
+    throw webError(res.status, `${req.config.name} returned ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`)
   }
   let text = ''
   const calls: { id: string; name: string; raw: string }[] = []

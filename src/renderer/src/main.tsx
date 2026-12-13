@@ -11,7 +11,9 @@ import './styles/acts.css'
 import { applyTheme, savedTheme } from './theme'
 import { applyChatText, applyEmphasis, applyMotion } from './look'
 import { applyExtras } from './extras'
+import { watchPage } from './problems'
 
+watchPage()
 applyTheme(savedTheme())
 applyMotion()
 applyChatText()
@@ -19,5 +21,10 @@ applyEmphasis()
 applyExtras()
 import { createRoot } from 'react-dom/client'
 import { App } from './components/App'
+import { Broken } from './components/Broken'
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <Broken>
+    <App />
+  </Broken>
+)

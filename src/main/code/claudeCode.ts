@@ -12,6 +12,7 @@ import type { Helper } from './extrasRun'
 import type { Block, ToolDef } from './llm'
 import { TASKKILL } from '../winTools'
 import { commandEnv } from './workspace'
+import { note, NotSent, Problem } from '../problems'
 
 // Runs Story mode on the Claude Code installed on this PC, through Anthropic's Agent SDK. Claude
 // Code is used as it is and signs in by itself: Tasogare never sees or asks for a Claude sign-in.
@@ -192,15 +193,15 @@ const recentEnough = new Set<string>()
 
 async function open(options: { billing: StoryBilling; apiKey?: string; accountFolder?: string | null; controller: AbortController; more?: NodeJS.ProcessEnv } & Partial<Options>): Promise<Opened> {
   // The last word on it, whatever asked: Claude Code isn't started on a plan in the public version.
-  if (options.billing === 'plan' && !plansAllowed()) throw new Error(NO_PLANS)
+  if (options.billing === 'plan' && !plansAllowed()) throw new NotSent(NO_PLANS)
   const path = findClaudeCode()
-  if (!path) throw new Error(`Claude Code isn't installed on this PC. Get it from claude.com/claude-code${plansAllowed() ? ', then run "claude auth login" in a terminal' : ''}.`)
+  if (!path) throw new NotSent(`Claude Code isn't installed on this PC. Get it from claude.com/claude-code${plansAllowed() ? ', then run "claude auth login" in a terminal' : ''}.`)
   // An older one would ignore settings Tasogare's checks rely on (reading @file in a message as a
   // file to open, say), so it is asked every time it changes, not only on the status page.
   const which = `${path}|${statSync(path).mtimeMs}`
   if (override || !recentEnough.has(which)) {
     const version = await claudeVersion(path)
-    if (version && tooOld(version)) throw new Error(`Claude Code ${version} is too old for Tasogare to run. Run "claude update" in a terminal.`)
+    if (version && tooOld(version)) throw new NotSent(`Claude Code ${version} is too old for Tasogare to run. Run "claude update" in a terminal.`)
     if (version && !override) recentEnough.add(which)
   }
   const { billing, apiKey, accountFolder, controller, more, ...rest } = options
@@ -565,6 +566,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
         return { cost: turn.billing === 'api' ? m.total_cost_usd : 0, error: turn.signal.aborted ? null : (refused ?? failed) }
       }
     }
+    if (!turn.signal.aborted) note(__HERE__, Problem.ClaudeCode)
     return { cost: 0, error: turn.signal.aborted ? null : 'Claude Code closed before it finished.' }
   } catch (err) {
     if (turn.signal.aborted) return { cost: 0, error: null }

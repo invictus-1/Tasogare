@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { DocContent, DocContext, DocEntry } from '@shared/types'
 import { handle, kvDelete, kvGet, kvSet } from './db'
 import { documentsFolder } from './location'
+import { because, note, Problem } from './problems'
 
 // A document's writing-tool context lives in Tasogare's database, never in the user's files.
 const EMPTY_CONTEXT: DocContext = { instructions: '', references: [], wholeManuscript: false }
@@ -212,6 +213,7 @@ function queueWrite(full: string, text: string, before?: (full: string) => Promi
       },
       (err) => {
         failed.set(full, text)
+        note(__HERE__, Problem.DocumentSave, because(err))
         throw err
       }
     )

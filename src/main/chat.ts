@@ -7,6 +7,7 @@ import { signalDone } from './doneNotice'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { appendLog } from './logs'
 import { compactAnthropic, describeAnthropicError, staleThinking } from './providers/anthropic'
+import { noteModel } from './providers/failures'
 import { THIS_PC } from '@shared/localModels'
 import { compactionOf, sinceCompaction, withoutThinking } from './providers/compactionBlocks'
 import { toWorkspace, workspaceSystemPrompt } from './workspaces'
@@ -1339,7 +1340,11 @@ async function compactNow(id: string, pane: Pane, signal: AbortSignal): Promise<
     // The chat's own tools go along, so the request begins as the chat's replies did and reads
     // what they cached. With a server that won't connect, the summary is written without them.
     const { clientTools } = await toolsFor(settings).catch(() => ({ clientTools: [] as ClientToolDef[] }))
-    ;({ block, text, usage } = await withThinking(history, (sent) => compactAnthropic({ config, apiKey, system, history: sent, settings, options, clientTools, instructions: cfg.instructions, signal })))
+    // Claude's own compacting doesn't go through implFor, which notes the other way's.
+    ;({ block, text, usage } = await withThinking(history, (sent) => compactAnthropic({ config, apiKey, system, history: sent, settings, options, clientTools, instructions: cfg.instructions, signal })).catch((err) => {
+      if (!signal.aborted) noteModel(__HERE__, err)
+      throw err
+    }))
   } else {
     // The model writes it, as a reply to one more message that asks for it (never stored).
     const ask = cfg.instructions.trim() || LOCAL_SUMMARY

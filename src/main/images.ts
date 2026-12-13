@@ -3,6 +3,7 @@ import { isOpenRouter } from '@shared/webTools'
 import { kvGet, kvSet } from './db'
 import { savePicture, savePictureFrom } from './generated'
 import { getApiKey, getProvider } from './providers'
+import { because, note, NotSent, Problem, webError } from './problems'
 
 // Pictures a chat asks for. The chat's model calls the generate_image tool; the picture comes
 // from the image model chosen in Settings → Tools (OpenAI's images endpoint and servers that copy
@@ -35,10 +36,19 @@ export function setImageConfig(config: ImageConfig | null): ImageConfig | null {
 
 /** Makes one picture; returns its file name in the generated folder. */
 export async function generateImage(prompt: string, size: string | undefined, signal: AbortSignal): Promise<string> {
+  try {
+    return await askForImage(prompt, size, signal)
+  } catch (err) {
+    if (!signal.aborted && !(err instanceof NotSent)) note(__HERE__, Problem.Picture, because(err))
+    throw err
+  }
+}
+
+async function askForImage(prompt: string, size: string | undefined, signal: AbortSignal): Promise<string> {
   const config = imageConfig()
-  if (!config?.providerId || !config.modelId) throw new Error('No image model is chosen. Pick one in Settings → Tools.')
+  if (!config?.providerId || !config.modelId) throw new NotSent('No image model is chosen. Pick one in Settings → Tools.')
   const provider = getProvider(config.providerId)
-  if (provider.kind === 'anthropic') throw new Error("Claude doesn't make pictures. Choose an image model from another provider in Settings → Tools.")
+  if (provider.kind === 'anthropic') throw new NotSent("Claude doesn't make pictures. Choose an image model from another provider in Settings → Tools.")
   const base = (provider.baseUrl ?? '').replace(/\/+$/, '')
   const key = getApiKey(provider.id)
   const headers = { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }
@@ -51,7 +61,7 @@ export async function generateImage(prompt: string, size: string | undefined, si
       body: JSON.stringify({ model: config.modelId, messages: [{ role: 'user', content: prompt }], modalities: ['image', 'text'] }),
       signal
     })
-    if (!res.ok) throw new Error(`${provider.name} returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
+    if (!res.ok) throw webError(res.status, `${provider.name} returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
     const json = (await res.json()) as { choices?: { message?: { images?: { image_url?: { url?: string } }[] } }[] }
     const url = json.choices?.[0]?.message?.images?.[0]?.image_url?.url
     if (!url) throw new Error(`${config.modelId} answered without a picture. Is it an image model?`)
@@ -63,7 +73,7 @@ export async function generateImage(prompt: string, size: string | undefined, si
     body: JSON.stringify({ model: config.modelId, prompt, n: 1, size: wanted }),
     signal
   })
-  if (!res.ok) throw new Error(`${provider.name} returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
+  if (!res.ok) throw webError(res.status, `${provider.name} returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
   const json = (await res.json()) as { data?: { b64_json?: string; url?: string }[] }
   const first = json.data?.[0]
   if (first?.b64_json) return savePicture(Buffer.from(first.b64_json, 'base64'), 'image/png')

@@ -119,6 +119,9 @@ export function App() {
       return null
     }
   })
+  // The last run ended without closing: said once, where what is known about it can be read.
+  const [crashed, setCrashed] = useState(false)
+  useEffect(() => void window.twilight.takeClosedUnexpectedly().then((was) => was && setCrashed(true), () => undefined), [])
   const dismissUpdate = (): void => {
     try {
       localStorage.setItem('twilight.updateNoticed', latestUpdate ?? '')
@@ -273,7 +276,24 @@ export function App() {
           </button>
         </div>
       )}
-      {latestUpdate && latestUpdate !== noticed && !settingsOpen && !undo && !error && !unlocked.length && (
+      {crashed && !settingsOpen && !undo && !error && !unlocked.length && (
+        <div className="toast toast-info" role="status">
+          <span>Tasogare didn't close properly last time</span>
+          <button
+            className="tw-btn tw-btn-ghost tw-btn-sm"
+            onClick={() => {
+              setCrashed(false)
+              useStore.getState().setSettingsOpen(true, 'problems')
+            }}
+          >
+            Show what's known
+          </button>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={() => setCrashed(false)}>
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+      {latestUpdate && latestUpdate !== noticed && !crashed && !settingsOpen && !undo && !error && !unlocked.length && (
         <div className="toast toast-info update-toast" role="status">
           <span className="update-dot" />
           <span>Tasogare {latestUpdate} is available</span>

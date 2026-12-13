@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.1.9 · December 2026
+- [x] **Problems** · Core — a list of what went wrong and where, with nothing private in it, to copy when you ask for help
+
 ### 2.1.8 · December 2026
 - [x] **A tidier message bar** · Code — one line of buttons, two lined-up rows in a small window, and what was used under the box
 

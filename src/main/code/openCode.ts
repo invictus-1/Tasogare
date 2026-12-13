@@ -18,6 +18,7 @@ import type { Block, ToolDef } from './llm'
 import plugin from './openCodePlugin.js?raw'
 import { commandEnv } from './workspace'
 import { POWERSHELL } from '../winTools'
+import { because, note, NotSent, Problem, web } from '../problems'
 
 // Runs Story mode on OpenCode, the other engine beside Claude Code (claudeCode.ts). It works with
 // any provider set up in Tasogare, the models on this PC among them, or with a Claude plan through
@@ -589,6 +590,7 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
     if (!answer.ok || !answer.body) {
       const said = await answer.text().catch(() => '')
       state.failures++
+      note(__HERE__, Problem.ModelAnswer, web(answer.status))
       state.failure = `${config.name} answered ${answer.status}${said ? `: ${reason(said)}` : '.'}`
       const retry = answer.headers.get('retry-after')
       res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'application/json', ...(retry ? { 'retry-after': retry } : {}) })
@@ -610,6 +612,7 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
     res.end()
   } catch (err) {
     if (!gone.signal.aborted) {
+      note(__HERE__, Problem.ModelReach, because(err))
       state.failures++
       const cause = (err as Error).cause as Error | undefined
       state.failure = `${config.name} couldn't be reached${cause?.message ? `: ${cause.message}` : '.'}`
@@ -745,7 +748,7 @@ interface Running {
 }
 
 /** A service has ended its sign-in, or you did: nothing was sent. */
-export class SignedOut extends Error {}
+export class SignedOut extends NotSent {}
 
 class Answered extends Error {
   constructor(
@@ -1039,6 +1042,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
     on.at(session, data.id)
     const how = await finished
     if (turn.signal.aborted) return { cost: door.spent() ?? cost, error: null }
+    if (how === 'closed') note(__HERE__, Problem.OpenCode)
     const error = how === 'succeeded' ? (door.failure() === REFUSED ? REFUSED : cutShort ? 'The reply ran out of room before it finished.' : null) : how === 'closed' ? 'OpenCode closed before it finished.' : (door.failure() ?? failed ?? 'OpenCode stopped before it finished.')
     return { cost: door.spent() ?? cost, error }
   } catch (err) {

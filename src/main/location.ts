@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { because, note, Problem } from './problems'
 
 // Where Tasogare keeps its data. The standard place is %APPDATA%\Twilight (the name it had before
 // 1.6, kept so existing data stays where it is: the database holds full paths into it); you can choose another
@@ -142,6 +143,7 @@ export async function moveData(standard = standardFolder(), onProgress?: (p: Mov
     return { folder: target }
   } catch (err) {
     const failed = (err as Error).message
+    note(__HERE__, Problem.DataMove, because(err))
     write(standard, { ...pointer, last: { kind: 'move-failed', detail: failed, at: Date.now() } })
     return { folder: current, failed }
   }

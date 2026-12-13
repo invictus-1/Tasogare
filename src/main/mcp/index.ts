@@ -4,6 +4,7 @@ import { serverSlug, toolName, type McpServer, type McpServerInput, type McpServ
 import { kvGet, kvSet } from '../db'
 import { deleteSecret, getSecret, setSecret } from '../secrets'
 import { McpClient, type McpCallResult, type McpToolInfo } from './client'
+import { because, note, Problem } from '../problems'
 
 // The MCP servers you've added, and live connections to them. A server is started (or reached)
 // the first time a chat needs it and kept until it's changed, switched off or the app quits.
@@ -165,7 +166,10 @@ async function connect(server: McpServer): Promise<Live> {
     } catch (err) {
       // A server that connected and then failed (its tool list, say) is closed, not left running unseen.
       client?.close()
-      if ((turn.get(server.id) ?? 0) === mine) setStatus({ id: server.id, state: 'error', error: (err as Error).message, tools: [] })
+      if ((turn.get(server.id) ?? 0) === mine) {
+        setStatus({ id: server.id, state: 'error', error: (err as Error).message, tools: [] })
+        note(__HERE__, Problem.ToolServer, because(err))
+      }
       throw new Error(`The MCP server ${server.name} couldn't connect: ${(err as Error).message}`)
     } finally {
       if ((turn.get(server.id) ?? 0) === mine) connecting.delete(server.id)
