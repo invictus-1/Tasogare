@@ -826,7 +826,8 @@ export function PeekingPlatypus({ spotted, horizon }: { spotted: boolean; horizo
       act.style.setProperty('--peek-dur', `${(0.35 + Math.random() * 0.5).toFixed(2)}s`)
       act.dataset.idle = idle
       act.dataset.pose = `${flip} ${tilt} ${scale} ${idle}`
-      act.classList.add('is-placed')
+      // Not a class: being spotted writes those anew, and he'd be gone at once instead of ducking.
+      act.dataset.placed = ''
     }
     place()
     return () => cancelAnimationFrame(frame)

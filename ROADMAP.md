@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.2.1 · December 2026
+- [x] **Still to write** · Code — what you asked a story for and isn't written yet, kept on a card with a Continue button through new sessions, summaries and other models
+
 ### 2.2.0 · December 2026
 - [x] **The chat's look in Code and Story mode** · Code — your sky, text size, colours and effects, with copy, bookmarks and text you can select while it is written
 - [x] **Keeping the thread of a long story** · Code — each new conversation gets the story's last words and tracking notes, headings are found by their path, and what couldn't be loaded is named

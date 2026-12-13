@@ -18,9 +18,10 @@ import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } fr
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
-import { isComplete, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { isComplete, isContinue, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
 import { setStorySettings, storyPlaces } from './storyFolder'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
+import { openOf, setOpen } from './storyOpen'
 import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
 import { inTurn, STORY_TOOLS } from './storyTools'
 import { beginStory, forgetStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
@@ -54,7 +55,7 @@ export interface Stored {
   system: string
   messages: Msg[]
   entries: CodeEntry[]
-  snapshots: { n: number; label: string; undone: boolean; /** What each file held right after it (a hash), in a story. */ after?: Record<string, string> }[]
+  snapshots: { n: number; label: string; undone: boolean; /** What each file held right after it (a hash), in a story. */ after?: Record<string, string>; /** Tasogare's own bookkeeping: it goes back with the change before it, not by a step of its own. */ quiet?: boolean }[]
   /** Things to tell the model with your next message (an undo, say). */
   notes: string[]
   tokens: { input: number; output: number; cacheRead: number }
@@ -270,7 +271,7 @@ export function view(s: Stored): CodeSessionView {
     entries: s.entries,
     pending: l?.pending?.request ?? null,
     running: !!l,
-    undoable: s.snapshots.filter((x) => !x.undone).map(({ n, label }) => ({ n, label })),
+    undoable: s.snapshots.filter((x) => !x.undone && !x.quiet).map(({ n, label }) => ({ n, label })),
     allowed: s.allowed,
     error: s.error,
     tokens: s.tokens,
@@ -480,6 +481,14 @@ export function endCompleting(id: string): CodeSessionView {
   return view(s)
 }
 
+/** You change what is still to be written, on the card. */
+export async function setStoryOpen(id: string, items: string[], was: string[]): Promise<CodeSessionView> {
+  const s = idle(id)
+  if (s.story) await inTurn(s.folder, () => setOpen(s.folder, items, was))
+  push(s)
+  return view(s)
+}
+
 /** What you set for a story; every session on its folder goes by it from its next step on. */
 export function setSettings(id: string, patch: Partial<StorySettings>): CodeSessionView {
   const s = load(id)
@@ -552,12 +561,13 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   const s = load(id)
   if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before undoing.')
   const open = s.snapshots.filter((x) => !x.undone).reverse()
-  for (const snap of all ? open : open.slice(0, 1)) {
+  for (const snap of all ? open : open.slice(0, open.findIndex((x) => !x.quiet) + 1)) {
     // A story can be open twice, and you can write in its files yourself: what came since is kept.
     const yours = s.story ? await keepNewer(s, snap) : []
     const files = await ws.restore(id, snap.n, s.folder)
     snap.undone = true
     for (const e of s.entries) if ((e.kind === 'tool' || e.kind === 'scene') && e.snapshot === snap.n) e.status = 'undone'
+    if (snap.quiet) continue
     s.entries.push({ kind: 'note', text: `Undid: ${snap.label}` })
     s.notes.push(`The ${s.story ? 'author' : 'user'} undid your change "${snap.label}"; ${files.join(', ')} ${files.length === 1 ? 'is' : 'are'} back as before it.`)
     if (yours.length) s.entries.push({ kind: 'note', text: `${yours.join(' and ')} had changed since. A copy from just before this is in the backups folder${yours.includes('the secret notes') ? ' (the secret notes: state/archive)' : ''}.` })
@@ -774,7 +784,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   s.notes = []
   st.unsent = null
   st.unsentFiles = []
-  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.stale ? { stale: true } : {}) }
+  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.stale ? { stale: true } : {}) }
   joinFork(s)
   s.entries.push({
     kind: 'user',
@@ -783,7 +793,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
     ...(files.length ? { files } : {}),
     checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine, ...(untold.length ? { notes: untold } : {}), ...(story ? { story } : {}) }
   })
-  if (before.every((e) => e.kind !== 'user')) s.title = titleOf(text, files) || s.title
+  if (before.every((e) => e.kind !== 'user')) s.title = titleOf((s.story && isContinue(text) && openOf(s.folder)[0]) || text, files) || s.title
   s.error = null
   const controller = new AbortController()
   live.set(s.id, { controller, pending: null })

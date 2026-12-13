@@ -442,7 +442,7 @@
 
 /* ——— Phosphor's peeking platypus: anywhere, in a pose of his own each time ——— */
 .act-peek { animation: none; }
-.act-peek:not(.is-placed) { visibility: hidden; }
+.act-peek:not([data-placed]) { visibility: hidden; }
 /* Only below the line is cut off; the window is roomy above, for tilts and a bigger him. */
 .act-peek-window { position: absolute; left: calc(var(--peek-x) - 70px); bottom: var(--peek-y); width: 140px; height: 140px; overflow: hidden; }
 .act-peek-pose { position: absolute; left: 34px; bottom: 0; width: 72px; transform-origin: 50% 100%; transform: scaleX(var(--peek-flip, 1)) scale(var(--peek-scale, 1)) rotate(var(--peek-tilt, 0deg)); }

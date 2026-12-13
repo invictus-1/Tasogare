@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
-import { isComplete, permissionsOf, SceneStream, type LeftOut, type StoryView } from '@shared/story'
+import { isComplete, isContinue, permissionsOf, SceneStream, type LeftOut, type StoryView } from '@shared/story'
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { buildPrompt, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, completeNote } from './storyMemory'
+import { continueNote, openChanged, openNote, openOf } from './storyOpen'
 import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
 
 // A Story mode session: a Code session whose agent writes a story. It shares the session list, the
@@ -36,6 +37,8 @@ export interface StoryState extends EngineState {
   stale?: boolean
   /** What it was last told it may change (shortened), so it hears when you set that differently. */
   toldLevels?: string
+  /** The list of what is still to be written as the conversation last knew it (shortened); not set when nothing was on it. */
+  toldOpen?: string
   /** You are completing a session: the changes you left out on the way, and whether it is done. */
   completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
 }
@@ -44,6 +47,8 @@ interface Choices extends EngineChoices {
   askSaves?: boolean
   choices?: boolean
 }
+
+const markOf = (open: string[]): string | undefined => (open.length ? createHash('sha256').update(JSON.stringify(open)).digest('hex').slice(0, 16) : undefined)
 
 const promptKey = (id: string, n = 0): string => `code.story.system.${id}${n ? `.${n}` : ''}`
 
@@ -60,7 +65,7 @@ What does Wren do?
 2. Waits by the door and listens
 3. Calls down to the boat
 \`\`\`
-Give 2 to 6 options, one to a line and under 20 words each, that take the story to really different places. Put nothing after the block, and never put it in the draft or in a file. Nothing you keep from the author may show in an option. What they pick comes back as their next message; they may also answer in their own words. Leave the block out when nothing is open, or when they have already said what comes next.`
+Give 2 to 6 options, one to a line and under 20 words each, that take the story to really different places. Put nothing after the block, and never put it in the draft or in a file. Nothing you keep from the author may show in an option. What they pick comes back as their next message; they may also answer in their own words. Leave the block out when nothing is open, or when they have already said what comes next. That goes for instructions of theirs that are still to be written too, unless a character of theirs now stands before a big decision they haven't made: then offer that one.`
 const NO_OFFER = "The author has turned off choices. Don't end replies with a block of options any more."
 /** What a new session starts with: your last choices. */
 export async function beginStory(id: string, folder: string): Promise<StoryState> {
@@ -88,7 +93,7 @@ export function storyView(s: Stored): StoryView | null {
   } catch {
     // The folder is gone; sending says so.
   }
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -168,6 +173,11 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   // With nothing new to go over, it is done when this reply is.
   if (asked && !complete!.some) st.completing!.done = true
   let stale = false
+  // So is the list of what is still to be written, when it isn't what the conversation knows.
+  let known = markOf(openOf(s.folder))
+  const goOn = isContinue(text) ? continueNote(s.folder) : ''
+  const open = goOn || (st.engine && !st.stale && st.toldOpen !== known ? openChanged(s.folder) : '')
+  const standing = (): string => (goOn ? '' : openNote(s.folder))
   const scenes = new Map<string, SceneStream>()
   const scene = (id: string): Extract<CodeEntry, { kind: 'scene' }> => {
     const found = s.entries.find((e) => e.kind === 'scene' && e.id === id)
@@ -191,6 +201,9 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     push: host.push,
     ask: host.ask,
     scene,
+    keptOpen: (items) => {
+      known = markOf(items)
+    },
     get completing() {
       return st.completing
     }
@@ -200,7 +213,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : [])],
+      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
       signal,
       host,
       system: () => storyPrompt(s) ?? buildPrompt(s.folder).system,
@@ -208,9 +221,9 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
         const { text, last } = startingNotes(s.folder)
         // A section that is in those last words isn't said twice.
         const rest = before.map((e) => (e.kind === 'scene' && e.status === 'saved' && e.text && last.includes(e.text) ? { ...e, text: '(It is in the last words above.)' } : e))
-        return [text, recap(rest), choices && toldChoices ? OFFER : '']
+        return [text, standing(), recap(rest), choices && toldChoices ? OFFER : '']
       },
-      again: () => (st.stale ? `The conversation was summarized since you were last told where the story stands, so here it is again.\n\n${startingNotes(s.folder).text}` : ''),
+      again: () => (st.stale ? `The conversation was summarized since you were last told where the story stands, so here it is again.\n\n${[startingNotes(s.folder).text, standing()].filter(Boolean).join('\n\n')}` : ''),
       tools: STORY_TOOLS,
       call: (name, input, id) => (signal.aborted ? Promise.resolve({ content: 'Stopped by the author before this ran.', error: true }) : runStoryTool(tools, { id, name, input })),
       tool: (id, name) => {
@@ -237,6 +250,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     if (sent) {
       st.toldChoices = told
       st.toldLevels = mark
+      st.toldOpen = known
       st.stale = stale
     }
     if (sent && st.completing?.done) {

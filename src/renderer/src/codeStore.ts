@@ -42,6 +42,8 @@ interface CodeState {
   setStoryOptions(patch: { runner?: StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string; askSaves?: boolean; choices?: boolean }): Promise<void>
   endCompleting(): Promise<void>
   setStorySettings(patch: Partial<StorySettings>): Promise<void>
+  /** Changes what is still to be written in a story; says whether it was. */
+  setOpen(items: string[], was: string[]): Promise<boolean>
   /** What runs a coding session, and how Claude Code is paid and set when it does. */
   setAgent(patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
@@ -174,6 +176,21 @@ export const useCode = create<CodeState>((set, get) => ({
       const current = get().current
       if (current) set({ current: await api.endCompleting(current.id) })
     }),
+
+  setOpen: async (items, was) => {
+    const current = get().current
+    if (!current) return false
+    try {
+      const next = await api.setStoryOpen(current.id, items, was)
+      if (get().current?.id === next.id) set({ current: next })
+      return true
+    } catch (err) {
+      useStore.getState().setError(message(err))
+      const now = await api.openCodeSession(current.id).catch(() => null)
+      if (now && get().current?.id === now.id) set({ current: now })
+      return false
+    }
+  },
 
   setStorySettings: (patch) =>
     guard(async () => {

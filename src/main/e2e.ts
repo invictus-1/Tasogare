@@ -92,6 +92,7 @@ import { signInChecks } from './signInChecks'
 import { versionChecks } from './versionChecks'
 import { extrasChecks } from './extrasChecks'
 import { lookChecks } from './lookChecks'
+import { continueChecks } from './continueChecks'
 import { memoryChecks } from './memoryChecks'
 import { panelChecks } from './panelChecks'
 import { permitChecks } from './permitChecks'
@@ -945,13 +946,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await story(problemChecks)
         return
       }
-      if (only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'panel' || only === 'versions') {
+      if (only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'continue' || only === 'panel' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
         if (only === 'story' || only === 'editions') await story(editionChecks)
         // The rest use plans, which the version on GitHub doesn't have.
         useTestPlans(true)
-        if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : storyChecks)
+        if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -3153,10 +3154,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -6232,7 +6233,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const egg = () => document.querySelector('.empty :is(.sky-egg, .act-peek)')
         window.dispatchEvent(new PointerEvent('pointermove'))
         await wait(60)
-        const ducked = !!document.querySelector('.empty .sky-egg-platypus.is-ducking')
+        const low = document.querySelector('.empty .sky-egg-platypus.is-ducking')
+        const ducked = !!low && getComputedStyle(low).visibility === 'visible'
         for (let end = Date.now() + 5000; Date.now() < end && !(egg() && !egg().classList.contains('sky-egg-platypus') && egg().querySelector('img')?.complete); ) await wait(50)
         await wait(200)
         return { ducked, next: egg()?.className ?? '', loaded: egg()?.querySelector('img')?.naturalWidth ?? 0 }
@@ -9130,7 +9132,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       l57.brawl = await js(`({ bots: document.querySelectorAll('.empty .act-brawl .robot').length, heads: document.querySelectorAll('.empty .act-brawl .rb-head').length, lasers: document.querySelectorAll('.empty .act-brawl .act-laser').length, pows: document.querySelectorAll('.empty .act-brawl .act-pow').length })`)
       l57.peeks = []
       for (const scene of ['city', 'city', 'ocean', 'ocean', 'mountains', 'mountains']) {
-        await play57(scene, 'platypus')
+        // The pointer passing over the window while this runs makes him duck, so he is asked out again.
+        for (let n = 0; n < 5; n++) {
+          await play57(scene, 'platypus')
+          if (await js<boolean>(`!!document.querySelector('.empty .act-peek:not(.is-ducking)')`)) break
+        }
         l57.peeks.push(
           await js(`(() => {
             ${box57}
@@ -9144,7 +9150,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
             } else if (scene === 'ocean') near = box('.empty-horizon').top
             // On the mountains he's behind them: drawn before the ridges, and above the horizon.
             const behind = scene === 'mountains' ? !!(peek.compareDocumentPosition(document.querySelector('.empty svg.hz-mountains')) & Node.DOCUMENT_POSITION_FOLLOWING) && win.bottom < box('.empty-horizon').top : true
-            return { scene, placed: !!peek?.classList.contains('is-placed'), x: Math.round(win?.left ?? -1), pose: peek?.dataset.pose ?? '', onRoof: Math.abs(near - win.bottom) < 3 && behind }
+            return { scene, placed: peek?.dataset.placed === '', x: Math.round(win?.left ?? -1), pose: peek?.dataset.pose ?? '', onRoof: Math.abs(near - win.bottom) < 3 && behind }
           })()`)
         )
       }

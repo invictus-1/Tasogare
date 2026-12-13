@@ -38,7 +38,7 @@ interface KeptFile {
   was: string | null
 }
 
-type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices' | 'toldLevels' | 'stale'>
+type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices' | 'toldLevels' | 'toldOpen' | 'stale'>
 
 interface Take {
   entries: CodeEntry[]
@@ -116,7 +116,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
     notes: s.notes,
     error: s.error,
     forks: forks.filter((f) => f.at > index),
-    engine: { engine: st.engine, fork: st.fork, context: st.context, cached: st.cached, prompt: st.prompt, toldChoices: st.toldChoices, toldLevels: st.toldLevels, stale: st.stale },
+    engine: { engine: st.engine, fork: st.fork, context: st.context, cached: st.cached, prompt: st.prompt, toldChoices: st.toldChoices, toldLevels: st.toldLevels, toldOpen: st.toldOpen, stale: st.stale },
     files
   }
   // Its snapshots keep their numbers, so the next ones have to come after them.
@@ -136,7 +136,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
   s.error = null
   // The engine goes on from there in a copy of its own.
   const engine = cp.engine ?? null
-  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, stale: !!cp.story?.stale, completing: undefined, unsent: null, unsentFiles: [] })
+  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, toldOpen: cp.story?.open, stale: !!cp.story?.stale, completing: undefined, unsent: null, unsentFiles: [] })
   if (cp.story) useEra(st, cp.story.prompt)
   // A conversation that begins again takes the documents as they are now. When they are the same,
   // so is what is sent, and the cache holds.

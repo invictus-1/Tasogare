@@ -6,6 +6,7 @@ import { COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor
 import type { ToolDef } from './llm'
 import { permissionsText, storySettings, storyWords } from './storyFolder'
 import { archiveTexts, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
+import { OPEN, openOf, openWith } from './storyOpen'
 import * as ws from './workspace'
 
 // The only things a model can do in Story mode, whichever engine runs it. There is no command
@@ -122,6 +123,12 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
     input_schema: { type: 'object', properties: { chapter: text('The chapter\'s name, like "Chapter 01".') }, required: ['chapter'] }
   },
   {
+    name: 'open_instructions',
+    description:
+      "Keep the list of what the author asked for that isn't in the story yet. Use it when a message asks for more than you write in one section, and after each section that wrote something on the list. Give everything that is left, in order: each event or wish as one item, in the author's own words and with every detail they gave. It takes the place of the list before; leave out what has been written, and give an empty list when nothing is left. The author sees it as a card with a Continue button, and it outlasts this conversation. So never put in it what they didn't ask for: no plans of yours, and nothing you keep from them.",
+    input_schema: { type: 'object', properties: { open: { type: 'array', items: { type: 'string' }, description: 'What is still to be written, one item each, in order.' } }, required: ['open'] }
+  },
+  {
     name: 'roll_dice',
     description: 'Leave something to chance, with a real roll that is kept in state/rolls.log. Give exactly one of percent, dice or pick.',
     input_schema: {
@@ -142,13 +149,15 @@ export interface StoryHost {
   id: string
   folder: string
   entries: CodeEntry[]
-  snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string> }[]
+  snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string>; quiet?: boolean }[]
   nextSnapshot(): number
   askSaves: boolean
   push(): void
   ask(request: Omit<CodePending, 'id'>): Promise<CodeResponse>
   /** The scene's place in the conversation, made when the model began to write it. */
   scene(callId: string): Extract<CodeEntry, { kind: 'scene' }>
+  /** The list of what is still to be written, as the model just left it. */
+  keptOpen(items: string[]): void
   /** While you complete a session: what you left out of it so far. */
   readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
 }
@@ -632,7 +641,28 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           scene.chapter = name
         }
         entry.title = `${before ? 'Added to' : 'Started'} ${name}`
-        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unnumbered}`)
+        const open = openOf(host.folder).length
+        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unnumbered}${open ? ` The list of open instructions has ${count(open, 'item')}: if this section wrote any of it, give open_instructions what is left.` : ''}`)
+      }
+
+      case 'open_instructions': {
+        show('Looked over what is still to write')
+        if (!Array.isArray(i.open)) throw new Error('Give what is left in "open", as a list. An empty one when nothing is.')
+        const kept = await inTurn(host.folder, async () => {
+          const next = openWith(host.folder, i.open as unknown[])
+          if (!next) return null
+          const n = host.nextSnapshot()
+          await ws.snapshot(host.id, n, host, [OPEN])
+          await ws.writeWhole(host.folder, OPEN, next.content)
+          // Undo takes it back with the section it came after.
+          host.snapshots.push({ n, label: 'what is still to write', undone: false, quiet: true })
+          entry.snapshot = n
+          return next.open
+        })
+        const open = kept ?? openOf(host.folder)
+        host.keptOpen(open)
+        entry.title = open.length ? `Still to write: ${count(open.length, 'instruction')}` : 'Nothing is left to write'
+        return end(open.length ? `${kept ? 'Kept' : 'It was that already'}: ${count(open.length, 'item')} still to write. The author sees them on the Continue card, so don't list them in your reply.` : 'Nothing is open any more.')
       }
 
       case 'roll_dice': {

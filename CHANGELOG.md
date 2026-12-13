@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.2.1
+
+- **What isn't written yet stays on a card:** ask a story for more than fits one section, and the model keeps the rest as a list, in your words. The card under the reply shows it, and Continue asks for the next of it.
+- The list belongs to the story, so it is still there in a new session, after a summary and with another model. Undo and going back put it back as it was.
+- It is yours to change: put an item differently, take one or all off, and have them back. You can always write something else instead.
+- With Choices on, a big decision comes first, and the card waits until you have made it.
+- **Fixed:** the platypus in the sky vanished at once when the pointer came near, instead of ducking.
+
 ## 2.2.0
 
 Story mode for long novels: it keeps the thread, you decide what it may change, and a session ends by bringing the story's memory up to date.

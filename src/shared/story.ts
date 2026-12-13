@@ -156,6 +156,8 @@ export interface StoryView extends EngineView {
   settings: StorySettings
   /** You are completing a session: what is kept for that can be changed now. */
   completing: boolean
+  /** What you asked for and isn't in the story yet. */
+  toWrite: string[]
 }
 
 /** What you set for a story. Tasogare keeps it, not the folder: one from someone else can't bring its own. */
@@ -203,6 +205,10 @@ export const THEIR_TOOLS = "Tasogare's instructions and tools"
 export const COMPLETE_FILE = 'session-complete.md'
 export const COMPLETE_COMMAND = '/session-complete'
 export const isComplete = (text: string): boolean => /^\/session-complete(?![\w-])/i.test(text.trim())
+
+/** What the Continue card sends: go on with what you asked for and isn't written yet. The same word typed by you does it too. */
+export const CONTINUE = 'Continue.'
+export const isContinue = (text: string): boolean => /^continue[.!…]*$/i.test(text.trim())
 
 /** How a story's memory stands. */
 export interface StoryMemory {

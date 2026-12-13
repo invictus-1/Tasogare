@@ -15,6 +15,7 @@ import { SentAt } from './SentAt'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryComplete } from './StoryComplete'
+import { StoryContinue } from './StoryContinue'
 import { StoryPanel, usePanelWidth } from './StoryPanel'
 import { StoryPlaces } from './StoryPlaces'
 
@@ -368,6 +369,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   }, [unsent])
   const last = current.entries.at(-1)
   const length = last?.kind === 'scene' || last?.kind === 'assistant' ? last.text.length : 0
+  // A card of choices comes first: what is still to write waits below it until that is decided.
+  const reply = current.entries.filter((e) => e.kind !== 'note').at(-1)
+  const replied = !current.running && reply?.kind === 'assistant' ? reply.text : ''
+  const deciding = useMemo(() => !!replied && !!extractChoices(replied, story.choices).choices, [replied, story.choices])
+  const toWrite = current.running || deciding ? null : story.toWrite
   // Your own message brings the page back to its end, as do a question and a choice you pick.
   const asked = current.entries.filter((e) => e.kind === 'user').length
 
@@ -495,7 +501,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       </header>
       <SessionThread
         id={id}
-        grows={`${current.entries.length}:${length}:${current.pending?.id ?? ''}`}
+        grows={`${current.entries.length}:${length}:${current.pending?.id ?? ''}:${toWrite?.length ?? 0}`}
         jump={`${current.pending?.id ?? ''}:${asked}:${sends}`}
         running={current.running}
         top={
@@ -544,6 +550,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </button>
           </div>
         )}
+        {toWrite && <StoryContinue open={toWrite} ready={canSend} onSend={onPick} />}
         {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
         {current.running && !current.pending && !(last?.kind === 'scene' && last.status === 'writing') && (
           <div className="code-working">

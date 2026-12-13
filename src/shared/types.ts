@@ -899,6 +899,8 @@ export interface TwilightApi {
   agreeToComplete(id: string, shown: string): Promise<StoryMemory>
   setCheckpoint(id: string, section: number): Promise<StoryMemory>
   endCompleting(id: string): Promise<CodeSessionView>
+  /** Changes the list of what is still to be written; `was` is the list as you saw it. */
+  setStoryOpen(id: string, items: string[], was: string[]): Promise<CodeSessionView>
   setStorySettings(id: string, patch: Partial<StorySettings>): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>

@@ -496,6 +496,7 @@ function registerIpc(): void {
     agreeToComplete: (_e, id: string, shown: string) => code.agreeToComplete(id, String(shown)),
     setCheckpoint: (_e, id: string, section: number) => code.setCheckpoint(id, section),
     endCompleting: (_e, id: string) => code.endCompleting(id),
+    setStoryOpen: (_e, id: string, items: string[], was: string[]) => code.setStoryOpen(id, items, was),
     setStorySettings: (_e, id: string, patch: Parameters<typeof code.setSettings>[1]) => code.setSettings(id, patch),
     setCodeAgent: (_e, id: string, patch: Parameters<typeof code.setAgent>[1]) => code.setAgent(id, patch),
     agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),
