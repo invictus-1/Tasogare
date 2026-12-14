@@ -13,19 +13,20 @@ import { describeAnthropicError } from '../providers/anthropic'
 import { fileNote, filesBack, fileText, forgetFiles, keepFiles, keptBlocks, withFiles } from './attached'
 import { stopEngines } from './claudeCode'
 import { beginCoder, coderView, missed, runCoder, setCoder, type CoderChoices, type CoderState } from './coder'
-import { forgetEngine, type EngineState, type SessionHost } from './engine'
+import { askAside, forgetEngine, type EngineState, type SessionHost } from './engine'
 import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } from './gate'
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
-import { isComplete, isContinue, type ArcKind, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
 import { arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
-import { setStorySettings, storyPlaces } from './storyFolder'
+import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
+import { contradictions, readiness } from './storyReady'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
 import { openOf, setOpen } from './storyOpen'
 import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
 import { inTurn, STORY_TOOLS } from './storyTools'
-import { beginStory, forgetStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
+import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
 import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
@@ -482,6 +483,39 @@ export function endCompleting(id: string): CodeSessionView {
   return view(s)
 }
 
+/**
+ * How the story stands before you write, and what the model has of it. No model is asked and nothing
+ * is written in the folder. A session that hasn't begun takes the documents as they are now.
+ */
+export function prepareStory(id: string): { view: CodeSessionView; ready: StoryReady } {
+  const s = idle(id)
+  if (!s.story) throw new Error('This is no story.')
+  const begun = !!s.story.engine
+  if (!begun && storyView(s)?.trusted) {
+    renewStory(s)
+    push(s)
+  }
+  return { view: view(s), ready: readiness(s.folder, storyView(s)!, storyPrompt(s) ?? '', begun) }
+}
+
+const checks = new Map<string, AbortController>()
+/** Has the story's notes compared by its model, as you asked for it. Sending a message or stopping ends it. */
+export async function checkStory(id: string): Promise<StoryConflicts> {
+  const s = idle(id)
+  if (!s.story) throw new Error('This is no story.')
+  mayWrite(s)
+  checks.get(id)?.abort()
+  const controller = new AbortController()
+  checks.set(id, controller)
+  const st = s.story
+  try {
+    return await contradictions(s.folder, { signal: controller.signal, aside: (job) => askAside(s, st, job) }, reviewOf(storySettings(s.folder)))
+  } finally {
+    if (checks.get(id) === controller) checks.delete(id)
+    if (sessions.get(id) === s) push(s)
+  }
+}
+
 /** You change what is still to be written, on the card. */
 export async function setStoryOpen(id: string, items: string[], was: string[]): Promise<CodeSessionView> {
   const s = idle(id)
@@ -599,7 +633,7 @@ export async function deleteSession(id: string): Promise<void> {
 
 /** Stops every session and every command: Tasogare is closing, and nothing it started should go on without it. */
 export function stopAll(): void {
-  for (const id of [...live.keys()]) stop(id)
+  for (const id of [...live.keys(), ...checks.keys()]) stop(id)
   flushSaves()
   watchStory(null)
   ws.stopAll()
@@ -607,6 +641,7 @@ export function stopAll(): void {
 }
 
 export function stop(id: string): void {
+  checks.get(id)?.abort()
   const l = live.get(id)
   if (!l) return
   l.controller.abort()
@@ -762,6 +797,7 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   const problem = folderProblem(s.folder)
   if (problem) throw new Error(problem)
   if (s.story) mayWrite(s)
+  checks.get(id)?.abort()
   const not = s.story && isComplete(text) ? cannotComplete(s.folder) : null
   if (not) throw new Error(not)
   // An added folder that has gone, or is now somewhere the agent doesn't work, is left out from here on.

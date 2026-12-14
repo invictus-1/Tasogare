@@ -4,7 +4,7 @@ import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
-import type { ArcKind, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryRunner, StorySettings } from './story'
+import type { ArcKind, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryConflicts, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryReady, StoryRunner, StorySettings } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -910,6 +910,10 @@ export interface TwilightApi {
   /** Starts an arc as it was shown. One that isn't canon gets a copy of the story, and its session comes back. */
   startStoryArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView>
   endStoryArc(id: string): Promise<CodeSessionView>
+  /** How a story stands before you write, from its files alone. A session that hasn't begun takes its documents as they are now. */
+  prepareStory(id: string): Promise<{ view: CodeSessionView; ready: StoryReady }>
+  /** Has the story's model compare its notes for contradictions: one request. */
+  checkStory(id: string): Promise<StoryConflicts>
   setStorySettings(id: string, patch: Partial<StorySettings>): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>

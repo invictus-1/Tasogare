@@ -89,6 +89,10 @@ export type CodeEntry =
       status: 'writing' | 'draft' | 'saved' | 'declined' | 'stopped' | 'undone'
       /** The chapter it was added to. */
       chapter?: string
+      /** You see it only once it is finished, unless you ask to see it before. */
+      held?: boolean
+      /** Whether the editorial reviewer read it before it was saved. */
+      reviewed?: 'yes' | 'failed'
       snapshot?: number
     }
 

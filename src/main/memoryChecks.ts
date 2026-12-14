@@ -131,7 +131,7 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
       }
     })()
     check('memory: without a workflow nothing starts', /There is no session-complete\.md/.test(refused) && !view().running, refused)
-    await js(`document.querySelector('.story-finish').click()`)
+    await js(`[...document.querySelectorAll('.story-finish')].find((b) => b.textContent.trim() === 'Complete session').click()`)
     const offered = await ui(`[...document.querySelectorAll('.story-complete button')].some((b) => b.textContent.trim() === 'Have one proposed')`)
     await js(`[...document.querySelectorAll('.story-complete button')].find((b) => b.textContent.trim() === 'Have one proposed').click()`)
     check('memory: the window has the model propose one, with the request in your message box', offered && (await ui(`/session-complete\\.md/.test(document.querySelector('.story-view textarea').value)`)))
@@ -141,7 +141,7 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     check('memory: you agree to what you were shown, and to nothing else', /changed while you were reading/.test(other) && (await code.memoryOf(id)).workflow === 'new', other)
 
     // ——— Choosing the files, and starting ———
-    await js(`document.querySelector('.story-finish').click()`)
+    await js(`[...document.querySelectorAll('.story-finish')].find((b) => b.textContent.trim() === 'Complete session').click()`)
     await ui(`!!document.querySelector('#story-memory option[value="bank.md"]') && !!document.querySelector('#story-archive option[value="full/"]')`)
     const set = (what: string, value: string): Promise<void> => js(`(() => { const s = document.querySelector('#story-${what}'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
     await set('memory', 'bank.md')

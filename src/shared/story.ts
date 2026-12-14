@@ -178,6 +178,8 @@ export interface StorySettings {
   summarizeAt?: number
   /** Characters that act for themselves. */
   cast?: Partial<StoryCast>
+  /** The editorial reviewer. */
+  review?: Partial<StoryReview>
   /** The arc that is on. It is started and ended with calls of its own, never set from here. */
   arc?: StoryArc
 }
@@ -214,6 +216,52 @@ export const castOf = ({ cast }: StorySettings): StoryCast => ({ ...CAST, ...cas
 
 /** A character's name as it is kept: one line, fit to name a file with. */
 export const castName = (name: string): string => name.normalize('NFC').replace(/[<>:"/\\|?*\p{C}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/^[. ]+|[. ]+$/g, '')
+
+// ——— The editorial reviewer ———
+
+/** Never; when characters acted, an arc with its own rules is on, or the writer is unsure; before every section is saved. */
+export type ReviewWhen = 'off' | 'needed' | 'every'
+
+export interface StoryReview {
+  when: ReviewWhen
+  /** A section is shown only once it is finished, and not while it is written. */
+  hold: boolean
+  /** How long a review may take, in seconds. */
+  seconds: number
+  /** The Claude model it runs on; empty for the story's own. */
+  model: string
+}
+
+export const REVIEW: StoryReview = { when: 'off', hold: false, seconds: 180, model: '' }
+export const reviewOf = ({ review }: StorySettings): StoryReview => ({ ...REVIEW, ...review })
+
+// ——— Preparing a session ———
+
+/** One thing that was looked at: there, not there, or in need of a look from you. */
+export interface ReadyRow {
+  name: string
+  value: string
+  state: 'ok' | 'none' | 'look'
+}
+
+/** How things stand before you write, from the files alone. */
+export interface StoryReady {
+  rows: ReadyRow[]
+  /** What needs a look, in sentences. */
+  look: string[]
+  /** The conversation has older versions of some documents, which reading everything again would put right. */
+  stale: boolean
+}
+
+/** What a model found when it compared the story's notes, with the words it goes by. */
+export interface StoryConflicts {
+  found: { about: string; why: string; quotes: { file: string; text: string }[] }[]
+  /** How many texts were compared. */
+  compared: number
+}
+
+export const PREPARE_COMMAND = '/prepare'
+export const isPrepare = (text: string): boolean => /^\/prepare$/i.test(text.trim())
 
 // ——— Arcs ———
 

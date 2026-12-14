@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { castOf, COMPLETE_COMMAND, isComplete, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { castOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
@@ -20,6 +20,8 @@ import { StoryComplete } from './StoryComplete'
 import { StoryContinue } from './StoryContinue'
 import { StoryPanel, usePanelWidth } from './StoryPanel'
 import { StoryPlaces } from './StoryPlaces'
+import { StoryPrepare } from './StoryPrepare'
+import { StoryReview, whenName } from './StoryReview'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
@@ -38,16 +40,31 @@ const SCENE_STATE: Record<Extract<CodeEntry, { kind: 'scene' }>['status'], strin
   undone: 'Undone'
 }
 
-const Scene = memo(function Scene({ e, session }: { e: Extract<CodeEntry, { kind: 'scene' }>; session: string }) {
+const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntry, { kind: 'scene' }>; session: string; running: boolean }) {
   const writing = e.status === 'writing'
+  // One you are to see when it is finished waits here, and can be looked at before.
+  const [early, setEarly] = useState(false)
+  const held = !!e.held && running && !early
   // Only one you watched being written eases in.
   const [came] = useState(writing ? 'msg-enter' : '')
+  if (held)
+    return (
+      <div className="story-held" role="status">
+        <span className="tw-spin" />
+        <span>{writing ? 'Writing the section.' : 'Going over the section.'} You see it when it is finished.</span>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEarly(true)}>
+          Show it now
+        </button>
+      </div>
+    )
   return (
     <article className={`story-scene story-scene-${e.status} ${came}`} data-node={e.id} aria-label="A section of the story" aria-busy={writing}>
       <SessionText text={e.text} live={writing} className="story-scene-body md" />
       <footer className="story-scene-foot">
         {writing && <span className="tw-spin" />}
-        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? `Saved to ${e.chapter}` : SCENE_STATE[e.status]}</span>
+        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? `Saved to ${e.chapter}` : SCENE_STATE[e.status]}
+          {(e.status === 'saved' || e.status === 'draft') && e.reviewed && (e.reviewed === 'yes' ? ' · reviewed' : ' · not reviewed')}
+        </span>
         {!writing && e.text && <SessionTools session={session} id={e.id} text={e.text} />}
       </footer>
     </article>
@@ -343,12 +360,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [panel, setPanel] = useState(false)
   const [places, setPlaces] = useState(false)
   const [completing, setCompleting] = useState(false)
-  const [sheet, setSheet] = useState<'cast' | 'arcs' | null>(null)
+  const [sheet, setSheet] = useState<'cast' | 'arcs' | 'review' | 'prepare' | null>(null)
   // One of these windows at a time, as they share the room above the message box.
-  const show = (which: 'places' | 'complete' | 'cast' | 'arcs' | null): void => {
+  const show = (which: 'places' | 'complete' | 'cast' | 'arcs' | 'review' | 'prepare' | null): void => {
     setPlaces(which === 'places')
     setCompleting(which === 'complete')
-    setSheet(which === 'cast' || which === 'arcs' ? which : null)
+    setSheet(which === 'places' || which === 'complete' ? null : which)
   }
   const [docs, setDocs] = useState(beside)
   const showDocs = (on: boolean): void => {
@@ -448,7 +465,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     attached.set([])
   }
   const send = (): void => {
-    if (!(text.trim() || attached.files.length) || current.running || !ready || problem) return
+    if (current.running || (!isPrepare(text) && (!(text.trim() || attached.files.length) || !ready || problem))) return
+    // Preparing is no message: nothing is sent for it.
+    if (isPrepare(text)) {
+      setText('')
+      return show('prepare')
+    }
     // Its workflow is read and agreed to first.
     if (isComplete(text)) return void window.twilight.storyMemory(id).then((m) => (m.workflow === 'same' ? sendNow() : show('complete')), () => show('complete'))
     sendNow()
@@ -471,6 +493,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   // Where OpenCode reaches the model by itself, Tasogare has no say in when it sums up.
   const sizable = !byOpenCode || (!signIn && !plan)
   const mode = castOf(story.settings).mode
+  const review = reviewOf(story.settings)
+  const writtenWith = [
+    byOpenCode ? `OpenCode, ${openModel?.name ?? (story.open?.model || 'no model chosen yet')}` : `Claude Code, ${model?.name ?? story.model}`,
+    mode === 'standard' ? 'one writer' : `characters: ${modeName(mode)}`,
+    review.when === 'off' ? 'no reviewer' : `reviewer: ${whenName(review.when).toLowerCase()}`
+  ].join(' · ')
   // With one account there is nothing to tell apart.
   const known = useCode((s) => s.accounts)
   useEffect(() => void useCode.getState().loadAccounts(), [])
@@ -551,6 +579,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 Choose what it may change
               </button>
             </p>
+            <p className="field-note">
+              <button className="tw-btn tw-btn-sm" onClick={() => show('prepare')}>
+                Prepare writing session
+              </button>{' '}
+              shows where the story stands and whether everything is loaded. Or just write.
+            </p>
           </div>
         )}
         {!ready && <Rules story={story} />}
@@ -560,7 +594,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           ) : e.kind === 'assistant' ? (
             e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={id} ends={endsTurn(current.entries, i, current.running)} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
           ) : e.kind === 'scene' ? (
-            <Scene key={e.id} e={e} session={id} />
+            <Scene key={e.id} e={e} session={id} running={current.running} />
           ) : e.kind === 'tool' ? (
             <ToolEntry key={e.id} e={e} />
           ) : e.kind === 'note' ? (
@@ -659,6 +693,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {sheet === 'cast' && <StoryCast id={id} story={story} models={models} onArcs={() => show('arcs')} onClose={() => show(null)} />}
+        {sheet === 'review' && <StoryReview story={story} models={models} onClose={() => show(null)} />}
+        {sheet === 'prepare' && <StoryPrepare id={id} busy={current.running} engine={writtenWith} problem={problem} onClose={() => show(null)} />}
         {sheet === 'arcs' && (
           <StoryArcs
             id={id}
@@ -758,7 +794,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                   <StopIcon />
                 </button>
               ) : (
-                <button className="tw-send" aria-label="Send (Enter)" disabled={!(text.trim() || attached.files.length) || !ready || !!problem} onClick={send}>
+                <button className="tw-send" aria-label="Send (Enter)" disabled={!isPrepare(text) && (!(text.trim() || attached.files.length) || !ready || !!problem)} onClick={send}>
                   <SendIcon />
                 </button>
               )}
@@ -766,6 +802,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </div>
         </CodeBox>
         <div className="story-under">
+          <button className="story-finish" aria-expanded={sheet === 'prepare'} title={`See where the story stands and whether everything is loaded, before you write (${PREPARE_COMMAND})`} onClick={() => show(sheet === 'prepare' ? null : 'prepare')}>
+            Prepare
+          </button>
           <button
             className="story-finish"
             aria-expanded={completing}
@@ -779,6 +818,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </button>
           <button className="story-finish story-arc-button" aria-expanded={sheet === 'arcs'} title={story.arc ? `${story.arc.name} is on` : 'Adventures and other arcs with rules of their own'} onClick={() => show(sheet === 'arcs' ? null : 'arcs')}>
             {story.arc ? `Arc: ${story.arc.name}` : 'Arcs'}
+          </button>
+          <button className="story-finish" aria-expanded={sheet === 'review'} title="Have sections read over with fresh eyes before they are saved" onClick={() => show(sheet === 'review' ? null : 'review')}>
+            Review{review.when === 'off' ? '' : `: ${whenName(review.when).toLowerCase()}`}
           </button>
           <p className="field-note code-usage">
             {[

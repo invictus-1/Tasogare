@@ -59,6 +59,8 @@ export interface CastHost {
   signal: AbortSignal
   /** How many have acted since the author's message. */
   acted: { count: number }
+  /** What they decided for the section that isn't saved yet, for the reviewer. */
+  deeds: { name: string; documents: Documents; did: string }[]
   /** How many the engine can answer at once. */
   atOnce: number
   /** A question to the session's engine, outside the conversation. */
@@ -122,21 +124,37 @@ const written = (name: string, k: Kept): string =>
     `## Lately\n${k.lately.slice(-LATELY).map((x, n, all) => `### ${all.length - n === 1 ? 'The last time' : `${all.length - n} times ago`}\n${flat(x)}`).join('\n\n')}`
   ].join('\n\n')}\n`
 
-/** A character's documents, whole. One that can't be had is said, never left out quietly. */
-function reading(folder: string, documents: Documents, who: string): string {
+/**
+ * A question with a time limit. What came before the time was up is only part of an answer, so it
+ * counts as none; `why` says then what became of it.
+ */
+export async function asked(host: Pick<CastHost, 'signal' | 'aside'>, seconds: number, job: { system: string; text: string; model: string }): Promise<{ answer: string; why: string }> {
+  const late = AbortSignal.timeout(seconds * 1000)
+  let answer = ''
+  let why = 'gave no answer.'
+  try {
+    answer = await host.aside({ ...job, signal: AbortSignal.any([host.signal, late]) })
+  } catch (err) {
+    why = `couldn't be asked: ${err instanceof Error ? err.message : String(err)}`
+  }
+  return late.aborted ? { answer: '', why: `took longer than ${seconds} seconds.` } : { answer: answer.trim(), why }
+}
+
+/** Documents for someone who is asked, whole. One that can't be had is said, never left out quietly. */
+export function reading(folder: string, documents: Documents, who: string, { reader = 'a character', chapters = false } = {}): string {
   let room = MOST_READ
   return documents
     .map((d) => {
       const rel = ws.shown(folder, ws.inside(folder, d.path))
-      if (sealedFile(rel)) throw new Error(`${who}: ${rel} is one of your secret notes, so it isn't given to a character. Say in "situation" what they know of it.`)
-      if (['chapters', 'draft'].includes(storyArea(rel))) throw new Error(`${who}: ${rel} is the story itself, which tells more than they can know. Say in "situation" what they know of it.`)
+      if (sealedFile(rel)) throw new Error(`${who}: ${rel} is one of your secret notes, so it isn't given to ${reader}.${chapters ? '' : ' Say in "situation" what they know of it.'}`)
+      if (!chapters && ['chapters', 'draft'].includes(storyArea(rel))) throw new Error(`${who}: ${rel} is the story itself, which tells more than they can know. Say in "situation" what they know of it.`)
       const whole = textAt(folder, rel)
       if (!whole?.trim()) throw new Error(`${who}: there is nothing to read in ${rel}. Use list_files to see what there is.`)
       const parts = d.section ? findSections(docSections(whole), d.section) : null
       if (parts && !parts.length) throw new Error(`${who}: ${rel} has no heading "${d.section}". list_headings gives them all.`)
       const text = parts ? parts.map((s) => (s.under.length ? `[${s.under.join(' › ')}]\n${s.text}` : s.text)).join('\n\n') : whole.trim()
       room -= text.length
-      if (room < 0) throw new Error(`${who}: their documents are too long together. Name the parts that are about them, with "section".`)
+      if (room < 0) throw new Error(`${who}: ${chapters ? 'the' : 'their'} documents are too long together. Name the parts that ${chapters ? 'matter' : 'are about them'}, with "section".`)
       return framed('story_document', d.section ? `${rel}, only: ${d.section}` : rel, text)
     })
     .join('\n\n')
@@ -232,23 +250,11 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
   const work = async (): Promise<void> => {
     for (let n = next++; n < parts.length && !host.signal.aborted; n = next++) {
       const p = parts[n]
-      const late = AbortSignal.timeout(cast.seconds * 1000)
-      let answer = ''
-      let why = 'gave no answer.'
-      try {
-        answer = await host.aside({ system: systems[n], text: asking(p), signal: AbortSignal.any([host.signal, late]), model: cast.model })
-      } catch (err) {
-        why = `couldn't act: ${err instanceof Error ? err.message : String(err)}`
-      }
-      // What came before the time was up is only part of it.
-      if (late.aborted) {
-        answer = ''
-        why = `took longer than ${cast.seconds} seconds.`
-      }
+      const { answer, why } = await asked(host, cast.seconds, { system: systems[n], text: asking(p), model: cast.model })
       const at = CUT.exec(answer)
       const deed = stripHidden(at ? answer.slice(0, at.index) : answer).trim()
       if (!deed) {
-        texts[n] = `[${p.name}] ${why} ${without}`
+        texts[n] = `[${p.name}] ${why.replace("couldn't be asked", "couldn't act")} ${without}`
         continue
       }
       // Without notes of its own it keeps the ones it had.
@@ -256,6 +262,7 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
       files[fileOf(p.name)] = written(p.name, { plays: p.plays, documents: p.documents, carries, lately: [...(p.kept?.lately ?? []), `${p.elapsed ? `Time passed: ${p.elapsed}\n` : ''}In front of them: ${p.situation}\n\nWhat they did: ${deed}`] })
       texts[n] = `[${p.name}]\n${deed}`
       did.push(p.name)
+      host.deeds.push({ name: p.name, documents: p.documents, did: deed })
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(host.atOnce, parts.length)) }, work))

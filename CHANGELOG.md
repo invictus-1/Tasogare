@@ -2,6 +2,20 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.4.0
+
+A reviewer that reads a section before it is saved, and a look at where the story stands before you write.
+
+- **Prepare writing session:** a button in an empty story, "Prepare" under the text box, or /prepare. It shows the chapter, the date, the time, the place and who is there, the arcs, what you asked for and isn't written yet, and which guide, documents and notes the model really has. It is read from your files: nothing is sent, nothing is written, and you never have to use it.
+- What isn't recorded is said to be just that, and what needs a look comes first: a document that is missing, too long or changed since the conversation began, a note that is behind the story, a draft that is in no chapter.
+- **Look for contradictions** is a button of its own there, as it takes one request. The model compares your notes, documents and the end of the story, and each thing it finds is shown with the words of both texts.
+- **Editorial reviewer:** turn it on under "Review". A section is read over in a question of its own before it is saved, against what you asked for, your guide, the arc's rules, the documents that matter and how the story stood. It changes nothing; the model that writes the story decides what to correct.
+- **Off, when needed or every section.** "When needed" means when characters acted for themselves, while an arc with its own rules is on, and when the writer is unsure.
+- It has to point to the words it means. A remark about words that aren't there is dropped, and so is one that is only taste. A section is reviewed once, and if that fails or takes too long it is saved as it was and you are told.
+- **Show the text only when it is finished,** if you would rather not read a section that still changes. You can look before, and stopping shows what there is.
+- The page says how many remarks there were and whether the section was corrected, not what they were, so nothing is given away.
+- The date, time, place, who is there and the point of view now have lines of their own in state/now.md.
+
 ## 2.3.0
 
 Characters that act for themselves, and arcs with rules of their own.

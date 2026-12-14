@@ -5,6 +5,7 @@ import { secretFile, stripHidden } from '@shared/code'
 import { docSections, findSections, levelOf, levelsFor, loadFirst, MOST_RECENT_WORDS, permissionsOf, RECENT_WORDS, ruleFile, sealedFile, SMALL_CHANGE, storyArea, SUMMARIZE_AT, withoutFrontmatter, type LeftOut, type StoryArc, type StoryLevel, type StoryPlace, type StoryRule, type StorySettings, type StoryView } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { castWith } from './storyCast'
+import { reviewWith } from './storyReview'
 import * as ws from './workspace'
 
 // A story folder as Story mode reads it: the rules it asks the model to work by (yours to agree to
@@ -123,6 +124,7 @@ export function setStorySettings(folder: string, patch: Partial<StorySettings>):
   }
   if (typeof patch.summarizeAt === 'number' && Number.isFinite(patch.summarizeAt)) now.summarizeAt = patch.summarizeAt <= 0 ? 0 : Math.round(Math.min(2_000_000, Math.max(SUMMARIZE_AT[1], patch.summarizeAt)))
   if (patch.cast && typeof patch.cast === 'object') now.cast = castWith(now.cast, patch.cast)
+  if (patch.review && typeof patch.review === 'object') now.review = reviewWith(now.review, patch.review)
   kvSet('story.settings', { ...kvGet<Settings>('story.settings'), [place(folder)]: now })
 }
 
@@ -280,7 +282,7 @@ export function buildPrompt(folder: string): StoryPrompt {
 }
 
 /** The roster and the tracking notes, as many as fit. */
-function trackingNotes(folder: string): { notes: Text[]; left: LeftOut[] } {
+export function trackingNotes(folder: string): { notes: Text[]; left: LeftOut[] } {
   const files = ['roster.md']
   try {
     for (const e of readdirSync(ws.inside(folder, 'state'), { withFileTypes: true })) if (e.isFile() && /\.(md|txt)$/i.test(e.name)) files.push(`state/${e.name}`)

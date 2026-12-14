@@ -114,6 +114,9 @@ export const ledgerAt = (folder: string, checkpoint: number, chapters: Record<st
   return written({ ...ledger, checkpoint: Math.min(ledger.next - 1, Math.max(ledger.checkpoint, checkpoint)) })
 }
 
+/** The sections with their numbers, only looked at: nothing is written for it. */
+export const sectionsNow = (folder: string): Section[] => settle(folder).sections
+
 /** The sections and the checkpoint. Numbers given just now are kept at once, so they stay the same from here on. */
 export async function numbered(folder: string): Promise<{ sections: Section[]; checkpoint: number }> {
   const { ledger, sections, changed } = settle(folder)

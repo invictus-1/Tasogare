@@ -206,6 +206,8 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'dropArcTemplate',
   'startStoryArc',
   'endStoryArc',
+  'prepareStory',
+  'checkStory',
   'setCodeAgent',
   'agreeToStoryRules',
   'storyRuleText',

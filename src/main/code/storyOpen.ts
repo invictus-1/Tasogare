@@ -39,6 +39,16 @@ export function openOf(folder: string): string[] {
   }
 }
 
+/** Why the list can't be read; null when it can. */
+export function openProblem(folder: string): string | null {
+  try {
+    read(folder)
+    return null
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
+}
+
 /** The list as it would be written, or null when it is that already. Says why when it can't be kept. */
 export function openWith(folder: string, items: unknown[]): { open: string[]; content: string } | null {
   const open = tidy(items)

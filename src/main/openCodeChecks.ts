@@ -327,7 +327,7 @@ export const actors: { on: Record<string, Actor>; asked: ActorAsked[] } = { on: 
 export async function acted(system: string, text: string, tools: number): Promise<Actor | null> {
   // An engine can put words of its own before the rules.
   const rules = system.split('You are one of the people in a story')[1]
-  const name = rules && /\nYou are ([^.:\n]+)[.:]/.exec(rules)?.[1]
+  const name = system.includes('You are the editorial reviewer of a story') ? 'Reviewer' : system.includes('You check the notes of a story') ? 'Checker' : rules && /\nYou are ([^.:\n]+)[.:]/.exec(rules)?.[1]
   if (!name) return null
   const from = Date.now()
   // One that was stopped ends its wait all the same, when another check may have begun.
@@ -681,7 +681,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
         check(
           `${what}: it is given the story's rules and tools, and nothing of this PC`,
           ['GUIDE-MARK', 'WORLD-MARK'].every((m) => system.includes(m)) &&
-            namesOf(first).sort().join() === 'story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_read_file,story_read_sections,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
+            namesOf(first).sort().join() === 'story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_read_file,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
             !/PC-MARK|<env>|Your Model|Today's date/.test(system) &&
             !JSON.stringify(first.body.tools).concat(system.replace(planted, '')).toLowerCase().includes(`\\${userInfo().username.toLowerCase()}\\`),
           { names: namesOf(first), system: system.slice(-700) }

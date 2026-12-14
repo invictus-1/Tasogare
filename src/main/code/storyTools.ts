@@ -2,12 +2,13 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
-import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
+import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { permissionsText, storySettings, storyWords } from './storyFolder'
 import { archiveTexts, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
-import { act, type CastHost } from './storyCast'
+import { act } from './storyCast'
+import { mustReview, review, type ReviewHost } from './storyReview'
 import * as ws from './workspace'
 
 // The only things a model can do in Story mode, whichever engine runs it. There is no command
@@ -126,11 +127,27 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
       type: 'object',
       properties: {
         chapter: text('The chapter\'s name, like "Chapter 01".'),
-        now: text("Give it every time. Where the story stands at the end of this section, in a few lines: the day and time in the story, where they are and who is there, what each is about to do or holds back, and what is still open. It takes the place of state/now.md. The author can read it, so leave out what you keep from them. What other tracking notes say needn't be repeated.")
+        now: text("Give it every time. Where the story stands at the end of this section. Begin with these lines, each on its own and as the story tells it: \"Date:\", \"Time:\", \"Place:\", \"Present:\" (who is there) and \"Point of view:\". Then in a few more: what each is about to do or holds back, and what is still open. It takes the place of state/now.md. The author can read it, so leave out what you keep from them. What other tracking notes say needn't be repeated.")
       },
       // OpenCode refuses a call without something that is required, and a section must never be lost to that.
       required: ['chapter']
     }
+  },
+  {
+    name: 'review_section',
+    description:
+      'Have an editorial reviewer read the draft before it is saved, once. It looks with fresh eyes for what contradicts the documents, the author\'s words or the section itself, and gives you its remarks; it changes nothing, and you decide what to correct. Only when a note says the author has turned this on. It is given the author\'s message, the guide, how the story stood before, the roster and what characters decided. You name the rest.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        documents: {
+          type: 'array',
+          description: 'What else the section has to be held to: the profiles of those in it, and the parts of other documents that matter, such as a place or a rule of the world. Not your secret notes.',
+          items: { type: 'object', properties: { path: text('The file.'), section: text('Only the part under this heading, or its path: "Wren › PAST".') }, required: ['path'] }
+        }
+      }
+    },
+    readOnly: true
   },
   {
     name: 'let_characters_act',
@@ -201,8 +218,19 @@ export interface StoryHost {
   keptOpen(items: string[]): void
   /** While you complete a session: what you left out of it so far. */
   readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
-  /** What characters need to act for themselves. */
-  cast: CastHost
+  /** What characters need to act for themselves, and the reviewer to read a section. */
+  cast: ReviewHost
+  /** The section that isn't saved yet: whether it was reviewed, and whether characters acted for it. */
+  section: StorySection
+}
+
+export interface StorySection {
+  acted?: boolean
+  /** It was, or it was tried: it is never done twice. `here` is by the message that is running. */
+  reviewed?: 'yes' | 'failed'
+  here?: boolean
+  /** The remarks there were: the entry on the page, how many, and the draft they were made on. */
+  remarks?: { entry: string; n: number; draft: string }
 }
 
 type Result = { content: string; error?: boolean }
@@ -352,6 +380,24 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
     }
     return `The author said no.${r.text ? ` They said: ${r.text}` : ''}`
   }
+  const lastScene = (): Extract<CodeEntry, { kind: 'scene' }> | undefined => host.entries.filter((e) => e.kind === 'scene' && e.status === 'draft').at(-1) as Extract<CodeEntry, { kind: 'scene' }> | undefined
+  /** Has the draft reviewed. `title` puts it on the page; the remarks themselves are for the writer. */
+  const reviewing = async (draft: string, documents: unknown, on: ToolEntry): Promise<{ text: string; remarks: number | null }> => {
+    on.title = 'The section is being reviewed'
+    host.push()
+    const done = await review(host.folder, host.cast, draft, documents)
+    const { remarks } = done
+    host.section.reviewed = remarks === null ? 'failed' : 'yes'
+    host.section.here = true
+    host.section.remarks = remarks ? { entry: on.id, n: remarks, draft: hash(draft) } : undefined
+    on.title = remarks === null ? "The section couldn't be reviewed, so it stays as it was written" : remarks ? `Reviewed: ${count(remarks, 'remark')} for the writer` : 'Reviewed: nothing to correct'
+    if (done.why) on.output = done.why
+    on.status = remarks === null ? 'error' : 'done'
+    const scene = lastScene()
+    if (scene) scene.reviewed = host.section.reviewed
+    host.push()
+    return done
+  }
   /** Writes one file, snapshotted first. */
   const write = async (rel: string, content: string, label: string): Promise<number> => {
     const n = host.nextSnapshot()
@@ -480,7 +526,10 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         scene.text = stripHidden(body)
         scene.status = 'draft'
         host.push()
-        const no = await approve(false, { kind: 'write', title: 'Keep this draft', path: DRAFT })
+        // One written for another message is another section, or this one anew: it gets a review of its own.
+        if (!host.section.here) host.section.reviewed = host.section.remarks = undefined
+        // One you don't see yet is put to you once, whole, when it is to be saved.
+        const no = scene.held ? null : await approve(false, { kind: 'write', title: 'Keep this draft', path: DRAFT })
         if (no) {
           scene.status = 'declined'
           host.push()
@@ -503,7 +552,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           drafts.set(key, { session: host.id, hash: hash(content) })
         })
         host.push()
-        return { content: `The draft is in ${DRAFT} (${count(storyWords(scene.text), 'word')}), and the author has read along. Check it against your rules; fix what needs it with edit_file, then save_section.` }
+        return { content: `The draft is in ${DRAFT} (${count(storyWords(scene.text), 'word')})${scene.held ? '. The author sees it when it is saved' : ', and the author has read along'}. ${mustReview(host.folder, !!host.section.acted) && !host.section.reviewed ? 'Now have it reviewed with review_section, naming the documents it has to be held to. Then fix what needs it with edit_file, and save_section.' : 'Check it against your rules; fix what needs it with edit_file, then save_section.'}` }
       }
 
       case 'edit_file':
@@ -528,11 +577,12 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const gone = memory && before !== null ? unarchived(before, after, [...archiveTexts(host.folder).values()]) : []
         if (gone.length) return end(`Nothing was changed: ${short(gone[0])} ${KEEP_FIRST}.`, 'error')
         const diff = sealed ? undefined : lineDiff(lf(before ?? ''), lf(after))
-        entry.diff = diff
+        const unseen = area === 'draft' && !!lastScene()?.held
+        if (!unseen) entry.diff = diff
         // What an arc changes for a while doesn't slip into a document that stays.
         const lasting = area === 'locked' && !!storySettings(host.folder).arc
         const must = memory || lasting || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
-        const no = await approve(must, {
+        const no = unseen ? null : await approve(must, {
           kind: before === null ? 'write' : 'edit',
           title: `Change ${name}`,
           path: name,
@@ -552,7 +602,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         })
         if (area === 'draft') {
           // The scene on the page is the draft as it stands.
-          const scene = host.entries.filter((e) => e.kind === 'scene' && e.status === 'draft').at(-1) as Extract<CodeEntry, { kind: 'scene' }> | undefined
+          const scene = lastScene()
           if (scene) scene.text = stripHidden(after.trim())
         }
         entry.title = `${before === null ? 'Started' : whole ? 'Updated' : 'Edited'} ${name}`
@@ -660,6 +710,27 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const stood = await now(full, rel)
         const before = (stood ?? '').replace(/\r\n/g, '\n').trimEnd()
         if (before === draft || before.endsWith(BREAK + draft)) return end(`Already saved: this section is the end of ${name}.`)
+        // Not left to the writer's memory. One that is fine is saved in the same step.
+        let unread = ''
+        if (!host.section.reviewed && mustReview(host.folder, !!host.section.acted)) {
+          const own: ToolEntry = { kind: 'tool', id: `${call.id}-review`, tool: 'review_section', title: '', status: 'running' }
+          host.entries.splice(host.entries.indexOf(entry), 0, own)
+          const { text: said, remarks } = await reviewing(draft, [], own).catch((err: unknown) => {
+            own.status = 'error'
+            own.title = 'The section was not reviewed'
+            throw err
+          })
+          if (remarks) {
+            entry.title = 'Not saved yet: the writer looks at the remarks first'
+            return end(`Not saved yet, since the author wants it reviewed first.\n\n${said}`)
+          }
+          if (remarks === null) unread = ' It couldn\'t be reviewed, so it was saved as it is.'
+        }
+        const shown = lastScene()
+        if (shown?.held) {
+          delete shown.held
+          host.push()
+        }
         // Where the story stands is kept with the section, so whatever becomes of this conversation, the next one knows.
         const standing = stripHidden(str(i.now)).replace(/\r\n/g, '\n').trim()
         const keeps = standing && standing.length <= MOST_NOW && levelOf(NOW, permissionsOf(storySettings(host.folder))) === 'open'
@@ -687,14 +758,19 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           entry.snapshot = n
           number = numbers?.n ?? 0
         })
-        const scene = host.entries.filter((e) => e.kind === 'scene' && e.status === 'draft').at(-1) as Extract<CodeEntry, { kind: 'scene' }> | undefined
+        const scene = lastScene()
         if (scene) {
           scene.status = 'saved'
           scene.chapter = name
         }
+        const { remarks } = host.section
+        const noted = remarks && host.entries.find((e) => e.kind === 'tool' && e.id === remarks.entry)
+        if (remarks && noted?.kind === 'tool') noted.title = `Reviewed: ${count(remarks.n, 'remark')}, ${hash(draft) === remarks.draft ? 'the writer left the section as it was' : 'the section was corrected'}`
+        host.section = {}
+        host.cast.deeds.length = 0
         entry.title = `${before ? 'Added to' : 'Started'} ${name}`
         const open = openOf(host.folder).length
-        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unnumbered}${keeps ? '' : standing.length > MOST_NOW ? ` "now" was too long (at most ${MOST_NOW.toLocaleString('en-US')} characters), so ${NOW} is as it was. Write it shorter with write_file.` : standing ? ` The author keeps ${NOW} for themselves, so it is as it was.` : ` Where the story stands wasn't given. Write it to ${NOW} with write_file.`}${open ? ` The list of open instructions has ${count(open, 'item')}: if this section wrote any of it, give open_instructions what is left.` : ''}`)
+        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unread}${unnumbered}${keeps ? '' : standing.length > MOST_NOW ? ` "now" was too long (at most ${MOST_NOW.toLocaleString('en-US')} characters), so ${NOW} is as it was. Write it shorter with write_file.` : standing ? ` The author keeps ${NOW} for themselves, so it is as it was.` : ` Where the story stands wasn't given. Write it to ${NOW} with write_file.`}${open ? ` The list of open instructions has ${count(open, 'item')}: if this section wrote any of it, give open_instructions what is left.` : ''}`)
       }
 
       case 'open_instructions': {
@@ -717,11 +793,28 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         return end(open.length ? `${kept ? 'Kept' : 'It was that already'}: ${count(open.length, 'item')} still to write. The author sees them on the Continue card, so don't list them in your reply.` : 'Nothing is open any more.')
       }
 
+      case 'review_section': {
+        show('Review the section')
+        if (reviewOf(storySettings(host.folder)).when === 'off') return end('The author has the reviewer turned off, so read the section over yourself and save it.', 'error')
+        const held = await read(at(host.folder, DRAFT).full, DRAFT).catch(() => '')
+        const draft = lf(held).trim()
+        if (!draft) throw new Error('There is no draft to review. Write one with write_draft first.')
+        const last = drafts.get(key)
+        if (last && last.session !== host.id && last.hash === hash(held)) throw new Error('The draft was written by another session on this story since, so it is not yours to have reviewed. Send your section again with write_draft.')
+        if (host.section.reviewed) {
+          entry.title = 'The section was reviewed already'
+          return end('This section was reviewed already, and that is done only once. Correct what still needs it and save it with save_section.')
+        }
+        const { text: said } = await reviewing(draft, i.documents, entry)
+        return { content: said }
+      }
+
       case 'let_characters_act': {
         // Nothing of who they are or what they answered is put on the page: the story can still surprise you.
         try {
           const done = await act(host.folder, host.cast, i, show)
           entry.title = done.title
+          if (Object.keys(done.files).length) host.section.acted = true
           const paths = Object.keys(done.files)
           if (paths.length)
             await inTurn(host.folder, async () => {

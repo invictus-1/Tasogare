@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { isComplete, isContinue, permissionsOf, SceneStream, type LeftOut, type StoryView } from '@shared/story'
+import { isComplete, isContinue, permissionsOf, reviewOf, SceneStream, type LeftOut, type StoryView } from '@shared/story'
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
@@ -9,7 +9,8 @@ import { CAST_OFF, castNote } from './storyCast'
 import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, completeNote } from './storyMemory'
 import { continueNote, openChanged, openNote, openOf } from './storyOpen'
-import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
+import { REVIEW_OFF, reviewNote } from './storyReview'
+import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './storyTools'
 
 // A Story mode session: a Code session whose agent writes a story. It shares the session list, the
 // transcript, approvals, undo and rewind with the Code tab (agent.ts); what differs is here: the
@@ -45,10 +46,13 @@ export interface StoryState extends EngineState {
   told?: Told
   /** You are completing a session: the changes you left out on the way, and whether it is done. */
   completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
+  /** The section that isn't saved yet: whether characters acted for it, and whether it was reviewed. */
+  section?: StorySection
 }
 
 export interface Told {
   house?: string
+  review?: string
   cast?: string
   arc?: string
 }
@@ -194,19 +198,25 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const house = system.includes(HOUSE) ? undefined : short(HOUSE)
   const cast = castNote(s.folder)
   const arc = arcNote(s.folder)
-  const knows: Told = { ...(house ? { house } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}) }
+  const review = reviewNote(s.folder)
+  const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}) }
   const was = fresh ? {} : (st.told ?? {})
   const news = [
     ...(knows.house && knows.house !== was.house ? [`Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n${HOUSE}`] : []),
     ...(knows.arc !== was.arc ? [arc || ARC_OVER] : []),
-    ...(knows.cast !== was.cast ? [cast || CAST_OFF] : [])
+    ...(knows.cast !== was.cast ? [cast || CAST_OFF] : []),
+    ...(knows.review !== was.review ? [review || REVIEW_OFF] : [])
   ]
   const standing = (): string => (goOn ? '' : openNote(s.folder))
+  const wants = reviewOf(storySettings(s.folder))
+  const held = wants.when !== 'off' && wants.hold
   const scenes = new Map<string, SceneStream>()
+  // Whether it was reviewed stays with the section; that it was for this message doesn't.
+  st.section = { ...st.section, here: undefined }
   const scene = (id: string): Extract<CodeEntry, { kind: 'scene' }> => {
     const found = s.entries.find((e) => e.kind === 'scene' && e.id === id)
     if (found?.kind === 'scene') return found
-    const entry: Extract<CodeEntry, { kind: 'scene' }> = { kind: 'scene', id, text: '', status: 'writing' }
+    const entry: Extract<CodeEntry, { kind: 'scene' }> = { kind: 'scene', id, text: '', status: 'writing', ...(held ? { held } : {}) }
     s.entries.push(entry)
     return entry
   }
@@ -231,7 +241,23 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     get completing() {
       return st.completing
     },
-    cast: { signal, acted: { count: 0 }, atOnce: atOnce(st), aside: (job) => askAside(s, st, job) }
+    get section() {
+      return (st.section ??= {})
+    },
+    set section(section) {
+      st.section = section
+    },
+    cast: {
+      signal,
+      acted: { count: 0 },
+      deeds: [],
+      atOnce: atOnce(st),
+      aside: (job) => askAside(s, st, job),
+      said: `${text}${files.length ? `\n(With files you can't see here: ${files.map((f) => f.name).join(', ')})` : ''}`,
+      earlier: before.flatMap((e) => (e.kind === 'user' && e.text.trim() ? [e.text] : [])).slice(-3),
+      open: openOf(s.folder),
+      guide: /<writing_guide file="[^"]*">\n([\s\S]*?)\n<\/writing_guide>/.exec(system)?.[1] ?? ''
+    }
   }
   let sent = false
   try {
@@ -288,7 +314,12 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   } finally {
     // Nothing went, so nothing was begun.
     if (!sent) st.completing = completing
-    for (const e of s.entries) if (e.kind === 'scene' && e.status === 'writing') e.status = 'stopped'
+    for (const e of s.entries) {
+      if (e.kind !== 'scene') continue
+      if (e.status === 'writing') e.status = 'stopped'
+      // Whatever came of it, what was written is yours to see.
+      delete e.held
+    }
     s.entries.splice(0, s.entries.length, ...s.entries.filter((e) => !(e.kind === 'scene' && e.status === 'stopped' && !e.text)))
   }
 }

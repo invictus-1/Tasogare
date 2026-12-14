@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.4.0 · December 2026
+- [x] **Prepare writing session** · Code — where a story stands and what the model really has of it, read from your files before you write, with a check for contradictions when you want one
+- [x] **Editorial reviewer** · Code — a section read over with fresh eyes before it is saved, when needed or every time, with its remarks left to the model that writes the story
+
 ### 2.3.0 · December 2026
 - [x] **Characters that act for themselves** · Code — each with only its own documents and memories, directed by the model that writes the story, in four modes with limits you set
 - [x] **Arcs with their own rules** · Code — adventures, times without powers and places where other things hold, from a template or written up for you, canon or in a copy of the story
