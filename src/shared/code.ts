@@ -50,8 +50,10 @@ export type CodeEntry =
       kind: 'user'
       text: string
       files?: CodeFile[]
-      /** When it was sent (messages from before 2.2 have none). */
+      /** When it was sent. Messages from before 2.2 get theirs when the session is opened (sentTimes.ts), where it can still be found out. */
       at?: number
+      /** That time is only about right. */
+      about?: boolean
       /** Where the session stood before this message, so it can be rewound to here. */
       checkpoint?: {
         messages: number
@@ -65,7 +67,7 @@ export type CodeEntry =
         story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** The same for what was still to be written. */ open?: string; /** And for Tasogare's instructions, the characters and the arc. */ news?: { house?: string; cast?: string; arc?: string }; /** It was to be told again where the story stands. */ stale?: boolean }
       }
     }
-  | { kind: 'assistant'; text: string; /** What a bookmark remembers (replies from before 2.2 have none). */ id?: string }
+  | { kind: 'assistant'; text: string; /** What a bookmark remembers (replies from before 2.2 get theirs when the session is opened). */ id?: string }
   | {
       kind: 'tool'
       id: string

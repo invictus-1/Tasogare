@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.4.1 · December 2026
+- [x] **Times under older messages** · Code — messages from before 2.2 show when they were sent, and their replies can be read aloud and bookmarked
+
 ### 2.4.0 · December 2026
 - [x] **Prepare writing session** · Code — where a story stands and what the model really has of it, read from your files before you write, with a check for contradictions when you want one
 - [x] **Editorial reviewer** · Code — a section read over with fresh eyes before it is saved, when needed or every time, with its remarks left to the model that writes the story

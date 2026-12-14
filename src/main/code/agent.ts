@@ -27,6 +27,7 @@ import { openOf, setOpen } from './storyOpen'
 import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
 import { inTurn, STORY_TOOLS } from './storyTools'
 import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
+import { findTimes } from './sentTimes'
 import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
@@ -312,6 +313,27 @@ export function listSessions(): CodeSessionSummary[] {
 
 export function openSession(id: string): CodeSessionView {
   return view(load(id))
+}
+
+/** Sessions whose older messages have been looked at since Tasogare started. */
+const caughtUp = new Set<string>()
+
+/**
+ * Gives messages from before 2.2 what newer ones have: when they were sent, and an id for each reply,
+ * so it can be bookmarked and read aloud. Looked for once, when you open the session; it isn't a
+ * change of yours, so the session keeps its place in the list.
+ */
+export async function catchUp(id: string): Promise<void> {
+  if (caughtUp.has(id)) return
+  caughtUp.add(id)
+  const s = load(id)
+  const bare = s.entries.filter((e) => e.kind === 'assistant' && !e.id)
+  for (const e of bare) if (e.kind === 'assistant') e.id = randomUUID()
+  const found = await findTimes(s).catch(() => false)
+  // Deleted meanwhile: nothing is written back.
+  if ((!bare.length && !found) || sessions.get(id) !== s) return
+  if (live.has(id)) saveSoon(s)
+  else kvSet(key(id), s)
 }
 
 /** A new session in a folder (chosen with a dialog when none is given); null if cancelled. */
@@ -750,6 +772,9 @@ export async function sendAgain(id: string, entryIndex: number, text?: string): 
 export async function showVersion(id: string, at: number, n: number): Promise<CodeSessionView> {
   const s = idle(id)
   if (s.story) await moved(s, () => bringBack(s, at, n, () => save(s)))
+  // The version may be from before messages had a time.
+  caughtUp.delete(id)
+  await catchUp(id)
   push(s)
   emit({ kind: 'list' })
   return view(s)

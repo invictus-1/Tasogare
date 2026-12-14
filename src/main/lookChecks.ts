@@ -1,8 +1,12 @@
-import { clipboard } from 'electron'
+import Database from 'better-sqlite3'
+import { app, clipboard } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CodeSessionView } from '@shared/code'
 import * as code from './code/agent'
+import { kvGet, kvSet } from './db'
+import { timeInId, useTestRecords } from './code/sentTimes'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -14,7 +18,7 @@ import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
 const LINE = 'Wren climbed the stair and **counted** every lamp, *slowly*, twice. '
 const SCENE = Array.from({ length: 14 }, (_, i) => `${i === 0 ? 'FIRST-LINE. ' : ''}${LINE.repeat(3).trim()}`).join('\n\n')
 
-export async function lookChecks({ check, js, shot, reload, outDir, node }: StoryCheckTools): Promise<void> {
+export async function lookChecks({ check, js, shot, reload, widen, outDir, node }: StoryCheckTools): Promise<void> {
   const home = join(outDir, 'look-home')
   const folder = join(outDir, 'Look story')
   for (const [file, text] of Object.entries({ 'writer.md': 'Plain sentences.\n', 'index.md': '# Index\n\nThe lamp.\n', 'chapters/Chapter 01.md': 'The lamp was new.\n' })) {
@@ -144,9 +148,124 @@ export async function lookChecks({ check, js, shot, reload, outDir, node }: Stor
     await new Promise((r) => setTimeout(r, 1600))
     const place = await js<{ now: number; left: number; scrolled: number }>(`({ now: ${where}, left: window.__left, scrolled: document.querySelector('.code-scroll').scrollTop })`)
     check('look: a story opens where you left it, and a new one at its end', atEnd && place.scrolled > 0 && Math.abs(place.now - place.left) < 4, { atEnd, place })
+
+    // ——— Messages from before 2.2, which were kept without a time ———
+    const began = new Date(2026, 8, 3, 9, 0).getTime()
+    const min = (n: number): number => began + n * 60_000
+    const claudeAt = [randomUUID(), randomUUID()]
+    const record = randomUUID()
+    const asked = randomUUID()
+    const tool = randomUUID()
+    const second = randomUUID()
+    const line = (uuid: string, parentUuid: string | null, type: string, at: number, content: unknown, more = {}): string => JSON.stringify({ uuid, parentUuid, type, timestamp: new Date(at).toISOString(), message: { content }, ...more })
+    await mkdir(join(home, 'records', 'projects', 'some-folder'), { recursive: true })
+    await writeFile(
+      join(home, 'records', 'projects', 'some-folder', `${record}.jsonl`),
+      [
+        JSON.stringify({ type: 'summary' }),
+        line(asked, null, 'user', min(1), 'Light the lamp.'),
+        line(tool, asked, 'user', min(2), [{ type: 'tool_result', content: 'ok' }]),
+        line(claudeAt[0], tool, 'assistant', min(3), [{ type: 'text', text: 'Lit.' }]),
+        line(second, claudeAt[0], 'user', min(10), [{ type: 'text', text: 'Again.' }]),
+        line(claudeAt[1], second, 'assistant', min(11), [{ type: 'text', text: 'Lit again.' }]),
+        '{"type":"assistant","uu'
+      ].join('\n')
+    )
+    const hex = (at: number): string => ((BigInt(at) * 4096n) % 2n ** 48n).toString(16).padStart(12, '0')
+    const openAt = [`msg_${hex(min(21))}001aaaaaaaaaaaaaa`, `msg_${hex(min(31))}001bbbbbbbbbbbbbb`]
+    const made = new Database(join(home, 'records', 'opencode.db'))
+    made.exec('CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT)')
+    const put = made.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)')
+    put.run('msg_u1', 'ses_lamp', 'user', 1, min(20), min(20), '{}')
+    put.run('msg_s1', 'ses_lamp', 'synthetic', 2, min(20) + 500, min(20), '{}')
+    put.run(openAt[0], 'ses_lamp', 'assistant', 3, min(21), min(21), '{}')
+    made.close()
+    useTestRecords({ claude: join(home, 'records'), openCode: join(home, 'records', 'opencode.db') })
+    check('look: the time in one of OpenCode’s ids is read back', timeInId(openAt[0], min(9000)) === min(21) && timeInId('prt_zz', began) === null, timeInId(openAt[0], min(9000)))
+
+    // The two before it, one answered by each program, one whose record is gone, one no program
+    // answered but that changed a file, and one that left nothing behind.
+    const claudeHere = (n: number): object => ({ session: record, at: claudeAt[n], runner: 'claude' })
+    const openHere = (n: number): object => ({ session: 'ses_lamp', at: openAt[n], runner: 'opencode' })
+    const said = (text: string, engine: object | null, snapshots: number): object => ({ kind: 'user', text, checkpoint: { entries: 0, messages: 0, snapshots, engine } })
+    const entries = [
+      said('First of old.', null, 0),
+      { kind: 'assistant', text: 'Old reply one.' },
+      said('Second of old.', claudeHere(0), 0),
+      { kind: 'assistant', text: 'Old reply two.' },
+      said('Third of old.', claudeHere(1), 0),
+      { kind: 'assistant', text: 'Old reply three.' },
+      said('Fourth of old.', openHere(0), 0),
+      { kind: 'assistant', text: 'Old reply four.' },
+      said('Fifth of old.', openHere(1), 0),
+      { kind: 'assistant', text: 'Old reply five.' },
+      said('Sixth of old.', openHere(1), 0),
+      { kind: 'assistant', text: 'Old reply six.' }
+    ]
+    const older = async (title: string, story: boolean): Promise<string> => {
+      const from = (await code.newSession(null, folder, story))!.id
+      const nid = randomUUID()
+      mine.push(from, nid)
+      const s = kvGet<Record<string, unknown>>(`code.session.${from}`)!
+      const state = { ...((s.story ?? s.coder ?? kvGet<Record<string, unknown>>(`code.session.${id}`)!.story) as object), engine: openHere(1), runner: 'opencode' }
+      kvSet(`code.session.${nid}`, { ...s, id: nid, title, entries, createdAt: began, updatedAt: min(60), ...(story ? { story: state } : { coder: { ...state, on: false, system: '', seen: 0 } }) })
+      kvSet('code.sessions', [...(kvGet<string[]>('code.sessions') ?? []), nid])
+      return nid
+    }
+    type Said = Extract<CodeSessionView['entries'][number], { kind: 'user' }>
+    const times = (s: CodeSessionView): (number | string | undefined)[] => s.entries.filter((e): e is Said => e.kind === 'user').map((e) => (e.about ? `about ${e.at}` : e.at))
+    const wanted = [min(1), min(10), min(20), `about ${min(31)}`, null, null]
+    for (const story of [true, false]) {
+      const title = story ? 'An old story' : 'An old program'
+      const nid = await older(title, story)
+      const order = code.listSessions().map((x) => x.id).join()
+      const before = kvGet<{ updatedAt: number }>(`code.session.${nid}`)!.updatedAt
+      await code.catchUp(nid)
+      const got = times(code.openSession(nid)).map((x) => x ?? null)
+      const stored = kvGet<CodeSessionView & { updatedAt: number }>(`code.session.${nid}`)!
+      check(`look: ${story ? 'a story' : 'a coding session'} from before 2.2 gets the times the engines kept, and none is made up`, JSON.stringify(got) === JSON.stringify(wanted) && JSON.stringify(times(stored).map((x) => x ?? null)) === JSON.stringify(wanted), { got, wanted })
+      check(`look: finding them doesn't count as using ${story ? 'the story' : 'the session'}`, stored.updatedAt === before && code.listSessions().map((x) => x.id).join() === order, stored.updatedAt)
+      const ids = stored.entries.flatMap((e) => (e.kind === 'assistant' ? [e.id] : []))
+      check(`look: its replies can be bookmarked (${story ? 'story' : 'code'})`, ids.every(Boolean) && new Set(ids).size === 6)
+
+      await reload()
+      await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+      const kind = `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === '${story ? 'Story mode' : 'Code'}')`
+      await ui(`!!${kind}`)
+      // What was open last is still coming in, and would bring its own side back.
+      await new Promise((r) => setTimeout(r, 1500))
+      await js(`${kind}.click()`)
+      const opened = await open(title)
+      const shown = `[...document.querySelectorAll('.code-user-row')].map((r) => r.querySelector('.sent-at')?.textContent ?? '')`
+      await ui(`document.querySelectorAll('.code-user-row').length === 6 && !!document.querySelector('.sent-at')`)
+      const page = await js<{ rows: string[]; titles: string[]; stars: number; aloud: number }>(`({ rows: ${shown}, titles: [...document.querySelectorAll('.code-user-row .sent-at')].map((x) => x.title), stars: document.querySelectorAll('.code-thread .star-btn').length, aloud: document.querySelectorAll('.code-thread .session-tools button').length })`)
+      check(
+        `look: under each old message is when it was sent, "about" where that is all there is (${story ? 'story' : 'code'})`,
+        opened && page.rows.length === 6 && page.rows.slice(0, 3).every((x) => /\w/.test(x) && !x.startsWith('about')) && page.rows[3].startsWith('about ') && !page.rows[4] && !page.rows[5] && page.titles[0].includes('2026') && page.titles[3].startsWith('About ') && page.stars === 6,
+        page
+      )
+      await new Promise((r) => setTimeout(r, 900))
+      await shot(`e2e-look-old-${story ? 'story' : 'code'}.png`)
+      await widen(720)
+      const spill = await js<number>(`Math.max(0, ...[...document.querySelectorAll('.code-user-row .sent-at')].map((x) => x.getBoundingClientRect().right - innerWidth))`)
+      check(`look: they fit the smallest window (${story ? 'story' : 'code'})`, spill === 0, spill)
+      await shot(`e2e-look-old-${story ? 'story' : 'code'}-720.png`)
+      await widen()
+    }
+
+    // Tasogare's own agent kept no record of its own, but the copies for Undo have a time.
+    const own = await older('An old one of ours', false)
+    const plain = kvGet<Record<string, unknown>>(`code.session.${own}`)!
+    const copy = join(app.getPath('userData'), 'code-snapshots', own, '1')
+    await mkdir(copy, { recursive: true })
+    kvSet(`code.session.${own}`, { ...plain, coder: undefined, entries: [said('Change it.', null, 0), { kind: 'assistant', text: 'Changed.' }, said('And now?', null, 1), { kind: 'assistant', text: 'Now nothing.' }], snapshots: [{ n: 1, label: 'x', undone: false }], updatedAt: Date.now() })
+    await code.catchUp(own)
+    const ours = code.openSession(own).entries.filter((e): e is Said => e.kind === 'user')
+    check('look: without a record, the copies for Undo say about when', !!ours[0].about && Math.abs(Date.now() - (ours[0].at ?? 0)) < 60_000 && ours[1].at === undefined, ours)
   } finally {
     for (const x of mine) await code.deleteSession(x)
     await js(`delete document.documentElement.dataset.fxSunProgress`)
+    useTestRecords(null)
     useTestClaudeCode(standInBefore)
     if (keyBefore) setSecret('provider:anthropic', keyBefore)
     else deleteSecret('provider:anthropic')

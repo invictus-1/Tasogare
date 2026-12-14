@@ -25,11 +25,12 @@ function subscribe(cb: () => void): () => void {
   }
 }
 
-export function SentAt({ at }: { at: number }) {
+export function SentAt({ at, about }: { at: number; /** It is only about right. */ about?: boolean }) {
   useSyncExternalStore(subscribe, () => minute)
   const exact = new Date(at).toLocaleString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
   return (
-    <time className="sent-at" dateTime={new Date(at).toISOString()} title={exact}>
+    <time className="sent-at" dateTime={new Date(at).toISOString()} title={about ? `About ${exact}. The exact time wasn't kept.` : exact}>
+      {about && 'about '}
       {sentLabel(at)}
     </time>
   )

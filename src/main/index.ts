@@ -451,7 +451,10 @@ function registerIpc(): void {
     setImageConfig: (_e, config: ImageConfig | null) => setImageConfig(config),
     listCodeSessions: () => code.listSessions(),
     newCodeSession: (e, story?: boolean) => code.newSession(BrowserWindow.fromWebContents(e.sender), undefined, story === true),
-    openCodeSession: (_e, id: string) => code.openSession(id),
+    openCodeSession: async (_e, id: string) => {
+      await code.catchUp(id)
+      return code.openSession(id)
+    },
     sendCode: (_e, id: string, text: string, files?: Attachment[]) => code.send(id, text, files),
     addCodeFolder: (e, id: string) => code.addFolder(BrowserWindow.fromWebContents(e.sender), id),
     dropCodeFolder: (e, id: string, path: string) => {

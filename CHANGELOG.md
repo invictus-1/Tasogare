@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.4.1
+
+Older messages in Code and Story mode show when they were sent.
+
+- **Messages from before 2.2** were kept without a time. Opening a session now finds it again, from the record Claude Code or OpenCode kept of the conversation on this PC. Only times are read from it.
+- Where only about the right time is known, it says "about". Where nothing is known, nothing is shown.
+- Replies from before 2.2 can be read aloud and bookmarked like newer ones.
+
 ## 2.4.0
 
 A reviewer that reads a section before it is saved, and a look at where the story stands before you write.

@@ -81,7 +81,7 @@ function Tasks({ tasks }: { tasks: CodeTask[] }) {
 }
 
 /** Your message, with Rewind to here (asks once more: it puts files back and cuts what came after). */
-export function UserEntry({ text, files, at, index, onRewound, busy }: { text: string; files?: CodeFile[]; at?: number; index: number; onRewound: (back: { text: string; files: CodeFile[] }) => void; busy: boolean }) {
+export function UserEntry({ text, files, at, about, index, onRewound, busy }: { text: string; files?: CodeFile[]; at?: number; about?: boolean; index: number; onRewound: (back: { text: string; files: CodeFile[] }) => void; busy: boolean }) {
   const [sure, setSure] = useState(false)
   const fresh = useNew(at)
   return (
@@ -103,7 +103,7 @@ export function UserEntry({ text, files, at, index, onRewound, busy }: { text: s
           {text}
         </div>
         <div className="code-user-foot">
-          {at && <SentAt at={at} />}
+          {at && <SentAt at={at} about={about} />}
           {text && <CopyIconButton text={() => text} />}
         </div>
       </div>
@@ -508,7 +508,7 @@ function CodingView() {
         {current.entries.map((e, i) =>
           e.kind === 'user' ? (
             e.checkpoint ? (
-              <UserEntry key={`${i}:${e.at ?? ''}`} text={e.text} files={e.files} at={e.at} index={i} busy={current.running} onRewound={takeBack} />
+              <UserEntry key={`${i}:${e.at ?? ''}`} text={e.text} files={e.files} at={e.at} about={e.about} index={i} busy={current.running} onRewound={takeBack} />
             ) : (
               <div key={i} className="code-user tw-msg-user" data-node={i}>
                 {e.text}

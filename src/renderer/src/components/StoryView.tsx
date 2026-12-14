@@ -126,7 +126,7 @@ function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: E
       </div>
       {e.checkpoint && (
         <div className="story-user-actions">
-          {e.at && <SentAt at={e.at} />}
+          {e.at && <SentAt at={e.at} about={e.about} />}
           {!busy && (
             <span className="story-user-tools">
               {e.text && <CopyIconButton text={() => e.text} />}

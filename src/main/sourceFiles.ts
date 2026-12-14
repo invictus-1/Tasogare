@@ -6,7 +6,7 @@ export const FILES: readonly string[] = [
   'actShots.ts', 'addedChecks.ts', 'background.ts', 'backups.ts', 'barCheck.ts', 'arcChecks.ts', 'battle.ts', 'bench.ts', 'castChecks.ts', 'chat.ts', 'code/agent.ts',
   'code/attached.ts', 'code/claudeAccounts.ts', 'code/claudeCode.ts', 'code/coder.ts', 'code/engine.ts', 'code/extras.ts', 'code/extrasRun.ts',
   'code/gate.ts', 'code/hooks.ts', 'code/llm.ts', 'code/openCode.ts', 'code/openCodeSetup.ts', 'code/openCodeSignIns.ts', 'code/pattern.worker.ts',
-  'code/prompt.ts', 'code/story.ts', 'code/storyArcs.ts', 'code/storyCast.ts', 'code/storyFolder.ts', 'code/storyMemory.ts', 'code/storyOpen.ts', 'code/storyPanel.ts', 'code/storyReady.ts', 'code/storyReview.ts', 'code/storyTools.ts', 'code/takes.ts', 'code/workspace.ts', 'coderChecks.ts',
+  'code/prompt.ts', 'code/story.ts', 'code/sentTimes.ts', 'code/storyArcs.ts', 'code/storyCast.ts', 'code/storyFolder.ts', 'code/storyMemory.ts', 'code/storyOpen.ts', 'code/storyPanel.ts', 'code/storyReady.ts', 'code/storyReview.ts', 'code/storyTools.ts', 'code/takes.ts', 'code/workspace.ts', 'coderChecks.ts',
   'contextMenu.ts', 'continueChecks.ts', 'db.ts', 'docLibrary.ts', 'docs.ts', 'doneNotice.ts', 'e2e.ts', 'edition.ts', 'editionChecks.ts', 'engineKey.ts',
   'extrasChecks.ts', 'generated.ts', 'images.ts', 'index.ts', 'insights.ts', 'insights.worker.ts', 'insightsAi.ts', 'judge.ts', 'library.ts',
   'llamaChecks.ts', 'localModels.ts', 'location.ts', 'logs.ts', 'lookChecks.ts', 'mcp/client.ts', 'mcp/index.ts', 'memoryChecks.ts', 'openCodeChecks.ts', 'panelChecks.ts', 'openCoderChecks.ts',
