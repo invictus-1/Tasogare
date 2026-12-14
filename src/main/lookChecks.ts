@@ -1,9 +1,10 @@
 import Database from 'better-sqlite3'
-import { app, clipboard } from 'electron'
+import { app, BrowserWindow, clipboard } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CodeSessionView } from '@shared/code'
+import { barFaults } from './barCheck'
 import * as code from './code/agent'
 import { kvGet, kvSet } from './db'
 import { timeInId, useTestRecords } from './code/sentTimes'
@@ -361,6 +362,61 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     await until(() => code.openSession(last).entries.some((e) => e.kind === 'scene') && !code.openSession(last).running, 'the section on the key')
     const fourth = code.openSession(last).entries.filter((e) => e.kind === 'user').at(-1)
     check('look: a reply of several steps is counted whole, once', (await ui(`document.querySelectorAll('.story-view .turn-use').length === 4`)) && fourth?.kind === 'user' && fourth.used?.cost === 0.25 && fourth.used.output > 0, fourth?.kind === 'user' && fourth.used)
+
+    // ——— How wide the text is ———
+    type Wide = { column: number; box: number; section: number; room: number; over: number; left: number; right: number; y: number; end: boolean }
+    const wide = (): Promise<Wide> =>
+      js(`(() => {
+        const r = (s) => document.querySelector(s)?.getBoundingClientRect() ?? { width: 0, left: 0, right: 0, top: 0, height: 0 }
+        const el = document.querySelector('.code-scroll'), wrap = r('.code-view .thread-wrap'), l = r('.column-edge-left'), e = r('.column-edge-right')
+        return { column: Math.round(r('.code-thread').width), box: Math.round(r('.code-view .tw-composer').width), section: Math.round(r('.story-scene-body').width), room: Math.round(wrap.width), over: el.scrollWidth - el.clientWidth, left: Math.round(l.left + l.width / 2), right: Math.round(e.left + e.width / 2), y: Math.round(wrap.top + wrap.height / 2), end: el.scrollHeight - el.scrollTop - el.clientHeight < 4 }
+      })()`)
+    const page = BrowserWindow.getAllWindows()[0].webContents
+    const point = async (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number, clickCount = 1): Promise<void> => {
+      page.sendInputEvent({ type, x: Math.round(x), y, button: 'left', clickCount, modifiers: type === 'mouseMove' ? ['leftbuttondown'] : [] })
+      await new Promise((r) => setTimeout(r, 60))
+    }
+    const pull = async (from: number, to: number, y: number): Promise<void> => {
+      await point('mouseMove', from, y)
+      await point('mouseDown', from, y)
+      for (const part of [0.3, 0.7, 1]) await point('mouseMove', from + (to - from) * part, y)
+      await point('mouseUp', to, y)
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    await js(`document.querySelector('.code-scroll').scrollTop = 1e9`)
+    await new Promise((r) => setTimeout(r, 300))
+    const usual = await wide()
+    check('look: the text begins at its usual width, with an edge to drag on both sides', usual.column === 760 && usual.box === 760 && Math.abs(usual.right - usual.left - 760) < 6, usual)
+    const by = Math.min(150, Math.floor((usual.room - 760) / 2) - 40)
+    await pull(usual.right, usual.right + by, usual.y)
+    const wider = await wide()
+    check('look: dragged out, the text, the sections and the message box get wider', Math.abs(wider.column - 760 - 2 * by) < 8 && wider.column === wider.box && wider.section > usual.section + by && wider.end && !(await js(`document.body.classList.contains('resizing')`)), { by, usual, wider })
+    await shot('e2e-look-wide.png')
+    const held2 = `[...document.querySelectorAll('.story-scene-body p')][3].getBoundingClientRect().top`
+    await js(`(() => { const el = document.querySelector('.code-scroll'); el.scrollTop += [...document.querySelectorAll('.story-scene-body p')][3].getBoundingClientRect().top - el.getBoundingClientRect().top - 4 })()`)
+    await new Promise((r) => setTimeout(r, 300))
+    const lineWas = await js<number>(held2)
+    await pull(wider.left, wider.left + by + 60, wider.y)
+    const narrower = await wide()
+    const lineIs = await js<number>(held2)
+    check('look: dragged in from the other side it gets narrower, and the line you are reading stays', Math.abs(narrower.column - (wider.column - 2 * (by + 60))) < 8 && Math.abs(lineIs - lineWas) < 3, { wider, narrower, lineWas, lineIs })
+    await again(true, 'Send this one.')
+    check('look: the width is kept after a restart', await ui(`Math.round(document.querySelector('.code-thread')?.getBoundingClientRect().width ?? 0) === ${narrower.column}`), await wide())
+    await again(false, 'An old program')
+    check('look: Code has a width of its own', await ui(`Math.round(document.querySelector('.code-view:not(.story-view) .code-thread')?.getBoundingClientRect().width ?? 0) === 760`), await wide())
+    await again(true, 'Send this one.')
+    const now2 = await wide()
+    await pull(now2.right, now2.right - 900, now2.y)
+    const least = await wide()
+    const faults = await js<string[]>(barFaults(4))
+    check('look: it stops where the message box still fits', least.column === 480 && least.over <= 0 && !faults.length, { least, faults })
+    await shot('e2e-look-narrowest.png')
+    await js(`document.querySelector('.column-edge-right').focus()`)
+    for (const keyCode of ['Right', 'Right', 'Left']) for (const type of ['keyDown', 'keyUp'] as const) page.sendInputEvent({ type, keyCode })
+    check('look: the arrow keys change it too', await ui(`Math.round(document.querySelector('.code-thread').getBoundingClientRect().width) === 520`), await wide())
+    const edge = await wide()
+    for (const n of [1, 2]) for (const type of ['mouseDown', 'mouseUp'] as const) await point(type, edge.right, edge.y, n)
+    check('look: a double-click puts the usual width back', (await ui(`Math.round(document.querySelector('.code-thread').getBoundingClientRect().width) === 760`)) && (await js(`localStorage.getItem('twilight.storyWidth') === null`)), await wide())
   } finally {
     for (const x of mine) await code.deleteSession(x).catch(() => {})
     await js(`delete document.documentElement.dataset.fxSunProgress`)

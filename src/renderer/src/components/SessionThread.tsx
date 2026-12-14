@@ -5,6 +5,7 @@ import { renderMarkdownLive } from '../markdown'
 import { useSpot } from '../spots'
 import { useStore } from '../store'
 import { toggleBookmark, nextBookmark, useBookmarks } from '../bookmarks'
+import { ColumnEdges } from './ColumnEdges'
 import { ReadAloudButton } from './Dictate'
 import { StarIcon } from './Icons'
 import { LiveText } from './LiveText'
@@ -88,6 +89,7 @@ export function SessionThread({ id, grows, jump, running, top, children }: { id:
         </div>
       </div>
       <ScrollParticles scroller={scroller} />
+      <ColumnEdges scroller={scroller} atEnd={atEnd} />
     </div>
   )
 }

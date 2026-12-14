@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.4.3
+
+The text in Code and Story mode can be as wide or as narrow as you like.
+
+- **Drag the edge of the text** to make it wider or narrower. A small grip shows where, once the mouse is over the page. The message box takes the same width, and the line you are reading stays where it is.
+- Code and Story mode each keep their own width, also after you close Tasogare. A double-click on the edge puts the usual one back.
+
 ## 2.4.2
 
 What you've written in Code and Story mode is still there after you close Tasogare, and each reply there shows what it cost.
