@@ -307,6 +307,37 @@ export interface Model {
   close(): void
 }
 
+/** What a character answers in the checks (castChecks.ts). */
+export interface Actor {
+  says: string
+  wait?: number
+  fail?: boolean
+}
+export interface ActorAsked {
+  name: string
+  system: string
+  text: string
+  tools: number
+  from: number
+  to: number
+}
+/** Set by those checks, for the made-up models: who answers what, and what each was asked. */
+export const actors: { on: Record<string, Actor>; asked: ActorAsked[] } = { on: {}, asked: [] }
+/** Answers for a character, when the question is one to a character. */
+export async function acted(system: string, text: string, tools: number): Promise<Actor | null> {
+  // An engine can put words of its own before the rules.
+  const rules = system.split('You are one of the people in a story')[1]
+  const name = rules && /\nYou are ([^.:\n]+)[.:]/.exec(rules)?.[1]
+  if (!name) return null
+  const from = Date.now()
+  // One that was stopped ends its wait all the same, when another check may have begun.
+  const { asked } = actors
+  const a = actors.on[name] ?? { says: 'Nothing happens.' }
+  await new Promise((r) => setTimeout(r, a.wait ?? 0))
+  asked.push({ name, system, text, tools, from, to: Date.now() })
+  return a
+}
+
 /** The made-up model, at an address like a provider's. */
 export async function madeUpModel(): Promise<Model> {
   const asked: Asked[] = []
@@ -345,6 +376,11 @@ export async function madeUpModel(): Promise<Model> {
         // What you last wrote, and how many of its calls have been answered since.
         const parts = body.messages.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type: string; text?: string }[]).map((p) => ({ role: p.type === 'tool_result' ? 'tool' : m.role, text: p.text ?? '' })) : [{ role: m.role, text: String(m.content ?? '') }]))
         const last = parts.map((p) => p.role).lastIndexOf('user')
+        const actor = await acted(parts.filter((p) => p.role === 'system').map((p) => p.text).join('\n') + (body.system ?? []).map((p) => p.text).join('\n'), parts[last].text, body.tools?.length ?? 0)
+        if (actor?.fail) {
+          res.writeHead(400, { 'content-type': 'application/json' })
+          return res.end(JSON.stringify({ error: { message: 'The lamp service is resting.' } }))
+        }
         // Each is one call, or a list of them to make at once.
         const list = (JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(parts[last].text)?.[1] ?? '[]') as ([string, object] | [string, object][])[]).map((c) => (Array.isArray(c[0]) ? c : [c]) as [string, object][])
         let answered = parts.slice(last).filter((p) => p.role === 'tool').length
@@ -356,7 +392,7 @@ export async function madeUpModel(): Promise<Model> {
         res.writeHead(200, { 'content-type': 'text/event-stream' })
         const say = (o: object): void => void res.write(`${claude ? `event: ${(o as { type: string }).type}\n` : ''}data: ${JSON.stringify(o)}\n\n`)
         const id = `${claude ? 'toolu' : 'call'}_${asked.length}`
-        const whole = next ? JSON.stringify(next[1]) : /structured summary in the requested format/.test(parts[last].text) ? '## Objective\n\nKeep the lamp lit. SUMMARY-MARK' : 'Done: the lamp is lit.'
+        const whole = next ? JSON.stringify(next[1]) : /structured summary in the requested format/.test(parts[last].text) ? '## Objective\n\nKeep the lamp lit. SUMMARY-MARK' : (actor?.says ?? 'Done: the lamp is lit.')
         const cuts = Array.from({ length: Math.ceil(whole.length / 9) }, (_, i) => whole.slice(i * 9, i * 9 + 9))
         // All but the first, which is written out in pieces below.
         const others = now.slice(1).map(([name, input], i) => ({ index: i + 1, id: `${id}_${i + 1}`, name: full(name), args: JSON.stringify(input) }))
@@ -645,7 +681,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
         check(
           `${what}: it is given the story's rules and tools, and nothing of this PC`,
           ['GUIDE-MARK', 'WORLD-MARK'].every((m) => system.includes(m)) &&
-            namesOf(first).sort().join() === 'story_edit_file,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_read_file,story_read_sections,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
+            namesOf(first).sort().join() === 'story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_read_file,story_read_sections,story_roll_dice,story_save_section,story_search_files,story_write_draft,story_write_file' &&
             !/PC-MARK|<env>|Your Model|Today's date/.test(system) &&
             !JSON.stringify(first.body.tools).concat(system.replace(planted, '')).toLowerCase().includes(`\\${userInfo().username.toLowerCase()}\\`),
           { names: namesOf(first), system: system.slice(-700) }

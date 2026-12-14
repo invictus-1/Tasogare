@@ -4,7 +4,7 @@ import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
-import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryRunner, StorySettings } from './story'
+import type { ArcKind, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryRunner, StorySettings } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -901,6 +901,15 @@ export interface TwilightApi {
   endCompleting(id: string): Promise<CodeSessionView>
   /** Changes the list of what is still to be written; `was` is the list as you saw it. */
   setStoryOpen(id: string, items: string[], was: string[]): Promise<CodeSessionView>
+  /** A story's arcs and the templates for one; `beside` is where a copy for the arc called `name` would go. */
+  storyArcs(id: string, name?: string): Promise<StoryArcs>
+  storyArcText(id: string, path: string): Promise<string | null>
+  makeStoryArc(id: string, name: string, template: string): Promise<{ arcs: StoryArcs; path: string }>
+  keepArcTemplate(id: string, path: string): Promise<StoryArcs>
+  dropArcTemplate(id: string, name: string): Promise<StoryArcs>
+  /** Starts an arc as it was shown. One that isn't canon gets a copy of the story, and its session comes back. */
+  startStoryArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView>
+  endStoryArc(id: string): Promise<CodeSessionView>
   setStorySettings(id: string, patch: Partial<StorySettings>): Promise<CodeSessionView>
   /** Agrees to the rules a story folder brings; with `restart`, a session under way starts again with the changed ones. */
   agreeToStoryRules(id: string, restart?: boolean): Promise<CodeSessionView>

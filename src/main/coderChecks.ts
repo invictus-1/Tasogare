@@ -8,6 +8,7 @@ import * as code from './code/agent'
 import { findClaudeCode, useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { kvDelete } from './db'
+import { acted } from './openCodeChecks'
 import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
@@ -32,10 +33,17 @@ export async function madeUpClaude(): Promise<{ at: string; asked: string[]; sto
   const server = createServer(async (req, res) => {
     let raw = ''
     for await (const piece of req) raw += piece
-    const body = (raw ? JSON.parse(raw) : {}) as { model?: string; tools?: unknown[]; stream?: boolean; messages?: { role: string; content: string | { type: string; text?: string }[] }[] }
+    const body = (raw ? JSON.parse(raw) : {}) as { model?: string; system?: string | { text?: string }[]; tools?: unknown[]; stream?: boolean; messages?: { role: string; content: string | { type: string; text?: string }[] }[] }
     if (req.method !== 'POST' || !/\/messages(\?|$)/.test(req.url ?? '')) {
       res.writeHead(200, { 'content-type': 'application/json' })
       return void res.end(JSON.stringify({ data: [{ id: 'claude-opus-5-5', display_name: 'Opus 5.5', type: 'model' }], input_tokens: 10 }))
+    }
+    const system = typeof body.system === 'string' ? body.system : (body.system ?? []).map((p) => p.text ?? '').join('\n')
+    const asks = (body.messages ?? []).flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.map((p) => p.text ?? ''))).join('\n')
+    const actor = await acted(system, asks, (body.tools ?? []).length)
+    if (actor?.fail) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      return void res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'The lamp service is resting.' } }))
     }
     if ((body.tools ?? []).length > 1) asked.push(raw)
     let steps: (Call | Call[])[] = []
@@ -60,7 +68,7 @@ export async function madeUpClaude(): Promise<{ at: string; asked: string[]; sto
     })
     if (!calls.length) {
       ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
-      ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Done: the lamp is lit.' } })
+      ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: actor?.says ?? 'Done: the lamp is lit.' } })
       ev({ type: 'content_block_stop', index: 0 })
     }
     ev({ type: 'message_delta', delta: { stop_reason: calls.length ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 9 } })

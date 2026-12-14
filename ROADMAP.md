@@ -4,6 +4,12 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.3.0 · December 2026
+- [x] **Characters that act for themselves** · Code — each with only its own documents and memories, directed by the model that writes the story, in four modes with limits you set
+- [x] **Arcs with their own rules** · Code — adventures, times without powers and places where other things hold, from a template or written up for you, canon or in a copy of the story
+- [x] **Where the story stands** · Code — kept with every section, with a choice of when a long conversation is summarized
+- [x] **Older sessions keep up** · Code — a session from before an update is told what is new with your next message
+
 ### 2.2.1 · December 2026
 - [x] **Still to write** · Code — what you asked a story for and isn't written yet, kept on a card with a Continue button through new sessions, summaries and other models
 

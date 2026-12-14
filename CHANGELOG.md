@@ -2,6 +2,21 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.3.0
+
+Characters that act for themselves, and arcs with rules of their own.
+
+- **Characters can decide for themselves.** Turn it on under "Characters" in a story: each gets a mind of its own, with only its documents, what it remembers and what is in front of it, so it can't act on what it doesn't know. The model that writes the story directs them, keeps canon and still writes every word.
+- **Four ways to write:** Standard (one writer, as before), Dynamic (characters act when a scene gains by it), Ensemble (only the ones you choose) and Adventure (an arc is played through like a world that goes on by itself).
+- You set how many may act in an ordinary, involved or major scene, how long one may take, and on which Claude model they run. Several answer at once. One that fails or takes too long is left out, and the story goes on.
+- They remember between scenes, and Undo, going back and versions take that along. The page shows who you set up acted, never what they decided, so the story can still surprise you.
+- **Arcs with their own rules:** a text adventure, a time without powers, a place where other things hold. Say what you have in mind and the model writes it up, or fill in a template. It counts once you have read and started it, and is gone when you end it. Profiles stay as they are, and while an arc is on any change to them comes to you first.
+- An arc can be canon, another timeline, not canon, or stand by itself. All but a canon one are written in a copy of the story with a session of its own, so nothing in them can reach your story.
+- **Where the story stands is kept with every section** (state/now.md): the day, the place, who is there and what is open. A new session and a summary go on from it.
+- **You choose when a long conversation is summarized,** from 70,000 tokens up, or leave it to the engine. Where OpenCode signs in by itself it decides, and the page says so.
+- **Sessions from before an update learn what is new** with your next message, so you needn't begin a new one.
+- **Fixed:** text fields in Story mode's windows had the look of a plain web page.
+
 ## 2.2.1
 
 - **What isn't written yet stays on a card:** ask a story for more than fits one section, and the model keeps the rest as a list, in your words. The card under the reply shows it, and Continue asks for the next of it.

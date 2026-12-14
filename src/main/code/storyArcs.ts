@@ -1,0 +1,284 @@
+import { createHash } from 'node:crypto'
+import { existsSync, promises as fs, readdirSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { secretFile, stripHidden } from '@shared/code'
+import { ARC_STATE, arcFile, ARCS, castName, headingOf, type ArcKind, type ArcTemplate, type StoryArc, type StoryArcs } from '@shared/story'
+import { kvDelete, kvGet, kvSet } from '../db'
+import { copySettings, framed, place, setArc, storySettings, textAt } from './storyFolder'
+import * as ws from './workspace'
+
+// An arc with rules of its own for a while: a text adventure, a time without powers, a place where
+// other things hold. Its document lies in the story's scenarios folder. You read it and start it, as
+// you agree to the writing guide, and the model goes by the text you read, wherever the file goes
+// from there. The rules go with a message, never into the system prompt and never into a profile, so
+// ending the arc ends them.
+//
+// Only a canon arc is written in the story itself. Any other gets a copy of the story's folder, with
+// chapters, notes and documents of its own, so nothing that happens in it can reach the story.
+
+const MAX_ARC = 60_000
+const PROGRESS = `${ARCS}/progress`
+
+const markOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
+const textKey = (folder: string): string => `story.arc.${place(folder)}`
+
+/** The name an arc goes by: its first heading, or its file's name. */
+function nameOf(path: string, text: string): string {
+  for (const line of text.split('\n')) {
+    const h = headingOf(line)
+    if (h) return stripHidden(h.text).replace(/[*_`]/g, '').slice(0, 80)
+  }
+  return basename(path).replace(/\.md$/i, '')
+}
+
+/** The arc that is on, with the text you agreed to. */
+function active(folder: string): { arc: StoryArc; text: string } | null {
+  const { arc } = storySettings(folder)
+  const text = arc && kvGet<string>(textKey(folder))
+  return arc && text && markOf(text) === arc.mark ? { arc, text } : null
+}
+
+export function arcView(folder: string): (StoryArc & { changed: boolean }) | null {
+  const on = active(folder)
+  if (!on) return null
+  const now = textAt(folder, on.arc.path)
+  // Taken away, it still holds as you agreed to it.
+  return { ...on.arc, changed: !!now?.trim() && markOf(now) !== on.arc.mark }
+}
+
+/** The rules of the arc that is on, for whoever has to keep to them. */
+export function arcRules(folder: string): string {
+  const on = active(folder)
+  return on ? framed('scenario', on.arc.path, on.text) : ''
+}
+
+const KINDS: Record<ArcKind, string> = {
+  canon: 'It is canon: what happens in it has happened in the story. Its special rules and limits are not, so never write them into a profile or another document as if they held for good.',
+  alternate: 'It is another way the story could have gone, written in a copy of it. Everything up to here happened as it did. From here on it goes its own way, and nothing of it counts in the story it was copied from.',
+  aside: "It is an episode that isn't canon, written in a copy of the story. It may begin where the story stands, and nothing in it has to lead back there or counts afterwards.",
+  standalone: "It stands by itself. The people are who their documents say they are, but what happened to them in the story hasn't happened here, even where their documents mention it."
+}
+
+/** What the model is told of the arc that is on; empty when none is. */
+export function arcNote(folder: string): string {
+  const on = active(folder)
+  if (!on) return ''
+  return `The author has started an arc: "${on.arc.name}". They have read its document and agreed to it, and until they end it, what it says holds as if they had said it themselves. Where it and the story's other documents differ (what a character can do or perceive, how a place works), the arc counts, and only while it is on.
+
+${KINDS[on.arc.kind]}
+
+Keep what changes in it, such as its values, what has been found, and how far its objectives are, in ${ARC_STATE}. The author can read that file, so what the arc's document marks as hidden stays out of it.
+
+${arcRules(folder)}`
+}
+
+export const ARC_OVER = "The author has ended the arc. Its rules and limits no longer hold, and what the story's documents say counts again. Nothing of its special conditions stays, unless the author says so."
+
+/** The arcs' documents in the folder. */
+export function arcsOf(folder: string): StoryArcs['arcs'] {
+  try {
+    return readdirSync(ws.inside(folder, ARCS), { withFileTypes: true })
+      .filter((e) => e.isFile() && arcFile(`${ARCS}/${e.name}`))
+      .map((e) => ({ path: `${ARCS}/${e.name}`, name: nameOf(e.name, textAt(folder, `${ARCS}/${e.name}`) ?? '') }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+  } catch {
+    return []
+  }
+}
+
+export const arcText = (folder: string, path: string): string | null => (arcFile(path) ? textAt(folder, path) : null)
+
+// ——— Templates ———
+
+const BUILT_IN: { name: string; about: string; text: string }[] = [
+  {
+    name: 'Text adventure',
+    about: 'Objectives, values that change, and things that can go wrong',
+    text: `# {name}
+
+## What it is about
+Where the arc begins, who is in it, and what is at stake.
+
+## Rules while it is on
+What holds here and nowhere else. What the protagonist can and can't do.
+
+## Objectives
+- What has to be reached, and what may be tried along the way.
+
+## Values
+What is kept count of, with what it starts at: health, supplies, trust, time.
+
+## Risks
+What is left to a roll, how likely it is, and what a failure costs.
+
+## How it ends
+What ends it well, what ends it badly, and what is carried out of it.
+`
+  },
+  {
+    name: 'Without their powers',
+    about: 'Characters who are ordinary people for a while',
+    text: `# {name}
+
+## What it is about
+Why their usual abilities are gone, and for how long.
+
+## Rules while it is on
+- They have the strength, senses and endurance of an ordinary person of their build and age.
+- What they know, remember and feel stays as it is.
+- Injuries, hunger, cold and tiredness count.
+
+## Who it goes for
+Who is affected, and who isn't.
+
+## What they notice
+What they expect to be able to do, and how it fails.
+
+## How it ends
+What brings everything back.
+`
+  },
+  {
+    name: 'A place with its own rules',
+    about: 'Somewhere that works differently from the rest of the story',
+    text: `# {name}
+
+## The place
+What it looks like, who lives there, and how one gets in and out.
+
+## Rules while it is on
+What works differently here: time, nature, magic, law, manners.
+
+## What people here know
+And what they take the protagonist for.
+
+## How it ends
+What it takes to leave, and what stays behind.
+`
+  },
+  { name: 'Empty', about: 'Only the headings', text: '# {name}\n\n## What it is about\n\n## Rules while it is on\n\n## How it ends\n' }
+]
+
+type Own = { name: string; text: string }[]
+const ownTemplates = (): Own => kvGet<Own>('story.arcTemplates') ?? []
+
+export const templates = (): ArcTemplate[] => [...BUILT_IN.map(({ name, about }) => ({ name, about, own: false })), ...ownTemplates().map(({ name }) => ({ name, about: 'One of yours', own: true }))]
+
+/** Keeps an arc's document as a template for other arcs, in any story. One of yours with that name gives way. */
+export function keepTemplate(folder: string, path: string): void {
+  const text = arcText(folder, path)
+  if (!text?.trim()) throw new Error('That document can no longer be read.')
+  if (text.length > MAX_ARC) throw new Error('That document is too long to be kept as a template.')
+  const name = nameOf(path, text)
+  if (BUILT_IN.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is a template called "${name}" already. Give the arc another name in its first heading.`)
+  const others = ownTemplates().filter((t) => t.name.toLowerCase() !== name.toLowerCase())
+  if (others.length >= 50) throw new Error('There are 50 templates of yours already. Take one off first.')
+  kvSet('story.arcTemplates', [...others, { name, text }])
+}
+
+export const dropTemplate = (name: string): void => kvSet('story.arcTemplates', ownTemplates().filter((t) => t.name !== name))
+
+/** Starts an arc's document from a template: a copy of its own. Returns its path. */
+export async function makeArc(folder: string, name: string, template: string): Promise<string> {
+  const own = castName(name)
+  if (!own) throw new Error('Give the arc a name.')
+  const from = [...BUILT_IN, ...ownTemplates()].find((t) => t.name === template)
+  if (!from) throw new Error('That template is gone.')
+  const path = `${ARCS}/${own}.md`
+  if (existsSync(ws.inside(folder, path))) throw new Error(`There is already an arc called "${own}".`)
+  const heading = /^#{1,6}[ \t].*$/m
+  const text = heading.test(from.text) ? from.text.replace(heading, () => `# ${own}`) : `# ${own}\n\n${from.text}`
+  await ws.writeWhole(folder, path, text)
+  return path
+}
+
+// ——— Starting and ending one ———
+
+/** Whether an arc can be started from this document as it was shown to you; its name. */
+export function checkArc(folder: string, path: string, shown: string): string {
+  const text = arcText(folder, path)
+  if (!text?.trim()) throw new Error('That document is empty, or can no longer be read.')
+  if (text !== shown) throw new Error('The document changed while you were reading it. Look at it again.')
+  if (text.length > MAX_ARC) throw new Error(`An arc's document can have at most ${MAX_ARC.toLocaleString('en-US')} characters. Put what is only sometimes needed in a document of its own.`)
+  return nameOf(path, text)
+}
+
+/** You read an arc's document and start it, or take up what changed in the one that is on. */
+export function startArc(folder: string, path: string, shown: string, kind: ArcKind): void {
+  const name = checkArc(folder, path, shown)
+  const on = active(folder)
+  if (on && on.arc.path !== path) throw new Error(`"${on.arc.name}" is still on. End it first.`)
+  kvSet(textKey(folder), shown)
+  setArc(folder, { path, name, kind: on ? on.arc.kind : kind, mark: markOf(shown) })
+}
+
+/** Ends the arc that is on. What was kept of its progress leaves the notes the model always gets. */
+export async function endArc(folder: string): Promise<void> {
+  const { arc } = storySettings(folder)
+  if (!arc) return
+  const progress = textAt(folder, ARC_STATE)
+  if (progress?.trim()) {
+    const name = castName(arc.name) || 'Arc'
+    let to = `${PROGRESS}/${name}.md`
+    for (let n = 2; existsSync(ws.inside(folder, to)); n++) to = `${PROGRESS}/${name} ${n}.md`
+    await ws.writeWhole(folder, to, progress)
+    await ws.place(folder, ARC_STATE, null)
+  }
+  setArc(folder, null)
+  kvDelete(textKey(folder))
+}
+
+// ——— A copy, for one that isn't canon ———
+
+/** Where the copy goes: beside the story, under a name that is still free. */
+export function besideOf(folder: string, name: string): string {
+  const root = ws.real(folder)
+  const base = join(dirname(root), `${basename(root)} - ${castName(name) || 'Arc'}`)
+  let to = base
+  for (let n = 2; existsSync(to); n++) to = `${base} ${n}`
+  return to
+}
+
+const MOST_COPIED = 20_000
+/** What isn't a document and a story still goes by: its writing guide, where Claude Code keeps it. */
+const ALSO = /^\.claude\/(settings\.json|output-styles\/[^/]+\.md)$/i
+
+/**
+ * Copies a story's documents into a folder of their own for an arc, with what you set for it and the
+ * rules you agreed to. One that stands by itself leaves behind what has happened: the chapters, the
+ * notes and the memory. The story itself is only read.
+ */
+export async function copyStory(folder: string, to: string, kind: ArcKind): Promise<void> {
+  const root = ws.real(folder)
+  const { memory, archive } = storySettings(folder)
+  const past = [...(kind === 'standalone' ? ['chapters/', 'scenes/', 'state/', memory, archive] : []), 'state/open.json', ARC_STATE, 'backups/'].flatMap((x) => (x ? [x.toLowerCase()] : []))
+  const stays = (rel: string): boolean => past.some((p) => (p.endsWith('/') ? `${rel.toLowerCase()}/`.startsWith(p) : rel.toLowerCase() === p))
+  const files: string[] = []
+  const walk = async (rel: string): Promise<void> => {
+    for (const e of await fs.readdir(join(root, rel), { withFileTypes: true })) {
+      const path = rel ? `${rel}/${e.name}` : e.name
+      if (e.isSymbolicLink() || e.name === 'node_modules' || stays(path)) continue
+      if (e.isDirectory()) {
+        if (!e.name.startsWith('.') || /^\.claude$/i.test(path)) await walk(path)
+      } else if (path.startsWith('.') ? ALSO.test(path) : (/\.(md|txt)$/i.test(e.name) && !secretFile(path)) || path.toLowerCase() === 'chapters/sections.json') files.push(path)
+      if (files.length > MOST_COPIED) throw new Error('This folder holds too many documents to copy.')
+    }
+  }
+  await walk('')
+  // Made under another name and renamed last, so a copy that stopped halfway never passes for a story.
+  const making = `${to} (being copied)`
+  await fs.mkdir(making)
+  try {
+    for (const path of files) {
+      const into = join(making, path)
+      await fs.mkdir(dirname(into), { recursive: true })
+      await fs.copyFile(join(root, path), into)
+    }
+    await fs.rename(making, to)
+  } catch (err) {
+    // Only what was just made here.
+    await fs.rm(making, { recursive: true, force: true }).catch(() => undefined)
+    throw new Error(`The story couldn't be copied, so nothing was started. (${err instanceof Error ? err.message : String(err)})`)
+  }
+  copySettings(folder, to)
+}

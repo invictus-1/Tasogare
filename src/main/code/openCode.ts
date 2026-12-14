@@ -67,7 +67,7 @@ export type OpenSource =
   | { kind: 'claude'; model: string; models: StoryModel[]; accountFolder: string | null; plan: string | null }
   | { kind: 'signin'; service: string; name: string; model: string }
 
-export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'media' | 'effort' | 'resume' | 'tools' | 'call' | 'coding' | 'signal' | 'on'> {
+export interface OpenTurn extends Pick<StoryTurn, 'system' | 'text' | 'media' | 'effort' | 'resume' | 'tools' | 'call' | 'coding' | 'signal' | 'on' | 'summarizeAt'> {
   source: OpenSource
 }
 
@@ -246,7 +246,7 @@ function settings(turn: OpenTurn, door: Door, pluginFolder: string): object {
     compaction: { auto: true, background: false },
     default_agent: server,
     model: `${provider}/${wired(turn)}`,
-    providers: source.kind === 'signin' ? signInService(source.service) : { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door, wired(turn)) },
+    providers: source.kind === 'signin' ? signInService(source.service) : { [provider]: source.kind === 'claude' ? claudeProvider(source) : doorProvider(source, door, wired(turn), turn.summarizeAt) },
     // Said twice, as what an agent may use and as what nothing may.
     permissions: [
       { action: '*', resource: '*', effect: 'deny' },
@@ -303,9 +303,18 @@ export const signInService = (id: string): object => (service ? { [id]: service 
 
 const isOpenRouter = (config: ProviderConfig): boolean => /openrouter\.ai/i.test(config.baseUrl ?? '')
 
-function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'provider' }>, door: Door, id: string): object {
+/** What OpenCode is told of a model's size. It sums up when there is no room left for an answer, so to have it do that sooner it is told of less room. */
+export function roomOf(info: ModelInfo | undefined, summarizeAt?: number): { context: number; output: number } | null {
+  const real = info?.contextWindow
+  if (!real && !summarizeAt) return null
+  const output = Math.min(info?.options?.maxOutput ?? 32_000, Math.floor((real ?? Infinity) / 2))
+  const wanted = summarizeAt ? summarizeAt + output : Infinity
+  return { context: Math.min(real ?? Infinity, wanted), output }
+}
+
+function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'provider' }>, door: Door, id: string, summarizeAt?: number): object {
   const claude = config.kind === 'anthropic'
-  const context = info?.contextWindow
+  const limit = roomOf(info, summarizeAt)
   return {
     name: config.name,
     package: claude ? '@opencode/ai/providers/anthropic' : '@opencode/ai/providers/openai-compatible',
@@ -323,7 +332,7 @@ function doorProvider({ config, model, info }: Extract<OpenSource, { kind: 'prov
         name: info?.name ?? model,
         // Left alone it takes a model it doesn't know for one that can't read PDFs. The service says so itself if it can't.
         capabilities: { tools: true, input: ['text', 'image', 'pdf'], output: ['text'] },
-        ...(context ? { limit: { context, output: Math.min(info.options?.maxOutput ?? 32_000, Math.floor(context / 2)) } } : {}),
+        ...(limit ? { limit } : {}),
         ...(claude
           ? {}
           : {

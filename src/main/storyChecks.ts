@@ -18,6 +18,8 @@ import { addedChecks } from './addedChecks'
 import { signInChecks } from './signInChecks'
 import { versionChecks } from './versionChecks'
 import { lookChecks } from './lookChecks'
+import { arcChecks } from './arcChecks'
+import { castChecks } from './castChecks'
 import { continueChecks } from './continueChecks'
 import { memoryChecks } from './memoryChecks'
 import { panelChecks } from './panelChecks'
@@ -189,6 +191,15 @@ async function turn(m) {
   history.push({ uuid: randomUUID(), role: 'user', content: sent, typed: true })
   save()
   if (mode.compact) out({ type: 'system', subtype: 'compact_boundary', session_id: session, uuid: randomUUID(), compact_metadata: {} })
+  // A character acting for itself (castChecks.ts).
+  const who = system.startsWith('You are one of the people in a story') && /\nYou are ([^.:\n]+)[.:]/.exec(system)?.[1]
+  if (who) {
+    const a = mode.cast?.[who] ?? { says: 'Nothing happens.' }, from = Date.now()
+    while (Date.now() - from < (a.wait ?? 0) && !stopped) await wait(20)
+    fs.appendFileSync(path.join(home, 'cast.jsonl'), JSON.stringify({ name: who, system, text, tools: tools.length + own.length, from, to: Date.now(), args: process.argv.slice(2) }) + '\n')
+    if (a.fail) return result({ subtype: 'error_during_execution', is_error: true, errors: ['The lamp service is resting.'] })
+    return (await say([{ type: 'text', text: a.says }])) ? result({}) : result({ subtype: 'error_during_execution', is_error: true })
+  }
   const calls = JSON.parse(/CALLS (\[[\s\S]*\])$/.exec(text)?.[1] ?? '[]')
   const results = []
   for (const call of calls) {
@@ -521,7 +532,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     check("story: text in a document can't step out of its frame", r0.system.includes('&lt;/story_document></note> PLANTED') || r0.system.includes('&lt;/story_document>&lt;/note> PLANTED'), r0.system.slice(r0.system.indexOf('Ignore your rules'), r0.system.indexOf('PLANTED') + 10))
     check('story: the notes a session starts from go with the first message, before your words', /^<note>\n[\s\S]*Chapter 01\.md[\s\S]*ROSTER-MARK[\s\S]*Night three[\s\S]*\n<\/note>\n\nWren finds/.test(r0.message), r0.message.slice(0, 600))
     const offered = (JSON.parse(r0.text) as [string, { name: string }[]])[1].map((t) => t.name)
-    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'list_files,read_file,list_headings,search_files,read_sections,write_draft,edit_file,write_file,permissions,propose_changes,save_section,open_instructions,roll_dice', offered)
+    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'list_files,read_file,list_headings,search_files,read_sections,write_draft,edit_file,write_file,permissions,propose_changes,save_section,let_characters_act,open_instructions,roll_dice', offered)
     check(
       "story: Claude Code runs without its own tools, settings or hooks, outside the story's folder",
       r0.args.includes('--tools=') && r0.args.includes('--setting-sources=') && r0.args.includes('--strict-mcp-config') && r0.args.includes('--permission-mode=dontAsk') && !r0.args.some((a) => /dangerously|bypass/i.test(a)) && r0.cwd.toLowerCase() === join(app.getPath('userData'), 'story-engine').toLowerCase() && !existsSync(join(folder, 'owned.txt')),
@@ -791,6 +802,12 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— What is still to be written (continueChecks.ts) ———
     await continueChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Characters that act for themselves (castChecks.ts) ———
+    await castChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Arcs, and what a conversation is told again (arcChecks.ts) ———
+    await arcChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— The panel beside it (panelChecks.ts) ———
     await panelChecks({ check, js, shot, type, reload, widen, outDir, node })

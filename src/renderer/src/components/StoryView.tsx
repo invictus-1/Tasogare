@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { COMPLETE_COMMAND, isComplete, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { castOf, COMPLETE_COMMAND, isComplete, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
@@ -14,6 +14,8 @@ import { CopyIconButton } from './Message'
 import { SentAt } from './SentAt'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
+import { StoryArcs } from './StoryArcs'
+import { modeName, StoryCast } from './StoryCast'
 import { StoryComplete } from './StoryComplete'
 import { StoryContinue } from './StoryContinue'
 import { StoryPanel, usePanelWidth } from './StoryPanel'
@@ -200,10 +202,11 @@ function whyLeft(x: LeftOut): string {
 const RECENT = [0, 500, 1000, 1500, 2500, 4000, 7000, 10_000]
 
 /** What the model has in front of it from the start, what it costs to keep there, and what didn't make it. */
-function Loaded({ story }: { story: Story }) {
+function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
   const total = story.loaded.reduce((n, d) => n + d.characters, 0)
   const left = [...story.left].sort((a, b) => Number(b.essential) - Number(a.essential))
   const recent = story.settings.recentWords
+  const sumAt = story.settings.summarizeAt ?? 0
   return (
     <div className="story-start">
       {left.length > 0 && (
@@ -250,6 +253,20 @@ function Loaded({ story }: { story: Story }) {
         </select>
         and your tracking notes.
       </label>
+      {sizable ? (
+        <label className="field-note story-recent" title="The engine then sums up what came before and goes on. Your files, the story's last words and the tracking notes are given to it again in full. It never starts Complete session.">
+          A long conversation is summarized
+          <select className="code-model" aria-label="When a long conversation is summarized" value={sumAt} onChange={(e) => void useCode.getState().setStorySettings({ summarizeAt: Number(e.target.value) })}>
+            {[...new Set([...SUMMARIZE_AT, sumAt])].sort((a, b) => a - b).map((n) => (
+              <option key={n} value={n}>
+                {n ? `at ${tokens(n)} tokens` : 'when the engine decides'}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="field-note">OpenCode decides by itself when a long conversation is summarized here.</p>
+      )}
     </div>
   )
 }
@@ -326,6 +343,13 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [panel, setPanel] = useState(false)
   const [places, setPlaces] = useState(false)
   const [completing, setCompleting] = useState(false)
+  const [sheet, setSheet] = useState<'cast' | 'arcs' | null>(null)
+  // One of these windows at a time, as they share the room above the message box.
+  const show = (which: 'places' | 'complete' | 'cast' | 'arcs' | null): void => {
+    setPlaces(which === 'places')
+    setCompleting(which === 'complete')
+    setSheet(which === 'cast' || which === 'arcs' ? which : null)
+  }
   const [docs, setDocs] = useState(beside)
   const showDocs = (on: boolean): void => {
     setDocs(on)
@@ -426,7 +450,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const send = (): void => {
     if (!(text.trim() || attached.files.length) || current.running || !ready || problem) return
     // Its workflow is read and agreed to first.
-    if (isComplete(text)) return void window.twilight.storyMemory(id).then((m) => (m.workflow === 'same' ? sendNow() : setCompleting(true)), () => setCompleting(true))
+    if (isComplete(text)) return void window.twilight.storyMemory(id).then((m) => (m.workflow === 'same' ? sendNow() : show('complete')), () => show('complete'))
     sendNow()
   }
   const sendNow = (): void => {
@@ -444,6 +468,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const signIn = signInOf(story, openCode)
   const paid = story.paidBy ?? (plan ? 'plan' : 'api')
   const local = byOpenCode && !!openModel?.local
+  // Where OpenCode reaches the model by itself, Tasogare has no say in when it sums up.
+  const sizable = !byOpenCode || (!signIn && !plan)
+  const mode = castOf(story.settings).mode
   // With one account there is nothing to tell apart.
   const known = useCode((s) => s.accounts)
   useEffect(() => void useCode.getState().loadAccounts(), [])
@@ -487,7 +514,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             ))}
           </select>
         )}
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="What it may change" aria-expanded={places} title="What it may change in this folder" onClick={() => (setCompleting(false), setPlaces(!places))}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="What it may change" aria-expanded={places} title="What it may change in this folder" onClick={() => show(places ? null : 'places')}>
           <LockIcon />
         </button>
         <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag story-panel-open" aria-label="Story panel" aria-pressed={docs} title="Status, roster and other documents beside the story" onClick={() => showDocs(!docs)}>
@@ -507,7 +534,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         top={
           current.entries.length > 0 && (
             <div className="chat-prompt story-top">
-              <Loaded story={story} />
+              <Loaded story={story} sizable={sizable} />
             </div>
           )
         }
@@ -517,10 +544,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             <p>
               Say what happens next in <b>{current.folder.split(/[\\/]/).pop()}</b>, and where to stop.
             </p>
-            <Loaded story={story} />
+            <Loaded story={story} sizable={sizable} />
             <p className="field-note">
               <LockIcon size={13} /> {Object.values(story.settings.permissions).some((l) => l !== 'locked') ? 'It can change what you opened for it, and' : 'Your documents are locked. It can'} write the draft, its notes and your chapters. Every change can be undone.
-              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setPlaces(true)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => show('places')}>
                 Choose what it may change
               </button>
             </p>
@@ -631,6 +658,19 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           />
         )}
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
+        {sheet === 'cast' && <StoryCast id={id} story={story} models={models} onArcs={() => show('arcs')} onClose={() => show(null)} />}
+        {sheet === 'arcs' && (
+          <StoryArcs
+            id={id}
+            story={story}
+            busy={current.running}
+            onClose={() => show(null)}
+            onAsk={(words) => {
+              show(null)
+              setText(text.trim() ? `${text.trim()}\n\n${words}` : words)
+            }}
+          />
+        )}
         {panel && !current.running && (
           <OpenCodePanel
             about={`A second way to run Story mode, with any provider in Settings${plans ? ', the models on this PC, a Claude plan, or a sign-in below' : ' or the models on this PC'}. It gets the same story tools and nothing else.`}
@@ -730,12 +770,15 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             className="story-finish"
             aria-expanded={completing}
             title={`Go over what was written since the last time and bring the story's memory up to date (${COMPLETE_COMMAND})`}
-            onClick={() => {
-              setPlaces(false)
-              setCompleting(!completing)
-            }}
+            onClick={() => show(completing ? null : 'complete')}
           >
             Complete session
+          </button>
+          <button className="story-finish" aria-expanded={sheet === 'cast'} title="Let characters decide for themselves what they do and say" onClick={() => show(sheet === 'cast' ? null : 'cast')}>
+            Characters{mode === 'standard' ? '' : `: ${modeName(mode)}`}
+          </button>
+          <button className="story-finish story-arc-button" aria-expanded={sheet === 'arcs'} title={story.arc ? `${story.arc.name} is on` : 'Adventures and other arcs with rules of their own'} onClick={() => show(sheet === 'arcs' ? null : 'arcs')}>
+            {story.arc ? `Arc: ${story.arc.name}` : 'Arcs'}
           </button>
           <p className="field-note code-usage">
             {[

@@ -18,7 +18,8 @@ import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } fr
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
-import { isComplete, isContinue, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { isComplete, isContinue, type ArcKind, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces } from './storyFolder'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
 import { openOf, setOpen } from './storyOpen'
@@ -55,7 +56,7 @@ export interface Stored {
   system: string
   messages: Msg[]
   entries: CodeEntry[]
-  snapshots: { n: number; label: string; undone: boolean; /** What each file held right after it (a hash), in a story. */ after?: Record<string, string>; /** Tasogare's own bookkeeping: it goes back with the change before it, not by a step of its own. */ quiet?: boolean }[]
+  snapshots: { n: number; label: string; undone: boolean; /** What each file held right after it (a hash), in a story. */ after?: Record<string, string>; /** Tasogare's own bookkeeping: it goes back with the change before it, not by a step of its own. */ quiet?: boolean; /** The same, but it led to the change after it, and goes back with that one. */ led?: boolean }[]
   /** Things to tell the model with your next message (an undo, say). */
   notes: string[]
   tokens: { input: number; output: number; cacheRead: number }
@@ -489,6 +490,68 @@ export async function setStoryOpen(id: string, items: string[], was: string[]): 
   return view(s)
 }
 
+/** The arcs there are for a story, the templates to make one from, and where a copy for one would go. */
+export function storyArcs(id: string, name = ''): StoryArcs {
+  const { folder } = load(id)
+  return { arcs: arcsOf(folder), templates: templates(), beside: besideOf(folder, name) }
+}
+
+export const arcTextOf = (id: string, path: string): string | null => arcText(load(id).folder, path)
+
+export async function newArc(id: string, name: string, template: string): Promise<{ arcs: StoryArcs; path: string }> {
+  const { folder } = load(id)
+  const path = await inTurn(folder, () => makeArc(folder, name, template))
+  return { arcs: storyArcs(id), path }
+}
+
+export function keepArcTemplate(id: string, path: string): StoryArcs {
+  keepTemplate(load(id).folder, path)
+  return storyArcs(id)
+}
+
+export function dropArcTemplate(id: string, name: string): StoryArcs {
+  dropTemplate(name)
+  return storyArcs(id)
+}
+
+/**
+ * Starts an arc you have read. A canon one begins in the story, from its next message on. Any other
+ * begins in a copy of the story with a session of its own, which is what comes back.
+ */
+export async function beginArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView> {
+  const s = idle(id)
+  if (!s.story) return view(s)
+  if (kind === 'canon' || storyView(s)?.arc?.path === path) {
+    const on = storyView(s)?.arc
+    startArc(s.folder, path, shown, 'canon')
+    s.entries.push({ kind: 'note', text: on ? 'You took up the changed rules of the arc. They go with your next message.' : `You started the arc "${storyView(s)!.arc!.name}". Its rules go with your next message and hold until you end it.` })
+    push(s)
+    return view(s)
+  }
+  const to = besideOf(s.folder, checkArc(s.folder, path, shown))
+  await inTurn(s.folder, () => copyStory(s.folder, to, kind))
+  startArc(to, path, shown, kind)
+  const { runner, open, billing, account, model, effort } = s.story
+  const made = await newSession(null, to, true)
+  const own = load(made!.id)
+  // It goes on with the engine and model this story has, whatever was used last elsewhere.
+  Object.assign(own.story!, { runner, open, billing, account, model, effort, askSaves: s.story.askSaves, choices: s.story.choices })
+  own.entries.push({ kind: 'note', text: `This is a copy of the story, for the arc "${storyView(own)!.arc!.name}". Nothing written here reaches the story it was copied from.` })
+  push(own)
+  return view(own)
+}
+
+/** Ends the arc that is on; the model hears of it with your next message. */
+export async function finishArc(id: string): Promise<CodeSessionView> {
+  const s = idle(id)
+  const on = storyView(s)?.arc
+  if (!on) return view(s)
+  await inTurn(s.folder, () => endArc(s.folder))
+  s.entries.push({ kind: 'note', text: `You ended the arc "${on.name}". Its rules no longer hold.` })
+  push(s)
+  return view(s)
+}
+
 /** What you set for a story; every session on its folder goes by it from its next step on. */
 export function setSettings(id: string, patch: Partial<StorySettings>): CodeSessionView {
   const s = load(id)
@@ -561,7 +624,12 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   const s = load(id)
   if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before undoing.')
   const open = s.snapshots.filter((x) => !x.undone).reverse()
-  for (const snap of all ? open : open.slice(0, open.findIndex((x) => !x.quiet) + 1)) {
+  let upto = open.findIndex((x) => !x.quiet) + 1
+  // Only what led to it in the same message: what came of an earlier one has nothing to do with it.
+  const place = s.snapshots.indexOf(open[upto - 1])
+  const since = Math.max(0, ...s.entries.map((e) => (e.kind === 'user' && e.checkpoint && e.checkpoint.snapshots <= place ? e.checkpoint.snapshots : 0)))
+  while (open[upto]?.led && s.snapshots.indexOf(open[upto]) >= since) upto++
+  for (const snap of all ? open : open.slice(0, upto)) {
     // A story can be open twice, and you can write in its files yourself: what came since is kept.
     const yours = s.story ? await keepNewer(s, snap) : []
     const files = await ws.restore(id, snap.n, s.folder)
@@ -784,7 +852,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   s.notes = []
   st.unsent = null
   st.unsentFiles = []
-  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.stale ? { stale: true } : {}) }
+  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.told ? { news: s.story.told } : {}), ...(s.story.stale ? { stale: true } : {}) }
   joinFork(s)
   s.entries.push({
     kind: 'user',

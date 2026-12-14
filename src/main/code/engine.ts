@@ -214,12 +214,64 @@ export interface EngineJob {
   call: StoryTurn['call']
   /** For a session that codes: where, with which of the engine's own tools, and what may run. */
   coding?: StoryTurn['coding']
+  /** The size, in tokens, at which a long conversation is summarized. */
+  summarizeAt?: number
   /** A tool call being written, then its arguments in pieces. */
   tool?(id: string, name: string): void
   input?(id: string, piece: string): void
   /** The conversation was summed up, so what it was told in notes may be gone. */
   summed?(): void
   words: { moved(where: string): string; summed: string }
+}
+
+/** How many questions beside the conversation an engine answers at once. A model on this PC has one memory to share. */
+export const atOnce = (st: EngineState): number => (st.runner === 'opencode' && st.open?.provider === THIS_PC ? 1 : 4)
+
+/**
+ * One question to the engine a session runs on, outside its conversation, with rules of its own and
+ * no tools. It is paid for as the session is, and that is checked the same way.
+ */
+export async function askAside(s: Stored, st: EngineState, job: { system: string; text: string; signal: AbortSignal; model: string }): Promise<string> {
+  if (!plansAllowed() && needsPlan({ runner: st.runner ?? 'claude', billing: st.billing, open: st.open ?? null })) throw new Error(NO_PLANS)
+  const account = st.account ?? MAIN
+  const opencode = st.runner === 'opencode'
+  const folder = opencode && st.open?.provider !== CLAUDE_AGENT ? null : accountFolder(account)
+  const program = openCodeProgram()
+  if (opencode && !program) throw new Error("OpenCode isn't on this PC.")
+  let answer = ''
+  const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
+    system: job.system,
+    text: job.text,
+    resume: null,
+    tools: [],
+    call: async () => ({ content: 'There are no tools here.', error: true }),
+    signal: job.signal,
+    passing: true,
+    on: {
+      started: () => {},
+      text: () => void (answer = answer && `${answer.trimEnd()}\n\n`),
+      delta: (words) => void (answer += words),
+      tool: () => {},
+      input: () => {},
+      at: (session) => {
+        // OpenCode keeps a copy, which is deleted with the story's own.
+        if (opencode && !st.copies?.includes(session)) st.copies = [...(st.copies ?? []), session]
+      },
+      request: (u) => {
+        s.tokens.input += u.input + u.cacheWrite
+        s.tokens.cacheRead += u.cacheRead
+      },
+      output: (n) => void (s.tokens.output += n),
+      limit: (limit) => noteLimit(account, limit),
+      compacted: () => {}
+    }
+  }
+  const { cost, error } = opencode
+    ? await runOpenCode(program!.exe, { ...turn, ...(await openSource(st, account, folder)) })
+    : await runTurn({ ...turn, model: job.model || st.model, effort: job.model && job.model !== st.model ? '' : st.effort, billing: st.billing, apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined, account, accountFolder: folder })
+  st.cost += cost
+  if (error) throw new Error(signInAdvice(error, account))
+  return answer
 }
 
 /**
@@ -258,6 +310,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
       tools: job.tools,
       call: job.call,
       coding: job.coding,
+      ...(job.summarizeAt ? { summarizeAt: job.summarizeAt } : {}),
       signal,
       on: {
         started: (account) => {

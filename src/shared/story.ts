@@ -158,6 +158,8 @@ export interface StoryView extends EngineView {
   completing: boolean
   /** What you asked for and isn't in the story yet. */
   toWrite: string[]
+  /** The arc that is on, and whether its file changed since you agreed to it. */
+  arc: (StoryArc & { changed: boolean }) | null
 }
 
 /** What you set for a story. Tasogare keeps it, not the folder: one from someone else can't bring its own. */
@@ -172,7 +174,92 @@ export interface StorySettings {
   archive?: string
   /** What the panel beside the story shows. Not set: what Tasogare finds. */
   tabs?: StoryTab[]
+  /** The size, in tokens, at which a long conversation is summarized. Not set, or 0: the engine decides. */
+  summarizeAt?: number
+  /** Characters that act for themselves. */
+  cast?: Partial<StoryCast>
+  /** The arc that is on. It is started and ended with calls of its own, never set from here. */
+  arc?: StoryArc
 }
+
+// ——— Characters that act for themselves ———
+
+/** One writer; characters when the writer finds them useful; the ones you chose; a scenario played through. */
+export type CastMode = 'standard' | 'dynamic' | 'ensemble' | 'adventure'
+
+/** How much is going on in a scene, which sets how many characters may act in it. */
+export const SCENES = ['ordinary', 'involved', 'major'] as const
+export type SceneSize = (typeof SCENES)[number]
+
+/** Someone you chose, with what they are made of and what they mustn't know. */
+export interface CastMember {
+  name: string
+  documents: { path: string; section?: string }[]
+  unknown?: string
+}
+
+export interface StoryCast {
+  mode: CastMode
+  limits: Record<SceneSize, number>
+  /** How long one may take, in seconds. */
+  seconds: number
+  /** The Claude model they run on; empty for the story's own. */
+  model: string
+  members: CastMember[]
+}
+
+export const MOST_AT_ONCE = 12
+export const CAST: StoryCast = { mode: 'standard', limits: { ordinary: 2, involved: 4, major: 6 }, seconds: 180, model: '', members: [] }
+export const castOf = ({ cast }: StorySettings): StoryCast => ({ ...CAST, ...cast, limits: { ...CAST.limits, ...cast?.limits } })
+
+/** A character's name as it is kept: one line, fit to name a file with. */
+export const castName = (name: string): string => name.normalize('NFC').replace(/[<>:"/\\|?*\p{C}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/^[. ]+|[. ]+$/g, '')
+
+// ——— Arcs ———
+
+/** Where the story stands after its last section, as the model told it when it saved that. */
+export const NOW = 'state/now.md'
+
+/** Where the documents are that say what an arc is and what holds in it. */
+export const ARCS = 'scenarios'
+/** What changes in the arc that is on: its values, and how far its objectives are. */
+export const ARC_STATE = 'state/scenario.md'
+export const arcFile = (rel: string): boolean => {
+  const p = parts(rel)
+  return p.length === 2 && p[0] === ARCS && p[1].endsWith('.md')
+}
+
+/**
+ * What an arc is to the story. A canon one is written in the story itself. The others are written in
+ * a copy of its folder, so nothing in them can reach it: another way it could have gone from here, an
+ * episode that doesn't count, or the same people without anything that happened.
+ */
+export type ArcKind = 'canon' | 'alternate' | 'aside' | 'standalone'
+
+export interface StoryArc {
+  path: string
+  name: string
+  kind: ArcKind
+  /** Its text as you agreed to it, shortened. */
+  mark: string
+}
+
+export interface ArcTemplate {
+  name: string
+  about: string
+  /** One of yours, which can be taken off the list. */
+  own: boolean
+}
+
+export interface StoryArcs {
+  arcs: { path: string; name: string }[]
+  templates: ArcTemplate[]
+  /** Where a copy of the story would be put, for an arc that isn't canon. */
+  beside: string
+}
+
+/** The sizes a summary can be set for, in tokens. */
+export const SUMMARIZE_AT = [0, 70_000, 100_000, 150_000, 200_000, 300_000, 500_000]
 
 /** A tab of the panel beside a story: a document, or one part of it by its heading. */
 export interface StoryTab {
@@ -293,7 +380,7 @@ export type StoryLevel = 'open' | 'ask' | 'small' | 'add' | 'end' | 'locked'
 export const SMALL_CHANGE = 2000
 
 /** The files whose text becomes the rules the model works under. */
-export const ruleFile = (rel: string): boolean => /^(writer|agents|claude|session-complete)\.md$/i.test(parts(rel).join('/'))
+export const ruleFile = (rel: string): boolean => /^(writer|agents|claude|session-complete)\.md$/i.test(parts(rel).join('/')) || arcFile(rel)
 
 /** What a file can be set to. Null when there is nothing to set: chapters, the draft and the secret notes keep their own rules. */
 export function levelsFor(rel: string): StoryLevel[] | null {
@@ -322,7 +409,7 @@ export function levelOf(rel: string, permissions: Record<string, StoryLevel>): S
   if (!can) return storyArea(rel) === 'locked' ? 'locked' : 'open'
   const free = storyArea(rel) === 'free'
   // Notes that were always open stay so until you set them by name; "everything else" is the rest.
-  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : parts(rel).join('/') === COMPLETE_FILE ? 'ask' : (permissions['/'] ?? 'locked'))
+  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : parts(rel).join('/') === COMPLETE_FILE || arcFile(rel) ? 'ask' : (permissions['/'] ?? 'locked'))
   if (can.includes(level)) return level
   // Set for its folder, and more than a file of its kind may have.
   return 'ask'

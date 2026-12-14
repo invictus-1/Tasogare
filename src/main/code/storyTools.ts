@@ -2,11 +2,12 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
-import { COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, onlyAdds, pathOf, permissionsOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
+import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { permissionsText, storySettings, storyWords } from './storyFolder'
 import { archiveTexts, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
+import { act, type CastHost } from './storyCast'
 import * as ws from './workspace'
 
 // The only things a model can do in Story mode, whichever engine runs it. There is no command
@@ -23,6 +24,7 @@ const MAX_FOUND = 40_000
 const MAX_PASSAGE = 4_000
 const MOST_FOUND = 2_000
 const MAX_FILE = 4 * 1024 * 1024
+const MOST_NOW = 6_000
 const DRAFT = 'scenes/current.md'
 const ROLLS = 'state/rolls.log'
 /** What a story is kept in. Programs, settings and files that hold keys are none of the model's business. */
@@ -120,7 +122,46 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
   {
     name: 'save_section',
     description: 'Add the draft to the end of a chapter, once it is finished. It is copied in for you. A chapter that does not exist yet is started.',
-    input_schema: { type: 'object', properties: { chapter: text('The chapter\'s name, like "Chapter 01".') }, required: ['chapter'] }
+    input_schema: {
+      type: 'object',
+      properties: {
+        chapter: text('The chapter\'s name, like "Chapter 01".'),
+        now: text("Give it every time. Where the story stands at the end of this section, in a few lines: the day and time in the story, where they are and who is there, what each is about to do or holds back, and what is still open. It takes the place of state/now.md. The author can read it, so leave out what you keep from them. What other tracking notes say needn't be repeated.")
+      },
+      // OpenCode refuses a call without something that is required, and a section must never be lost to that.
+      required: ['chapter']
+    }
+  },
+  {
+    name: 'let_characters_act',
+    description:
+      "Let characters decide for themselves what they do and say, each with a mind of its own that has only their documents, what they remember, and what you tell them. Only when a note says the author has turned this on. They answer side by side, and you write the scene from what they decided. Everyone remembers what they did the last time, so documents need to be named only once.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        scene: { type: 'string', enum: ['ordinary', 'involved', 'major'], description: 'How much goes on in the scene, which sets how many may act at once. Ordinary when left out.' },
+        characters: {
+          type: 'array',
+          description: 'Who acts now.',
+          items: {
+            type: 'object',
+            properties: {
+              name: text('Their name, or a name for the group. The same each time.'),
+              plays: { type: 'array', items: { type: 'string' }, description: 'For a group: everyone this one plays.' },
+              documents: {
+                type: 'array',
+                description: 'What they are made of: their whole profile, and the parts of other documents that are about them. Not the chapters or your secret notes. An empty list for someone who has none.',
+                items: { type: 'object', properties: { path: text('The file.'), section: text('Only the part under this heading, or its path: "Wren › PAST".') }, required: ['path'] }
+              },
+              situation: text('What is in front of them: where they are, what they see and hear, what was said to them, what they already know of it, and anything the author wants of them. Nothing they can\'t know.'),
+              elapsed: text('How much time has passed in the story since they last acted.')
+            },
+            required: ['name', 'situation']
+          }
+        }
+      },
+      required: ['characters']
+    }
   },
   {
     name: 'open_instructions',
@@ -149,7 +190,7 @@ export interface StoryHost {
   id: string
   folder: string
   entries: CodeEntry[]
-  snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string>; quiet?: boolean }[]
+  snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string>; quiet?: boolean; led?: boolean }[]
   nextSnapshot(): number
   askSaves: boolean
   push(): void
@@ -160,6 +201,8 @@ export interface StoryHost {
   keptOpen(items: string[]): void
   /** While you complete a session: what you left out of it so far. */
   readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
+  /** What characters need to act for themselves. */
+  cast: CastHost
 }
 
 type Result = { content: string; error?: boolean }
@@ -177,6 +220,7 @@ const SHOWN = 'is changed through propose_changes, so the author sees it with th
 const short = (s: string): string => `"${s.replace(/\s+/g, ' ').slice(0, 200)}${s.length > 200 ? '…' : ''}"`
 const KEEP_FIRST = "is taken out of the memory file, or changed in it, and isn't in the archive word for word. Put the old paragraph in the archive in the same proposal, exactly as it stands"
 const closed = (rel: string): string => `${rel} is locked. The author can open it under "What it may change". Give them the new text in your reply instead, or say what you would change.`
+const IN_ARC = 'An arc is on. Its rules hold only while it lasts, so look whether this is to outlast it.'
 const RULES = "The model works by this file as if you had said it yourself. You will be asked to agree to it again."
 const MOST_CHANGES = 60
 
@@ -485,13 +529,15 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         if (gone.length) return end(`Nothing was changed: ${short(gone[0])} ${KEEP_FIRST}.`, 'error')
         const diff = sealed ? undefined : lineDiff(lf(before ?? ''), lf(after))
         entry.diff = diff
-        const must = memory || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
+        // What an arc changes for a while doesn't slip into a document that stays.
+        const lasting = area === 'locked' && !!storySettings(host.folder).arc
+        const must = memory || lasting || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
         const no = await approve(must, {
           kind: before === null ? 'write' : 'edit',
           title: `Change ${name}`,
           path: name,
           diff,
-          ...(area === 'chapters' ? { risk: 'it changes a chapter that is already finished' } : ruleFile(rel) ? { risk: 'the model works by this file as if you had said it yourself, and you will be asked to agree to it again' } : must ? { once: true, note: level === 'small' ? 'Small changes to this file go through by themselves. This one is larger.' : ASKED } : {}),
+          ...(area === 'chapters' ? { risk: 'it changes a chapter that is already finished' } : ruleFile(rel) ? { risk: 'the model works by this file as if you had said it yourself, and you will be asked to agree to it again' } : must ? { once: true, note: lasting ? IN_ARC : level === 'small' ? 'Small changes to this file go through by themselves. This one is larger.' : ASKED } : {}),
           ...(sealed ? { note: 'What it says is kept from you, so the story can still surprise you.' } : {})
         })
         if (no) return end(no, 'declined')
@@ -592,7 +638,8 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
             ...(chosen.length ? [`The author said yes, and this was done:\n${chosen.map((x) => `- ${x.from === x.to ? x.to : `${x.from}, now ${x.to}`}`).join('\n')}`] : ['The author said yes.']),
             ...(out.length ? [`Left out by the author, and not changed:\n${out.map((x) => `- ${x.from}${yes.has(x.id) ? ' (it needs one that was left out)' : ''}`).join('\n')}`] : []),
             ...(i.checkpoint === undefined ? [] : [reached > from ? `The story's memory is now up to date through section ${reached}.${reached < newest ? ` Sections after it were not counted as done: ${out.length || open.length ? 'an update was left out' : 'they were not in this'}.` : ''}` : `The checkpoint stays at section ${from}${out.length || open.length ? ', since an update was left out' : ''}.`]),
-            ...(chosen.some((x) => ruleFile(x.to) && x.to.toLowerCase() !== COMPLETE_FILE) ? ['The rules changed. This conversation goes by the ones it began with until the author takes up the new ones.'] : [])
+            ...(chosen.some((x) => ruleFile(x.to) && x.to.toLowerCase() !== COMPLETE_FILE && !arcFile(x.to)) ? ['The rules changed. This conversation goes by the ones it began with until the author takes up the new ones.'] : []),
+            ...(chosen.some((x) => arcFile(x.to)) ? ['An arc\'s document only counts once the author has read and started it, under "Arcs". Until then, don\'t write by it.'] : [])
           ].join('\n\n')
         )
       }
@@ -613,7 +660,10 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const stood = await now(full, rel)
         const before = (stood ?? '').replace(/\r\n/g, '\n').trimEnd()
         if (before === draft || before.endsWith(BREAK + draft)) return end(`Already saved: this section is the end of ${name}.`)
-        const no = await approve(false, { kind: before ? 'edit' : 'write', title: `Add to ${name}`, path: rel, note: `The draft above (${count(storyWords(draft), 'word')}) goes at the end.` })
+        // Where the story stands is kept with the section, so whatever becomes of this conversation, the next one knows.
+        const standing = stripHidden(str(i.now)).replace(/\r\n/g, '\n').trim()
+        const keeps = standing && standing.length <= MOST_NOW && levelOf(NOW, permissionsOf(storySettings(host.folder))) === 'open'
+        const no = await approve(false, { kind: before ? 'edit' : 'write', title: `Add to ${name}`, path: rel, note: `The draft above (${count(storyWords(draft), 'word')}) goes at the end.${keeps ? ` Where the story stands is kept with it: ${standing}` : ''}` })
         if (no) return end(no, 'declined')
         await inTurn(host.folder, async () => {
           await same(full, rel, stood)
@@ -628,10 +678,12 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
             unnumbered = ` ${err instanceof Error ? err.message : String(err)} Tell the author.`
           }
           const n = host.nextSnapshot()
-          await ws.snapshot(host.id, n, host, numbers ? [rel, LEDGER] : [rel])
+          const note = keeps ? `# Where the story stands\n\n${standing}\n\n(At the end of ${name}${numbers ? `, section ${numbers.n}` : ''}.)\n` : null
+          await ws.snapshot(host.id, n, host, [rel, ...(numbers ? [LEDGER] : []), ...(note ? [NOW] : [])])
+          if (note) await ws.writeWhole(host.folder, NOW, note)
           if (numbers) await ws.writeWhole(host.folder, LEDGER, numbers.content)
           await ws.writeWhole(host.folder, rel, content)
-          host.snapshots.push({ n, label: `${name}, the new section`, undone: false, after: { [rel]: hash(content) } })
+          host.snapshots.push({ n, label: `${name}, the new section`, undone: false, after: { [rel]: hash(content), ...(note ? { [NOW]: hash(note) } : {}) } })
           entry.snapshot = n
           number = numbers?.n ?? 0
         })
@@ -642,7 +694,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         }
         entry.title = `${before ? 'Added to' : 'Started'} ${name}`
         const open = openOf(host.folder).length
-        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unnumbered}${open ? ` The list of open instructions has ${count(open, 'item')}: if this section wrote any of it, give open_instructions what is left.` : ''}`)
+        return end(`Added ${count(storyWords(draft), 'word')} to ${rel}${number ? ` as section ${number}` : ''}.${unnumbered}${keeps ? '' : standing.length > MOST_NOW ? ` "now" was too long (at most ${MOST_NOW.toLocaleString('en-US')} characters), so ${NOW} is as it was. Write it shorter with write_file.` : standing ? ` The author keeps ${NOW} for themselves, so it is as it was.` : ` Where the story stands wasn't given. Write it to ${NOW} with write_file.`}${open ? ` The list of open instructions has ${count(open, 'item')}: if this section wrote any of it, give open_instructions what is left.` : ''}`)
       }
 
       case 'open_instructions': {
@@ -663,6 +715,29 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         host.keptOpen(open)
         entry.title = open.length ? `Still to write: ${count(open.length, 'instruction')}` : 'Nothing is left to write'
         return end(open.length ? `${kept ? 'Kept' : 'It was that already'}: ${count(open.length, 'item')} still to write. The author sees them on the Continue card, so don't list them in your reply.` : 'Nothing is open any more.')
+      }
+
+      case 'let_characters_act': {
+        // Nothing of who they are or what they answered is put on the page: the story can still surprise you.
+        try {
+          const done = await act(host.folder, host.cast, i, show)
+          entry.title = done.title
+          const paths = Object.keys(done.files)
+          if (paths.length)
+            await inTurn(host.folder, async () => {
+              const n = host.nextSnapshot()
+              await ws.snapshot(host.id, n, host, paths)
+              for (const [file, kept] of Object.entries(done.files)) await ws.writeWhole(host.folder, file, kept)
+              // Undo takes it back with the draft that is written from it.
+              host.snapshots.push({ n, label: 'what characters remember', undone: false, quiet: true, led: true })
+              entry.snapshot = n
+            })
+          return end(done.text)
+        } catch (err) {
+          if (!host.entries.includes(entry)) show('No character acted')
+          else entry.title = 'No character acted'
+          return end(`${err instanceof Error ? err.message : String(err)}`, 'error')
+        }
       }
 
       case 'roll_dice': {
@@ -810,8 +885,9 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
     if (item.folder) continue
     if (item.before !== null && item.before === item.after && item.from === item.to) throw new Error(`${item.from} would stay as it is. Leave it out. Nothing was put to the author.`)
     if (item.before !== null && levelOf(item.from, permissions) === 'add' && !onlyAdds(lf(item.before), lf(item.after))) throw new Error(`${item.from} ${ONLY_ADD} Nothing was put to the author.`)
-    if (ruleFile(item.to)) item.note = RULES
+    if (ruleFile(item.to)) item.note = arcFile(item.to) ? 'An arc changes nothing by itself. You start it under "Arcs", after reading it.' : RULES
     else if (storyArea(item.to) === 'chapters') item.note = 'This changes a chapter that is already finished.'
+    else if (storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = IN_ARC
   }
   for (const [item, needs] of wants)
     for (const name of needs) {

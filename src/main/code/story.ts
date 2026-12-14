@@ -3,8 +3,10 @@ import { isComplete, isContinue, permissionsOf, SceneStream, type LeftOut, type 
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
-import { beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
-import { buildPrompt, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
+import { askAside, atOnce, beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
+import { ARC_OVER, arcNote, arcView } from './storyArcs'
+import { CAST_OFF, castNote } from './storyCast'
+import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, completeNote } from './storyMemory'
 import { continueNote, openChanged, openNote, openOf } from './storyOpen'
 import { runStoryTool, STORY_TOOLS, type StoryHost } from './storyTools'
@@ -39,8 +41,16 @@ export interface StoryState extends EngineState {
   toldLevels?: string
   /** The list of what is still to be written as the conversation last knew it (shortened); not set when nothing was on it. */
   toldOpen?: string
+  /** The same for Tasogare's instructions, where they are newer than the ones the conversation began with; for the characters; and for the arc. */
+  told?: Told
   /** You are completing a session: the changes you left out on the way, and whether it is done. */
   completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
+}
+
+export interface Told {
+  house?: string
+  cast?: string
+  arc?: string
 }
 
 interface Choices extends EngineChoices {
@@ -48,7 +58,8 @@ interface Choices extends EngineChoices {
   choices?: boolean
 }
 
-const markOf = (open: string[]): string | undefined => (open.length ? createHash('sha256').update(JSON.stringify(open)).digest('hex').slice(0, 16) : undefined)
+const short = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
+const markOf = (open: string[]): string | undefined => (open.length ? short(JSON.stringify(open)) : undefined)
 
 const promptKey = (id: string, n = 0): string => `code.story.system.${id}${n ? `.${n}` : ''}`
 
@@ -93,7 +104,7 @@ export function storyView(s: Stored): StoryView | null {
   } catch {
     // The folder is gone; sending says so.
   }
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), arc: arcView(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -177,6 +188,19 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   let known = markOf(openOf(s.folder))
   const goOn = isContinue(text) ? continueNote(s.folder) : ''
   const open = goOn || (st.engine && !st.stale && st.toldOpen !== known ? openChanged(s.folder) : '')
+  // A conversation from before an update is told how Tasogare works now, once, so it needn't be begun again to use what is new.
+  const system = storyPrompt(s) ?? buildPrompt(s.folder).system
+  const fresh = !st.engine || !!st.stale
+  const house = system.includes(HOUSE) ? undefined : short(HOUSE)
+  const cast = castNote(s.folder)
+  const arc = arcNote(s.folder)
+  const knows: Told = { ...(house ? { house } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}) }
+  const was = fresh ? {} : (st.told ?? {})
+  const news = [
+    ...(knows.house && knows.house !== was.house ? [`Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n${HOUSE}`] : []),
+    ...(knows.arc !== was.arc ? [arc || ARC_OVER] : []),
+    ...(knows.cast !== was.cast ? [cast || CAST_OFF] : [])
+  ]
   const standing = (): string => (goOn ? '' : openNote(s.folder))
   const scenes = new Map<string, SceneStream>()
   const scene = (id: string): Extract<CodeEntry, { kind: 'scene' }> => {
@@ -206,17 +230,19 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     },
     get completing() {
       return st.completing
-    }
+    },
+    cast: { signal, acted: { count: 0 }, atOnce: atOnce(st), aside: (job) => askAside(s, st, job) }
   }
   let sent = false
   try {
     sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
+      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
       signal,
       host,
-      system: () => storyPrompt(s) ?? buildPrompt(s.folder).system,
+      system: () => system,
+      summarizeAt: storySettings(s.folder).summarizeAt,
       opening: async () => {
         const { text, last } = startingNotes(s.folder)
         // A section that is in those last words isn't said twice.
@@ -251,6 +277,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known
+      st.told = knows
       st.stale = stale
     }
     if (sent && st.completing?.done) {

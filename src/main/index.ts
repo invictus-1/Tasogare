@@ -73,6 +73,7 @@ import * as mcp from './mcp'
 import { imageConfig, setImageConfig } from './images'
 import type { ImageConfig, McpServerInput, ToolApprovalResponse } from '@shared/mcp'
 import type { CodeFile, CodeMode, CodeResponse } from '@shared/code'
+import type { ArcKind } from '@shared/story'
 import * as problems from './problems'
 import { APP } from './problemList'
 import { backgroundVersion, chooseBackground, clearBackgroundFile, registerBackgroundScheme, serveBackground } from './background'
@@ -497,6 +498,13 @@ function registerIpc(): void {
     setCheckpoint: (_e, id: string, section: number) => code.setCheckpoint(id, section),
     endCompleting: (_e, id: string) => code.endCompleting(id),
     setStoryOpen: (_e, id: string, items: string[], was: string[]) => code.setStoryOpen(id, items, was),
+    storyArcs: (_e, id: string, name?: string) => code.storyArcs(id, String(name ?? '')),
+    storyArcText: (_e, id: string, path: string) => code.arcTextOf(id, String(path)),
+    makeStoryArc: (_e, id: string, name: string, template: string) => code.newArc(id, String(name), String(template)),
+    keepArcTemplate: (_e, id: string, path: string) => code.keepArcTemplate(id, String(path)),
+    dropArcTemplate: (_e, id: string, name: string) => code.dropArcTemplate(id, String(name)),
+    startStoryArc: (_e, id: string, path: string, shown: string, kind: ArcKind) => code.beginArc(id, String(path), String(shown), (['canon', 'alternate', 'aside', 'standalone'] as const).find((k) => k === kind) ?? 'standalone'),
+    endStoryArc: (_e, id: string) => code.finishArc(id),
     setStorySettings: (_e, id: string, patch: Parameters<typeof code.setSettings>[1]) => code.setSettings(id, patch),
     setCodeAgent: (_e, id: string, patch: Parameters<typeof code.setAgent>[1]) => code.setAgent(id, patch),
     agreeToStoryRules: (_e, id: string, restart?: boolean) => code.agreeToRules(id, restart === true),

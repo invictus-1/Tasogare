@@ -62,7 +62,7 @@ export type CodeEntry =
         /** What the model was still to be told, and went with this message. */
         notes?: string[]
         /** A story's: the prompt it went by, how much was in view, and whether it knew of choices. */
-        story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** The same for what was still to be written. */ open?: string; /** It was to be told again where the story stands. */ stale?: boolean }
+        story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** The same for what was still to be written. */ open?: string; /** And for Tasogare's instructions, the characters and the arc. */ news?: { house?: string; cast?: string; arc?: string }; /** It was to be told again where the story stands. */ stale?: boolean }
       }
     }
   | { kind: 'assistant'; text: string; /** What a bookmark remembers (replies from before 2.2 have none). */ id?: string }

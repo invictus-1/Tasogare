@@ -1,5 +1,5 @@
 import { readdirSync, watch } from 'node:fs'
-import { docSections, findSections, pathOf, sealedFile, type StoryContext, type StoryDoc, type StoryPanel, type StoryTab } from '@shared/story'
+import { docSections, findSections, pathOf, sealedFile, type StoryContext, type StoryDoc, type StoryPanel, NOW, type StoryTab } from '@shared/story'
 import { storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
 
@@ -33,18 +33,18 @@ export function panelFiles(folder: string): string[] {
 }
 
 /** Status, Roster and Active Arc, with the files they are most likely in. A tab without one asks you for it. */
-function firstTabs(files: string[]): StoryTab[] {
+function firstTabs(files: string[], arc?: string): StoryTab[] {
   const named = (x: RegExp): string => files.find((f) => /^state\//i.test(f) && x.test(f.split('/').pop()!)) ?? files.find((f) => !/^chapters\//i.test(f) && x.test(f.split('/').pop()!)) ?? ''
   return [
-    { name: 'Status', path: named(/status/i) },
+    { name: 'Status', path: named(/status/i) || (files.find((f) => f.toLowerCase() === NOW) ?? '') },
     { name: 'Roster', path: files.find((f) => /^roster\.(md|txt)$/i.test(f)) ?? named(/roster/i) },
-    { name: 'Active Arc', path: named(/(^|[^a-z])arcs?([^a-z]|$)/i) }
+    { name: 'Active Arc', path: arc || named(/(^|[^a-z])arcs?([^a-z]|$)/i) }
   ]
 }
 
 export function storyPanel(folder: string): StoryPanel {
   const files = panelFiles(folder)
-  return { tabs: storySettings(folder).tabs ?? firstTabs(files), files }
+  return { tabs: storySettings(folder).tabs ?? firstTabs(files, storySettings(folder).arc?.path), files }
 }
 
 /** A document for the panel, or one part of it. Never a secret note, whatever name is asked for. */

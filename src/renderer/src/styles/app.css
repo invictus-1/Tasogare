@@ -2273,8 +2273,8 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-context-row dd { flex: none; }
 .story-context-sum { border-top: 1px solid var(--line); padding-top: var(--space-1); }
 .story-context-sum dt { color: var(--ink); }
-.story-under { display: flex; align-items: center; gap: var(--space-2); max-width: var(--thread); margin: var(--space-1) auto 0; padding-left: var(--space-3); }
-.code-view .story-under .code-usage { flex: 1; min-width: 0; margin: 0; }
+.story-under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); max-width: var(--thread); margin: var(--space-1) auto 0; padding-left: var(--space-3); }
+.code-view .story-under .code-usage { flex: 1 1 auto; max-width: 100%; min-width: 0; margin: 0; }
 .story-finish { flex: none; height: 24px; margin: -3px 0 -3px -6px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 12px; }
 .story-finish:hover, .story-finish[aria-expanded='true'] { color: var(--ink); background: var(--surface-raised); }
 .story-complete > .story-place > label, .story-complete > .story-place > span { min-width: 0; }
@@ -2283,6 +2283,38 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-complete p { margin: 0; }
 .story-complete summary { cursor: pointer; }
 .story-complete .story-rule-text { max-height: min(30vh, 320px); margin-top: var(--space-2); }
+/* Text you type into Story mode's windows and cards. */
+.story-view .tw-input { background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 4px var(--space-2); font: inherit; font-size: 13px; line-height: 20px; }
+.story-view .tw-input::placeholder { color: var(--ink-faint, var(--ink-muted)); }
+.story-view textarea.tw-input { resize: vertical; }
+.code-view.story-view .story-cast .code-model, .code-view.story-view .story-arcs .code-model, .code-view.story-view .story-recent .code-model { max-width: 100%; }
+.story-cast, .story-arcs { max-height: min(62vh, 640px); overflow-y: auto; }
+.story-cast p, .story-arcs p { margin: 0; }
+.story-modes { display: flex; flex-direction: column; gap: var(--space-1); }
+.story-modes label { display: flex; align-items: flex-start; gap: var(--space-2); cursor: pointer; }
+.story-modes input { accent-color: var(--iris); margin: 3px 0 0; }
+.story-cast-set { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; border-block: 1px solid var(--line); }
+.story-cast-set label { display: flex; align-items: center; gap: var(--space-2); }
+.story-members { display: flex; flex-direction: column; gap: var(--space-1); }
+.story-member { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.story-member label, .story-member-docs { display: flex; flex-direction: column; gap: var(--space-1); }
+.story-member .tw-input { width: 100%; }
+.story-member-docs > .code-model { align-self: flex-start; max-width: 100%; }
+.story-member-doc { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.story-member-doc > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.story-member-doc .tw-input { flex: 1 1 180px; width: auto; min-width: 0; }
+.story-arc-on { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.story-arc-on .story-place, .story-arcs .story-account-row { flex-wrap: wrap; }
+.story-arc-read { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.story-arc-read > .tw-btn { align-self: flex-start; }
+.story-arcs .story-rule-text { max-height: min(30vh, 320px); margin: 0; }
+.story-arc-where { overflow-wrap: anywhere; }
+.story-arc-new summary { cursor: pointer; }
+.story-arc-new textarea { width: 100%; margin: var(--space-1) 0; }
+.story-arc-new > label, .story-arc-from > label { display: block; margin-top: var(--space-2); }
+.story-arc-from .tw-input { flex: 1 1 180px; min-width: 0; }
+.story-arc-button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-finish + .story-finish { margin-left: 0; }
 .story-through { display: flex; align-items: center; gap: var(--space-2); }
 .story-through .tw-input { width: 88px; }
 .code-pending > .code-checkpoint { color: var(--ink); }
