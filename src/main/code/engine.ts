@@ -6,6 +6,7 @@ import { kvGet, kvSet } from '../db'
 import { plansAllowed } from '../edition'
 import { because, note, NotSent, Problem } from '../problems'
 import { getApiKey, getProvider, modelInfo } from '../providers'
+import { isLocal } from '../providers/openai'
 import { contextOf } from '../localModels'
 import type { Stored } from './agent'
 import { fileMedia, fileNote, fileText } from './attached'
@@ -222,6 +223,17 @@ export interface EngineJob {
   /** The conversation was summed up, so what it was told in notes may be gone. */
   summed?(): void
   words: { moved(where: string): string; summed: string }
+}
+
+/** Whether the model runs on this PC, where nothing is paid for. */
+export function onThisPc(st: EngineState): boolean {
+  if (st.runner !== 'opencode' || !st.open) return false
+  try {
+    return isLocal(getProvider(st.open.provider).baseUrl ?? '')
+  } catch {
+    // A sign-in, or a provider since removed.
+    return false
+  }
 }
 
 /** How many questions beside the conversation an engine answers at once. A model on this PC has one memory to share. */

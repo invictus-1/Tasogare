@@ -847,7 +847,9 @@ export interface TwilightApi {
   dropCodeFolder(id: string, folder: File): Promise<CodeSessionView | null>
   removeCodeFolder(id: string, folder: string): Promise<CodeSessionView>
   /** Files that went with a message which is back in the box. */
-  codeFiles(id: string, files: CodeFile[]): Promise<Attachment[]>
+  codeFiles(id: string, files: CodeFile[], draft?: boolean): Promise<Attachment[]>
+  /** Copies what is attached and not sent yet, in place of what was before, so it is there after a restart. */
+  keepCodeDraft(id: string, files: Attachment[]): Promise<CodeFile[]>
   /** Your answer to the approval or question the agent is waiting on. */
   respondCode(id: string, pendingId: string, response: CodeResponse): Promise<void>
   stopCode(id: string): Promise<void>

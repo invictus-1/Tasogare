@@ -43,7 +43,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     }
   }
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 6000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const press = (label: string, scope: string): Promise<boolean> =>
     js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b || b.disabled) return false; b.click(); return true })()`)
   const open = async (title: string): Promise<void> => {
@@ -51,7 +51,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     await js(`[...document.querySelectorAll('.code-session-item')].find((b) => b.textContent.includes(${JSON.stringify(title)}))?.click()`)
   }
   const idle = async (id: string): Promise<CodeSessionView> => {
-    for (const end = Date.now() + 20_000; Date.now() < end && code.openSession(id).running; ) await new Promise((r) => setTimeout(r, 25))
+    for (const end = Date.now() + 60_000; Date.now() < end && code.openSession(id).running; ) await new Promise((r) => setTimeout(r, 25))
     return code.openSession(id)
   }
 

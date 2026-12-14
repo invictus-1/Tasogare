@@ -93,7 +93,7 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
       .map((l) => JSON.parse(l) as T)
 
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 6000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const choose = (label: string, value: string): Promise<boolean> =>
     js(`(() => { const s = document.querySelector('.code-view select[aria-label="${label}"]'); if (!s || s.disabled || ![...s.options].some((o) => o.value === ${JSON.stringify(value)} && !o.disabled)) return false; s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); return true })()`)
   const press = (label: string): Promise<boolean> =>

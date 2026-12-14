@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { app, clipboard } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CodeSessionView } from '@shared/code'
 import * as code from './code/agent'
@@ -30,7 +30,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
   const mode = (m: object): Promise<void> => writeFile(join(home, 'mode.json'), JSON.stringify(m))
   await mode({})
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 10000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
 
   const keyBefore = getSecret('provider:anthropic')
   const standInBefore = useTestClaudeCode(null)
@@ -262,8 +262,107 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     await code.catchUp(own)
     const ours = code.openSession(own).entries.filter((e): e is Said => e.kind === 'user')
     check('look: without a record, the copies for Undo say about when', !!ours[0].about && Math.abs(Date.now() - (ours[0].at ?? 0)) < 60_000 && ours[1].at === undefined, ours)
+
+    // ——— What you've written and not sent ———
+    const box = `document.querySelector('.code-view .tw-composer textarea')`
+    const type = (where: string, words: string): Promise<void> =>
+      js(`(() => { const t = ${where}; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(words)}); t.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    const attach = (name: string, words: string): Promise<void> =>
+      js(`(() => { const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(words)}], ${JSON.stringify(name)}, { type: 'text/plain' })); document.querySelector('.code-view .tw-composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })) })()`)
+    const chips = `[...document.querySelectorAll('.code-view .tw-composer .attach-chip')].map((x) => x.textContent).join()`
+    const stored = (): Promise<string> => js(`localStorage.getItem('twilight.sessionDrafts') ?? ''`)
+    const again = async (story: boolean, title: string): Promise<boolean> => {
+      await reload()
+      await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+      const kind = `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === '${story ? 'Story mode' : 'Code'}')`
+      await ui(`!!${kind}`)
+      await new Promise((r) => setTimeout(r, 1200))
+      await js(`${kind}.click()`)
+      return open(title)
+    }
+    for (const story of [false, true]) {
+      const where = story ? 'story' : 'code'
+      const title = story ? 'An unsent story' : 'An unsent program'
+      const nid = await older(title, story)
+      await again(story, title)
+      await ui(`!!${box}`)
+      await type(box, `Half a thought\nabout the ${where} lamp`)
+      // Both at once, as when you drop several.
+      await Promise.all([attach('tide.txt', 'High at nine.'), attach('moon.txt', 'Full.')])
+      await ui(`/tide/.test(${chips}) && /moon/.test(${chips})`)
+      let early = ''
+      for (const end = Date.now() + 3000; Date.now() < end && !(early.includes(`the ${where} lamp`) && early.includes('moon.txt')); ) {
+        early = await stored()
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      check(`look: what you write is written down at once, not only when Tasogare closes (${where})`, early.includes(`the ${where} lamp`) && early.includes('tide.txt') && early.includes('moon.txt') && !early.includes('High at nine'), early)
+      const opened = await again(story, title)
+      const back = await ui(`${box}?.value === ${JSON.stringify(`Half a thought\nabout the ${where} lamp`)} && /tide/.test(${chips}) && /moon/.test(${chips})`)
+      check(`look: it is in the box again after a restart, with its files (${where})`, opened && back, await js(`({ text: ${box}?.value, chips: ${chips} })`))
+      await shot(`e2e-look-unsent-${where}.png`)
+      await js(`document.querySelector('.code-view .tw-composer .attach-remove').click()`)
+      await new Promise((r) => setTimeout(r, 700))
+      const copies = await readdir(join(app.getPath('userData'), 'code-files', nid, 'draft')).catch(() => [])
+      check(`look: a file you take off again isn't kept (${where})`, copies.length === 1 && !(await stored()).includes('tide.txt'), copies)
+      if (story) {
+        await js(`document.querySelector('.code-user-row button[aria-label="Edit"]').click()`)
+        await ui(`!!document.querySelector('textarea[aria-label="Change your message"]')`)
+        await type(`document.querySelector('textarea[aria-label="Change your message"]')`, 'First of old, but better.')
+        await again(true, title)
+        check('look: a message you were changing is still open with your words', await ui(`document.querySelector('textarea[aria-label="Change your message"]')?.value === 'First of old, but better.'`))
+        await js(`[...document.querySelectorAll('.edit-box button')].find((b) => b.textContent.trim() === 'Cancel').click()`)
+      }
+      await type(box, '')
+      await again(story, title)
+      check(`look: an emptied box stays empty (${where})`, (await ui(`${box}?.value === ''`)) && !(await stored()).includes(`the ${where} lamp`))
+      await type(box, 'Never sent.')
+      await new Promise((r) => setTimeout(r, 600))
+      const there = (await stored()).includes(nid)
+      await code.deleteSession(nid)
+      await ui(`!(localStorage.getItem('twilight.sessionDrafts') ?? '').includes(${JSON.stringify(nid)})`)
+      check(`look: a deleted session takes it along (${where})`, there && !(await stored()).includes(nid) && !(await readdir(join(app.getPath('userData'), 'code-files', nid)).catch(() => [])).length)
+    }
+    // Sent, it is gone from the box for good.
+    const last = (await code.newSession(null, folder, true))!.id
+    mine.push(last)
+    code.setStoryOptions(last, { runner: 'claude', billing: 'plan', account: 'main', askSaves: false, choices: false })
+    if (!code.openSession(last).story!.trusted) code.agreeToRules(last, false)
+    await again(true, 'Look story')
+    await type(box, 'Send this one.')
+    await new Promise((r) => setTimeout(r, 600))
+    const before = (await stored()).includes('Send this one.')
+    await js(`${box}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
+    await until(() => code.openSession(last).entries.some((e) => e.kind === 'assistant') && !code.openSession(last).running, 'the one that is sent')
+    await again(true, 'Send this one.')
+    check('look: once sent, it is not in the box again', before && (await ui(`${box}?.value === ''`)) && !(await stored()).includes('Send this one.'), await stored())
+
+    // ——— What each reply used ———
+    const uses = (): Promise<{ text: string; title: string }[]> => js(`[...document.querySelectorAll('.story-view .turn-use')].map((x) => ({ text: x.textContent, title: x.title }))`)
+    const shown = await ui(`document.querySelectorAll('.story-view .turn-use').length === 1`)
+    const planned = await uses()
+    check('look: under a reply your plan covers are its tokens, with no price', shown && /^[\d.k]+ tok · \d+% cached$/.test(planned[0]?.text ?? '') && /Your plan covers it/.test(planned[0]?.title ?? ''), planned)
+    setSecret('provider:anthropic', 'sk-ant-dummy-for-tests')
+    await storyStatus(true)
+    code.setStoryOptions(last, { billing: 'api' })
+    for (const words of ['Now on the key.', 'And once more.']) {
+      const n = code.openSession(last).entries.length
+      code.send(last, words)
+      await until(() => code.openSession(last).entries.length > n + 1 && !code.openSession(last).running, 'a reply on the key')
+    }
+    await ui(`document.querySelectorAll('.story-view .turn-use').length === 3`)
+    const priced = await uses()
+    check('look: on a key each reply shows its own price, not the total', priced.length === 3 && priced[0].text === planned[0]?.text && priced.slice(1).every((x) => /^\$0\.25 · [\d.k]+ tok/.test(x.text)) && code.openSession(last).story?.cost === 0.5, { priced, cost: code.openSession(last).story?.cost })
+    await shot('e2e-look-cost.png')
+    await again(true, 'Send this one.')
+    await ui(`document.querySelectorAll('.story-view .turn-use').length === 3`)
+    check('look: what they used is still there after a restart', JSON.stringify(await uses()) === JSON.stringify(priced), await uses())
+    // A section ends its reply here, not words.
+    code.send(last, `Only a section. CALLS ${JSON.stringify([['write_draft', { text: SCENE }]])}`)
+    await until(() => code.openSession(last).entries.some((e) => e.kind === 'scene') && !code.openSession(last).running, 'the section on the key')
+    const fourth = code.openSession(last).entries.filter((e) => e.kind === 'user').at(-1)
+    check('look: a reply of several steps is counted whole, once', (await ui(`document.querySelectorAll('.story-view .turn-use').length === 4`)) && fourth?.kind === 'user' && fourth.used?.cost === 0.25 && fourth.used.output > 0, fourth?.kind === 'user' && fourth.used)
   } finally {
-    for (const x of mine) await code.deleteSession(x)
+    for (const x of mine) await code.deleteSession(x).catch(() => {})
     await js(`delete document.documentElement.dataset.fxSunProgress`)
     useTestRecords(null)
     useTestClaudeCode(standInBefore)

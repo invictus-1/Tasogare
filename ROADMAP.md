@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.4.2 · December 2026
+- [x] **Unsent messages are kept** · Code — what you've written in a session and not sent, with its files, is there again after you close Tasogare
+- [x] **Cost under each reply** · Code — the tokens and the price of each reply in Code and Story mode, as in a chat
+
 ### 2.4.1 · December 2026
 - [x] **Times under older messages** · Code — messages from before 2.2 show when they were sent, and their replies can be read aloud and bookmarked
 

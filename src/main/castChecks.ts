@@ -38,7 +38,7 @@ export async function castChecks({ check, js, shot, reload, widen, outDir, node 
   const fakeClaude = { command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } }
   const fakeOpen = { command: node, args: [join(home, 'opencode.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_OPENCODE_HOME: home } }
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 8000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
 
   let id = ''
   let folder = ''

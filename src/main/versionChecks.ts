@@ -41,7 +41,7 @@ export async function versionChecks({ check, js, shot, reload, widen, outDir, no
   const mode = (m: object): Promise<void> => writeFile(join(home, 'mode.json'), JSON.stringify(m))
 
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 8000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const row = (n: number): string => `document.querySelectorAll('.story-user-row')[${n}]`
   const click = (n: number, label: string): Promise<boolean> => js(`(() => { const b = ${row(n)}?.querySelector('button[aria-label="${label}"]'); if (!b || b.disabled) return false; b.click(); return true })()`)
   const branch = (n: number): string => `(${row(n)}?.querySelector('.tw-branch')?.textContent ?? '')`

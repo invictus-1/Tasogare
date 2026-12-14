@@ -462,7 +462,8 @@ function registerIpc(): void {
       return code.addFolder(BrowserWindow.fromWebContents(e.sender), id, path)
     },
     removeCodeFolder: (_e, id: string, folder: string) => code.removeFolder(id, folder),
-    codeFiles: (_e, id: string, files: CodeFile[]) => code.sessionFiles(id, files),
+    codeFiles: (_e, id: string, files: CodeFile[], draft?: boolean) => code.sessionFiles(id, files, draft),
+    keepCodeDraft: (_e, id: string, files: Attachment[]) => code.keepDraft(id, files),
     respondCode: (_e, id: string, pendingId: string, response: CodeResponse) => code.respond(id, pendingId, response),
     stopCode: (_e, id: string) => code.stop(id),
     undoCode: (_e, id: string, all: boolean) => code.undo(id, all),

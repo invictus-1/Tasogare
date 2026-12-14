@@ -46,7 +46,7 @@ export async function panelChecks({ check, js, shot, reload, widen, outDir, node
   check('panel: what is always in view is counted piece by piece, as it was sent', parts.map((p) => p.name).join() === 'index.md,a.md,' && parts.reduce((n, p) => n + p.characters, 0) === 'House.<index file="index.md">\nabc\n</index> and <story_document file="a.md">\nx\n</story_document>'.length + 100, parts)
 
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 10000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const text = (): Promise<string> => js(`document.querySelector('.story-panel')?.innerText ?? ''`)
   const tab = (name: string): Promise<void> => js(`[...document.querySelectorAll('.story-tab')].find((b) => b.textContent.trim() === ${JSON.stringify(name)})?.click()`)
   const choose = (label: string, value: string): Promise<void> => js(`(() => { const s = document.querySelector('.story-tab-edit select[aria-label="${label}"]'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)

@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { CodeFile } from '@shared/code'
 import type { Attachment } from '@shared/types'
 import { formatBytes } from '@shared/attachments'
 import { useCode } from '../codeStore'
+import { draftFiles, setDraftFiles } from '../sessionDrafts'
 import { useStore } from '../store'
 import { AttachChips, fileToAttachment } from './Composer'
 import { tokens } from './EngineControls'
@@ -30,8 +31,20 @@ export function useAttached(id: string): Attached {
   const set = (files: Attachment[]): void => {
     drafts.set(id, files)
     redraw((n) => n + 1)
+    // Copied as they are attached, so they are still here after a restart. What can't be kept can't be sent either, and is said then.
+    const now = (names: CodeFile[]): void => {
+      if (drafts.get(id) === files) setDraftFiles(id, names)
+    }
+    void window.twilight.keepCodeDraft(id, files).then(now, () => now([]))
   }
   const more = (files: Attachment[]): void => set([...(drafts.get(id) ?? []), ...files])
+  // Those from before Tasogare was closed.
+  useEffect(() => {
+    const names = draftFiles(id)
+    if (drafts.has(id) || !names.length) return
+    drafts.set(id, [])
+    void window.twilight.codeFiles(id, names, true).then((files) => set([...files, ...(drafts.get(id) ?? [])]), () => drafts.delete(id))
+  }, [id])
   return {
     files: drafts.get(id) ?? [],
     set,

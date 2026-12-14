@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { castOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
@@ -12,7 +12,8 @@ import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModel
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
 import { SentAt } from './SentAt'
-import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
+import { draftOf, editOf, setDraft, setEdit } from '../sessionDrafts'
+import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryArcs } from './StoryArcs'
 import { modeName, StoryCast } from './StoryCast'
@@ -72,17 +73,15 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
 })
 
 type Version = Story['versions'][number]
-const edits = new Map<string, string>()
 
 /** Your message, with its versions: changing it or asking again keeps what followed, and ‹ › goes between them. */
 function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: Extract<CodeEntry, { kind: 'user' }>; index: number; version?: Version; busy: boolean; canSend: boolean; onRewound: (back: { text: string; files: CodeFile[] }) => void; onSend: () => void }) {
   const key = `${useCode((s) => s.current?.id)}:${index}`
   const fresh = useNew(e.at)
-  const [draft, setDraft] = useState<string | null>(() => edits.get(key) ?? null)
+  const [draft, setText] = useState<string | null>(() => editOf(key))
   const change = (text: string | null): void => {
-    if (text === null) edits.delete(key)
-    else edits.set(key, text)
-    setDraft(text)
+    setEdit(key, text)
+    setText(text)
   }
   const { sendAgain, showVersion, rewind } = useCode.getState()
   const again = (text?: string): void => {
@@ -159,13 +158,13 @@ function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: E
 }
 
 /** A reply, and the card when it ends in choices. `last` is the one you can still answer. */
-const Reply = memo(function Reply({ text, node, session, ends, plain, last, writing, answer, onSend }: { text: string; node: string | number; session: string; ends: boolean; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => void }) {
+const Reply = memo(function Reply({ text, node, session, ends, used, plain, last, writing, answer, onSend }: { text: string; node: string | number; session: string; ends: boolean; used?: string; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => void }) {
   const { body, choices } = useMemo(() => extractChoices(text, plain && !writing), [text, plain, writing])
   return (
     <div className="code-reply" data-node={node}>
       {body && <SessionText text={body} live={writing} className="code-assistant tw-msg-body md" />}
       {choices && !writing && <ChoiceCard choices={choices} active={last} answer={answer} onSend={onSend} />}
-      {ends && body && <SessionTools session={session} id={typeof node === 'string' ? node : undefined} text={body} />}
+      {ends && body && <SessionTools session={session} id={typeof node === 'string' ? node : undefined} text={body} used={used} />}
     </div>
   )
 })
@@ -300,8 +299,6 @@ type Way = keyof typeof WAYS
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
 type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0]; why?: string }
 
-const drafts = new Map<string, string>()
-
 /** Whether the panel beside the story is open, which stays as you left it. */
 const PANEL = 'twilight.storyPanel'
 const beside = (): boolean => {
@@ -393,9 +390,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     if (useCode.getState().engine?.account !== story.account) void useCode.getState().checkEngine()
   }, [story.account])
   const id = current.id
-  const text = drafts.get(id) ?? ''
+  const text = draftOf(id)
   const setText = (t: string): void => {
-    drafts.set(id, t)
+    setDraft(id, t)
     redraw((n) => n + 1)
   }
   const attached = useAttached(id)
@@ -406,7 +403,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   // A message stopped before it was sent comes back to the box, unless you've begun another.
   const unsent = current.running ? null : story.unsent
   useEffect(() => {
-    if (unsent !== null && !drafts.get(id) && !attached.files.length) takeBack({ text: unsent, files: story.unsentFiles })
+    if (unsent !== null && !draftOf(id) && !attached.files.length) takeBack({ text: unsent, files: story.unsentFiles })
   }, [unsent])
   const last = current.entries.at(-1)
   const length = last?.kind === 'scene' || last?.kind === 'assistant' ? last.text.length : 0
@@ -460,7 +457,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const bringBack = async (v: Version): Promise<void> => {
     await useCode.getState().showVersion(v.at, v.last)
     const back = useCode.getState().current?.entries[v.at]
-    if (back?.kind !== 'user' || back.text.trim() !== (drafts.get(id) ?? '').trim()) return
+    if (back?.kind !== 'user' || back.text.trim() !== draftOf(id).trim()) return
     setText('')
     attached.set([])
   }
@@ -481,7 +478,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     setText('')
     attached.set([])
     void useCode.getState().send(text.trim(), files).then((sent) => {
-      if (sent || drafts.get(id)) return
+      if (sent || draftOf(id)) return
       setText(text)
       attached.set(files)
     })
@@ -592,11 +589,17 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           e.kind === 'user' ? (
             <Message key={`${id}:${i}:${e.at ?? ''}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onRewound={takeBack} onSend={toEnd} />
           ) : e.kind === 'assistant' ? (
-            e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={id} ends={endsTurn(current.entries, i, current.running)} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
+            e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={id} ends={endsTurn(current.entries, i, current.running)} used={usedAfter(current.entries, i)} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
           ) : e.kind === 'scene' ? (
-            <Scene key={e.id} e={e} session={id} running={current.running} />
+            <Fragment key={e.id}>
+              <Scene e={e} session={id} running={current.running} />
+              <UsedLine entries={current.entries} at={i} />
+            </Fragment>
           ) : e.kind === 'tool' ? (
-            <ToolEntry key={e.id} e={e} />
+            <Fragment key={e.id}>
+              <ToolEntry e={e} />
+              <UsedLine entries={current.entries} at={i} />
+            </Fragment>
           ) : e.kind === 'note' ? (
             <div key={i} className="code-note">
               {e.text}

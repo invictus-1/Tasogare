@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { CodeEntry } from '@shared/code'
+import { formatCost, formatTokens } from '@shared/pricing'
 import { renderMarkdownLive } from '../markdown'
 import { useSpot } from '../spots'
 import { useStore } from '../store'
@@ -106,7 +108,7 @@ export function SessionText({ text, live, className }: { text: string; live: boo
 export const useNew = (at: number | undefined): string => useState(() => (at && Date.now() - at < 4000 ? 'msg-enter' : ''))[0]
 
 /** What can be done with a finished reply or section, as under a chat's. */
-export function SessionTools({ session, id, text }: { session: string; id?: string; text: string }) {
+export function SessionTools({ session, id, text, used }: { session: string; id?: string; text: string; used?: string }) {
   const starred = useBookmarks(session).includes(id ?? '')
   return (
     <span className="tw-msg-actions session-tools">
@@ -124,8 +126,46 @@ export function SessionTools({ session, id, text }: { session: string; id?: stri
         </button>
       )}
       <GameFormatButton text={text} />
+      {used && <Used words={used} />}
     </span>
   )
+}
+
+/**
+ * What the reply to a message of yours used, for the entry that ends it: what is shown, and after a
+ * line break the whole of it. As text, so a reply isn't drawn again when nothing about it changed.
+ */
+export function usedAfter(entries: CodeEntry[], i: number): string | undefined {
+  if (entries[i].kind === 'note' || entries[i].kind === 'user') return undefined
+  for (let n = i + 1; n < entries.length && entries[n].kind !== 'user'; n++) if (entries[n].kind !== 'note') return undefined
+  let n = i
+  while (n >= 0 && entries[n].kind !== 'user') n--
+  const yours = entries[n]
+  if (yours?.kind !== 'user' || !yours.used) return undefined
+  const { input, cacheRead, output, cost, paid } = yours.used
+  const prompt = input + cacheRead
+  const short = [cost !== null && formatCost(cost), `${formatTokens(prompt + output)} tok`, prompt > 0 && paid !== 'pc' && `${Math.round((cacheRead / prompt) * 100)}% cached`].filter(Boolean).join(' · ')
+  const why = paid === 'plan' ? 'Your plan covers it, so it has no price of its own.' : paid === 'pc' ? 'It ran on this PC, so it cost nothing.' : cost === null ? "What it cost isn't known: the model has no price here (you can set one in Settings, Prices), or it was stopped early." : ''
+  return `${short}\nEverything the model did for this message: input ${input.toLocaleString()} · read from the cache ${cacheRead.toLocaleString()} · output ${output.toLocaleString()}. ${why}`.trim()
+}
+
+export function Used({ words }: { words: string }) {
+  const [short, whole] = words.split('\n')
+  return (
+    <span className="msg-usage turn-use" title={whole}>
+      {short}
+    </span>
+  )
+}
+
+/** The same on a line of its own, where what ends a reply isn't words (a section, a command). */
+export function UsedLine({ entries, at }: { entries: CodeEntry[]; at: number }) {
+  const words = usedAfter(entries, at)
+  return words ? (
+    <div className="turn-use-line">
+      <Used words={words} />
+    </div>
+  ) : null
 }
 
 /** Goes through the session's bookmarks, from its header. */

@@ -5,15 +5,17 @@ import { homedir } from 'node:os'
 import { basename, join, parse, sep } from 'node:path'
 import { app } from 'electron'
 import type { Attachment } from '@shared/types'
-import { lineDiff, secretFile, stripHidden, type CodeEntry, type CodeEvent, type CodeFile, type CodeMode, type CodePending, type CodeResponse, type CodeSessionSummary, type CodeSessionView, type CodeTask } from '@shared/code'
+import { lineDiff, secretFile, stripHidden, type CodeEntry, type CodeEvent, type CodeFile, type CodeMode, type CodePending, type CodeResponse, type CodeSessionSummary, type CodeSessionView, type TurnUse, type CodeTask } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
-import { fileNote, filesBack, fileText, forgetFiles, keepFiles, keptBlocks, withFiles } from './attached'
+import { isLocal } from '../providers/openai'
+import { costOf } from '@shared/pricing'
+import { fileNote, filesBack, fileText, forgetFiles, keepDraftFiles, keepFiles, keptBlocks, withFiles } from './attached'
 import { stopEngines } from './claudeCode'
 import { beginCoder, coderView, missed, runCoder, setCoder, type CoderChoices, type CoderState } from './coder'
-import { askAside, forgetEngine, type EngineState, type SessionHost } from './engine'
+import { askAside, forgetEngine, onThisPc, type EngineState, type SessionHost } from './engine'
 import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } from './gate'
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
@@ -446,8 +448,10 @@ export function removeFolder(id: string, folder: string): CodeSessionView {
   return view(s)
 }
 
-/** Files a message of this session brought, to go back in the box. */
-export const sessionFiles = (id: string, files: CodeFile[]): Attachment[] => filesBack(load(id).id, files)
+/** Files a message of this session brought, or those of one not sent yet, to go back in the box. */
+export const sessionFiles = (id: string, files: CodeFile[], draft = false): Attachment[] => filesBack(load(id).id, files, draft)
+/** What is attached and not sent yet. */
+export const keepDraft = (id: string, files: Attachment[]): CodeFile[] => keepDraftFiles(load(id).id, files)
 
 /** What runs a coding session: Tasogare's own agent, or Claude Code, and then who pays and with which model. */
 export function setAgent(id: string, patch: CoderChoices): CodeSessionView {
@@ -906,6 +910,16 @@ function sendCoder(s: Stored, text: string, files: CodeFile[]): CodeSessionView 
 
 const hostOf = (s: Stored): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request, withdraw) => ask(s, request, withdraw) })
 
+type Yours = Extract<CodeEntry, { kind: 'user' }>
+
+/** Keeps with your message what the reply to it used, counted from what the session had used before. */
+function noteUse(s: Stored, yours: Yours, before: Stored['tokens'], cost: number | null, paid: TurnUse['paid']): void {
+  const input = s.tokens.input - before.input
+  const cacheRead = s.tokens.cacheRead - before.cacheRead
+  const output = s.tokens.output - before.output
+  if (input + cacheRead + output > 0) yours.used = { input, cacheRead, output, cost: paid === 'key' ? cost : null, paid }
+}
+
 /** A message to an engine, which keeps the conversation itself, so only your words and what is new go. */
 function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[], notes: string[], run: (before: CodeEntry[], notes: string[], signal: AbortSignal) => Promise<boolean>): CodeSessionView {
   const untold = s.notes
@@ -915,13 +929,17 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   st.unsentFiles = []
   const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.told ? { news: s.story.told } : {}), ...(s.story.stale ? { stale: true } : {}) }
   joinFork(s)
-  s.entries.push({
+  const used = { ...s.tokens }
+  const spent = st.cost
+  const pc = onThisPc(st)
+  const yours: Yours = {
     kind: 'user',
     text,
     at: Date.now(),
     ...(files.length ? { files } : {}),
     checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine, ...(untold.length ? { notes: untold } : {}), ...(story ? { story } : {}) }
-  })
+  }
+  s.entries.push(yours)
   if (before.every((e) => e.kind !== 'user')) s.title = titleOf((s.story && isContinue(text) && openOf(s.folder)[0]) || text, files) || s.title
   s.error = null
   const controller = new AbortController()
@@ -934,6 +952,8 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
       return false
     })
     .then((sent) => {
+      // A price of nothing is one that isn't known: the model has none here, or it was stopped before it was said.
+      noteUse(s, yours, used, st.cost > spent ? st.cost - spent : null, pc ? 'pc' : st.paidBy === 'plan' ? 'plan' : 'key')
       // Started and cut short, it is part of the conversation; stopped before that, it never was:
       // your words go back in the box, and what was to be told goes with the next message.
       if (sent || s.entries.length > before.length + 1) return
@@ -952,6 +972,10 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
 }
 
 async function loop(s: Stored, signal: AbortSignal): Promise<void> {
+  const yours = s.entries.filter((e): e is Yours => e.kind === 'user').at(-1)
+  const used = { ...s.tokens }
+  let cost: number | null = 0
+  let pc = false
   try {
     for (let n = 0; n < MAX_STEPS; n++) {
       if (signal.aborted) return
@@ -983,6 +1007,10 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       s.tokens.input += result.usage.input + result.usage.cacheWrite
       s.tokens.output += result.usage.output
       s.tokens.cacheRead += result.usage.cacheRead
+      pc = isLocal(config.baseUrl ?? '')
+      const webSearches = result.content.filter((b) => b.type === 'server_tool_use' && b.name === 'web_search').length
+      const priced = costOf(s.modelId, { ...result.usage, ms: 0, webSearches, cacheTtl: getDefaults().cacheTtl }, pc)
+      cost = cost === null || priced === null ? null : cost + priced
       if (result.error) s.error = result.error
       // Searches and page reads Claude ran itself, shown in the transcript.
       for (const b of result.content.filter((x) => x.type === 'server_tool_use')) {
@@ -1016,6 +1044,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       s.error = describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err))
     }
   } finally {
+    if (yours) noteUse(s, yours, used, cost, pc ? 'pc' : 'key')
     // A stop between a call and its result would leave the transcript unanswerable; close it.
     const last = s.messages.at(-1)
     if (last?.role === 'assistant') {

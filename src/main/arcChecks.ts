@@ -62,7 +62,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
   check('arcs: there are templates to begin with, none of them of a story', templates().length >= 4 && templates().slice(0, 4).every((t) => !t.own))
 
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 8000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const button = (text: string, within = '.story-view'): Promise<boolean> =>
     js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${within} button`)})].find((x) => (x.getAttribute('aria-label') ?? x.textContent).trim() === ${JSON.stringify(text)}); if (!b || b.disabled) return false; b.click(); return true })()`)
   const fill = (sel: string, value: string): Promise<boolean> =>

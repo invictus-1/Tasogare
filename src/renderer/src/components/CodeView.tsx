@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { changesLeft, checkpointLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
 import { usesPlan } from '@shared/story'
@@ -9,7 +9,8 @@ import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModel
 import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { SentAt } from './SentAt'
-import { SessionBookmarks, SessionText, SessionThread, SessionTools, useNew } from './SessionThread'
+import { draftOf, setDraft } from '../sessionDrafts'
+import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryView } from './StoryView'
 import { CopyIconButton } from './Message'
@@ -288,9 +289,6 @@ export const endsTurn = (entries: CodeEntry[], i: number, running: boolean): boo
   return next ? next.kind === 'user' : !running
 }
 
-/** What's typed for each session and not sent yet; it outlives the page. */
-const codeDrafts = new Map<string, string>()
-
 export function CodeView() {
   const story = useCode((s) => s.story)
   return story ? <StoryView /> : <CodingView />
@@ -302,9 +300,9 @@ function CodingView() {
   const toggleSidebar = useStore((s) => s.toggleSidebar)
   const [, redraw] = useState(0)
   const id = current?.id ?? ''
-  const text = codeDrafts.get(id) ?? ''
+  const text = draftOf(id)
   const setText = (t: string): void => {
-    codeDrafts.set(id, t)
+    setDraft(id, t)
     redraw((n) => n + 1)
   }
   const attached = useAttached(id)
@@ -343,7 +341,7 @@ function CodingView() {
   // A message stopped before it was sent comes back to the box, unless you've begun another.
   const unsent = current?.running ? null : engine?.unsent
   useEffect(() => {
-    if (unsent !== null && unsent !== undefined && !codeDrafts.get(id) && !attached.files.length) takeBack({ text: unsent, files: engine!.unsentFiles })
+    if (unsent !== null && unsent !== undefined && !draftOf(id) && !attached.files.length) takeBack({ text: unsent, files: engine!.unsentFiles })
   }, [unsent])
   const count = current?.entries.length ?? 0
   const lastText = current?.entries.at(-1)?.kind === 'assistant' ? (current.entries.at(-1) as { text: string }).text.length : 0
@@ -408,7 +406,7 @@ function CodingView() {
     setText('')
     attached.set([])
     void useCode.getState().send(text.trim(), files).then((sent) => {
-      if (sent || codeDrafts.get(id)) return
+      if (sent || draftOf(id)) return
       setText(text)
       attached.set(files)
     })
@@ -518,11 +516,14 @@ function CodingView() {
             e.text && (
               <div key={i} className="code-reply" data-node={e.id ?? i}>
                 <SessionText text={e.text} live={current.running && i === count - 1} className="code-assistant tw-msg-body md" />
-                {endsTurn(current.entries, i, current.running) && <SessionTools session={id} id={e.id} text={e.text} />}
+                {endsTurn(current.entries, i, current.running) && <SessionTools session={id} id={e.id} text={e.text} used={usedAfter(current.entries, i)} />}
               </div>
             )
           ) : e.kind === 'tool' ? (
-            <ToolEntry key={e.id} e={e} />
+            <Fragment key={e.id}>
+              <ToolEntry e={e} />
+              <UsedLine entries={current.entries} at={i} />
+            </Fragment>
           ) : e.kind === 'question' ? (
             <div key={i} className="code-asked">
               <span>Asked: {e.question}</span>

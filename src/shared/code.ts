@@ -45,6 +45,17 @@ export interface DiffLine {
 }
 
 /** One thing that happened, as the transcript shows it. */
+/** What the model used for one message of yours, every step of it together (a story's characters and reviewer too). */
+export interface TurnUse {
+  /** Read afresh, what was written to the cache included. */
+  input: number
+  cacheRead: number
+  output: number
+  /** In USD; null when your plan pays, on this PC, or when it isn't known. */
+  cost: number | null
+  paid: 'key' | 'plan' | 'pc'
+}
+
 export type CodeEntry =
   | {
       kind: 'user'
@@ -54,6 +65,8 @@ export type CodeEntry =
       at?: number
       /** That time is only about right. */
       about?: boolean
+      /** What the reply to it used, once it is done (messages from before 2.4.2 have none). */
+      used?: TurnUse
       /** Where the session stood before this message, so it can be rewound to here. */
       checkpoint?: {
         messages: number

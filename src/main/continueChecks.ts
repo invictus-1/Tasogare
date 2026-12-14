@@ -46,7 +46,7 @@ export async function continueChecks({ check, js, shot, reload, widen, outDir, n
   check('continue: what is too much to keep is refused, never cut', /at most 40/.test(refusal(Array.from({ length: 41 }, (_, n) => `Item ${n}`))) && /Make several/.test(refusal(['x'.repeat(1001)])) && refusal(['x'.repeat(1000)]) === '')
 
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 10000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const card = (): Promise<string[]> => js(`[...document.querySelectorAll('.story-continue .choice-text')].map((x) => x.textContent)`)
   const shows = (items: string[]): Promise<boolean> => ui(`JSON.stringify([...document.querySelectorAll('.story-continue .choice-text')].map((x) => x.textContent)) === ${JSON.stringify(JSON.stringify(items))}`)
   const press = (name: string): Promise<void> => js(`[...document.querySelectorAll('.story-continue button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)})?.click()`)

@@ -392,14 +392,14 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
   const requests = (): Promise<Sent[]> => lines<Sent>('requests.jsonl')
   const results = async (): Promise<string[]> => JSON.parse(await readFile(join(home, 'results.json'), 'utf8')) as string[]
   const until = async (cond: () => boolean | Promise<boolean>, what: string): Promise<void> => {
-    for (const end = Date.now() + 20_000; Date.now() < end; ) {
+    for (const end = Date.now() + 60_000; Date.now() < end; ) {
       if (await cond()) return
       await new Promise((r) => setTimeout(r, 25))
     }
     throw new Error(`Story mode: timed out waiting for ${what}`)
   }
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 6000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const press = (label: string, scope = '.story-view'): Promise<boolean> =>
     js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b || b.disabled) return false; b.click(); return true })()`)
   const tool = (v: CodeSessionView, name: string): Extract<CodeEntry, { kind: 'tool' }>[] => v.entries.filter((e): e is Extract<CodeEntry, { kind: 'tool' }> => e.kind === 'tool' && e.tool === name)

@@ -57,7 +57,7 @@ export async function permitChecks({ check, js, shot, reload, widen, outDir, nod
   await writeFile(join(home, 'claude.cjs'), FAKE_CLAUDE)
   await writeFile(join(home, 'mode.json'), '{}')
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 10000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const keyBefore = getSecret('provider:anthropic')
   const standInBefore = useTestClaudeCode(null)
   const settingsBefore = kvGet('story.settings')

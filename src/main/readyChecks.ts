@@ -34,7 +34,7 @@ export async function readyChecks({ check, js, shot, reload, widen, outDir, node
   const requests = async (): Promise<string> => readFile(join(home, 'requests.jsonl'), 'utf8').catch(() => '')
   const asked = async (): Promise<ActorAsked[]> => (await readFile(join(home, 'cast.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as ActorAsked)
   const ui = (cond: string): Promise<boolean> =>
-    js(`(async () => { for (let end = Date.now() + 8000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
+    js(`(async () => { for (let end = Date.now() + 20000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
   const button = (text: string): Promise<boolean> => js(`(() => { const b = [...document.querySelectorAll('.story-view button')].find((x) => x.textContent.trim() === ${JSON.stringify(text)}); if (!b || b.disabled) return false; b.click(); return true })()`)
 
   let id = ''

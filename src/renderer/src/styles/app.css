@@ -2027,6 +2027,9 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .code-user-foot .tw-btn { opacity: 0; transition: opacity 120ms ease; }
 .code-user-row:hover .code-user-foot .tw-btn, .code-user-foot .tw-btn:focus-visible, .code-user-foot .copy-done { opacity: 1; }
 .session-tools { gap: 2px; }
+.turn-use { margin-left: var(--space-2); }
+.turn-use-line { display: flex; }
+.turn-use-line .turn-use { margin-left: 0; }
 .story-scene-foot .session-tools { margin-left: auto; }
 .code-top .story-top { font-size: 13px; }
 

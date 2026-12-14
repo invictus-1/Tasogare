@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, promises as fs, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { attachmentKind, tooBig } from '@shared/attachments'
 import { HIDDEN_NOTE, hiddenCharacters, stripHidden, type CodeFile } from '@shared/code'
@@ -48,13 +48,27 @@ export function keepFiles(session: string, attached: Attachment[]): CodeFile[] {
 }
 
 /** Files as they were attached, for the message box: a message taken back brings its files along. */
-export function filesBack(session: string, files: CodeFile[]): Attachment[] {
+export function filesBack(session: string, files: CodeFile[], draft = false): Attachment[] {
+  if (draft) session = draftIn(session)
   return files.flatMap((f): Attachment[] => {
     const at = placeOf(session, f.id)
     if (!existsSync(at)) return []
     if (f.kind === 'text') return [{ name: f.name, text: readFileSync(at, 'utf8') }]
     return [{ name: f.name, text: '', kind: f.kind, mediaType: TYPES[f.id.split('.')[1]], data: readFileSync(at).toString('base64') }]
   })
+}
+
+/** Where files wait that go with a message you haven't sent: apart from those of the conversation, so one you take off again isn't left there. */
+const draftIn = (session: string): string => join(session, 'draft')
+
+/** Keeps what is attached now, and nothing that was before. */
+export function keepDraftFiles(session: string, attached: Attachment[]): CodeFile[] {
+  const here = draftIn(session)
+  const files = keepFiles(here, attached)
+  const ids = new Set(files.map((f) => f.id))
+  // In one go: two files attached one right after the other come here twice, and the first must not take the second away.
+  if (existsSync(folderOf(here))) for (const name of readdirSync(folderOf(here))) if (!ids.has(name)) rmSync(join(folderOf(here), name), { force: true })
+  return files
 }
 
 export const forgetFiles = (session: string): Promise<void> => fs.rm(folderOf(session), { recursive: true, force: true })

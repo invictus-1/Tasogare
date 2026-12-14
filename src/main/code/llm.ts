@@ -29,7 +29,7 @@ export interface StepResult {
   content: Block[]
   text: string
   calls: ToolCall[]
-  usage: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  usage: { input: number; output: number; cacheRead: number; cacheWrite: number; /** What the provider itself says it cost. */ costUsd?: number }
   /** Claude refused the thinking sent back, so it went again without; the transcript should lose it too. */
   thinkingDropped?: boolean
   /** Set when the model stopped early (out of tokens, refused). */
@@ -208,7 +208,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   }
   let text = ''
   const calls: { id: string; name: string; raw: string }[] = []
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  const usage: StepResult['usage'] = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   let finish = ''
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -227,7 +227,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
       let chunk: {
         error?: { message?: string } | string
         choices?: { delta?: { content?: string; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]
-        usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } }
+        usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number; prompt_tokens_details?: { cached_tokens?: number } }
       }
       // A line that isn't JSON (a proxy's keep-alive, a cut-off frame) is passed over.
       try {
@@ -254,6 +254,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
         usage.input = (chunk.usage.prompt_tokens ?? 0) - cached
         usage.cacheRead = cached
         usage.output = chunk.usage.completion_tokens ?? 0
+        if (typeof chunk.usage.cost === 'number') usage.costUsd = chunk.usage.cost
       }
     }
   }

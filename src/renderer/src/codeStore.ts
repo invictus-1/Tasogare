@@ -3,6 +3,7 @@ import type { CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionV
 import type { Attachment } from '@shared/types'
 import type { ExtraDetail, ExtraView } from '@shared/extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner, StorySettings } from '@shared/story'
+import { keepOnly } from './sessionDrafts'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -236,6 +237,7 @@ export const useCode = create<CodeState>((set, get) => ({
 
   async refresh() {
     const sessions = await api.listCodeSessions()
+    keepOnly(new Set(sessions.map((x) => x.id)))
     // A session deleted elsewhere (another window, a test) closes here too.
     const current = get().current
     set({ sessions, current: current && !sessions.some((x) => x.id === current.id) ? null : current })

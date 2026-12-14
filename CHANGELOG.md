@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.4.2
+
+What you've written in Code and Story mode is still there after you close Tasogare, and each reply there shows what it cost.
+
+- **Unsent messages are kept** for each session, with the files you attached, and are in the box again when you come back. They are saved shortly after each change, so they also survive Tasogare being stopped without warning.
+- In a story, a message you were changing stays open with your words.
+- Sending or emptying the box clears it. A file you take off again isn't kept, and a deleted session takes its unsent message along.
+- **Cost and tokens under each reply** in Code and Story mode, as in a chat: everything the model did for that message, its steps, characters and reviewer included. Where a plan pays, or the model runs on this PC, it shows the tokens without a price. Replies from before this version have none, as it wasn't kept.
+
 ## 2.4.1
 
 Older messages in Code and Story mode show when they were sent.
