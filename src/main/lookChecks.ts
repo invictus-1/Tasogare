@@ -305,6 +305,17 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
       await new Promise((r) => setTimeout(r, 700))
       const copies = await readdir(join(app.getPath('userData'), 'code-files', nid, 'draft')).catch(() => [])
       check(`look: a file you take off again isn't kept (${where})`, copies.length === 1 && !(await stored()).includes('tide.txt'), copies)
+      // The 21st is refused before any files on disk change, with the reason. The first 20 still come back.
+      for (let n = 2; n <= 20; n++) await attach(`lamp-${n}.txt`, `Lamp ${n}`)
+      await ui(`(localStorage.getItem('twilight.sessionDrafts') ?? '').includes('lamp-20.txt')`)
+      await attach('one-too-many.txt', 'One too many')
+      await ui(`${chips}.includes('one-too-many.txt')`)
+      await new Promise((r) => setTimeout(r, 700))
+      const kept = await stored()
+      const warned = await js(`document.body.innerText.includes('Attach at most 20 files to one message.')`)
+      await again(story, title)
+      const allBack = await ui(`document.querySelectorAll('.code-view .tw-composer .attach-chip').length === 20`)
+      check(`look: a refused attachment keeps the last good draft (${where})`, !!warned && kept.includes('lamp-20.txt') && !kept.includes('one-too-many.txt') && allBack)
       if (story) {
         await js(`document.querySelector('.code-user-row button[aria-label="Edit"]').click()`)
         await ui(`!!document.querySelector('textarea[aria-label="Change your message"]')`)

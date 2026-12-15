@@ -31,11 +31,14 @@ export function useAttached(id: string): Attached {
   const set = (files: Attachment[]): void => {
     drafts.set(id, files)
     redraw((n) => n + 1)
-    // Copied as they are attached, so they are still here after a restart. What can't be kept can't be sent either, and is said then.
+    // Copied as they are attached, so they are still here after a restart. One that can't be kept leaves
+    // the last list that was, so the others come back, and the reason is said.
     const now = (names: CodeFile[]): void => {
       if (drafts.get(id) === files) setDraftFiles(id, names)
     }
-    void window.twilight.keepCodeDraft(id, files).then(now, () => now([]))
+    void window.twilight.keepCodeDraft(id, files).then(now, (err: unknown) => {
+      if (drafts.get(id) === files) complain(err)
+    })
   }
   const more = (files: Attachment[]): void => set([...(drafts.get(id) ?? []), ...files])
   // Those from before Tasogare was closed.
