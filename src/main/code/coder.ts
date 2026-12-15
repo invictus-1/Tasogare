@@ -79,8 +79,8 @@ export function setCoder(s: Stored, patch: CoderChoices): void {
   }
   const { open, billing, account, model, effort } = patch
   if (s.coder) setEngine(s.coder, { runner, open, billing, account, model, effort })
-  const { billing: before } = kvGet<CoderChoices>(CHOICES) ?? {}
-  kvSet(CHOICES, { ...(s.coder ? { ...(before ? { billing: before } : {}), ...choicesOf(s.coder) } : {}), agent: s.coder?.on ? (s.coder.runner ?? 'claude') : 'own' })
+  const { billing: before, open: previous } = kvGet<CoderChoices>(CHOICES) ?? {}
+  kvSet(CHOICES, { ...(s.coder ? { ...(before ? { billing: before } : {}), ...choicesOf(s.coder, previous) } : {}), agent: s.coder?.on ? (s.coder.runner ?? 'claude') : 'own' })
 }
 
 export const coderView = (s: Stored): EngineView | null => (s.coder?.on ? engineView(s.coder) : null)

@@ -6,7 +6,7 @@ import * as code from './code/agent'
 import { planNow, useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { useTestOpenCode } from './code/openCode'
-import { openCodeState, signInOpenCode, useTestReleases } from './code/openCodeSetup'
+import { openCodeState, signInOpenCode, signOutOpenCode, useTestReleases } from './code/openCodeSetup'
 import { kvDelete, kvGet, kvSet } from './db'
 import { EDITION, LOCAL, plansAllowed, useTestPlans } from './edition'
 import { FAKE_OPENCODE } from './openCodeChecks'
@@ -102,7 +102,8 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
       () => code.setAgent(coding, { open: { provider: 'signin:openai', model: 'gpt-9-lamp', effort: '' } })
     ].map(said)
     const signing = await signInOpenCode('openai').then(() => '', (err: Error) => err.message)
-    check('editions: a plan, Claude by OpenCode and a sign-in are all refused, not only hidden', refusals.every((r) => r === NO_PLANS) && signing === NO_PLANS && openCodeState().signIns.length === 0, { refusals, signing })
+    const leaving = await signOutOpenCode('openai').then(() => '', (err: Error) => err.message)
+    check('editions: a plan, Claude by OpenCode, signing in and signing out are all refused, not only hidden', refusals.every((r) => r === NO_PLANS) && signing === NO_PLANS && leaving === NO_PLANS && openCodeState().signIns.length === 0, { refusals, signing, leaving })
 
     // ——— The pages ———
     await reload()
@@ -142,11 +143,16 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     check("editions: OpenCode's panel names no plan or sign-in", panel && !/Claude plan|sign-in|Sign in|SuperGrok/.test(words) && (await js<number>(`document.querySelectorAll('.story-sign-ins li').length`)) === 0, words)
 
     // ——— Both copies keep their choices in the same place ———
+    // A model only your own copy can use is kept when the public one saves something else.
+    const hidden = { provider: 'claude-agent', model: 'opus', effort: '' }
+    kvSet('story.choices', { ...(kvGet<object>('story.choices') ?? {}), open: hidden })
     const fresh = (await code.newSession(null, folder, true))!
     mine.push(fresh.id)
     code.setStoryOptions(fresh.id, { effort: 'low' })
     const here = fresh.story?.billing
     const kept = ['story.choices', 'code.choices'].map((k) => kvGet<{ billing?: string }>(k)?.billing)
+    const model = kvGet<{ open?: { provider?: string } | null }>('story.choices')?.open?.provider
+    check("editions: saving another choice there keeps the model only your own copy can use", model === 'claude-agent' && fresh.story?.open?.provider !== 'claude-agent', { model, open: fresh.story?.open })
     useTestPlans(true)
     const back = (await code.newSession(null, folder, true))!
     mine.push(back.id)

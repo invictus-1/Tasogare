@@ -219,6 +219,7 @@ export const cancelSignIn = (): void => stop?.abort()
 
 /** Signs out of a service: OpenCode tells the service where it can, and forgets its sign-in. */
 export async function signOut(exe: string, id: string): Promise<void> {
+  if (!plansAllowed()) throw new Error(NO_PLANS)
   const { name } = serviceOf(id)
   if (signing) throw new Error('Finish the other sign-in first, or cancel it.')
   problem = null

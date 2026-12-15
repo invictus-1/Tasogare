@@ -91,8 +91,14 @@ const byPlan = (provider: string): boolean => provider === CLAUDE_AGENT || provi
 /**
  * The choices as they stand, for the next session to begin with. The version without plans leaves
  * out who pays, so your own copy, which shares them, doesn't start billing your key by itself.
+ * It also keeps a model the public version hid when saving another setting: that one stays out of
+ * the running session, and choosing a model here still replaces the shared default.
  */
-export const choicesOf = ({ runner, open, billing, account, model, effort }: EngineState): EngineChoices => ({ runner, open, ...(plansAllowed() ? { billing } : {}), account, model, effort })
+export function choicesOf({ runner, open, billing, account, model, effort }: EngineState, previous?: EngineChoices['open']): EngineChoices {
+  const plans = plansAllowed()
+  if (!plans && !open && typeof previous?.provider === 'string' && byPlan(previous.provider)) open = openChoice(previous)
+  return { runner, open, ...(plans ? { billing } : {}), account, model, effort }
+}
 
 export function engineView(st: EngineState): EngineView {
   const { billing, paidBy, plan, model, effort, context, cached, cost } = st
