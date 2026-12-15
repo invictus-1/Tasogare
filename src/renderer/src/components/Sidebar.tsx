@@ -756,7 +756,7 @@ export function Sidebar() {
       )}
       {latestUpdate && (
         <div className="sidebar-foot">
-          <button className="tw-btn tw-btn-ghost tw-btn-sm update-chip" title="Open Settings > Updates" onClick={() => setSettingsOpen(true, 'updates')}>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm update-chip" title="Open Settings → Updates" onClick={() => setSettingsOpen(true, 'updates')}>
             <span className="update-dot" />
             Update {latestUpdate}
           </button>

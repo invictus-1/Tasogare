@@ -8,7 +8,7 @@
 
 Claude, any OpenAI-compatible model (OpenRouter, LM Studio, Ollama, llama.cpp), or models it downloads and runs on your own PC, in one quiet workspace for long-form fiction and text adventures.
 
-[**Download the latest release**](https://github.com/invictus-1/Tasogare/releases/latest) · Windows 10 and 11, 64-bit · [What's new](CHANGELOG.md)
+[**Download the latest release**](https://github.com/invictus-1/Tasogare/releases/latest) · Windows 10 and 11, 64-bit · [What's new](CHANGELOG.md) · [Build from source](#run)
 
 **Want the whole suite?** [Get Seikatsu](https://github.com/invictus-1/Seikatsu/releases/latest): one installer for every app, and it keeps them up to date.
 
@@ -193,6 +193,8 @@ Tasogare is one of the apps in the 生活 Suite. [**Seikatsu**](https://github.c
 Electron + React + TypeScript. [CLAUDE.md](CLAUDE.md) has the ground rules and a map of the code, [design/](design/) the design system, [ROADMAP.md](ROADMAP.md) what's next and [CHANGELOG.md](CHANGELOG.md) what changed.
 
 ### Run
+
+Test with a separate profile and made-up writing, so your own stories stay out of it. The test runs below do that for you.
 
 ```bash
 npm install
