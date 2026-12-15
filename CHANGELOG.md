@@ -2,6 +2,19 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.4.4
+
+A new icon, and fixes from a careful read-through.
+
+- **A new icon, the Moon quill:** a gold crescent moon with a quill, on the desktop, the taskbar, the setup and uninstaller, the rail and the welcome. At the smallest sizes it is drawn with a bolder line, so it stays clear.
+- **When a change in a story can only be partly undone, it says so.** If a file can't be written and then one can't be put back either, the message names the files to check, instead of saying that nothing changed. A file that was never touched isn't counted.
+- **A section is saved before its number.** The chapter is written first and the list of section numbers last, and if one of them fails the others are put back, so the list never names a section that isn't there.
+- **The price under each reply on Claude Code with an API key is that reply's own.** Claude Code says what the whole conversation has cost so far, and that running total was shown under every reply and added up again. Now only the new part counts.
+- **Secret notes stay secret in more places.** A secret note named in index.md another way (with a "..", other capitals or a short name) is no longer loaded, so the check for contradictions can't quote it; one too long to send along, or refused to the reviewer, is no longer named on the screen. Characters are no longer given copies of chapters from backups, or the rules you write under.
+- **One attachment too many no longer empties the message box.** The files that were kept come back after a restart, and the reason is said (at most 20 files to one message).
+- **The version on GitHub can't sign out of an OpenCode account either**, as it can't sign in. And when it saves a choice of yours in Code or Story mode, it keeps the model your own copy chose there.
+- The README links to building from source and says how to test with made-up writing. The update tooltip says "Settings → Updates".
+
 ## 2.4.3
 
 The text in Code and Story mode can be as wide or as narrow as you like.
