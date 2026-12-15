@@ -57,11 +57,14 @@ function clearFirst(): Plugin {
 
 // The owner's own copy, which may use a Claude plan (src/main/edition.ts). Anything else is the public one.
 const local = process.env.TASOGARE_LOCAL === '1'
+// The same copy made as an add-on for an installed public Tasogare (scripts/addon.cjs): it lives in
+// that install, so it follows the public releases.
+const addon = local && process.env.TASOGARE_ADDON === '1'
 
 export default defineConfig({
   // Minified: less for the app to read and compile at every start.
   main: {
-    define: { __TASOGARE_LOCAL__: JSON.stringify(local) },
+    define: { __TASOGARE_LOCAL__: JSON.stringify(local), __TASOGARE_ADDON__: JSON.stringify(addon) },
     resolve: { alias: { '@shared': resolve('src/shared') } },
     plugins: [clearFirst(), places(), scrubLocalPaths()],
     build: { minify: true }

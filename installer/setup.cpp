@@ -9,6 +9,10 @@
 //
 // The same program, with nothing appended, sits inside the NSIS uninstaller (build/installer.nsh),
 // which starts it with --uninstall <folder> when a person opens it. The removing is NSIS' own too.
+//
+// It also carries the owner's add-on (scripts/addon.cjs), which is built on one PC and never
+// published: then the payload is a small NSIS program that puts the owner's copy of the app files
+// into an installed public Tasogare of the same version, and the metadata says "addon".
 
 #ifndef UNICODE
 #define UNICODE
@@ -21,6 +25,7 @@
 #include <wrl.h>
 #include <atomic>
 #include <cmath>
+#include <cwctype>
 #include <cstdint>
 #include <string>
 #include <thread>
@@ -192,9 +197,10 @@ Installed findInstalled() {
     if (RegOpenKeyExW(root, name, 0, KEY_READ, &key) != ERROR_SUCCESS) continue;
     wchar_t value[1024];
     DWORD size = sizeof value;
-    // Its name before 1.6 was Twilight; an install from then is the same app, updated in place.
+    // Its name before 1.6 was Twilight; an install from then is the same app, updated in place. The
+    // name is followed by the version ("Tasogare 2.5.0"); the owner's "Tasogare Local" is another app.
     if (RegGetValueW(key, nullptr, L"DisplayName", RRF_RT_REG_SZ, nullptr, value, &size) == ERROR_SUCCESS &&
-        (wcsncmp(value, L"Tasogare", 8) == 0 || wcsncmp(value, L"Twilight", 8) == 0) && (value[8] == 0 || value[8] == L' ')) {
+        (wcsncmp(value, L"Tasogare", 8) == 0 || wcsncmp(value, L"Twilight", 8) == 0) && (value[8] == 0 || (value[8] == L' ' && iswdigit(value[9])))) {
       size = sizeof value;
       if (RegGetValueW(key, nullptr, L"InstallLocation", RRF_RT_REG_SZ, nullptr, value, &size) == ERROR_SUCCESS && value[0]) result.location = value;
       // electron-builder leaves InstallLocation empty; the icon path ("…\Tasogare.exe,0") says where.
@@ -246,6 +252,7 @@ Payload g_payload;
 std::wstring g_version;
 uint64_t g_installedBytes = 0;
 std::wstring g_removing;  // the folder to uninstall from; empty when installing
+bool g_addon = false;     // carrying the owner's add-on rather than Tasogare itself
 DWORD g_browser = 0;
 
 /** TWILIGHT_SETUP_DRYRUN=1 plays the whole window through without installing anything. */
@@ -265,12 +272,36 @@ void postProgress(double value, const wchar_t* phase) {
   post(buf);
 }
 
+std::vector<DWORD> runningFrom(const std::wstring& dir);
+
+/**
+ * Why the add-on can't go in, as the code its NSIS program would end with: 2 no Tasogare here,
+ * 3 another version of it, 4 it's open. 0 when it can. The NSIS program checks again itself.
+ */
+DWORD addonRefusal() {
+  const Installed installed = findInstalled();
+  if (installed.location.empty()) return 2;
+  if (installed.version != g_version) return 3;
+  if (!runningFrom(installed.location).empty()) return 4;
+  return 0;
+}
+
+/** The add-on's NSIS program is told which folder: /D= is its $INSTDIR, and comes last, unquoted. */
+std::wstring addonArgs() { return L"/S /D=" + findInstalled().location; }
+
 /**
  * Extracts and runs the NSIS installer silently. NSIS reports nothing while silent, so progress
  * comes from the install folder filling up toward the size build.cjs measured. Shown progress
  * never goes backwards (the page holds it), and stays short of the end until NSIS finishes.
  */
 void installWorker() {
+  if (const DWORD refused = g_addon && !dryRun() ? addonRefusal() : 0) {
+    wchar_t buf[80];
+    swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"message\":\"\"}", refused);
+    post(buf);
+    g_installing = false;
+    return;
+  }
   const std::wstring inner = tempInstallerPath(g_version);
   postProgress(0.01, L"extract");
   if (!extractPayload(g_payload, inner, [](double f) { postProgress(0.02 + f * 0.13, L"extract"); })) {
@@ -293,7 +324,7 @@ void installWorker() {
   std::wstring location = findInstalled().location;
   if (location.empty()) location = defaultLocation();
   const double expected = g_installedBytes ? static_cast<double>(g_installedBytes) : 300.0 * 1024 * 1024;
-  HANDLE process = startInstaller(inner, L"/S /currentuser");
+  HANDLE process = startInstaller(inner, g_addon ? addonArgs() : L"/S /currentuser");
   if (!process) {
     DeleteFileW(inner.c_str());
     post(L"{\"type\":\"error\",\"message\":\"The installer couldn't start.\"}");
@@ -320,7 +351,7 @@ void installWorker() {
   if (code == 0) post(L"{\"type\":\"done\"}");
   else {
     wchar_t buf[200];
-    swprintf_s(buf, L"{\"type\":\"error\",\"message\":\"The installer stopped with code %lu. Close Tasogare if it's open, then try again.\"}", code);
+    swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"message\":\"The installer stopped with code %lu. Close Tasogare if it's open, then try again.\"}", code, code);
     post(buf);
   }
   g_installing = false;
@@ -429,6 +460,7 @@ void sendInfo() {
   std::wstring json = L"{\"type\":\"info\",\"version\":\"" + g_version + L"\"";
   if (!installed.version.empty()) json += L",\"installed\":\"" + installed.version + L"\"";
   if (!g_removing.empty()) json += runningFrom(g_removing).empty() ? L",\"remove\":true" : L",\"remove\":true,\"running\":true";
+  if (g_addon) json += !installed.location.empty() && !runningFrom(installed.location).empty() ? L",\"addon\":true,\"running\":true" : L",\"addon\":true";
   if (dryRun()) json += L",\"rehearse\":true";
   json += L"}";
   post(json);
@@ -458,10 +490,23 @@ void resizeWebView() {
 
 /** No WebView2 here: open the classic installer pages instead, and wait for them. */
 int runClassic() {
-  const std::wstring inner = tempInstallerPath(g_version);
-  if (!extractPayload(g_payload, inner, [](double) {})) return 1;
-  const DWORD code = runInstaller(inner, L"");
-  DeleteFileW(inner.c_str());
+  // The add-on has no pages of its own: it says how it went in a message instead.
+  DWORD code = g_addon ? addonRefusal() : 0;
+  if (!code) {
+    const std::wstring inner = tempInstallerPath(g_version);
+    if (!extractPayload(g_payload, inner, [](double) {})) return 1;
+    code = runInstaller(inner, g_addon ? addonArgs() : L"");
+    DeleteFileW(inner.c_str());
+  }
+  if (g_addon) {
+    const wchar_t* said = code == 0   ? L"The extras are in. Open Tasogare to use them."
+                          : code == 2 ? L"Tasogare isn't installed on this PC. Install the same version first, then run this again."
+                          : code == 3 ? L"This is for another version of Tasogare. Build the add-on again for the one on this PC."
+                          : code == 4 ? L"Tasogare is open. Close it, then try again."
+                          : code == 6 ? L"The extras couldn't be written, and some of Tasogare's own files couldn't be put back. Install Tasogare again before opening it."
+                                      : L"The extras couldn't be written, so Tasogare was left as it was.";
+    MessageBoxW(nullptr, said, L"Tasogare Local extras", code ? MB_ICONERROR : MB_ICONINFORMATION);
+  }
   return static_cast<int>(code);
 }
 
@@ -587,6 +632,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   }
   g_version = widen(metaField(g_payload.meta, "version"));
   g_installedBytes = std::strtoull(metaField(g_payload.meta, "installedBytes").c_str(), nullptr, 10);
+  g_addon = metaField(g_payload.meta, "addon") == "true";
 
   // --extract <file>: write the bundled NSIS installer out, for checking a build.
   {
@@ -601,9 +647,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   std::wstring args;
   if (g_removing.empty() && silentRequested(args)) {
     // Silent: the updater's /S --updated --force-run (or a script's) go straight to NSIS.
+    if (const DWORD refused = g_addon ? addonRefusal() : 0) return static_cast<int>(refused);
     const std::wstring inner = tempInstallerPath(g_version);
     if (!extractPayload(g_payload, inner, [](double) {})) return 1;
-    const DWORD code = runInstaller(inner, args);
+    const DWORD code = runInstaller(inner, g_addon ? addonArgs() : args);
     DeleteFileW(inner.c_str());
     return static_cast<int>(code);
   }
@@ -633,7 +680,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   const int w = MulDiv(kWidth, dpi, 96), h = MulDiv(kHeight, dpi, 96);
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kClass, g_removing.empty() ? L"Tasogare Setup" : L"Uninstall Tasogare", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, work.left + (work.right - work.left - w) / 2,
+  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kClass, g_addon ? L"Tasogare Local extras" : g_removing.empty() ? L"Tasogare Setup" : L"Uninstall Tasogare", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, work.left + (work.right - work.left - w) / 2,
                            work.top + (work.bottom - work.top - h) / 2, w, h, nullptr, nullptr, instance, nullptr);
   const DWORD round = 2;  // DWMWCP_ROUND
   DwmSetWindowAttribute(g_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof round);

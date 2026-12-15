@@ -122,6 +122,7 @@ export function UpdatesSection() {
           {installedAt ? `Running since ${day(installedAt)}.` : ''}
           {earlier.length > 0 && ` Before that: ${earlier.map((h) => `${h.version} (${day(h.installedAt)})`).join(', ')}.`}
         </p>
+        {u.addon && <p className="field-note addon-note">With your own copy's extras. An update brings the public version, without them, until you run the add-on made for it.</p>}
         <div className="update-status">
           <span className={`status-dot ${u.error ? 'status-error' : u.latest ? 'status-warn' : u.lastChecked ? 'status-ok' : ''}`} />
           <span className="update-status-text">

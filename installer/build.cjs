@@ -5,6 +5,7 @@
 // Without the C++ tools, the classic NSIS installer is published under the same name instead.
 // With --window it only compiles that program, before electron-builder runs: build/installer.nsh
 // puts it inside the uninstaller, which shows the same window (installer/.build/setup.exe).
+// scripts/addon.cjs uses the same program for the owner's add-on, through what this exports.
 
 const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
@@ -30,8 +31,8 @@ const fail = (msg) => {
 }
 
 const windowOnly = process.argv.includes('--window')
-if (!windowOnly && !existsSync(core)) fail(`missing ${core}; electron-builder runs first (npm run dist).`)
-mkdirSync(work, { recursive: true })
+const run = require.main === module
+if (run && !windowOnly && !existsSync(core)) fail(`missing ${core}; electron-builder runs first (npm run dist).`)
 
 function folderBytes(dir) {
   return readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? folderBytes(join(dir, e.name)) : statSync(join(dir, e.name)).size), 0)
@@ -71,7 +72,7 @@ function page() {
   return html
 }
 
-function resourceScript() {
+function resourceScript(description = 'Tasogare Setup', original = 'Tasogare-Setup.exe') {
   const [major, minor, patch] = version.split('.').map(Number)
   // The app's own .ico first: one electron-builder left in release/ can be from an older icon.
   const icon = [join(root, 'build', 'icon.ico'), join(release, '.icon-ico', 'icon.ico')].find(existsSync)
@@ -90,11 +91,11 @@ function resourceScript() {
     '  BEGIN',
     '    BLOCK "040904B0"',
     '    BEGIN',
-    '      VALUE "FileDescription", "Tasogare Setup"',
+    `      VALUE "FileDescription", "${description}"`,
     `      VALUE "FileVersion", "${version}"`,
     '      VALUE "ProductName", "Tasogare"',
     `      VALUE "ProductVersion", "${version}"`,
-    '      VALUE "OriginalFilename", "Tasogare-Setup.exe"',
+    `      VALUE "OriginalFilename", "${original}"`,
     '    END',
     '  END',
     '  BLOCK "VarFileInfo"',
@@ -106,9 +107,11 @@ function resourceScript() {
   ].join('\r\n')
 }
 
-function compile(bat) {
-  writeFileSync(join(work, 'page.html'), page())
-  writeFileSync(join(work, 'setup.rc'), resourceScript())
+/** Compiles setup.exe into `dir` (installer/.build unless the add-on gives its own) and returns it. */
+function compile(bat, dir = work, description, original) {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'page.html'), page())
+  writeFileSync(join(dir, 'setup.rc'), resourceScript(description, original))
   const include = join(vendor, 'build', 'native', 'include')
   const lib = join(vendor, 'build', 'native', 'x64')
   // vcvars looks for vswhere on PATH; without it, it prints a harmless complaint.
@@ -119,8 +122,8 @@ function compile(bat) {
     'rc /nologo /c65001 /fo setup.res setup.rc',
     `cl /nologo /utf-8 /O1 /GL /EHsc /std:c++17 /MT /W3 /DUNICODE /D_UNICODE /I "${include}" "${join(__dirname, 'setup.cpp')}" setup.res /Fe:setup.exe /link /LTCG /LIBPATH:"${lib}" /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /OPT:REF /OPT:ICF`
   ].join(' && ')
-  execFileSync('cmd.exe', ['/d', '/s', '/c', `"${steps}"`], { cwd: work, stdio: ['ignore', 'inherit', 'inherit'], windowsVerbatimArguments: true })
-  const stub = readFileSync(join(work, 'setup.exe'))
+  execFileSync('cmd.exe', ['/d', '/s', '/c', `"${steps}"`], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'], windowsVerbatimArguments: true })
+  const stub = readFileSync(join(dir, 'setup.exe'))
   // The program must not carry paths from this machine, like the app itself.
   for (const p of [homedir(), root]) if (stub.includes(Buffer.from(p)) || stub.includes(Buffer.from(p, 'utf16le'))) fail(`setup.exe contains a path from this machine (${p}).`)
   return stub
@@ -155,7 +158,10 @@ function writeLatest(file) {
   )
 }
 
-;(async () => {
+module.exports = { vcvars, fetchWebView2, compile }
+
+if (run) (async () => {
+  mkdirSync(work, { recursive: true })
   const bat = vcvars()
   if (windowOnly) {
     if (!bat) return log('Visual Studio C++ tools not found; the uninstaller keeps its classic pages.')

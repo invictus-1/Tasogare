@@ -8,11 +8,12 @@ import { storyStatus } from './code/engine'
 import { useTestOpenCode } from './code/openCode'
 import { openCodeState, signInOpenCode, signOutOpenCode, useTestReleases } from './code/openCodeSetup'
 import { kvDelete, kvGet, kvSet } from './db'
-import { EDITION, LOCAL, plansAllowed, useTestPlans } from './edition'
+import { ADDON, EDITION, LOCAL, plansAllowed, useTestPlans } from './edition'
 import { FAKE_OPENCODE } from './openCodeChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
 import { TO_CODE } from './testNav'
+import { state as updateState } from './updates'
 
 // The two ways Tasogare is built (edition.ts), part of section 68: the one on GitHub uses no plan
 // and no sign-in, whatever asks for one, and a session your own copy began on a plan can be gone on
@@ -22,6 +23,9 @@ const KEY = 'sk-ant-dummy-for-tests'
 
 export async function editionChecks({ check, js, shot, reload, outDir, node }: StoryCheckTools): Promise<void> {
   check('editions: plans are on only in your own copy, and the build says which it is', plansAllowed() === LOCAL && EDITION === `tasogare-edition:${LOCAL ? 'local' : 'github'}`, { EDITION, plans: plansAllowed() })
+  // The add-on (scripts/addon.cjs) is built only by its own command: neither build the suite runs is
+  // it, and the public one could never be, as it has no Local code to begin with.
+  check('editions: neither build is the add-on, which only its own command makes', !ADDON && updateState().addon === false, { ADDON, addon: updateState().addon })
 
   const home = join(outDir, 'edition-claude')
   const openHome = join(outDir, 'edition-opencode')

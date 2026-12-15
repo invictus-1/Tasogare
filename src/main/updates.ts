@@ -12,7 +12,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { dirname, join } from 'node:path'
 import type { ReleaseInfo, UpdateState } from '@shared/types'
 import * as db from './db'
-import { LOCAL } from './edition'
+import { ADDON, LOCAL } from './edition'
 import { PAST_RELEASES } from './pastReleases'
 import { signedBy, SUITE_KEY } from './signature'
 import { because, note, Problem, webError } from './problems'
@@ -47,8 +47,12 @@ let pastReleases = PAST_RELEASES
 /** In test mode, the installer that would have run. */
 export const lastTestInstall = (): string | null => testInstalled
 
-/** The owner's own copy has no releases to follow. The suite checks updates with made-up ones all the same. */
-const own = (): boolean => LOCAL && !testMode
+/**
+ * The owner's own copy has no releases to follow, unless it came as an add-on: that lives in the public
+ * install, so it follows the public releases, and an update puts the plain public version back until
+ * the add-on is run again. The suite checks updates with made-up ones all the same.
+ */
+const own = (): boolean => LOCAL && !ADDON && !testMode
 
 const updatesFolder = (): string => join(app.getPath('userData'), 'updates')
 const backupsFolder = (): string => join(app.getPath('userData'), 'backups')
@@ -93,6 +97,7 @@ export function state(): UpdateState {
     cached: releases.filter((r) => existsSync(installerPath(r.version))).map((r) => r.version),
     canInstall: app.isPackaged,
     local: own(),
+    addon: ADDON,
     releasesPage: RELEASES_PAGE
   }
 }

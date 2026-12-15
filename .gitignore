@@ -3,6 +3,8 @@ out/
 release/
 out-local/
 release-local/
+out-addon/
+release-addon/
 *.log
 *.tsbuildinfo
 build/*.preview.png

@@ -15,6 +15,7 @@
     "postinstall": "electron-builder install-app-deps",
     "dist": "electron-vite build && node scripts/notices.cjs && node installer/build.cjs --window && electron-builder --win --publish never && node installer/build.cjs",
     "dist:local": "node scripts/local.cjs",
+    "addon": "node scripts/addon.cjs",
     "release": "node scripts/release.cjs"
   },
   "dependencies": {

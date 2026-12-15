@@ -146,6 +146,9 @@ for (let i = 0; i < 64; i++) {
 
 let state = 'start'
 let removing = false
+// The owner's add-on (scripts/addon.cjs): the same evening, with its own words.
+let addon = false
+let version = ''
 function show(next) {
   state = next
   for (const id of ['start', 'working', 'finished', 'failed']) $(id).hidden = id !== next
@@ -157,9 +160,9 @@ function show(next) {
 function install() {
   if (state === 'working') return
   show('working')
-  $('eyebrow').textContent = removing ? 'Uninstalling' : 'Installing'
+  $('eyebrow').textContent = removing ? 'Uninstalling' : addon ? 'Adding' : 'Installing'
   $('tagline').classList.remove('error')
-  $('tagline').textContent = removing ? 'The sun is going down. This takes a few seconds.' : 'Setting up the evening. This takes a few seconds.'
+  $('tagline').textContent = removing ? 'The sun is going down. This takes a few seconds.' : addon ? 'Adding the extras. This takes a few seconds.' : 'Setting up the evening. This takes a few seconds.'
   setProgress(0, 'Getting ready')
   send('install')
 }
@@ -174,11 +177,34 @@ function setProgress(value, phase) {
 }
 
 const PHASES = { extract: 'Unpacking', clear: 'Clearing the old version', install: 'Installing', finish: 'Finishing', close: 'Closing Tasogare', remove: 'Removing' }
+// Why the add-on stopped, by the code it ended with.
+const REFUSED = {
+  2: () => `Tasogare isn't installed on this PC. Install Tasogare ${version} first, then run this again.`,
+  3: () => `This is for Tasogare ${version}, and this PC has another version. Build the add-on again for it.`,
+  4: () => 'Tasogare is open. Close it, then try again.',
+  5: () => "The extras couldn't be written, so Tasogare was left as it was.",
+  6: () => `The extras couldn't be written, and some of Tasogare's own files couldn't be put back. Install Tasogare ${version} again before opening it.`
+}
 
 host && host.addEventListener('message', (e) => {
   const m = e.data || {}
   if (m.type === 'info') {
+    version = m.version
     $('about').textContent = `Version ${m.version} · installs for you on this PC. Your chats and documents are never touched.`
+    if (m.addon) {
+      addon = true
+      document.title = '黄昏 Local extras'
+      $('eyebrow').textContent = 'Local extras'
+      $('tagline').textContent = "Your own copy's extras, added to the Tasogare on this PC."
+      $('install').textContent = 'Add the extras'
+      $('about').textContent = !m.installed
+        ? REFUSED[2]()
+        : m.installed !== m.version
+          ? `For Tasogare ${m.version}, and this PC has ${m.installed}. Build the add-on again.`
+          : m.running
+            ? `For Tasogare ${m.version}. It is open: close it first.`
+            : `For Tasogare ${m.version} · your chats and documents are never touched.`
+    }
     if (m.remove) {
       removing = true
       document.title = 'Uninstall 黄昏'
@@ -189,11 +215,11 @@ host && host.addEventListener('message', (e) => {
       $('keep').hidden = false
       $('keep').focus()
       $('about').textContent = 'Your chats, documents, settings and saved API keys stay on this PC.'
-    } else if (m.installed) $('install').textContent = m.installed === m.version ? 'Reinstall Tasogare' : `Update to ${m.version}`
+    } else if (m.installed && !addon) $('install').textContent = m.installed === m.version ? 'Reinstall Tasogare' : `Update to ${m.version}`
     // A dry run (TWILIGHT_SETUP_DRYRUN) starts by itself once the evening has settled.
     if (m.rehearse) setTimeout(install, 3600)
   } else if (m.type === 'progress') {
-    setProgress(m.value, PHASES[m.phase])
+    setProgress(m.value, addon && m.phase === 'install' ? 'Adding the extras' : PHASES[m.phase])
   } else if (m.type === 'done') {
     setProgress(1, 'Done')
     setTimeout(() => {
@@ -206,13 +232,13 @@ host && host.addEventListener('message', (e) => {
         return $('closeDone').focus()
       }
       $('eyebrow').textContent = 'Ready'
-      $('tagline').textContent = 'Tasogare is installed. Its welcome will walk you through the rest.'
+      $('tagline').textContent = addon ? 'The extras are in. A Tasogare update takes them away until you run the add-on made for it.' : 'Tasogare is installed. Its welcome will walk you through the rest.'
       $('open').focus()
     }, 450)
   } else if (m.type === 'error') {
     show('failed')
     $('eyebrow').textContent = 'Something went wrong'
-    $('tagline').textContent = m.message || 'That did not finish.'
+    $('tagline').textContent = (addon && REFUSED[m.code]?.()) || m.message || 'That did not finish.'
     $('tagline').classList.add('error')
     $('retry').focus()
   }

@@ -54,7 +54,7 @@ TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # README
 TWILIGHT_SHOWCASE_THEMES=1 TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # the theme tour: seven surfaces in every theme
 ```
 
-A release goes: update CHANGELOG and ROADMAP (mark the version's date) → `npm run dist` → e2e against `release/win-unpacked` → sign `Tasogare-Setup-<version>.exe` and `latest.yml` with the suite key (`npx tauri signer sign -f <key path> <file>` in one of the Tauri apps; pass the key by path, never open it). Since 2.1.4 Tasogare refuses an update without `latest.yml.sig` → commit and push → ask → `npm run release` (it refuses to publish if any built file holds a path from this machine, or if the build is the owner's own copy). Then `npm run dist:local`, so that copy keeps up.
+A release goes: update CHANGELOG and ROADMAP (mark the version's date) → `npm run dist` → e2e against `release/win-unpacked` → sign `Tasogare-Setup-<version>.exe` and `latest.yml` with the suite key (`npx tauri signer sign -f <key path> <file>` in one of the Tauri apps; pass the key by path, never open it). Since 2.1.4 Tasogare refuses an update without `latest.yml.sig` → commit and push → ask → `npm run release` (it refuses to publish if any built file holds a path from this machine, or if the build is the owner's own copy). Then `npm run dist:local`, so that copy keeps up, and once the owner has updated, `npm run addon` for the add-on that puts Local's features into the public install (never published).
 
 ### Things that trip sessions up here
 

@@ -430,6 +430,8 @@ export interface UpdateState {
   canInstall: boolean
   /** The owner's own copy, which isn't updated from GitHub: that would be the public version. */
   local: boolean
+  /** The owner's copy as an add-on in the public install: it is updated, and an update leaves the public version. */
+  addon: boolean
   releasesPage: string
 }
 

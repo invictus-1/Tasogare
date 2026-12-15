@@ -10,6 +10,7 @@ Chat and Code in one tab.
 - **Nothing is lost going across.** A chat keeps what is typed in its box, Code and Story mode keep their unsent messages and files, and a reply or a session still running carries on.
 - Ctrl+1 still goes to your chats and Ctrl+5 to Code, and the command menu's "Code" moves the switch. A rail order you set before keeps its order without Code in it.
 - **A chat reopens where you left it more reliably.** In a narrow column, messages settling to their real heights moved the view far enough to look like you scrolling, and the chat stopped putting you back. Now it watches whether your message moved, and puts it back as the page settles.
+- The setup no longer takes another app whose name begins with "Tasogare " for an earlier Tasogare.
 
 ## 2.4.4
 
