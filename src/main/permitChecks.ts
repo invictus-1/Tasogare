@@ -9,6 +9,7 @@ import { permissionsText, storyPlaces } from './code/storyFolder'
 import { kvGet, kvSet } from './db'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // What the model may change in a story, part of section 68: what you set for a file or folder holds
 // whatever it is told, several changes are put to you together, and exactly what you said yes to is
@@ -96,7 +97,7 @@ export async function permitChecks({ check, js, shot, reload, widen, outDir, nod
     useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
     await storyStatus(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     id = (await code.newSession(null, folder, true))!.id
     mine.push(id)

@@ -11,6 +11,7 @@ import { signInPage, useTestBrowser } from './code/openCodeSignIns'
 import { kvDelete, kvGet, kvSet } from './db'
 import { FAKE_OPENCODE, madeUpModel, namesOf, systemOf } from './openCodeChecks'
 import type { StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // Using a plan through a sign-in OpenCode holds, part of section 68: signing in and out, and then
 // both kinds of session on it, where OpenCode asks the model itself and our plugin does the door's
@@ -105,7 +106,7 @@ export async function signInChecks({ check, js, shot, reload, widen, outDir, nod
     useTestOpenCode({ command: node, args: [program], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_OPENCODE_HOME: home } })
     useTestReleases('http://127.0.0.1:9/', { version: '2.5.1', exe: program })
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click()`)
 
     // ——— Signing in, on the page ———

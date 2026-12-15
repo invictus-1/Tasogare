@@ -497,6 +497,26 @@ export const useStore = create<State>((set, get) => {
   }
 })
 
+// Chat and Code share one tab, and its button opens whichever side you were on last, however you
+// got there (the switch, a shortcut, search, the command menu). Kept per install like the theme.
+const SIDE_KEY = 'twilight.chatSide'
+export type Side = 'chat' | 'code'
+export function lastSide(): Side {
+  try {
+    return localStorage.getItem(SIDE_KEY) === 'code' ? 'code' : 'chat'
+  } catch {
+    return 'chat'
+  }
+}
+useStore.subscribe((s, before) => {
+  if (s.mode === before.mode || (s.mode !== 'chat' && s.mode !== 'code')) return
+  try {
+    localStorage.setItem(SIDE_KEY, s.mode)
+  } catch {
+    // Storage unavailable: the side holds for this session.
+  }
+})
+
 // However a chat comes to be open under the bare sky (New chat, the list, search, a persona), the
 // sky stops being bare and the chat is marked as arriving, in one step with the chat itself.
 useStore.subscribe((s) => {

@@ -12,6 +12,7 @@ import { acted } from './openCodeChecks'
 import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CHAT, TO_CODE } from './testNav'
 
 // Claude Code working in the Code tab, part of section 68 (storyChecks.ts): that each thing it does
 // goes through Tasogare's checks first, and that what runs is what was checked. The stand-in uses
@@ -195,8 +196,8 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
         const chose = await choose('Agent', 'plan')
         await until(() => !!view().engine, 'the choice')
         check('coding: Claude Code is chosen beside the message box, with its own models and efforts', chose && (await ui(`/Opus 5\\.5/.test(document.querySelector('.code-view select[aria-label="Model"]')?.textContent ?? '') && !!document.querySelector('.code-view select[aria-label="Effort"]') && /Claude Test/.test(document.querySelector('.code-view .story-paid')?.textContent ?? '')`)), view().engine)
-        await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
-        await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+        await js(`${TO_CHAT}`)
+        await js(`${TO_CODE}`)
         await ui(`!!document.querySelector('.code-view select[aria-label="Agent"] option[value="api"]:disabled')`)
         check("coding: without a key, paying with one can't be chosen", !(await choose('Agent', 'api')) && view().engine?.billing === 'plan')
       } else {

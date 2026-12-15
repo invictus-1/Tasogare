@@ -45,12 +45,14 @@ export function useSpot(spotKey: string, scroller: RefObject<HTMLDivElement | nu
     place()
     // Messages above lay out at their real height over the next moments (they start as estimates),
     // which moves things; place it again as they settle, unless the chat has been scrolled since
-    // (by you or anything else). The listener lives only for that first second.
-    // The browser nudges the view itself as heights settle (a few pixels); a move further than that
-    // is someone scrolling.
+    // (by you or anything else). The listeners live only for those first moments.
+    // As heights above settle, the browser moves the view to keep what you were reading in place,
+    // by as much as they changed (a lot in a narrow column). So it is the message leaving its place
+    // that says someone scrolled, not how far the view moved.
     let yours = false
     const mine = (): void => {
-      if (Math.abs(el.scrollTop - placed) > 120) yours = true
+      const away = target ? target.getBoundingClientRect().top - el.getBoundingClientRect().top + spot!.offset : el.scrollTop - placed
+      if (Math.abs(away) > 120) yours = true
     }
     const hand = (): void => void (yours = true)
     el.addEventListener('scroll', mine, { passive: true })
@@ -58,12 +60,17 @@ export function useSpot(spotKey: string, scroller: RefObject<HTMLDivElement | nu
     el.addEventListener('pointerdown', hand)
     // The last one comes after the idle pass that lays every message out for good (Thread.tsx).
     const timers = [0, 120, 350, 800, 1300].map((ms) => setTimeout(() => !yours && place(), ms))
+    // On a busy PC that pass can come later than the last of those, so it is also placed again
+    // whenever the messages change size, for a little longer.
+    const sizes = new ResizeObserver(() => !yours && place())
+    if (content.current) sizes.observe(content.current)
     timers.push(
       setTimeout(() => {
+        sizes.disconnect()
         el.removeEventListener('scroll', mine)
         el.removeEventListener('wheel', hand)
         el.removeEventListener('pointerdown', hand)
-      }, 1400)
+      }, 2500)
     )
     const leave = (): void => {
       if (atBottom.current) return saveSpot(spotKey, null)
@@ -74,6 +81,7 @@ export function useSpot(spotKey: string, scroller: RefObject<HTMLDivElement | nu
     window.addEventListener('beforeunload', leave)
     return () => {
       timers.forEach(clearTimeout)
+      sizes.disconnect()
       el.removeEventListener('scroll', mine)
       el.removeEventListener('wheel', hand)
       el.removeEventListener('pointerdown', hand)

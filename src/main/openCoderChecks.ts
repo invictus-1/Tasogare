@@ -14,6 +14,7 @@ import { FAKE_OPENCODE, madeUpModel, namesOf, systemOf } from './openCodeChecks'
 import * as providers from './providers'
 import type { StoryCheckTools } from './storyChecks'
 import { barFaults, namedAccount } from './barCheck'
+import { TO_CODE } from './testNav'
 
 // OpenCode working in the Code tab, part of section 68 (storyChecks.ts): the same promises as with
 // Claude Code (coderChecks.ts), on the stand-ins of openCodeChecks.ts, and on a real OpenCode when
@@ -139,7 +140,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
     providers.saveProvider({ id: 'lamp-claude', kind: 'anthropic', name: 'Lamp for Claude', baseUrl: model.at, enabled: true, shownModels: ['claude-opus-5-5'] }, KEY)
     await providers.listModels(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
 
     const real = process.env.TWILIGHT_OPENCODE
     for (const which of real ? ['stand-in', 'real'] : ['stand-in'])

@@ -9,6 +9,7 @@ import { LEDGER, numbered, runs, sectionsOf, twice, unarchived } from './code/st
 import { kvGet, kvSet } from './db'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // What a story remembers, part of section 68: every saved section has a number for good, a session
 // is completed by a workflow you agreed to, nothing leaves the memory file that isn't in the
@@ -95,7 +96,7 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
     await storyStatus(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     id = (await code.newSession(null, folder, true))!.id
     mine.push(id)

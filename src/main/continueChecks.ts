@@ -10,6 +10,7 @@ import { OPEN, openOf, openWith, tidy } from './code/storyOpen'
 import { kvGet, kvSet } from './db'
 import { SPILL } from './showcase'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // What you asked for and isn't written yet, part of section 68: the model keeps the list, the card
 // shows it, "Continue" asks for it, and a new session, a summary, Undo and going back all have it right.
@@ -95,7 +96,7 @@ export async function continueChecks({ check, js, shot, reload, widen, outDir, n
     useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
     await storyStatus(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await begin()
     await ui(`[...document.querySelectorAll('.code-session-item')].some((x) => x.textContent.includes('Tide story'))`)

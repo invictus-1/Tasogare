@@ -1,20 +1,22 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { keysFor, openChats, openMode, useBindings } from '../commands'
+import { keysFor, openChatTab, openMode, useBindings } from '../commands'
 import { useStore, type Mode } from '../store'
 import { AppIcon } from './AppIcon'
-import { CodeIcon, FeatherIcon, ScaleIcon, SearchIcon, SettingsIcon, SparkIcon, SpeechIcon } from './Icons'
+import { FeatherIcon, ScaleIcon, SearchIcon, SettingsIcon, SparkIcon, SpeechIcon } from './Icons'
 
+// Chat and Code are one tab: its button opens the side you were on last, and a switch at the top
+// of its sidebar goes between them. Code is still a section of its own underneath (`mode`).
 const SECTIONS: { mode: Mode; label: string; icon: ReactNode; command: string }[] = [
-  { mode: 'chat', label: 'Chats', icon: <SpeechIcon size={19} />, command: 'go-chat' },
+  { mode: 'chat', label: 'Chat', icon: <SpeechIcon size={19} />, command: 'go-chat' },
   { mode: 'write', label: 'Writing', icon: <FeatherIcon size={19} />, command: 'go-write' },
   { mode: 'judge', label: 'Judge', icon: <ScaleIcon size={19} />, command: 'go-judge' },
-  { mode: 'insights', label: 'Insights', icon: <SparkIcon size={19} />, command: 'go-insights' },
-  { mode: 'code', label: 'Code', icon: <CodeIcon size={19} />, command: 'go-code' }
+  { mode: 'insights', label: 'Insights', icon: <SparkIcon size={19} />, command: 'go-insights' }
 ]
+/** The section whose button is lit: Code lights the Chat tab it belongs to. */
+const tabOf = (mode: Mode): Mode => (mode === 'code' ? 'chat' : mode)
 
-/** Tasogare's mark: a sun on the horizon under two bands of sky. */
 // Your order for the sections, kept per install like the theme. Sections added in a later
-// version join at the end.
+// version join at the end, and one no longer on the rail (Code, before 2.5) drops out.
 const ORDER_KEY = 'twilight.railOrder'
 function savedOrder(): Mode[] {
   const all = SECTIONS.map((s) => s.mode)
@@ -150,7 +152,7 @@ export function Rail() {
         {drag && <span className="rail-drop" aria-hidden="true" style={{ top: drag.top + drag.over * drag.slot, height: drag.height }} />}
         {order.map((m, i) => {
           const s = SECTIONS.find((x) => x.mode === m)!
-          const current = mode === s.mode && !settingsOpen
+          const current = tabOf(mode) === s.mode && !settingsOpen
           const held = drag?.mode === m
           const offset = offsetOf(m, i)
           return (
@@ -161,13 +163,13 @@ export function Rail() {
               className={`rail-item ${held ? 'rail-held' : ''} ${settle?.mode === m ? 'rail-settling' : ''}`}
               style={offset ? { transform: `translateY(${offset}px)${held ? ' scale(1.06)' : ''}` } : undefined}
               aria-selected={current}
-              title={`${tip(s.label, s.command)} · drag to reorder`}
+              title={`${s.mode === 'chat' ? `Chat and Code${keysFor('go-chat') ? ` (${keysFor('go-chat')}, ${keysFor('go-code')})` : ''}` : tip(s.label, s.command)} · drag to reorder`}
               onPointerDown={(e) => start(e, m, i)}
               onKeyDown={(e) => nudge(e, i)}
               onClick={() => {
                 if (dragged.current) return
                 if (current) useStore.getState().toggleSidebar()
-                else if (s.mode === 'chat') openChats()
+                else if (s.mode === 'chat') openChatTab()
                 else openMode(s.mode)
               }}
             >

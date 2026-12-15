@@ -7,6 +7,7 @@ import { contextParts, panelDoc, panelFiles } from './code/storyPanel'
 import { kvGet, kvSet } from './db'
 import { SPILL } from './showcase'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // The panel beside a story, part of section 68: your documents as they are on the disk, read again
 // when they change, without a model and without the secret notes; and what the conversation holds.
@@ -58,7 +59,7 @@ export async function panelChecks({ check, js, shot, reload, widen, outDir, node
     await storyStatus(true)
     await js(`localStorage.removeItem('twilight.storyPanel'), localStorage.removeItem('twilight.storyPanelWidth')`)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     id = (await code.newSession(null, folder, true))!.id
     code.setStoryOptions(id, { runner: 'claude', billing: 'plan', account: 'main', askSaves: false, choices: false })

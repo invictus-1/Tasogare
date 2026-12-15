@@ -14,6 +14,7 @@ import { FAKE_OPENCODE, madeUpModel } from './openCodeChecks'
 import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // Versions of a story, part of section 68: changing an earlier message, asking for another version
 // and going back, on each engine. What matters is that nothing written is lost, that each version
@@ -249,7 +250,7 @@ export async function versionChecks({ check, js, shot, reload, widen, outDir, no
     useTestClaudeCode(fakeClaude)
     await storyStatus(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await begin('Lamp on the page', { runner: 'claude', billing: 'plan', model: 'opus' })
     const scene = (text: string): string => ` CALLS ${JSON.stringify([['write_draft', { text }], ['save_section', { chapter: 'Chapter 01' }]])}`

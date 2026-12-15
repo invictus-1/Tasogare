@@ -9,6 +9,7 @@ import { buildPrompt, chaptersOf, lastWords, startingNotes } from './code/storyF
 import { kvGet, kvSet } from './db'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // A story never loses its thread, part of section 68: what a new conversation is given, what one
 // that was summarized is given again, what couldn't be loaded and that you are told, headings by
@@ -109,7 +110,7 @@ export async function threadChecks({ check, js, shot, reload, outDir, node }: St
     useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
     await storyStatus(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
 
     const a = await begin()

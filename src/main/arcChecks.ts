@@ -12,6 +12,7 @@ import { HOUSE } from './code/storyFolder'
 import { kvDelete, kvGet, kvSet } from './db'
 import { SPILL } from './showcase'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // Arcs with rules of their own, part of section 68: that one counts only once you have read it, as you
 // read it, and only while it is on; that one that isn't canon never touches the story. Then what a
@@ -109,7 +110,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
     await storyStatus(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await begin()
     await ui(`[...document.querySelectorAll('.code-session-item')].some((x) => x.textContent.includes('Reef story'))`)

@@ -16,6 +16,7 @@ import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { SPILL } from './showcase'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // Characters that act for themselves, part of section 68, on each engine: that each is given its own
 // documents and nothing it shouldn't know, that they answer side by side, that what they remember goes
@@ -268,7 +269,7 @@ export async function castChecks({ check, js, shot, reload, widen, outDir, node 
     await storyStatus(true)
     await begin('Lamp with a window', { runner: 'claude', billing: 'plan', account: 'main', model: 'opus' })
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await ui(`[...document.querySelectorAll('.code-session-item')].some((x) => x.textContent.includes('Lamp with a window'))`)
     await js(`[...document.querySelectorAll('.code-session-item')].find((x) => x.textContent.includes('Lamp with a window'))?.click()`)

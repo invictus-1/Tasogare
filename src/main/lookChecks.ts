@@ -12,6 +12,7 @@ import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // What Code and Story mode share with the chats, part of section 68: the sky, the type and colours,
 // text that can be selected while it streams, bookmarks, and opening where you left it.
@@ -62,7 +63,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
     await storyStatus(true)
     await reload()
-    await js(`document.documentElement.dataset.fxSunProgress = ''; document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`document.documentElement.dataset.fxSunProgress = ''; ${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await ui(`!!document.querySelector('.story-view')`)
     // After other checks, one of their stories may still be open.
@@ -230,7 +231,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
       check(`look: its replies can be bookmarked (${story ? 'story' : 'code'})`, ids.every(Boolean) && new Set(ids).size === 6)
 
       await reload()
-      await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+      await js(`${TO_CODE}`)
       const kind = `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === '${story ? 'Story mode' : 'Code'}')`
       await ui(`!!${kind}`)
       // What was open last is still coming in, and would bring its own side back.
@@ -274,7 +275,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     const stored = (): Promise<string> => js(`localStorage.getItem('twilight.sessionDrafts') ?? ''`)
     const again = async (story: boolean, title: string): Promise<boolean> => {
       await reload()
-      await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+      await js(`${TO_CODE}`)
       const kind = `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === '${story ? 'Story mode' : 'Code'}')`
       await ui(`!!${kind}`)
       await new Promise((r) => setTimeout(r, 1200))

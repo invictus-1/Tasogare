@@ -15,6 +15,7 @@ import * as providers from './providers'
 import type { StoryCheckTools } from './storyChecks'
 import { TAR } from './winTools'
 import { barFaults, namedAccount } from './barCheck'
+import { TO_CODE } from './testNav'
 
 // Story mode on OpenCode, part of section 68 (storyChecks.ts), with stand-ins at both ends: one for
 // OpenCode, which speaks its API and keeps its conversations on disk, and a made-up model in both
@@ -593,7 +594,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
 
     // The page reads its providers when it opens.
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await ui(`!!document.querySelector('.story-view')`)
 
     // ——— Getting it ———

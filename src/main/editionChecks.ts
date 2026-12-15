@@ -12,6 +12,7 @@ import { EDITION, LOCAL, plansAllowed, useTestPlans } from './edition'
 import { FAKE_OPENCODE } from './openCodeChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // The two ways Tasogare is built (edition.ts), part of section 68: the one on GitHub uses no plan
 // and no sign-in, whatever asks for one, and a session your own copy began on a plan can be gone on
@@ -107,7 +108,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
 
     // ——— The pages ———
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await ui(`!!document.querySelector('.code-kind')`)
     await press('Story mode', '.code-kind')
     await open('Edition story')
@@ -132,7 +133,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     code.setAgent(coding, { agent: 'claude', billing: 'api' })
     await open('Edition story')
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await open('Edition shed')
     check("editions: the Code tab's menu has no plan once the session is off it", listed && (await ui(`${agents} === "Tasogare's agent,Claude Agent, API key,OpenCode"`)), await js(agents))
     code.setAgent(coding, { agent: 'opencode' })

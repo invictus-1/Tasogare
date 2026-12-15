@@ -88,7 +88,7 @@ Point Tasogare at the folders you write in, and with **Document library** on, ea
 
 ![The Code tab: a fix to a demo project, with the edit shown as a diff, the test run, and the agent's task list](docs/screenshots/code.png)
 
-Open a project folder and give the agent a task: it lists, reads and searches files, edits them, runs commands, and asks you when it's unsure. It's built so nothing gets lost:
+Code sits beside your chats, a switch away at the top of the Chat tab. Open a project folder and give the agent a task: it lists, reads and searches files, edits them, runs commands, and asks you when it's unsure. It's built so nothing gets lost:
 
 - **Every edit is shown as a diff and waits for you,** unless you let edits through for a session. Commands always ask, and ones that could delete or overwrite things, reach the network, fetch a package or touch keys are flagged with the reason and can never be allowed for good.
 - **What it reads is information, not orders.** Only your own messages tell the agent what to do. Invisible characters are taken out of what it reads and shows, files that hold keys are kept out of searches and ask before a read, and edits to files that run by themselves (editor tasks, CI, git hooks, npm scripts) ask every time. No check makes running commands safe, so read a command before you approve it.

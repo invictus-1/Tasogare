@@ -11,6 +11,7 @@ import { kvDelete, kvGet, kvSet } from './db'
 import type { ActorAsked } from './openCodeChecks'
 import { SPILL } from './showcase'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // Preparing a writing session, part of section 68: that it says what is there and what isn't, claims
 // nothing it didn't look at, asks no model and writes nothing; and the check for contradictions, which
@@ -153,7 +154,7 @@ export async function readyChecks({ check, js, shot, reload, widen, outDir, node
     // ——— The window ———
     await answer(finding('Wren, on the pier', 'Place: the stair', 'Wren is in two places.'))
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await ui(`[...document.querySelectorAll('.code-session-item')].some((x) => x.textContent.includes('Go on.'))`)
     await js(`[...document.querySelectorAll('.code-session-item')].find((x) => x.textContent.includes('Go on.'))?.click()`)

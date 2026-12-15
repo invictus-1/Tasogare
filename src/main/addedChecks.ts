@@ -15,6 +15,7 @@ import { FAKE_OPENCODE, madeUpModel } from './openCodeChecks'
 import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // What you add to a session on the way, part of section 68: folders it may work in besides its
 // own, and files that go with a message. Checked on each agent: that an added folder is under the
@@ -101,7 +102,7 @@ export async function addedChecks({ check, js, shot, reload, widen, outDir, node
     providers.saveProvider({ id: 'lamp', kind: 'openai', name: 'Lamp', baseUrl: model.at, enabled: true, shownModels: ['lamp-1'] }, KEY)
     await providers.listModels(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click()`)
 
     const realOpen = process.env.TWILIGHT_OPENCODE

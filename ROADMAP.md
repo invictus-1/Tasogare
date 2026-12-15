@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 2.5.0 · December 2026
+- [x] **Chat and Code in one tab** · Core — one button for both, with a switch between them at the top of the sidebar, so neither loses what is typed or running
+
 ### 2.4.4 · December 2026
 - [x] **The Moon quill** · Look — a new icon, everywhere the old one was
 - [x] **Honest undo in stories** · Code — a change that could only be partly undone names the files to check, and a section is saved before its number
@@ -332,7 +335,6 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Next
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
-- [ ] **Chat and Code in one tab** · Core — one button for both, with a slider between them, so neither loses what is typed or running
 
 ## Later
 - [ ] **Your Claude plan** · Code — stories and coding on a plan in place of an API key, if Anthropic approves it

@@ -15,6 +15,7 @@ import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { SPILL } from './showcase'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // The editorial reviewer, part of section 68, on each engine: what it is given and what it isn't, that
 // a remark has to be about words that are there, that a section is reviewed once and never lost to it,
@@ -292,7 +293,7 @@ export async function reviewChecks({ check, js, shot, reload, widen, outDir, nod
     await storyStatus(true)
     await begin('Lamp with a review window', { runner: 'claude', billing: 'plan', account: 'main', model: 'opus' })
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click()`)
     await ui(`[...document.querySelectorAll('.code-session-item')].some((x) => x.textContent.includes('Lamp with a review window'))`)
     await js(`[...document.querySelectorAll('.code-session-item')].find((x) => x.textContent.includes('Lamp with a review window'))?.click()`)

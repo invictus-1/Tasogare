@@ -6,6 +6,7 @@ import { performance } from 'node:perf_hooks'
 import * as db from './db'
 import { getDefaults } from './chat'
 import { seedSelfTest } from './selftest'
+import { TO_CODE } from './testNav'
 
 // Dev-only benchmark, run with TWILIGHT_BENCH=<folder> (scripts/bench.cjs runs it several times
 // against the packaged app and keeps the medians). It times a start of the app on a lived-in
@@ -75,7 +76,7 @@ export function runBench(win: BrowserWindow, outDir: string): void {
         await wait(300)
         out.openManuscriptMs = await time(() => document.querySelector('.doc-item[data-path="Manuscript.md"]')?.click(), () => (document.querySelector('.cm-content')?.textContent?.length ?? 0) > 1000)
         await wait(300)
-        out.openCodeMs = await time(() => document.querySelector('.rail-item[data-mode="code"]')?.click(), () => !!document.querySelector('.code-view'))
+        out.openCodeMs = await time(() => ${TO_CODE}, () => !!document.querySelector('.code-view'))
         out.domNodes = document.getElementsByTagName('*').length
         out.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null
         return out

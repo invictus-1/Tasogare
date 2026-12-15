@@ -5,7 +5,7 @@ import { useInsights } from './insightsStore'
 import { useCode } from './codeStore'
 import { useJudge } from './judgeStore'
 import { useLibrary } from './libraryStore'
-import { useStore, type Mode } from './store'
+import { lastSide, useStore, type Mode } from './store'
 import { THEMES } from '@shared/themes'
 import { setTheme } from './theme'
 import { chatInGameFormat } from './gameCopy'
@@ -56,11 +56,19 @@ export function writeChatsOpenLast(on: boolean): void {
     // Storage unavailable: the choice holds for this session.
   }
 }
-/** The Chats button and Ctrl+1: the bare sky when arriving from elsewhere, or the last chat if chosen. */
+/**
+ * The chat side of the Chat tab, and Ctrl+1: the bare sky when arriving from another section, or
+ * the last chat if chosen. Coming over from Code, the switch's other side, finds the chat as you left it.
+ */
 export function openChats(): void {
-  const arriving = s().mode !== 'chat'
+  const arriving = s().mode !== 'chat' && s().mode !== 'code'
   openMode('chat')
   if (arriving && !readChatsOpenLast()) s().showSky()
+}
+/** The Chat tab's button: whichever side, Chat or Code, you were on last. */
+export function openChatTab(): void {
+  if (lastSide() === 'code') openMode('code')
+  else openChats()
 }
 const settings = (section?: string): void => s().setSettingsOpen(true, section)
 const split = (): boolean => !!s().current?.split

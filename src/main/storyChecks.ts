@@ -30,6 +30,7 @@ import { threadChecks } from './threadChecks'
 import { extrasChecks } from './extrasChecks'
 import { openCoderChecks } from './openCoderChecks'
 import { deleteSecret, getSecret, setSecret } from './secrets'
+import { TO_CODE } from './testNav'
 
 // Section 68 of the end-to-end suite (e2e.ts): Story mode, with a stand-in for Claude Code that
 // speaks its wire protocol, so no test ever reaches Claude or spends anything. What it does is
@@ -445,7 +446,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     await mkdir(join(outDir, 'boat shed'), { recursive: true })
     await new Promise((r) => setTimeout(r, 400))
     const coder = (await code.newSession(null, join(outDir, 'boat shed')))!
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await ui(`!!document.querySelector('.code-kind')`)
     const coding = await js<number>(`document.querySelectorAll('.code-session-item').length`)
     await press('Story mode', '.code-kind')

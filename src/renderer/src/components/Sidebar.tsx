@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } fro
 import { storyOrder } from '@shared/order'
 import type { ChatFolder, ConversationSummary, DocEntry } from '@shared/types'
 import { modelName, useStore } from '../store'
+import { keysFor, openChats, openMode } from '../commands'
 import { useBlind } from './Arena'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { battleState, judgmentState, useJudge } from '../judgeStore'
@@ -702,6 +703,30 @@ function CodeList() {
 
 const SECTION_NAMES = { chat: 'Chats', write: 'Writing', judge: 'Judge', insights: 'Insights', code: 'Code' } as const
 
+/**
+ * The top of the Chat tab's sidebar: a switch between your chats and Code. Nothing is lost going
+ * across: a chat keeps what is typed in its box, Code and Story mode keep their unsent messages and
+ * attachments, and whatever is running carries on.
+ */
+function SideSwitch({ side }: { side: 'chat' | 'code' }) {
+  const to = (next: 'chat' | 'code'): void => {
+    // From Settings the switch also closes them, as the rail's buttons do.
+    if (next === side && !useStore.getState().settingsOpen) return
+    if (next === 'chat') openChats()
+    else openMode('code')
+  }
+  return (
+    <div className="tw-seg side-switch no-drag" role="radiogroup" aria-label="Chat or Code" data-on={side}>
+      <button role="radio" data-side="chat" aria-checked={side === 'chat'} aria-pressed={side === 'chat'} title={keysFor('go-chat') ? `Chat (${keysFor('go-chat')})` : 'Chat'} onClick={() => to('chat')}>
+        Chat
+      </button>
+      <button role="radio" data-side="code" aria-checked={side === 'code'} aria-pressed={side === 'code'} title={keysFor('go-code') ? `Code (${keysFor('go-code')})` : 'Code'} onClick={() => to('code')}>
+        Code
+      </button>
+    </div>
+  )
+}
+
 export function Sidebar() {
   const mode = useStore((s) => s.mode)
   const newChat = useStore((s) => s.newChat)
@@ -714,7 +739,7 @@ export function Sidebar() {
   return (
     <nav className="sidebar" aria-label={mode === 'chat' ? 'Conversations' : 'Documents'}>
       <div className="sidebar-head drag">
-        <span className="brand">{SECTION_NAMES[mode]}</span>
+        {mode === 'chat' || mode === 'code' ? <SideSwitch side={mode} /> : <span className="brand">{SECTION_NAMES[mode]}</span>}
         <span className="head-actions" hidden={mode === 'insights'}>
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon no-drag"

@@ -78,6 +78,7 @@ import { usageStats } from './usage'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { blake2b } from './signature'
 import { existsSync, readFileSync, renameSync } from 'node:fs'
+import { TO_CHAT, TO_CODE } from './testNav'
 import { homedir } from 'node:os'
 import { placement } from './windowState'
 import { shouldSignal } from './doneNotice'
@@ -1328,7 +1329,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('drag doc into folder',(await docs.listDocs()).some((d) => d.path === 'Book/Scene.md'))
       await new Promise((r) => setTimeout(r, 300))
       await shot('e2e-docfolders.png')
-      await win.webContents.executeJavaScript(`document.querySelector('[data-mode="chat"]').click()`)
+      await win.webContents.executeJavaScript(`${TO_CHAT}`)
       await new Promise((r) => setTimeout(r, 400))
       await shot('e2e-chatfolders.png')
 
@@ -1584,7 +1585,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         document.querySelector('[data-mode="judge"]')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && area(); ) await wait(25)
         const away = !area()
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         for (let end = Date.now() + 3000; Date.now() < end && !area(); ) await wait(25)
         await wait(50)
         const back = area()?.value ?? null
@@ -1781,7 +1782,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const chipUi = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         const until = async (test) => { for (let end = Date.now() + 3000; Date.now() < end && !test(); ) await wait(25); return !!test() }
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Which lamps does the note count?')?.click()
         const chips = () => [...document.querySelectorAll('.msg-user-row')[0]?.querySelectorAll('.attach-chip') ?? []]
@@ -1814,7 +1815,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const barUi = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Bar test lamps')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.compact-bar'); ) await wait(25)
@@ -1856,7 +1857,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const passageUi = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Passage lamps one')?.click()
         await wait(600)
@@ -2738,7 +2739,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const card = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]').click()
+        ${TO_CHAT}
         await wait(200)
         const row = [...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Start')
         row?.click()
@@ -3114,7 +3115,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           for (const s of (await win.webContents.executeJavaScript(SPILL)) as { el: string; why: string }[]) spilled.push(`${page}: ${s.el} ${s.why}`)
         }
         const closedNarrow = await win.webContents.executeJavaScript(`document.querySelector('.app').classList.contains('sidebar-closed')`)
-        await win.webContents.executeJavaScript(`(async () => { document.querySelector('[data-mode="chat"]')?.click(); await new Promise((r) => setTimeout(r, 500)) })()`)
+        await win.webContents.executeJavaScript(`(async () => { ${TO_CHAT}; await new Promise((r) => setTimeout(r, 500)) })()`)
         for (const s of (await win.webContents.executeJavaScript(SPILL)) as { el: string; why: string }[]) spilled.push(`chat: ${s.el} ${s.why}`)
         win.setSize(was[0], was[1])
         await new Promise((r) => setTimeout(r, 600))
@@ -3158,10 +3159,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3339,7 +3340,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const toolsUi = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]').click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('Tools test'))?.click()
         await wait(400)
@@ -5041,11 +5042,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         document.querySelector('.rail [data-mode="write"]').click()
         await wait(200)
         out.reopened = !document.querySelector('.app.sidebar-closed')
-        document.querySelector('.rail [data-mode="chat"]').click()
+        ${TO_CHAT}
         await wait(200)
         return out
       })()`)
-      check('the rail lists every section by name', railUi.labels.join() === 'Chats,Writing,Judge,Insights,Code,Search,Settings' && railUi.selected === 'Writing' && railUi.head === 'Writing', railUi)
+      check('the rail lists every section by name', railUi.labels.join() === 'Chat,Writing,Judge,Insights,Search,Settings' && railUi.selected === 'Writing' && railUi.head === 'Writing', railUi)
       check('the current section on the rail hides and shows the sidebar, and the rail stays', railUi.closed && railUi.railStill && railUi.reopened, railUi)
       await shot('e2e-rail.png')
 
@@ -5080,12 +5081,73 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         }
       })()`)
       check('dragging a section lifts it, slides the others aside and shows where it will land', mid34.held && mid34.chatShift === `translateY(${slot34}px)` && mid34.outline, mid34)
-      check('letting go puts it there and remembers the order', after34.order.join() === 'write,chat,judge,insights,code' && after34.saved === JSON.stringify(after34.order), after34)
+      check('letting go puts it there and remembers the order', after34.order.join() === 'write,chat,judge,insights' && after34.saved === JSON.stringify(after34.order), after34)
       check("a drag doesn't also open the section", after34.mode === railRects34.mode, { before: railRects34.mode, after: after34.mode })
       await js(`document.querySelector('.rail-item[data-mode="write"]').focus()`)
       await key('Down', ['alt'])
       const back34 = await js<string[]>(`(async () => { await new Promise((r) => setTimeout(r, 200)); return [...document.querySelectorAll('.rail-items:not(.rail-foot) .rail-item')].map((b) => b.dataset.mode) })()`)
-      check('Alt+Down moves the focused section down the rail', back34.join() === 'chat,write,judge,insights,code', back34)
+      check('Alt+Down moves the focused section down the rail', back34.join() === 'chat,write,judge,insights', back34)
+
+      // Chat and Code are one tab (2.5): a switch at the top of its sidebar goes across and back
+      // without losing what is typed, and the tab's button opens the side you were on last.
+      const tab34 = await js<Record<string, unknown>>(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        const until = async (test) => { for (let end = Date.now() + 3000; Date.now() < end && !test(); ) await wait(25) }
+        const typeIn = (el, value) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })) }
+        const open = () => document.querySelector('.tw-conv[aria-current="true"] .tw-conv-title')?.textContent ?? ''
+        const out = {}
+        ${TO_CHAT}
+        await until(() => document.querySelector('[data-side="chat"][aria-checked="true"]'))
+        // A chat other than the one open, and wait until it is the one open.
+        const row = document.querySelector('.tw-conv:not([aria-current])')
+        const want = row?.querySelector('.tw-conv-title')?.textContent ?? ''
+        row?.click()
+        await until(() => open() === want && document.querySelector('.tw-composer textarea'))
+        out.chat = open()
+        typeIn(document.querySelector('.tw-composer textarea'), 'Wren counts the lamps.')
+        await wait(100)
+        document.querySelector('[data-side="code"]').click()
+        await until(() => document.querySelector('.code-view'))
+        out.code = !!document.querySelector('.code-view') && document.querySelector('.side-switch')?.dataset.on === 'code'
+        out.lit = document.querySelector('.rail-item[aria-selected="true"]')?.dataset.mode ?? ''
+        out.storyToggle = !!document.querySelector('.sidebar .code-kind')
+        out.side = localStorage.getItem('twilight.chatSide')
+        document.querySelector('[data-side="chat"]').click()
+        await until(() => open() && document.querySelector('.tw-composer textarea'))
+        out.back = open()
+        out.typed = document.querySelector('.tw-composer textarea')?.value ?? ''
+        typeIn(document.querySelector('.tw-composer textarea'), '')
+        await wait(100)
+        document.querySelector('[data-side="code"]').click()
+        await until(() => document.querySelector('.code-view'))
+        document.querySelector('.rail-item[data-mode="write"]').click(); await wait(300)
+        document.querySelector('.rail-item[data-mode="chat"]').click()
+        await until(() => document.querySelector('.code-view'))
+        out.reopenedCode = !!document.querySelector('.code-view')
+        document.querySelector('[data-side="chat"]').click()
+        await until(() => document.querySelector('main.chat:not(.code-view)'))
+        document.querySelector('.rail-item[data-mode="write"]').click(); await wait(300)
+        document.querySelector('.rail-item[data-mode="chat"]').click()
+        await until(() => document.querySelector('main.chat:not(.code-view)'))
+        out.reopenedChat = !!document.querySelector('main.chat:not(.code-view)') && !document.querySelector('.code-view')
+        return out
+      })()`)
+      check('the switch at the top of the Chat tab goes to Code, the Chat button stays lit, and Story mode is still beside it', tab34.code === true && tab34.lit === 'chat' && tab34.storyToggle === true && tab34.side === 'code', tab34)
+      check('and back to the same chat, with what was typed in its box', !!tab34.chat && tab34.back === tab34.chat && tab34.typed === 'Wren counts the lamps.', tab34)
+      check('the Chat button opens the side you were on last', tab34.reopenedCode === true && tab34.reopenedChat === true, tab34)
+      await key('5', ['control'])
+      const keyed34 = await js<string>(`(async () => { await new Promise((r) => setTimeout(r, 300)); return (document.querySelector('.side-switch')?.dataset.on ?? '') + (document.querySelector('.code-view') ? ':view' : '') })()`)
+      await key('1', ['control'])
+      const keyedBack34 = await js<string>(`(async () => { await new Promise((r) => setTimeout(r, 300)); return (document.querySelector('.side-switch')?.dataset.on ?? '') + (document.querySelector('main.chat:not(.code-view)') ? ':view' : '') })()`)
+      check('Ctrl+5 goes to Code and moves the switch, Ctrl+1 comes back to the chats', keyed34 === 'code:view' && keyedBack34 === 'chat:view', { keyed34, keyedBack34 })
+      // A rail order saved before 2.5 names Code: it drops out and the rest keep their order.
+      const order34 = await js<string | null>(`localStorage.getItem('twilight.railOrder')`)
+      await js(`localStorage.setItem('twilight.railOrder', JSON.stringify(['code', 'insights', 'chat', 'write', 'judge']))`)
+      await reloadUi()
+      const oldOrder34 = await js<string[]>(`[...document.querySelectorAll('.rail-items:not(.rail-foot) .rail-item')].map((b) => b.dataset.mode)`)
+      check('a rail order saved with Code in it drops Code and keeps the rest', oldOrder34.join() === 'insights,chat,write,judge', oldOrder34)
+      await js(`localStorage.setItem('twilight.railOrder', ${JSON.stringify(order34 ?? '[]')})`)
+      await reloadUi()
 
       // 35. The Judge leaderboard: a running tally by passage label (Elo-style, replayed oldest
       // first), and rounds of more than two passages, every pair judged as its own judgment.
@@ -5456,7 +5518,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const fbUi: Record<string, unknown> = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         const until = async (test) => { for (let end = Date.now() + 4000; Date.now() < end && !test(); ) await wait(30) }
-        if (document.querySelector('.rail-item[data-mode="chat"]')?.getAttribute('aria-selected') !== 'true') document.querySelector('.rail-item[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await window.twilight.listConversations()
         const out = {}
         const open = async () => {
@@ -5529,7 +5591,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         fill(inputs[0], 'mock-a'); fill(inputs[1], '5000'); fill(inputs[2], '5000')
         inputs[2].blur()
         await wait(300)
-        document.querySelector('.rail [data-mode="chat"]').click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Begin')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.msg-usage'); ) await wait(50)
@@ -6206,7 +6268,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const bar = document.querySelector('.rail-glide')
         const item = document.querySelector('.rail-item[data-mode="judge"]')
         const out = { shown: !!bar && getComputedStyle(bar).display !== 'none', matches: !!bar && !!item && Math.abs(bar.getBoundingClientRect().top - (item.getBoundingClientRect().top + 10)) < 3 }
-        document.querySelector('.rail-item[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(300)
         return out
       })()`)
@@ -6587,7 +6649,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         thoughtOpen: boolean
       }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         const open = async (title, text) => {
           ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === title)?.click()
@@ -6632,7 +6694,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const topUi = await js<{ sky: boolean; prompt: string; history: number; marker: number; tall: number; howTo: string | null; footBelow: boolean }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Keepers on the web')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.thread-top .chat-prompt-text')?.textContent.includes('lighthouse keeper'); ) await wait(50)
@@ -6687,7 +6749,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         { find1, find2, find3 }
       )
       // Text in a reply that's still streaming can be selected: finished paragraphs aren't redrawn.
-      await js(`document.querySelector('[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       await key('N', ['control'])
       await new Promise((r) => setTimeout(r, 300))
       await js(`document.querySelector('.tw-composer textarea')?.focus()`)
@@ -6722,7 +6784,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const beforeCut = log.length
       const contShown = await js<boolean>(`(async () => {
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await new Promise((r) => setTimeout(r, 200))
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'CUTOFF lamps')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.msg-continue'); ) await new Promise((r) => setTimeout(r, 25))
@@ -6751,7 +6813,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const spotUi = await js<{ atBottom0: boolean; offset: number; atBottom1: boolean }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         const open = async (title) => {
           ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === title)?.click()
@@ -6814,7 +6876,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       db.updateConversation(fl, { started: 1, title: 'Long keeper log' })
       await reloadUi()
       await js(`(async () => {
-        document.querySelector('[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await new Promise((r) => setTimeout(r, 200))
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Long keeper log')?.click()
         await new Promise((r) => setTimeout(r, 1500))
@@ -7011,7 +7073,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const broken42 = await oddRun('CODEBROKEN go on')
       check('a server that fails halfway through a reply says so in the session', /Mock stopped the reply: out of memory/.test(broken42.error ?? ''), broken42.error)
       await code.deleteSession(odd42.id)
-      await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+      await js(`${TO_CODE}`)
       const opened42 = await untilUi(`document.querySelector('.code-view .code-folder')?.textContent === 'code-project'`)
       const listed42 = await js<string[]>(`[...document.querySelectorAll('.code-session-item .tw-conv-title')].map((e) => e.textContent)`)
       check('the Code tab opens the session in its folder', opened42 && listed42.includes('code-project'), listed42)
@@ -7090,9 +7152,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         // A short page, so the reply runs past its bottom early on.
         el.style.flex = 'none'
         el.style.height = '220px'
+        // Reading at the end, as someone following the reply would be: making the page shorter
+        // can leave it short of the end, which counts as having scrolled up.
+        el.scrollTop = el.scrollHeight
+        el.dispatchEvent(new Event('scroll'))
         const began = Date.now()
-        for (let end = Date.now() + 8000; Date.now() < end && el.scrollHeight < el.clientHeight + 150; ) await wait(50)
-        // The page was made shorter just now, so it follows from the next piece of the reply on.
+        const from = el.scrollHeight
+        for (let end = Date.now() + 8000; Date.now() < end && el.scrollHeight < from + 150; ) await wait(50)
         const atEnd = () => el.scrollHeight - el.scrollTop - el.clientHeight < 80
         for (let end = Date.now() + 3000; Date.now() < end && !atEnd(); ) await wait(50)
         const followed = atEnd()
@@ -7206,7 +7272,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         code.listSessions()
       )
       await untilUi(`!document.querySelector('.code-session-item')`)
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 42b. More in Code: plan mode, the agent's task list, the project's instructions file, web
       // tools (Claude's) and rewinding to any message.
@@ -7232,7 +7298,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const planned42 = v42.entries.filter((e) => e.kind === 'tool').at(-1) as { status?: string; output?: string } | undefined
       check('in plan mode, changes are declined until the plan is run', planned42?.status === 'declined' && (await fileText('plan.txt')) === null && v42.planReady, { planned42, planReady: v42.planReady })
 
-      await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+      await js(`${TO_CODE}`)
       await untilUi(`!!document.querySelector('.code-session-item')`)
       await js(`(() => { const row = [...document.querySelectorAll('.code-session-item')].find((r) => r.querySelector('.tw-conv-title')?.textContent.startsWith('CODEPLAN')); row?.click(); return !!row })()`)
       const bar42 = await untilUi(`!!document.querySelector('.code-plan-bar')`)
@@ -7283,7 +7349,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('web tools are offered only with Claude', !v42.webAvailable && codeWebTools('claude-opus-5-5').map((t) => `${t.name}:${t.type}`).join() === 'web_search:web_search_20260209,web_fetch:web_fetch_20260209')
       await code.deleteSession(cp42.id)
       await rename(join(proj, 'AGENTS.md'), join(outDir, 'AGENTS-used.md'))
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 43. Scroll particles: off until switched on, then each style makes a few on a slow scroll
       // and a shower on a fast one, fades out and stops drawing. Scrolls you didn't make (a reply
@@ -7301,7 +7367,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         const frame = () => new Promise((r) => requestAnimationFrame(r))
         const toChat = async () => {
-          document.querySelector('.rail-item[data-mode="chat"]')?.click()
+          ${TO_CHAT}
           await wait(150)
           ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Particles in the lamplight')?.click()
           for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.thread-scroll .msg'); ) await wait(30)
@@ -7440,7 +7506,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('Settings group names stand out from the pages under them', groups44.names.join() === 'App,Writing,Models,About' && groups44.heading !== groups44.page && Number(groups44.weight) >= 700 && groups44.ruled, groups44)
       await shot('e2e-settings-groups.png')
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 45. MCP servers and pictures. A program started over stdio and a server at an address
       // give the chat tools; calls wait for approval in the reply unless allowed; rounds are stored
@@ -7821,7 +7887,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('Settings → Documents shows the library and lets you try a search', /4 files · \d+ passages · \d+ searchable by meaning/.test(card48.status) && card48.hits[0]?.startsWith('library-docs/harbour.md'), card48)
       await shot('e2e-library.png')
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 48b. The scout: passages remember the headings they sit under, chosen passages grow into
       // whole stretches in story order, and a small model picks what a message needs (with plain
@@ -7885,7 +7951,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('Settings lets you try the scout and shows what it read and searched for', /^Read \d+ candidates, searched for “ferry”/.test(card48s.note) && card48s.hits.some((h) => h.includes('keeper.md')), card48s)
       await shot('e2e-scout.png')
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       setLibrarySettings({ folders: [], embedProviderId: null, embedModelId: null, scoutProviderId: null, scoutModelId: null })
 
       // 49. Models on this PC: what this PC can run, a Hugging Face search whose sizes say whether
@@ -8106,7 +8172,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         { win49, winOpts49 }
       )
       await key('Escape')
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       const find49 = await js<boolean>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.picker .tw-chip'); ) await wait(50)
@@ -8120,9 +8186,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('the model picker opens Model providers, the top of the Models settings, to add or find a model', find49)
       await key('Escape')
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       await llamaChecks({ check, js, shot, key, outDir, node: NODE, hw: HW49, restore: () => local.useTestEndpoints(`http://127.0.0.1:${port}/hf`, `http://127.0.0.1:${port}/gh/none`, { command: NODE, args: [fake49], env: { ELECTRON_RUN_AS_NODE: '1' } }, HW49) })
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       local.stopEngine()
 
       // 47. Spelling: Windows' own spellchecker marks a misspelled word as you type, offline, and a
@@ -8266,7 +8332,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('Settings → Data lists the backups, and Back up now adds one', data46.items >= 4 && data46.after === data46.items + 1 && data46.reasons.includes('manual') && data46.reasons.includes('before-restore'), data46)
       await shot('e2e-data.png')
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 49b. A workspace past ten chats scrolls in its own box; one with fewer doesn't; the open chat is
       // brought into view in that box.
@@ -8279,7 +8345,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         const until = async (test) => { for (let end = Date.now() + 4000; Date.now() < end && !test(); ) await wait(30) }
         // Chats from elsewhere only: clicking the section you are on opens or shuts the sidebar.
-        if (document.querySelector('.rail-item[data-mode="chat"]')?.getAttribute('aria-selected') !== 'true') document.querySelector('.rail-item[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         const group = (name) => [...document.querySelectorAll('.folder')].find((f) => f.querySelector('.folder-name')?.textContent === name)
         // Looked at with the sidebar open, as it is left after.
@@ -8342,7 +8408,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.settings-nav'); ) await wait(25)
         ;[...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === 'General')?.click()
         await wait(150)
-        const box = [...document.querySelectorAll('label.check')].find((l) => l.textContent.includes('Chats button opens the last chat'))
+        const box = [...document.querySelectorAll('label.check')].find((l) => l.textContent.includes('opens the last chat you were on'))
         const input = box?.querySelector('input')
         if (input?.checked) input.click()
         await wait(100)
@@ -8656,7 +8722,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('Settings → Voice lists the voices and models; a downloaded model is put to use', ui55.voices === voices55.length + 1 && ui55.models === 3 && ui55.inUse === 1 && ui55.ready, ui55)
       const heard55 = await voice.transcribe(wav55)
       check('dictation is transcribed on this PC by whisper.cpp', heard55 === 'The lamps are lit, en.', heard55)
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       const read55 = await js<{ button: boolean; reading: boolean; stopped: boolean }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.tw-msg-ai .read-aloud'); ) await wait(25)
@@ -8778,7 +8844,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         sel56
       )
       check('presets are kept', JSON.stringify((db.kvGet('continuityPresets') as { name: string; paths: string[] }[] | undefined) ?? []) === JSON.stringify([{ name: 'Characters', paths: [profile56.path] }]))
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 57. Under the sky: each horizon scene drawn on an empty chat, and shooting stars crossing it.
       await key('N', ['control'])
@@ -8794,7 +8860,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           document.querySelector('.extras-horizon [data-horizon="${horizon57}"]')?.click()
           await wait(50)
           const pressed = document.querySelector('.extras-horizon [aria-pressed="true"]')?.dataset.horizon
-          document.querySelector('.rail-item[data-mode="chat"]')?.click()
+          ${TO_CHAT}
           for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.empty .empty-sky'); ) await wait(25)
           await wait(1200)
           const sky = document.querySelector('.empty .empty-sky')
@@ -8894,7 +8960,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const wasOn = !!box?.checked
         if (box && !box.checked) box.click()
         await wait(50)
-        document.querySelector('.rail-item[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await until(() => document.querySelector('.empty .empty-sky .hz-path'))
         await wait(200)
         const sky = document.querySelector('.empty .empty-sky')
@@ -8915,7 +8981,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const box = [...document.querySelectorAll('.extras-switch')].find((el) => el.textContent.includes('The moon keeps its phase'))?.querySelector('input')
         if (box && box.checked && !${moon57.wasOn}) box.click()
         await wait(50)
-        document.querySelector('.rail-item[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
       })()`)
       // A moon within a day or so of full is shown whole, with no dark side to shape.
@@ -8936,7 +9002,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.extras-horizon'); ) await wait(25)
           document.querySelector('.extras-horizon [data-horizon="${h}"]')?.click()
           await wait(50)
-          document.querySelector('.rail-item[data-mode="chat"]')?.click()
+          ${TO_CHAT}
           for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.empty .empty-sky'); ) await wait(25)
         })()`)
       }
@@ -9383,7 +9449,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return [...document.querySelectorAll('.arena-table tbody tr')].map((r) => r.dataset.label + ':' + r.dataset.record)
       })()`)
       check('the Judge leaderboard has the blind arena table, rated from the votes', board53.length === 2 && board53.every((r) => /:\d+-\d+-\d+$/.test(r)), board53)
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
 
       // 58. Fixes from a read-through of the whole app.
       // Words that are also JavaScript's own property names count like any other word.
@@ -9470,7 +9536,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       const jump58 = await js<{ before: number; after: number; tall: boolean; left: number }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        document.querySelector('.rail-item[data-mode="chat"]')?.click()
+        ${TO_CHAT}
         await wait(200)
         ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Reading spot')?.click()
         for (let end = Date.now() + 3000; Date.now() < end && document.querySelectorAll('.thread-scroll .tw-msg-ai').length < 2; ) await wait(25)
@@ -9557,7 +9623,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       }
       const held58a = await typeThenLeave58(' Wren came back.', `document.querySelector('.doc-item[data-path=${JSON.stringify(other58.path)}]')?.click()`)
       const disk58a = await onDisk58()
-      const held58b = await typeThenLeave58(' Rowan waved.', `document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      const held58b = await typeThenLeave58(' Rowan waved.', `${TO_CHAT}`)
       const disk58b = await onDisk58()
       const held58c = await typeThenLeave58(' The tide turned.', `window.dispatchEvent(new Event('beforeunload'))`)
       const disk58c = await onDisk58()
@@ -9568,7 +9634,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check('coming back to a document shows the words typed before leaving', held58b === 'The lamps were lit. Wren came back.' && held58c === 'The lamps were lit. Wren came back. Rowan waved.', { held58b, held58c })
       await new Promise((r) => setTimeout(r, 800))
-      await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+      await js(`${TO_CHAT}`)
       await new Promise((r) => setTimeout(r, 300))
 
       // Every theme brings its own ground, rail and chevron, and the chat is drawn over that ground.
@@ -9875,9 +9941,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         }
         // Opens a session in the Code tab and waits for the card that is being asked about.
         const showLock = async (prefix: string, cond: string): Promise<boolean> => {
-          await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+          await js(`${TO_CHAT}`)
           await sleep(120)
-          await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+          await js(`${TO_CODE}`)
           const found = await js<boolean>(`(async () => {
             for (let end = Date.now() + 5000; Date.now() < end; ) {
               const row = [...document.querySelectorAll('.code-session-item')].find((r) => r.querySelector('.tw-conv-title')?.textContent.startsWith(${JSON.stringify(prefix)}))
@@ -10096,7 +10162,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           ranD.asked[2]?.risk === KEYS && (toolsD.at(-1)?.output ?? '').trim() === '|plain|',
           { risk: ranD.asked[2]?.risk, output: toolsD.at(-1)?.output }
         )
-        await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+        await js(`${TO_CHAT}`)
 
         // A start that can't open the data yet: a folder that is missing, and a move still to do.
         const stdS = join(outDir, 'settle-standard')
@@ -10208,7 +10274,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await idle(lp)
         chat.updateSettings(lp, { providerId: 'anthropic', modelId: 'claude-opus-5-5', caching: true, cacheTtl: '5m' })
         const openChat = async (title: string): Promise<boolean> => {
-          await js(`document.querySelector('.rail-item[data-mode="chat"]')?.click()`)
+          await js(`${TO_CHAT}`)
           const found = await js<boolean>(`(async () => {
             for (let end = Date.now() + 5000; Date.now() < end; ) {
               const row = [...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent.startsWith(${JSON.stringify(title)}))
@@ -10506,7 +10572,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await reloadUi()
         const openEdit = `(async () => {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-          document.querySelector('.rail-item[data-mode="chat"]')?.click()
+          ${TO_CHAT}
           await wait(200)
           if (!document.querySelector('.tw-msg-user')?.textContent.includes('Keeper sixty-seven')) [...document.querySelectorAll('.tw-conv')].filter((r) => r.querySelector('.tw-conv-title')?.textContent.startsWith('Keeper sixty-seven')).at(-1)?.click()
           for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.tw-msg-user'); ) await wait(25)

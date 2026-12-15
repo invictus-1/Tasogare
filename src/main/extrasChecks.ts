@@ -16,6 +16,7 @@ import { FAKE_OPENCODE, madeUpModel } from './openCodeChecks'
 import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
+import { TO_CODE } from './testNav'
 
 // The extras of a coding session (code/extras.ts), part of section 68: skills, helpers, MCP servers,
 // hooks and plugins in a made-up project and a made-up user folder. What is checked is that nothing
@@ -162,7 +163,7 @@ export async function extrasChecks({ check, js, shot, reload, widen, outDir, nod
     providers.saveProvider({ id: 'lamp', kind: 'openai', name: 'Lamp', baseUrl: model.at, enabled: true, shownModels: ['lamp-1'] }, KEY)
     await providers.listModels(true)
     await reload()
-    await js(`document.querySelector('.rail-item[data-mode="code"]')?.click()`)
+    await js(`${TO_CODE}`)
     await js(`[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click()`)
 
     const realOpen = process.env.TWILIGHT_OPENCODE

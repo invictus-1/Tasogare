@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 2.5.0
+
+Chat and Code in one tab.
+
+- **One Chat button for your chats and Code.** At the top of its sidebar a switch goes between them, and the button opens the side you were on last. Story mode is where it was, under the switch.
+- **Nothing is lost going across.** A chat keeps what is typed in its box, Code and Story mode keep their unsent messages and files, and a reply or a session still running carries on.
+- Ctrl+1 still goes to your chats and Ctrl+5 to Code, and the command menu's "Code" moves the switch. A rail order you set before keeps its order without Code in it.
+- **A chat reopens where you left it more reliably.** In a narrow column, messages settling to their real heights moved the view far enough to look like you scrolling, and the chat stopped putting you back. Now it watches whether your message moved, and puts it back as the page settles.
+
 ## 2.4.4
 
 A new icon, and fixes from a careful read-through.

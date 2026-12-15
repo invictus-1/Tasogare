@@ -34,7 +34,7 @@ type Section = 'providers' | 'local' | 'tools' | 'voice' | 'prices' | 'usage' | 
 // Grouped by what people come looking for: how the app behaves and looks, what you write with,
 // the models, and Tasogare itself. Each page holds one kind of thing, named the way you'd ask for it.
 const SECTIONS: { id: Section; group: string; label: string; description: string }[] = [
-  { id: 'general', group: 'App', label: 'General', description: "How chats behave: what the Chats button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game." },
+  { id: 'general', group: 'App', label: 'General', description: "How chats behave: what the Chat button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game." },
   { id: 'appearance', group: 'App', label: 'Appearance', description: 'How Tasogare looks: the theme, a background, motion, the size of chat text and the colours of bold and italic words.' },
   { id: 'data', group: 'App', label: 'Data', description: 'Where Tasogare keeps your chats and settings, backups you can go back to, moving it all, and request logs.' },
   { id: 'voice', group: 'App', label: 'Voice', description: 'Replies read aloud in a voice Windows already has, and dictation into the message box, transcribed on this PC by whisper.cpp. Nothing is sent anywhere.' },
@@ -567,7 +567,7 @@ function GeneralSection() {
               setOpenLast(e.target.checked)
             }}
           />
-          The Chats button opens the last chat you were on, instead of the sky by itself
+          Coming to Chat from another section opens the last chat you were on, instead of the sky by itself
         </label>
       </div>
       <LongChats />

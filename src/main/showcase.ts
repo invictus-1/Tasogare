@@ -18,6 +18,7 @@ import { reindex as reindexLibrary, setLibrarySettings } from './docLibrary'
 import { lineDiff } from '@shared/code'
 import type { StoryAnalysis } from '@shared/insights'
 import * as wrapped from './wrapped'
+import { TO_CHAT, TO_CODE } from './testNav'
 
 // Screenshots for the releases page, run with TWILIGHT_SHOWCASE=<output folder> (a throwaway
 // profile, like the self-test). Everything shown is made up here: a short original story, a
@@ -385,11 +386,11 @@ async function demoSessions(): Promise<void> {
 async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string): Promise<void> {
   const only = process.env.TWILIGHT_SHOWCASE_THEMES === '1' ? null : (process.env.TWILIGHT_SHOWCASE_THEMES ?? '').split(',')
   const surfaces: [string, string][] = [
-    ['chat', `document.querySelector('[data-mode="chat"]').click(); await wait(300);
+    ['chat', `${TO_CHAT}; await wait(300);
       [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(600);
       const t = document.querySelector('.thread-scroll'); if (t) t.scrollTop = t.scrollHeight`],
     ['top', `const s = document.querySelector('.thread-scroll'); if (s) s.scrollTop = 0; await wait(300)`],
-    ['code', `document.querySelector('.rail-item[data-mode="code"]').click(); await wait(400);
+    ['code', `${TO_CODE}; await wait(400);
       [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
     ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(600);
@@ -409,7 +410,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       await shot(`${theme.id}-${name}`)
     }
     // The Chats button shows the sky by itself; then an empty chat under it.
-    await js(`document.querySelector('[data-mode="chat"]').click(); await wait(1500)`)
+    await js(`${TO_CHAT}; await wait(1500)`)
     await shot(`${theme.id}-sky`)
     win.webContents.focus()
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'N', modifiers: ['control'] })
@@ -619,7 +620,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       `)
       await shot('writing')
 
-      await js(`document.querySelector('[data-mode="chat"]').click(); await wait(200); document.querySelector('.rail [data-rail="settings"]').click(); await wait(300);
+      await js(`${TO_CHAT}; await wait(200); document.querySelector('.rail [data-rail="settings"]').click(); await wait(300);
         [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Model providers'))?.click(); await wait(300);
         [...document.querySelectorAll('.provider-item')].find((r) => r.textContent.includes('demo'))?.click()`)
       await shot('providers')
@@ -661,7 +662,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await wait(300)`)
 
       // Split differences on the storm chat.
-      await js(`document.querySelector('[data-mode="chat"]').click(); await wait(300);
+      await js(`${TO_CHAT}; await wait(300);
         [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('Two takes on the storm'))?.click(); await wait(600);
         [...document.querySelectorAll('.chat-head button')].find((b) => b.textContent.trim() === 'Differences')?.click(); await wait(400)`)
       await shot('diff')
@@ -697,19 +698,19 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
 
       // The Code tab, and Story mode beside it.
       await demoSessions()
-      await js(`document.querySelector('.rail-item[data-mode="code"]').click(); await wait(600);
+      await js(`${TO_CODE}; await wait(600);
         document.querySelector('.code-tool[data-tool="edit_file"] .code-tool-head')?.click(); await wait(300)`)
       await shot('code')
 
       // The light theme, Moonlit Paper, on the lighthouse chat.
-      await js(`document.querySelector('[data-mode="chat"]').click(); await wait(300);
+      await js(`${TO_CHAT}; await wait(300);
         [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(500);
         document.documentElement.dataset.theme = 'moonlit'; await wait(400)`)
       await shot('moonlit')
       await js(`delete document.documentElement.dataset.theme; await wait(200)`)
 
       // The themes: the lighthouse chat in six of them, set side by side as one picture.
-      await js(`document.querySelector('[data-mode="chat"]').click(); await wait(300);
+      await js(`${TO_CHAT}; await wait(300);
         [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(500)`)
       const tiles: { name: string; src: string }[] = []
       for (const [theme, name] of [['twilight', 'Twilight'], ['ultraviolet', 'Ultraviolet'], ['synthwave', 'Synthwave'], ['aurora', 'Aurora'], ['campfire', 'Campfire'], ['moonlit', 'Moonlit Paper']]) {
@@ -738,7 +739,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await js(`document.getElementById('showcase-grid')?.remove()`)
 
       // The top of a chat: the sky above the first message, and the system prompt under it.
-      await js(`document.querySelector('[data-mode="chat"]').click(); await wait(300);
+      await js(`${TO_CHAT}; await wait(300);
         [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(900);
         const s = document.querySelector('.thread-scroll'); if (s) s.scrollTop = 0; await wait(400)`)
       await shot('chattop')
