@@ -7092,8 +7092,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         el.style.height = '220px'
         const began = Date.now()
         for (let end = Date.now() + 8000; Date.now() < end && el.scrollHeight < el.clientHeight + 150; ) await wait(50)
-        await wait(200)
-        const followed = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        // The page was made shorter just now, so it follows from the next piece of the reply on.
+        const atEnd = () => el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        for (let end = Date.now() + 3000; Date.now() < end && !atEnd(); ) await wait(50)
+        const followed = atEnd()
         el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 120)
         el.dispatchEvent(new Event('scroll'))
         const at = el.scrollTop
