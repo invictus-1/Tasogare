@@ -37,6 +37,11 @@ export interface EngineState {
   fork?: boolean
   /** OpenCode's copies of this conversation, to be deleted with it. */
   copies?: string[]
+  /**
+   * What Claude Code said its conversation had cost so far, by the message it ended on, as it gives a
+   * running total. A conversation that goes on from an earlier message, after going back, begins from that one's.
+   */
+  billed?: Record<string, number>
   context: number
   cached: number | null
   cost: number
@@ -319,6 +324,8 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     const here = st.engine && stays && (runner === 'opencode' || (st.engine.account ?? MAIN) === account)
     if (st.engine && !here) aside = job.words.moved(stays ? 'another Claude account' : NAMES[runner])
     const resume = st.engine && here ? { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) } : null
+    // The message the conversation goes on from, whose running total it begins with.
+    const from = resume ? st.engine!.at : null
     const said = [fileText(s.id, job.files), noted([...(resume ? [job.again?.() ?? ''] : await job.opening()), ...job.notes, fileNote(job.files)], job.text).trim()].filter(Boolean).join('\n\n')
     const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
       system: job.system(),
@@ -379,14 +386,23 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
         }
       }
     }
-    const { cost, error } =
+    const { cost, total, error }: { cost: number; total?: number; error: string | null } =
       runner === 'opencode'
         ? await runOpenCode(program!.exe, { ...turn, ...(await openSource(st, account, folder)) }).catch((err) => {
             if (err instanceof SignedOut) noteSignedOut(signInOf(st.open!.provider)!.service)
             throw err
           })
         : await runTurn({ ...turn, model: st.model, effort: st.effort, billing: st.billing, apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined, account, accountFolder: folder })
-    st.cost += cost
+    if (runner === 'opencode') st.cost += cost
+    else {
+      // Claude Code gives what its conversation has cost so far, a resumed one included, so only what is new is added.
+      // A total below the last one is a conversation that began again, and is new as a whole.
+      const before = (from && st.billed?.[from]) || 0
+      const now = total ?? 0
+      if (cost) st.cost += now >= before ? now - before : now
+      // The last few hundred are plenty to go back to.
+      if (st.engine && now) st.billed = Object.fromEntries([...Object.entries(st.billed ?? {}), [st.engine.at, now] as const].slice(-300))
+    }
     if (error) s.error = signInAdvice(error, account)
   }
 

@@ -489,7 +489,7 @@ const WINDOWS: Record<string, string> = { five_hour: 'five-hour', seven_day: 'we
 const KEEPS_FREE = 33_000
 
 /** Sends one message and runs until Claude has nothing left to do. Returns what it cost, and why it failed if it did. */
-export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: string | null }> {
+export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: number; error: string | null }> {
   const controller = new AbortController()
   const server = turn.coding ? 'tasogare' : SERVER
   const names = turn.tools.map((t) => `mcp__${server}__${t.name}`)
@@ -572,7 +572,8 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; error: s
       } else if (m.type === 'result') {
         const failed = m.subtype !== 'success' ? m.errors.join(' ') || 'Claude Code stopped before it finished.' : m.is_error ? m.result : null
         if (failed && /no (conversation|message) found/i.test(failed)) throw new LostConversation(failed)
-        return { cost: turn.billing === 'api' ? m.total_cost_usd : 0, error: turn.signal.aborted ? null : (refused ?? failed) }
+        // A running total for the conversation, also when a plan pays, so the next message on a key counts only its own part.
+        return { cost: turn.billing === 'api' ? m.total_cost_usd : 0, total: m.total_cost_usd, error: turn.signal.aborted ? null : (refused ?? failed) }
       }
     }
     if (!turn.signal.aborted) note(__HERE__, Problem.ClaudeCode)

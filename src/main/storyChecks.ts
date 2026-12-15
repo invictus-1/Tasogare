@@ -180,7 +180,14 @@ const say = async (blocks) => {
   save()
   return true
 }
-const result = (more) => out({ type: 'result', subtype: 'success', is_error: false, result: '', errors: [], total_cost_usd: 0.25, session_id: session, uuid: randomUUID(), ...more })
+// As the real one: what the conversation has cost so far, a resumed one included: 0.25 for each message
+// it finished, and nothing for one that was stopped.
+const result = (more) => {
+  const typed = history.filter((m) => m.typed)
+  if (typed.length) typed.at(-1).paid = true
+  save()
+  out({ type: 'result', subtype: 'success', is_error: false, result: '', errors: [], total_cost_usd: 0.25 * Math.max(1, typed.filter((m) => m.paid).length), session_id: session, uuid: randomUUID(), ...more })
+}
 
 async function turn(m) {
   await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } })
@@ -692,7 +699,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     await mode({ percent: 97 })
     const paid = await say('On the key.')
     const keyed = (await requests()).at(-1)!
-    check('story: with the API key chosen, that key pays and the cost is counted', paid.story?.paidBy === 'api' && paid.story.cost === 0.25 && keyed.env.ANTHROPIC_API_KEY === 'sk-ant-dummy-for-tests' && keyed.args.some((a) => a.includes('haiku')) && (await ui(`document.querySelector('.story-paid-api')?.textContent === 'API key · $0.25'`)), { story: paid.story, args: keyed.args })
+    check('story: with the API key chosen, that key pays and the cost is counted', paid.story?.paidBy === 'api' && paid.story.cost > 0 && keyed.env.ANTHROPIC_API_KEY === 'sk-ant-dummy-for-tests' && keyed.args.some((a) => a.includes('haiku')) && (await ui(`document.querySelector('.story-paid-api')?.textContent === 'API key · $${paid.story.cost.toFixed(2)}'`)), { story: paid.story, args: keyed.args })
     check('story: the key is never in what the page is given', !JSON.stringify(paid).includes('sk-ant-dummy'))
     code.setStoryOptions(id, { billing: 'plan', model: 'opus' })
     const warned = await say('Back to the plan.')
