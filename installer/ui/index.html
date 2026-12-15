@@ -41,6 +41,7 @@ body.night .sun { box-shadow: none; }
 
 .intro { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; margin-bottom: 24vh; }
 .tagline, .note, .progress-line { text-shadow: 0 1px 10px #0b0d1c, 0 0 2px #0b0d1c; }
+.mark { width: clamp(44px, 12vh, 96px); height: clamp(44px, 12vh, 96px); margin-bottom: clamp(8px, 2.5vh, 24px); filter: drop-shadow(0 6px 24px color-mix(in srgb, var(--dusk) 30%, transparent)); animation: rise 700ms 1.2s both; }
 .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .3em; text-transform: uppercase; color: var(--dusk); animation: rise 700ms 1.4s both; }
 .wordmark:lang(ja) { font-family: 'Yu Mincho', 'YuMincho', var(--font-serif); letter-spacing: .08em; }
 .wordmark { margin: 0 0 .2em; font-family: var(--font-serif); font-size: 92px; line-height: 1; font-weight: 600; letter-spacing: -.03em; color: var(--ink); text-shadow: 0 0 60px color-mix(in srgb, var(--dusk) 45%, transparent); animation: rise 900ms 1.6s cubic-bezier(.2, .8, .2, 1) both; }
@@ -80,7 +81,7 @@ body.night .sun { box-shadow: none; }
 @keyframes breathe { 0%, 100% { box-shadow: 0 0 120px 34px #ff9a7a33; } 50% { box-shadow: 0 0 150px 48px #ff9a7a55; } }
 @keyframes sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  .scene, .star, .sun, .band, .eyebrow, .wordmark, .tagline, .actions, .fade-in, .fill::after { animation: none !important; }
+  .scene, .star, .sun, .band, .mark, .eyebrow, .wordmark, .tagline, .actions, .fade-in, .fill::after { animation: none !important; }
   .star { opacity: .5; }
 }
 </style>
@@ -95,6 +96,7 @@ body.night .sun { box-shadow: none; }
     <span class="band band-4"></span>
   </div>
   <main class="intro">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="mark" aria-hidden="true"><defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#343273"/><stop offset="1" stop-color="#100e2a"/></linearGradient><linearGradient id="g" x2="0" y2="1"><stop stop-color="#ffc0a3"/><stop offset="1" stop-color="#a88bff"/></linearGradient><linearGradient id="m" x2="0" y2="1"><stop stop-color="#fff4ab"/><stop offset="1" stop-color="#eda337"/></linearGradient><linearGradient id="w" x2="0" y2="1"><stop stop-color="#ffda72"/><stop offset="1" stop-color="#ff739d"/></linearGradient></defs><rect x="0" y="0" width="64" height="64" rx="14" fill="url(#b)"/><rect x=".65" y=".65" width="62.7" height="62.7" rx="13.5" fill="none" stroke="#ffffff" stroke-opacity=".24" stroke-width="1.3"/><path fill="url(#m)" d="M32 6C1 5-7 55 30 57Q47 57 53 43C21 62 5 20 32 6Z"/><path fill="url(#g)" d="M22 44Q22 16 55 7L52 20L44 25L51 24Q42 43 22 44Z"/><path d="M20 48L44 20" fill="none" stroke="#241940" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(37 9) scale(0.8)"><path fill="#ffdb78" d="M0-5Q.6-.7 5 0Q.6.7 0 5Q-.6.7-5 0Q-.6-.7 0-5"/></g><g transform="translate(55 35) scale(0.8)"><path fill="#fff3d9" d="M0-5Q.6-.7 5 0Q.6.7 0 5Q-.6.7-5 0Q-.6-.7 0-5"/></g><g transform="translate(47 53) scale(0.6)"><path fill="#ffdb78" d="M0-5Q.6-.7 5 0Q.6.7 0 5Q-.6.7-5 0Q-.6-.7 0-5"/></g></svg>
     <div class="eyebrow" id="eyebrow">Install</div>
     <h1 class="wordmark" lang="ja">黄昏</h1>
     <p class="tagline" id="tagline">A quiet place to write with language models.</p>

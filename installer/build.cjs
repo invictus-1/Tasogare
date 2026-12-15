@@ -73,7 +73,8 @@ function page() {
 
 function resourceScript() {
   const [major, minor, patch] = version.split('.').map(Number)
-  const icon = [join(release, '.icon-ico', 'icon.ico'), join(root, 'build', 'icon.ico')].find(existsSync)
+  // The app's own .ico first: one electron-builder left in release/ can be from an older icon.
+  const icon = [join(root, 'build', 'icon.ico'), join(release, '.icon-ico', 'icon.ico')].find(existsSync)
   return [
     '#include <winver.h>',
     icon ? `1 ICON "${icon.replace(/\\/g, '\\\\')}"` : '',

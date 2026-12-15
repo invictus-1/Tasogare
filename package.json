@@ -78,7 +78,7 @@
       "en-US"
     ],
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "artifactName": "Tasogare-${version}-${arch}.${ext}",
       "target": [
         "nsis",

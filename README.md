@@ -2,7 +2,7 @@
 
 # 黄昏 Tasogare
 
-![Tasogare: the wordmark over an evening sky, a sun setting behind bands of cloud](docs/screenshots/hero.png)
+![Tasogare: the Moon quill icon and the wordmark over an evening sky, a sun setting behind bands of cloud](docs/screenshots/hero.png)
 
 **A fast, local-first desktop app for writing with language models.**
 

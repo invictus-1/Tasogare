@@ -1,25 +1,21 @@
 // Renders the installer's artwork as 24-bit BMPs (the only format NSIS takes): the welcome/finish
-// side panel (164×314) and the page header (150×57), both from the cover motif.
-// Run: npx electron scripts/make-installer-art.cjs
+// side panel (164×314) and the page header (150×57), both with the app icon, the Moon quill, drawn
+// from build/icon.svg. Run: npx electron scripts/make-installer-art.cjs
 const { app, BrowserWindow } = require('electron')
-const { mkdirSync, writeFileSync } = require('node:fs')
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 
 const NIGHT = '#0b0d1c'
 const SURFACE = '#111430'
 
+/** The icon at a place and size, inside another picture. */
+const drawing = readFileSync(join(__dirname, '..', 'build', 'icon.svg'), 'utf8').replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
+const icon = (x, y, size) => `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 64 64">${drawing}</svg>`
+
 const sidebar = `
 <svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
   <rect width="164" height="314" fill="${NIGHT}"/>
-  <rect x="16" y="128" width="164" height="54" rx="8" fill="#9497ff"/>
-  <rect x="16" y="190" width="164" height="38" rx="8" fill="#c4a0ff"/>
-  <rect x="16" y="236" width="164" height="14" rx="7" fill="#ffb48a"/>
-  <path d="M74 236 A24 24 0 0 1 122 236 Z" fill="#ffb48a"/>
-  <g fill="none" stroke="${NIGHT}" stroke-width="5">
-    <path d="M58 236 A40 40 0 0 1 138 236"/>
-    <path d="M38 236 A60 60 0 0 1 158 236"/>
-    <path d="M18 236 A80 80 0 0 1 178 236"/>
-  </g>
+  ${icon(30, 96, 104)}
   <text x="16" y="282" font-family="Yu Mincho, Segoe UI, serif" font-weight="600" font-size="30" fill="#eceefe" letter-spacing="2">黄昏</text>
   <text x="17" y="300" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a6abd8">Models, agents and writing.</text>
 </svg>`
@@ -27,14 +23,7 @@ const sidebar = `
 const header = `
 <svg xmlns="http://www.w3.org/2000/svg" width="150" height="57" viewBox="0 0 150 57">
   <rect width="150" height="57" fill="${SURFACE}"/>
-  <rect x="62" y="10" width="100" height="16" rx="5" fill="#9497ff"/>
-  <rect x="62" y="30" width="100" height="10" rx="5" fill="#c4a0ff"/>
-  <rect x="62" y="44" width="100" height="5" rx="2.5" fill="#ffb48a"/>
-  <path d="M96 44 A11 11 0 0 1 118 44 Z" fill="#ffb48a"/>
-  <g fill="none" stroke="${SURFACE}" stroke-width="2.5">
-    <path d="M89 44 A18 18 0 0 1 125 44"/>
-    <path d="M81 44 A26 26 0 0 1 133 44"/>
-  </g>
+  ${icon(100, 8, 41)}
   <text x="10" y="34" font-family="Yu Mincho, Segoe UI, serif" font-weight="600" font-size="17" fill="#eceefe" letter-spacing="1">黄昏</text>
 </svg>`
 

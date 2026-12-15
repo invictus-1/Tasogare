@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { keysFor, openChats, openMode, useBindings } from '../commands'
 import { useStore, type Mode } from '../store'
+import { AppIcon } from './AppIcon'
 import { CodeIcon, FeatherIcon, ScaleIcon, SearchIcon, SettingsIcon, SparkIcon, SpeechIcon } from './Icons'
 
 const SECTIONS: { mode: Mode; label: string; icon: ReactNode; command: string }[] = [
@@ -12,22 +13,6 @@ const SECTIONS: { mode: Mode; label: string; icon: ReactNode; command: string }[
 ]
 
 /** Tasogare's mark: a sun on the horizon under two bands of sky. */
-function Mark() {
-  return (
-    <svg className="rail-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <defs>
-        <linearGradient id="rail-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--iris)" />
-          <stop offset="1" stopColor="var(--dusk)" />
-        </linearGradient>
-      </defs>
-      <rect x="3" y="5" width="26" height="6" rx="3" fill="url(#rail-sky)" opacity=".55" />
-      <path d="M7 24a9 9 0 0 1 18 0z" fill="var(--horizon)" />
-      <rect x="3" y="24" width="26" height="3" rx="1.5" fill="var(--horizon)" opacity=".7" />
-    </svg>
-  )
-}
-
 // Your order for the sections, kept per install like the theme. Sections added in a later
 // version join at the end.
 const ORDER_KEY = 'twilight.railOrder'
@@ -158,7 +143,7 @@ export function Rail() {
   return (
     <nav className="rail" aria-label="Sections">
       <div className="rail-head drag">
-        <Mark />
+        <AppIcon small className="rail-mark" />
       </div>
       <div className={`rail-items ${drag ? 'rail-dragging' : ''}`} role="tablist" aria-orientation="vertical" ref={list}>
         <span className="rail-glide" ref={glide} aria-hidden="true" />

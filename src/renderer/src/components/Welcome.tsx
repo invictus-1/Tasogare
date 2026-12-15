@@ -4,6 +4,7 @@ import type { ProviderConfig } from '@shared/types'
 import { useStore } from '../store'
 import { savedTheme, setTheme, type Theme } from '../theme'
 import { useWriting } from '../writingStore'
+import { AppIcon } from './AppIcon'
 import { CheckIcon, ChipIcon, CloudIcon, FolderIcon, SparkIcon } from './Icons'
 
 // The first-run welcome: an evening falling over the window, then four short steps (connect a
@@ -219,6 +220,7 @@ export function Welcome() {
       <Sky settled={settled || step !== 'intro'} />
       {step === 'intro' ? (
         <div className="wl-intro">
+          <AppIcon className="wl-icon" />
           <span className="wl-eyebrow">Welcome to</span>
           <h1 className="wl-wordmark" lang="ja">黄昏</h1>
           <p className="wl-tagline">A quiet place to write with language models.</p>

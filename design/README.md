@@ -120,7 +120,7 @@ Line icons at 16px on a 24px grid, 1.5px stroke, round caps and joins, drawn in 
 
 ## Logo
 
-The mark is a sun on the horizon under two bands of sky (`Rail.tsx`, `Mark`), drawn in `horizon` with an `iris`→`dusk` sky. The wordmark is the name in Literata 600, used large only on the welcome and the installer.
+The mark is the app icon, the Moon quill: a gold crescent moon with a quill in a peach-to-violet sky, on a deep indigo tile. `build/icon.svg` is the full drawing, with stars, for 32 pixels and up; `build/small.svg` has a bolder line and no stars for 16 to 24, and is the one at the top of the rail (`Rail.tsx`, `Mark`). Its colours are its own and stay the same in every theme. `scripts/make-icon.cjs` renders the app's icon files from both, and `scripts/make-installer-art.cjs` the installer's pictures. The wordmark is the name in Literata 600, used large only on the welcome and the installer.
 
 ## Using the components
 
