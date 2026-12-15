@@ -5,6 +5,7 @@ import { isPrepare, type StoryReady } from '@shared/story'
 import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
+import { buildPrompt } from './code/storyFolder'
 import { factsIn } from './code/storyReady'
 import { kvDelete, kvGet, kvSet } from './db'
 import type { ActorAsked } from './openCodeChecks'
@@ -24,6 +25,13 @@ export async function readyChecks({ check, js, shot, reload, widen, outDir, node
   check('ready: from a table, and from under a heading', table.facts.Date === 'the tenth' && table.facts.Place === 'the pier' && table.facts['Point of view'] === 'Wren, first person', table)
   const long = `Date: ${'x'.repeat(100_000)}\n${'| '.repeat(50_000)}\n${'* '.repeat(50_000)}`
   const began = Date.now()
+  // A secret note named in index.md another way is still one: it is neither loaded nor named.
+  const sly = join(outDir, 'Sly index')
+  await mkdir(join(sly, 'state'), { recursive: true })
+  await writeFile(join(sly, 'index.md'), '# Index\n\n## Essential\n- `scenes/../state/day-card.md`\n- `State/Day-Card.md`\n')
+  await writeFile(join(sly, 'state/day-card.md'), 'Rowan is Wren\'s brother. DAY-SECRET-MARK\n')
+  const built = buildPrompt(sly)
+  check('ready: a secret note named another way in index.md is not loaded, and is said to be one', !built.system.includes('DAY-SECRET-MARK') && !built.loaded.length && built.left.length === 2 && built.left.every((x) => x.why === 'sealed'), built.left)
   check('ready: a file made to be slow is not', factsIn(long).facts.Date.length <= 200 && Date.now() - began < 500, Date.now() - began)
 
   const home = join(outDir, 'ready-home')

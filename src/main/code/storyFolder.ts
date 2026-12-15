@@ -23,6 +23,15 @@ interface Text {
   text: string
 }
 
+/** The name of a file as the disk has it; the name as written when it can't be settled. */
+function settled(folder: string, rel: string): string {
+  try {
+    return ws.shown(folder, ws.inside(folder, rel))
+  } catch {
+    return rel
+  }
+}
+
 /** A text file in the folder, through the same check as every other read; null when there is none. */
 export function textAt(folder: string, rel: string): string | null {
   try {
@@ -243,9 +252,11 @@ export function buildPrompt(folder: string): StoryPrompt {
   for (const x of [guide, workflow, index ? { file: 'index.md', text: index } : null]) cut(x)
   for (const want of index ? loadFirst(index) : []) {
     const leave = (why: LeftOut['why'], more: Partial<LeftOut> = {}): void => void left.push({ path: want.path, why, essential: !!want.essential, ...more })
-    const whole = sealedFile(want.path) ? null : textAt(folder, want.path)
+    // Asked of the name as the disk has it too, so another spelling of a secret note (a "..", a short name, a link) is still one.
+    const sealed = sealedFile(want.path) || sealedFile(settled(folder, want.path))
+    const whole = sealed ? null : textAt(folder, want.path)
     if (whole === null) {
-      leave(sealedFile(want.path) ? 'sealed' : 'missing')
+      leave(sealed ? 'sealed' : 'missing')
       continue
     }
     if (!whole.trim()) {
@@ -278,7 +289,9 @@ export function buildPrompt(folder: string): StoryPrompt {
     ...(documents.length ? [`Story documents loaded for the whole session. They stay in front of you, so don't read them again.\n\n${documents.join('\n\n')}`] : []),
     ...(left.some((x) => x.why === 'long') ? [`These were to be loaded too, and were too long for it. Read the parts you need with read_file:\n${framed('story_document', 'index.md', left.filter((x) => x.why === 'long').map((x) => stripHidden(x.path).slice(0, 200)).join('\n'))}`] : [])
   ].join('\n\n')
-  return { system, rules: ruleHashes(folder), loaded, left: [...left, ...trackingNotes(folder).left] }
+  // A secret note too long to send along is said, never named.
+  const notes = trackingNotes(folder).left.map((x) => (sealedFile(x.path) ? { ...x, path: 'A secret note' } : x))
+  return { system, rules: ruleHashes(folder), loaded, left: [...left, ...notes] }
 }
 
 /** The roster and the tracking notes, as many as fit. */

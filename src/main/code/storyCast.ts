@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { stripHidden } from '@shared/code'
-import { ARC_STATE, CAST, castName, castOf, docSections, findSections, MOST_AT_ONCE, SCENES, sealedFile, storyArea, type CastMember, type SceneSize, type StoryCast } from '@shared/story'
+import { ARC_STATE, CAST, castName, castOf, docSections, findSections, MOST_AT_ONCE, SCENES, ruleFile, sealedFile, storyArea, type CastMember, type SceneSize, type StoryCast } from '@shared/story'
 import { arcRules } from './storyArcs'
 import { framed, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
@@ -146,8 +146,13 @@ export function reading(folder: string, documents: Documents, who: string, { rea
   return documents
     .map((d) => {
       const rel = ws.shown(folder, ws.inside(folder, d.path))
-      if (sealedFile(rel)) throw new Error(`${who}: ${rel} is one of your secret notes, so it isn't given to ${reader}.${chapters ? '' : ' Say in "situation" what they know of it.'}`)
-      if (!chapters && ['chapters', 'draft'].includes(storyArea(rel))) throw new Error(`${who}: ${rel} is the story itself, which tells more than they can know. Say in "situation" what they know of it.`)
+      // Not named, as this can be on the screen.
+      if (sealedFile(rel)) throw new Error(`${who}: one of these documents is one of your secret notes, so it isn't given to ${reader}.${chapters ? '' : ' Say in "situation" what they know of it.'}`)
+      const p = rel.toLowerCase().split('/')
+      if (!/\.(md|txt)$/.test(p[p.length - 1]) || p.some((x) => x.startsWith('.'))) throw new Error(`${who}: ${rel} isn't one of the story's documents, so it isn't given to ${reader}.`)
+      // Nor copies of the story, or the rules the writer works under.
+      if (!chapters && (['chapters', 'draft'].includes(storyArea(rel)) || p[0] === 'backups')) throw new Error(`${who}: ${rel} is the story itself, which tells more than they can know. Say in "situation" what they know of it.`)
+      if (!chapters && ruleFile(rel)) throw new Error(`${who}: ${rel} holds the rules you write under, which aren't theirs. Say in "situation" what they know of it.`)
       const whole = textAt(folder, rel)
       if (!whole?.trim()) throw new Error(`${who}: there is nothing to read in ${rel}. Use list_files to see what there is.`)
       const parts = d.section ? findSections(docSections(whole), d.section) : null

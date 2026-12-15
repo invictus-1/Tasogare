@@ -108,7 +108,7 @@ export function readiness(folder: string, story: StoryView, system: string, begu
   if (workflow) row('Workflow', workflow, story.trusted || begun ? 'ok' : 'look')
   if (!story.trusted && !begun) look.push("The folder's rules are new or changed. Read and agree to them first.")
   const essential = [...left, ...fresh.left].filter((x, i, all) => x.essential && all.findIndex((y) => y.path === x.path) === i)
-  if (essential.length) look.push(`Essential, and not in front of the model whole: ${essential.map((x) => x.path).join(', ')}.`)
+  if (essential.length) look.push(`Essential, and not in front of the model whole: ${[...new Set(essential.map((x) => (x.why === 'sealed' || sealedFile(x.path) ? 'a secret note' : x.path)))].join(', ')}.`)
   rows.push(loaded.length ? { name: 'Documents', value: `${loaded.length} loaded, as index.md asks${essential.length ? `, ${essential.length} missing or cut` : ''}`, state: essential.length ? 'look' : 'ok' } : { name: 'Documents', value: 'None are loaded from the start', state: essential.length ? 'look' : 'none' })
   if (begun) {
     const had = frames(system)
