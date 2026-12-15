@@ -88,7 +88,7 @@ import { clockTime, moonPhase, seasonFor, weatherFor, WEATHER_SPELL_MS } from '@
 import { modelKey, pickModelDefaults } from '@shared/modelDefaults'
 import { addedChecks } from './addedChecks'
 import { editionChecks } from './editionChecks'
-import { useTestPlans } from './edition'
+import { LOCAL, useTestPlans } from './edition'
 import { signInChecks } from './signInChecks'
 import { versionChecks } from './versionChecks'
 import { extrasChecks } from './extrasChecks'
@@ -955,9 +955,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
         if (only === 'story' || only === 'editions') await story(editionChecks)
-        // The rest use plans, which the version on GitHub doesn't have.
+        // The rest use plans, which only your own copy has.
         useTestPlans(true)
-        if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'cast' ? castChecks : only === 'arcs' ? arcChecks : only === 'review' ? reviewChecks : only === 'ready' ? readyChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : storyChecks)
+        if (only !== 'editions' && !LOCAL) check("these checks use a plan, so they run in your own copy's build (TASOGARE_LOCAL=1)", false)
+        else if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'cast' ? castChecks : only === 'arcs' ? arcChecks : only === 'review' ? reviewChecks : only === 'ready' ? readyChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -10692,7 +10693,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
       // 68. Story mode, in a file of its own with its stand-in for Claude Code.
       await story(editionChecks)
-      await story()
+      // Story mode's own checks use a plan, which only your own copy has; its suite runs them.
+      if (LOCAL) await story()
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CodeSessionView } from '@shared/code'
@@ -17,7 +18,9 @@ import { state as updateState } from './updates'
 
 // The two ways Tasogare is built (edition.ts), part of section 68: the one on GitHub uses no plan
 // and no sign-in, whatever asks for one, and a session your own copy began on a plan can be gone on
-// with there. It runs first, and leaves plans on for the checks after it, which need them.
+// with there. It runs first. In your own copy it turns plans off for a while and on again for the
+// checks after it, which need them; the version on GitHub has no way to turn them on, so it runs
+// these and leaves the rest to your own copy's suite.
 
 const KEY = 'sk-ant-dummy-for-tests'
 
@@ -59,6 +62,18 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     for (const end = Date.now() + 60_000; Date.now() < end && code.openSession(id).running; ) await new Promise((r) => setTimeout(r, 25))
     return code.openSession(id)
   }
+  /** A session as your own copy leaves it in the data both share: begun on a plan. */
+  const asYourOwnCopy = async (id: string): Promise<string> => {
+    const s = kvGet<{ id: string; story?: { billing: string }; coder?: { billing: string } }>(`code.session.${id}`)!
+    const copy = randomUUID()
+    s.id = copy
+    if (s.story) s.story.billing = 'plan'
+    if (s.coder) s.coder.billing = 'plan'
+    kvSet(`code.session.${copy}`, s)
+    kvSet('code.sessions', [copy, ...(kvGet<string[]>('code.sessions') ?? [])])
+    await code.deleteSession(id)
+    return copy
+  }
 
   const choices = ['story.choices', 'code.choices'].map((k) => [k, kvGet(k)] as const)
   const keyBefore = getSecret('provider:anthropic')
@@ -73,15 +88,17 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     useTestReleases('http://127.0.0.1:9/', { version: '2.5.1', exe: program })
 
     // Two sessions your own copy began on a plan, and the choices it left for the next.
-    useTestPlans(true)
     kvSet('story.choices', { billing: 'plan' })
     kvSet('code.choices', { agent: 'claude', billing: 'plan' })
-    const story = (await code.newSession(null, folder, true))!.id
-    const coding = (await code.newSession(null, shed))!.id
+    const story = await asYourOwnCopy((await code.newSession(null, folder, true))!.id)
+    const coding = await asYourOwnCopy((await code.newSession(null, shed))!.id)
     mine.push(story, coding)
     code.agreeToRules(story, false)
     const onPlan = code.openSession(story).story?.billing === 'plan' && code.openSession(coding).engine?.billing === 'plan'
 
+    // Your own copy checks the same with its plans off; the version on GitHub has none to turn off.
+    useTestPlans(false)
+    check('editions: the version on GitHub has no way to turn plans on, even in its own tests', LOCAL || (useTestPlans(true), !plansAllowed()), { plans: plansAllowed() })
     useTestPlans(false)
     const noKey = await storyStatus(true)
     check('editions: without a key, the public version finds Claude Code but never starts it', onPlan && noKey.found && noKey.plan === null && noKey.email === null && !noKey.apiKey && (await starts()).length === 0, { onPlan, noKey, starts: await starts() })
@@ -161,7 +178,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     useTestPlans(true)
     const back = (await code.newSession(null, folder, true))!
     mine.push(back.id)
-    check("editions: a new session there is on the key, and your own copy still begins on the plan you chose", here === 'api' && kept.join() === 'plan,plan' && back.story?.billing === 'plan', { here, kept, back: back.story?.billing })
+    check("editions: a new session there is on the key, and your own copy still begins on the plan you chose", here === 'api' && kept.join() === 'plan,plan' && back.story?.billing === (LOCAL ? 'plan' : 'api'), { here, kept, back: back.story?.billing })
   } finally {
     useTestPlans(true)
     for (const id of mine) await code.deleteSession(id)

@@ -21,10 +21,19 @@ export const EDITION: string = __TASOGARE_LOCAL__ ? 'tasogare-edition:local' : '
 
 let allowed = LOCAL
 
-/** Whether a session may be paid for by a plan: Claude's, or one OpenCode is signed in to. */
-export const plansAllowed = (): boolean => allowed
+/**
+ * Whether a session may be paid for by a plan: Claude's, or one OpenCode is signed in to. In the
+ * version on GitHub this is false and nothing else: the build leaves the other branch out.
+ */
+export const plansAllowed: () => boolean = __TASOGARE_LOCAL__ ? () => allowed : () => false
 
-/** The suite checks both, whichever it is built as. */
-export function useTestPlans(on: boolean): void {
-  if (process.env.TWILIGHT_E2E || process.env.TWILIGHT_SHOWCASE) allowed = on
-}
+/**
+ * Your own copy's suite turns its plans off for a while, to check what the version on GitHub does.
+ * There is no switch the other way: the version on GitHub has nothing that turns plans on, not even
+ * for its own tests, and the build leaves this out of it.
+ */
+export const useTestPlans: (on: boolean) => void = __TASOGARE_LOCAL__
+  ? (on) => {
+      if (process.env.TWILIGHT_E2E || process.env.TWILIGHT_SHOWCASE) allowed = on
+    }
+  : () => undefined
