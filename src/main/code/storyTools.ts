@@ -751,9 +751,15 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           const n = host.nextSnapshot()
           const note = keeps ? `# Where the story stands\n\n${standing}\n\n(At the end of ${name}${numbers ? `, section ${numbers.n}` : ''}.)\n` : null
           await ws.snapshot(host.id, n, host, [rel, ...(numbers ? [LEDGER] : []), ...(note ? [NOW] : [])])
-          if (note) await ws.writeWhole(host.folder, NOW, note)
-          if (numbers) await ws.writeWhole(host.folder, LEDGER, numbers.content)
-          await ws.writeWhole(host.folder, rel, content)
+          // The section first and its number last, so neither the note nor the list ever says more than what is there.
+          // If one can't be written, the others are put back.
+          try {
+            await ws.writeWhole(host.folder, rel, content)
+            if (note) await ws.writeWhole(host.folder, NOW, note)
+            if (numbers) await ws.writeWhole(host.folder, LEDGER, numbers.content)
+          } catch (err) {
+            throw (await putBack(host, n, err)) ?? new Error(`The section couldn't be saved, so the chapter, its numbers and ${NOW} are as they were. Ask the author to close the file if it is open in another program. (${err instanceof Error ? err.message : String(err)})`)
+          }
           host.snapshots.push({ n, label: `${name}, the new section`, undone: false, after: { [rel]: hash(content), ...(note ? { [NOW]: hash(note) } : {}) } })
           entry.snapshot = n
           number = numbers?.n ?? 0
@@ -1009,6 +1015,31 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
   return items
 }
 
+/**
+ * Puts a step's files back as its snapshot has them, after a write failed partway. Null when every
+ * one is back; otherwise the error to give, naming those that may hold part of the change, so
+ * nobody carries on from a mix of versions believing nothing happened.
+ */
+async function putBack(host: StoryHost, n: number, err: unknown): Promise<Error | null> {
+  const missed: string[] = []
+  try {
+    for (const f of await ws.snapshotFiles(host.id, n)) {
+      await ws.place(host.folder, f.path, f.backup).catch(async () => {
+        // One that couldn't be written to at all is still as it was, and needs no checking.
+        const as = f.backup ? await fs.readFile(f.backup, 'utf8').catch(() => undefined) : null
+        const { full } = at(host.folder, f.path)
+        const is = existsSync(full) ? await fs.readFile(full, 'utf8').catch(() => undefined) : null
+        if (as === undefined || is !== as) missed.push(f.path)
+      })
+    }
+  } catch {
+    missed.push('the files of this step')
+  }
+  if (!missed.length) return null
+  const names = missed.length === 1 ? missed[0] : `${missed.slice(0, -1).join(', ')} and ${missed.at(-1)}`
+  return new Error(`A file couldn't be written, and Tasogare couldn't restore ${names}, so ${missed.length === 1 ? 'it' : 'they'} may hold part of this change. Ask the author to check ${missed.length === 1 ? 'it' : 'them'} before going on. (${err instanceof Error ? err.message : String(err)})`)
+}
+
 /** Makes the changes you said yes to: all of them, or none. The number of their snapshot. */
 async function apply(host: StoryHost, items: Proposed[], label: string, checkpoint: number | null): Promise<number> {
   const changed = (rel: string): Error => new Error(`${rel} changed while the author was looking at this, so nothing was changed. Read it again and make a new proposal.`)
@@ -1045,10 +1076,10 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
     // Last of all, so it never says more than what is there.
     if (checkpoint !== null) await ws.writeWhole(host.folder, LEDGER, ledgerAt(host.folder, checkpoint))
   } catch (err) {
-    for (const f of await ws.snapshotFiles(host.id, n)) await ws.place(host.folder, f.path, f.backup).catch(() => undefined)
-    // Only the folders this made, and only empty ones.
+    const unsure = await putBack(host, n, err)
+    // Only the folders this made, and only empty ones. One left behind is only an empty folder, so it isn't worth a warning.
     for (const dir of made.reverse()) await fs.rmdir(dir).catch(() => undefined)
-    throw new Error(`A file couldn't be written, so all of them are as they were. Ask the author to close it if it is open in another program. (${err instanceof Error ? err.message : String(err)})`)
+    throw unsure ?? new Error(`A file couldn't be written, so all of them are as they were. Ask the author to close it if it is open in another program. (${err instanceof Error ? err.message : String(err)})`)
   }
   host.snapshots.push({ n, label, undone: false, after: Object.fromEntries(files.map((x) => [x.to, hash(x.after)])) })
   return n

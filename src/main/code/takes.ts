@@ -74,8 +74,20 @@ async function change(list: Change[]): Promise<void> {
       await ws.place(c.root, c.path, c.from)
     }
   } catch (err) {
-    for (const c of done.reverse()) await ws.place(c.root, c.path, c.back).catch(() => {})
-    throw new Error(`A file couldn't be put back, so nothing was changed. Close it if it is open in another program. (${err instanceof Error ? err.message : String(err)})`)
+    const missed: string[] = []
+    for (const c of done.reverse()) {
+      await ws.place(c.root, c.path, c.back).catch(async () => {
+        // One that couldn't be written to at all is still as it was, and needs no checking.
+        const as = c.back ? await fs.readFile(c.back, 'utf8').catch(() => undefined) : null
+        const full = ws.inside(c.root, c.path)
+        const is = existsSync(full) ? await fs.readFile(full, 'utf8').catch(() => undefined) : null
+        if (as === undefined || is !== as) missed.push(c.path)
+      })
+    }
+    const why = err instanceof Error ? err.message : String(err)
+    // Said only when it is so: after a second failure some files may be from one version and some from the other.
+    if (missed.length) throw new Error(`A file couldn't be put back, and Tasogare couldn't restore ${missed.length === 1 ? missed[0] : `${missed.slice(0, -1).join(', ')} and ${missed.at(-1)}`}, so ${missed.length === 1 ? 'it' : 'they'} may be from the other version. Check ${missed.length === 1 ? 'it' : 'them'} before going on. (${why})`)
+    throw new Error(`A file couldn't be put back, so nothing was changed. Close it if it is open in another program. (${why})`)
   }
 }
 

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkpointLeft, type CodePending, type CodeResponse, type CodeSessionView } from '@shared/code'
 import { COMPLETE_FILE, isComplete, levelOf, permissionsOf } from '@shared/story'
@@ -117,6 +117,16 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     await numbered(folder)
     await say(write('SIXTH-MARK'))
     check('memory: a number is never given again', (await numbers()) === '1:FIRST-MARK,2:SECOND-MARK,3:THIRD-MARK,4:FOURTH-MARK,6:SIXTH-MARK', await numbers())
+    // The chapter is written first and its number last, so a failure leaves neither saying more than what is there.
+    const chapter = { text: await at('chapters/Chapter 02.md'), numbers: await at(LEDGER) }
+    await chmod(join(folder, 'chapters/Chapter 02.md'), 0o444)
+    const stuck = await say(write('LOST-MARK'))
+    await chmod(join(folder, 'chapters/Chapter 02.md'), 0o666)
+    check("memory: a section whose chapter can't be written gets no number", (await at('chapters/Chapter 02.md')) === chapter.text && (await at(LEDGER)) === chapter.numbers && /couldn't be saved, so the chapter, its numbers and .* are as they were/.test(stuck.said[1]), stuck.said)
+    await chmod(join(folder, LEDGER), 0o444)
+    const unnumbered = await say(write('LOST-MARK'))
+    await chmod(join(folder, LEDGER), 0o666)
+    check("memory: and one whose number can't be written is taken out of the chapter again", (await at('chapters/Chapter 02.md')) === chapter.text && (await at(LEDGER)) === chapter.numbers && /are as they were/.test(unnumbered.said[1]) && !/couldn't restore/.test(unnumbered.said[1]), unnumbered.said)
     const read = await say([['read_sections', {}], ['read_sections', { from: 2, to: 3 }], ['read_sections', { from: 40 }], ['read_file', { path: LEDGER }], ['write_file', { path: LEDGER, content: '{}' }], ...propose([{ kind: 'edit', path: 'cast.md', old_text: 'Wren.', new_text: 'Wren, the keeper.' }], 4)])
     check('memory: sections are read by number, those since the checkpoint when none is given', read.said[0].includes('[Section 1, Chapter 01.md]') && read.said[0].includes('SIXTH-MARK') && read.said[1].startsWith('[Section 2, Chapter 01.md]\nSECOND-MARK') && !read.said[1].includes('FOURTH') && /There are 1 to 4, 6\./.test(read.said[2]), read.said.slice(0, 3))
     check('memory: the model can reach neither the numbers nor the checkpoint by itself', /isn't a document/.test(read.said[3]) && /locked/.test(read.said[4]) && /only while the author completes a session/.test(read.said[5]) && read.asked.length === 0, read.said.slice(3))
