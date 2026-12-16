@@ -978,7 +978,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check(
         'a window last left on a screen that is gone opens centred, and never larger than a screen',
-        offScreen.x === undefined && offScreen.width === 1400 && huge.width === 1920 && huge.height === 480,
+        offScreen.x === 260 && offScreen.y === 70 && offScreen.width === 1400 && huge.width === 1920 && huge.height === 480,
         { offScreen, huge }
       )
 

@@ -7,33 +7,35 @@ export interface WindowState {
   width: number
   height: number
   maximized: boolean
+  minimized?: boolean
 }
 
-/**
- * Where to open the window from the saved state. A position that no longer lands on a screen (a
- * monitor unplugged since) is dropped so Windows centres the window, and the size is kept within
- * the largest screen.
- */
-export function placement(saved: WindowState | null, workAreas: Rectangle[], min = { width: 720, height: 480 }): Partial<Rectangle> & { maximized: boolean } {
-  if (!saved || !(saved.width > 0) || !(saved.height > 0)) return { maximized: false }
-  const widest = Math.max(...workAreas.map((a) => a.width), min.width)
-  const tallest = Math.max(...workAreas.map((a) => a.height), min.height)
-  const width = Math.round(Math.min(Math.max(saved.width, min.width), widest))
-  const height = Math.round(Math.min(Math.max(saved.height, min.height), tallest))
-  // Enough of the title bar on some screen to grab it: 100 px across and its top edge inside.
-  const onScreen = workAreas.some(
-    (a) => saved.x + width - 100 >= a.x && saved.x + 100 <= a.x + a.width && saved.y >= a.y && saved.y + 40 <= a.y + a.height
-  )
-  return onScreen ? { x: Math.round(saved.x), y: Math.round(saved.y), width, height, maximized: saved.maximized } : { width, height, maximized: saved.maximized }
+/** Primary work area first. Keep a complete window within a single available display. */
+export function placement(saved: WindowState | null, workAreas: Rectangle[], min = { width: 720, height: 480 }): Partial<Rectangle> & { maximized: boolean; minimized?: boolean } {
+  const areas = workAreas.filter(a => a.width > 0 && a.height > 0)
+  if (!areas.length) return { maximized: false }
+  const valid = saved && [saved.x, saved.y, saved.width, saved.height].every(Number.isFinite) && saved.width > 0 && saved.height > 0 ? saved : null
+  const target = valid && areas.find(a => valid.x >= a.x && valid.x + valid.width <= a.x + a.width && valid.y >= a.y && valid.y + valid.height <= a.y + a.height)
+  const area = target || areas[0]
+  const width = Math.round(Math.min(area.width, Math.max(min.width, valid?.width ?? 1280)))
+  const height = Math.round(Math.min(area.height, Math.max(min.height, valid?.height ?? 820)))
+  return {
+    x: Math.round(target && valid ? Math.min(valid.x, area.x + area.width - width) : area.x + (area.width - width) / 2),
+    y: Math.round(target && valid ? Math.min(valid.y, area.y + area.height - height) : area.y + (area.height - height) / 2),
+    width, height, maximized: valid?.maximized === true, minimized: valid?.minimized === true
+  }
 }
 
 /** Saves the window's state as it's moved, resized, maximized or closed (moves are settled for half a second first). */
 export function trackWindow(win: BrowserWindow, save: (state: WindowState) => void): void {
   let timer: ReturnType<typeof setTimeout> | undefined
+  let maximized = win.isMaximized()
   const now = (): void => {
     clearTimeout(timer)
-    if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return
-    save({ ...win.getNormalBounds(), maximized: win.isMaximized() })
+    if (win.isDestroyed() || win.isFullScreen()) return
+    const minimized = win.isMinimized()
+    if (!minimized) maximized = win.isMaximized()
+    save({ ...win.getNormalBounds(), maximized, minimized })
   }
   const soon = (): void => {
     clearTimeout(timer)
@@ -43,5 +45,7 @@ export function trackWindow(win: BrowserWindow, save: (state: WindowState) => vo
   win.on('move', soon)
   win.on('maximize', now)
   win.on('unmaximize', now)
+  win.on('minimize', now)
+  win.on('restore', soon)
   win.on('close', now)
 }
