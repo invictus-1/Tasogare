@@ -105,15 +105,23 @@ export function Thread() {
   const flash = useStore((s) => s.flash)
   useEffect(() => {
     if (!flash) return
-    const el = (): HTMLElement | null | undefined => scroller.current?.querySelector<HTMLElement>(`[data-node="${flash}"]`)
-    const go = (): void => el()?.scrollIntoView({ block: 'center' })
-    requestAnimationFrame(go)
+    const el = (): HTMLElement | null | undefined => scroller.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(flash)}"]`)
+    const go = (): void => {
+      const message = el()
+      if (!message) return
+      scroller.current?.dispatchEvent(new Event('twilight-jump'))
+      message.scrollIntoView({ block: 'center' })
+    }
+    const frame = requestAnimationFrame(go)
     const again = setTimeout(() => {
       go()
       el()?.classList.add('msg-flash')
       useStore.setState({ flash: null })
     }, 180)
-    return () => clearTimeout(again)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(again)
+    }
   }, [flash])
 
   return (

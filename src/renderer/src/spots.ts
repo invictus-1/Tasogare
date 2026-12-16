@@ -34,7 +34,9 @@ export function useSpot(spotKey: string, scroller: RefObject<HTMLDivElement | nu
     const el = scroller.current
     if (!el) return
     const spot = readSpots()[spotKey]
-    const target = spot ? el.querySelector<HTMLElement>(`[data-node="${spot.node}"]`) : null
+    const target = spot && typeof spot.node === 'string' && Number.isFinite(spot.offset)
+      ? el.querySelector<HTMLElement>(`[data-node="${CSS.escape(spot.node)}"]`)
+      : null
     let placed = -1
     const place = (): void => {
       if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top + spot!.offset
@@ -55,18 +57,26 @@ export function useSpot(spotKey: string, scroller: RefObject<HTMLDivElement | nu
       if (Math.abs(away) > 120) yours = true
     }
     const hand = (): void => void (yours = true)
+    // A jump may move less than the scroll tolerance, and a timer can fire
+    // before the browser delivers the first scroll event.
+    const settle = (): void => {
+      if (!yours && el.scrollTop !== placed) mine()
+      if (!yours) place()
+    }
+    el.addEventListener('twilight-jump', hand)
     el.addEventListener('scroll', mine, { passive: true })
     el.addEventListener('wheel', hand, { passive: true })
     el.addEventListener('pointerdown', hand)
     // The last one comes after the idle pass that lays every message out for good (Thread.tsx).
-    const timers = [0, 120, 350, 800, 1300].map((ms) => setTimeout(() => !yours && place(), ms))
+    const timers = [0, 120, 350, 800, 1300].map((ms) => setTimeout(settle, ms))
     // On a busy PC that pass can come later than the last of those, so it is also placed again
     // whenever the messages change size, for a little longer.
-    const sizes = new ResizeObserver(() => !yours && place())
+    const sizes = new ResizeObserver(settle)
     if (content.current) sizes.observe(content.current)
     timers.push(
       setTimeout(() => {
         sizes.disconnect()
+        el.removeEventListener('twilight-jump', hand)
         el.removeEventListener('scroll', mine)
         el.removeEventListener('wheel', hand)
         el.removeEventListener('pointerdown', hand)
@@ -82,6 +92,7 @@ export function useSpot(spotKey: string, scroller: RefObject<HTMLDivElement | nu
     return () => {
       timers.forEach(clearTimeout)
       sizes.disconnect()
+      el.removeEventListener('twilight-jump', hand)
       el.removeEventListener('scroll', mine)
       el.removeEventListener('wheel', hand)
       el.removeEventListener('pointerdown', hand)

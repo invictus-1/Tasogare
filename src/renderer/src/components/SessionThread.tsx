@@ -45,8 +45,9 @@ export function SessionThread({ id, grows, jump, running, top, children }: { id:
   const flash = useStore((s) => s.flash)
   useEffect(() => {
     if (!flash) return
-    const el = scroller.current?.querySelector<HTMLElement>(`[data-node="${flash}"]`)
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(flash)}"]`)
     if (!el) return
+    scroller.current?.dispatchEvent(new Event('twilight-jump'))
     atEnd.current = false
     el.scrollIntoView({ block: 'center' })
     el.classList.remove('msg-flash')
