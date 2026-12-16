@@ -40,10 +40,10 @@
   --side-art: linear-gradient(180deg, #10132c, transparent 40%);
 }
 
-/* Twilight. Keep the same ink, light, dusk and sky. A wider pen on small
+/* Shared controls. Keep the same ink, light, dusk and sky. A wider pen on small
    glyphs, a full selection in the rail and softer corners where hands go. */
 .icon-twilight { display: none; }
-:root:not([data-theme]) {
+html:root {
   --radius-xs: 6px;
   --radius-sm: 9px;
   --radius-md: 13px;
@@ -111,7 +111,7 @@
   & .settings-nav-item[aria-current='true'] { font-weight: 650; }
 }
 @media (min-height: 600px) {
-  :root:not([data-theme]) {
+  html:root {
     & .rail-items { gap: 7px; padding-top: 8px; }
     & .rail-item { padding-block: 8px; gap: 5px; }
     & .side-section { padding-block: 16px 8px; }
@@ -120,7 +120,7 @@
   }
 }
 @media (min-width: 960px) and (min-height: 640px) {
-  :root:not([data-theme]) {
+  html:root {
     & .tw-msg-user { padding: 10px 16px; }
     & .tw-msg-actions { gap: 5px; }
     & .tw-composer { padding: 14px 14px 10px; }
@@ -131,7 +131,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-theme]):not([data-motion]) {
+  html:root:not([data-motion]) {
     & .empty-grid { animation-duration: 4.6s; }
     & .tw-btn-ghost, & .tw-send { transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease; }
   }
@@ -139,7 +139,7 @@
 
 /* Follow the rail button's left corners and fade towards the open side.
    Settings sits outside the list that carries the gliding highlight. */
-:root:not([data-theme]) {
+html:root {
   & .rail-drop { border-radius: 10px; }
   & .rail-items .rail-glide, & .rail-item[aria-selected='true']::before {
     box-sizing: border-box;
@@ -177,9 +177,9 @@
     }
   }
 }
-:root:not([data-theme])[data-motion='off'] .rail-glide { transition: none; }
+html:root[data-motion='off'] .rail-glide { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-theme]) .rail-glide { transition: none; }
+  html:root .rail-glide { transition: none; }
 }
 
 /* Ultraviolet: near-black violet, violet for actions, magenta for tools, pink for writing. */
