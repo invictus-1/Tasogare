@@ -320,6 +320,16 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     await button('Edit first')
     const editing = await ui(`document.querySelector('#agent-name')?.value === 'Bell ringer' && document.querySelector('#agent-job')?.value.includes('EDIT-MARK')`)
     check('agents: Edit first opens it in Custom agents to change before saving, and nothing is added yet', editing && !offerNow() && !book()!.agents.some((a) => a.name === 'Bell ringer'))
+    const picks = (): Promise<{ name: string; off: boolean; on: boolean }[]> => js(`[...document.querySelectorAll('.agent-list .agent-pick')].map((b) => ({ name: b.querySelector('b').textContent, off: b.disabled, on: b.getAttribute('aria-current') === 'true' }))`)
+    const listed = await picks()
+    const held = listed.find((p) => p.name === 'Lamp keeper')?.off === true && (await ui(`document.querySelector('.story-agents')?.textContent.includes('Save or revert your edits')`))
+    await button('Revert edits')
+    await fill('#agent-brief', 'Someone to count the boats.')
+    const free = (await picks()).find((p) => p.name === 'Lamp keeper')?.off === false
+    await js(`[...document.querySelectorAll('.agent-list .agent-pick')].find((b) => b.querySelector('b').textContent === 'Lamp keeper')?.click()`)
+    const opened = await ui(`document.querySelector('#agent-name')?.value === 'Lamp keeper' && document.querySelector('.agent-pick[aria-current="true"] b')?.textContent === 'Lamp keeper'`)
+    check("agents: Custom agents lists the story's agents where you see them, an idea you type doesn't hold the list, and unsaved edits say why it is held",
+      listed.some((p) => p.name === 'Lamp keeper') && listed.some((p) => p.name === '+ New agent' && p.on) && held && free && opened, { listed, held, free, opened })
     await button('Done')
     await mode({})
 
@@ -385,7 +395,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const told = await sent()
     await say('And now?')
     const then = await sent()
-    check('update: one from before is told how it works now, once', /Tasogare was updated since this conversation began/.test(told) && told.includes('let_characters_act') && !/Tasogare was updated/.test(then) && view().error === null, told.slice(0, 600))
+    check('update: one from before is told how it works now, once', /Tasogare was updated since this conversation began/.test(told) && told.includes('let_characters_act') && told.includes('propose it with propose_story_agent') && !/Tasogare was updated/.test(then) && view().error === null, told.slice(0, 600))
     check('update: what it began with stays as it was, so the cache holds', (view().story!.cached ?? 0) > 0.5 && kvGet<string>(key)!.includes('OLD-HOUSE'), view().story!.cached)
     await mode({ compact: true })
     await say('Long now.')

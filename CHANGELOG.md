@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.0.1
+
+Custom agents you add are easy to find.
+
+- **Your agents, listed.** Custom agents now shows the story's agents at the top, each with when it runs, and a New agent button beside them. Before, they were only in a small menu that opened on a blank form, so an agent you had just added looked missing.
+- **An idea doesn't hold the list.** Typing an idea to draft from no longer counts as an unsaved change. Unsaved changes to an agent say why the list is held, with Revert edits beside them.
+- **The writer knows it can propose an agent.** Its instructions now say so, and a conversation that began before this is told once with your next message.
+
 ## 3.0.0
 
 A fresh look with three new themes, and more ways to steer a long story.

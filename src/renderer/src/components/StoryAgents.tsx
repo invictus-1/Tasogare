@@ -60,6 +60,12 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
     tell('')
     warn('')
   }
+  // The idea for a draft isn't part of the agent, so typing one never holds the list.
+  const think = (idea: string): void => {
+    const next = { ...draft, brief: idea }
+    drafts.set(cache, next)
+    setDraft(next)
+  }
   const select = (agent: StoryAgent): void => {
     const next = { agent, brief: '', dirty: false }
     drafts.set(cache, next)
@@ -103,22 +109,29 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         <b>Custom agents</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={onClose}>Done</button>
       </div>
-      <div className="agent-row">
-        <select className="code-model" aria-label="Agent" disabled={dirty || working} value={a.id}
-          onChange={e => select(book.agents.find(b => b.id === e.target.value) ?? fresh())}>
-          <option value="">New agent</option>
-          {book.agents.map(b => <option key={b.id} value={b.id}>{b.name} · {b.scope && b.scope !== book.scope ? 'paused' : modes.find(m => m[0] === b.when)?.[1]}</option>)}
-        </select>
-        {a.id && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={dirty || working} onClick={() => select(fresh())}>New agent</button>}
-        {dirty && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => select(book.agents.find(b => b.id === a.id) ?? fresh())}>Revert edits</button>}
+      <p className="field-note">{book.agents.length ? `This story's agents (${book.agents.length}). Choose one to change it, run it or turn it off.` : 'This story has no agents yet. Make one below, or ask the writer to propose one.'}</p>
+      <div className="agent-list" role="list" aria-label="This story's agents">
+        {book.agents.map(b => (
+          <button key={b.id} role="listitem" className="agent-pick" aria-current={a.id === b.id || undefined} disabled={(dirty && a.id !== b.id) || working} onClick={() => a.id !== b.id && select(b)}>
+            <b>{b.name}</b>
+            <span className="field-note">{b.scope && b.scope !== book.scope ? 'Paused' : modes.find(m => m[0] === b.when)?.[1]}</span>
+          </button>
+        ))}
+        <button role="listitem" className="agent-pick agent-new" aria-current={!a.id || undefined} disabled={(dirty && !!a.id) || working} onClick={() => a.id && select(fresh())}>
+          <b>+ New agent</b>
+        </button>
       </div>
+      {dirty && <div className="agent-row">
+        <span className="field-note">Save or revert your edits to open another agent.</span>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => select(book.agents.find(b => b.id === a.id) ?? fresh())}>Revert edits</button>
+      </div>}
       {stale && <p role="alert">A newer version is available. Copy your edits before choosing Revert edits.</p>}
       {expired && <p className="field-note">Paused. This agent was only for {a.arcName}. Choose another scope to use it again.</p>}
       <label className="field">Agent name<input id="agent-name" value={a.name} disabled={working} maxLength={60} placeholder="Harbour watch" onChange={e => edit({ name: e.target.value })} /></label>
       <details open={(!a.id && !start) || undefined}>
         <summary>Describe it and let the story's model draft it</summary>
         <label className="field">What should it do?
-          <textarea id="agent-brief" disabled={working} value={brief} rows={3} maxLength={2400} placeholder="Track who knows each secret and when they learned it. Run when the writer needs it." onChange={e => { propose(null); edit({}, e.target.value) }} />
+          <textarea id="agent-brief" disabled={working} value={brief} rows={3} maxLength={2400} placeholder="Track who knows each secret and when they learned it. Run when the writer needs it." onChange={e => { propose(null); think(e.target.value) }} />
         </label>
         <div className="agent-row">
           <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || !canWrite || !brief.trim()} onClick={() => void act('design')}>Draft agent</button>
