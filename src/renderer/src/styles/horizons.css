@@ -254,10 +254,10 @@
 
 /* A lit lattice behind the roofs. The original roof geometry stays intact so
    the visitors can still land on it, even in a narrow split view. */
-:root:not([data-theme]) .hz-city-glow {
-  background: radial-gradient(ellipse 26% 78% at 26% 80%, #ffb48a30, transparent),
-    radial-gradient(ellipse 32% 88% at 79% 90%, #9497ff42, transparent),
-    radial-gradient(ellipse 60% 100% at 50% 100%, #ffb48a33, transparent 70%);
+:root:not([data-theme='contrast']) .hz-city-glow {
+  background: radial-gradient(ellipse 26% 78% at 26% 80%, color-mix(in srgb, var(--horizon) 19%, transparent), transparent),
+    radial-gradient(ellipse 32% 88% at 79% 90%, color-mix(in srgb, var(--iris) 26%, transparent), transparent),
+    radial-gradient(ellipse 60% 100% at 50% 100%, color-mix(in srgb, var(--horizon) 20%, transparent), transparent 70%);
   &::before {
     content: '';
     position: absolute;
@@ -268,8 +268,8 @@
     background: center bottom / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 250'%3E %3Cdefs%3E %3ClinearGradient id='steel' x2='1' y2='0'%3E%3Cstop stop-color='%23674a75'/%3E%3Cstop offset='.48' stop-color='%23cc7183'/%3E%3Cstop offset='1' stop-color='%23ffc69a'/%3E%3C/linearGradient%3E %3CradialGradient id='glow'%3E%3Cstop stop-color='%23ffb688' stop-opacity='.92'/%3E%3Cstop offset='1' stop-color='%23ff8c91' stop-opacity='0'/%3E%3C/radialGradient%3E %3C/defs%3E %3Ccircle fill='url(%23glow)' cx='50' cy='77' r='32' opacity='.56'/%3E %3Cpath fill='none' stroke='url(%23steel)' stroke-width='4' d='M5 250Q45 164 47 42H53Q55 164 95 250M13 231Q50 151 87 231M25 183H75L33 151H67L39 118H61L43 91H57L45 64H55M75 183 33 151 61 118 43 91 55 64'/%3E %3Cpath fill='none' stroke='%23ffe3c0' stroke-width='1.9' d='M95 250Q55 164 53 42M50 75V33M50 19V10'/%3E %3Cpath stroke='%23fa877b' stroke-width='3' d='M50 34V19'/%3E %3Cpath fill='%23403358' stroke='%23ffa991' stroke-width='2' d='M28 132H72L69 148H31ZM39 71H61L59 82H41Z'/%3E %3Cpath fill='none' stroke='%23ffe1a9' stroke-width='5' stroke-dasharray='3 2' d='M31 139H70M40 77H61'/%3E %3Ccircle fill='url(%23glow)' cx='50' cy='10' r='10'/%3E%3Ccircle fill='%23fff1d8' cx='50' cy='10' r='2.4'/%3E %3C/svg%3E");
   }
 }
-:root:not([data-theme]) .hz-lamp-post {
-  box-shadow: 0 0 5px 1px #ffb48a99, 0 -1px 2px #ffead2;
+:root:not([data-theme='contrast']) .hz-lamp-post {
+  box-shadow: 0 0 5px 1px color-mix(in srgb, var(--horizon) 60%, transparent), 0 -1px 2px #ffead2;
   &::after {
     content: '';
     position: absolute;
@@ -277,18 +277,18 @@
     top: 5px;
     width: 9px;
     height: 35px;
-    background: repeating-linear-gradient(transparent 0 2px, #ffb48a99 2px 3px, transparent 3px 5px);
+    background: repeating-linear-gradient(transparent 0 2px, color-mix(in srgb, var(--horizon) 60%, transparent) 2px 3px, transparent 3px 5px);
     mask-image: radial-gradient(ellipse 55% 94% at 50% 0, black, transparent);
   }
   &:nth-child(3n)::after { height: 54px; width: 6px; }
   &:nth-child(4n)::after { opacity: .45; height: 22px; }
 }
-:root:not([data-theme]) .hz-river-ripples { opacity: .74; }
-:root:not([data-theme]) .hz-row-back .hz-window { opacity: .63; }
+:root:not([data-theme='contrast']) .hz-river-ripples { opacity: .74; }
+:root:not([data-theme='contrast']) .hz-row-back .hz-window { opacity: .63; }
 
 /* A pixel station beyond the original flying lanes. The foreground canvas
    still owns the shops, signs, vehicles and their wet street. */
-:root:not([data-theme]) .hz-smog::before {
+:root:not([data-theme='contrast']) .hz-smog::before {
   content: '';
   position: absolute;
   bottom: 0;
@@ -298,15 +298,15 @@
   background: center bottom / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 92' shape-rendering='crispEdges'%3E %3Cdefs%3E%3Cpattern id='w' width='6' height='4' patternUnits='userSpaceOnUse'%3E%3Cpath fill='%239497ff' d='M1 0h2v1H1zM4 2h1v1H4z'/%3E%3C/pattern%3E%3C/defs%3E %3Cpath fill='%23322856' d='M1 92V57h6V40h5V29h3V11h1v18h7v-4h3v-5h2v6h4v7h9V10h2v16h6v7h2v13h7v9h5v37Z'/%3E %3Cpath fill='%23141631' d='M10 92V41h5V30h12v8h9v-9h11v17h7v15h6v31Z'/%3E %3Cpath fill='url(%23w)' d='M16 31h9v28h-9zM37 33h9v25h-9zM49 49h4v16h-4z'/%3E %3Cpath fill='%23ff65cd' d='M15 10h1v2h-1zM42 9h2v2h-2zM14 29h12v1H14zM47 33h1v17h-1zM16 42h2v13h-2z'/%3E %3Cpath fill='%234fe1fc' d='M13 36h1v13h-1zM36 28h12v1H36zM39 31h5v1h-5zM10 54h4v1h-4z'/%3E %3Cpath fill='%231c1431' stroke='%23d877de' d='M19 36h23v12H19z'/%3E %3Cpath fill='%23fcabf1' d='M23 44v-3h1v-2h1v-1h2v1h1v2h1v3h-2v-2h-2v2zM32 39h7v1h-7zM32 42h5v1h-5z'/%3E %3Cpath fill='%23222143' d='M23 52h15v40H23zM40 58h4v34h-4z'/%3E %3Cpath fill='%23d47dff' d='M23 51h15v1H23zM22 54h16v1H22z'/%3E %3Cpath fill='%2376fafa' d='M6 23h4v1H6zM10 21h2v1h-2zM12 19h5v1h-5zM17 17h10v1H17zM27 16h15v1H27zM42 15h10v1H42zM52 16h4v1h-4zM56 17h2v1h-2zM58 18h1v2h-1zM56 20h2v1h-2zM52 21h4v1h-4zM47 22h5v1h-5zM39 23h8v1h-8zM26 24h13v1H26zM13 25h13v1H13zM7 24h6v1H7z'/%3E %3C/svg%3E");
   image-rendering: pixelated;
 }
-:root:not([data-theme]) .hz-smog::after {
+:root:not([data-theme='contrast']) .hz-smog::after {
   content: '';
   position: absolute;
   inset: -24% 0 0;
   background: radial-gradient(ellipse 15% 21% at 78% 26%, #3fe8ff20, transparent),
     radial-gradient(ellipse 20% 42% at 78% 63%, #ff3fbe26, transparent);
 }
-:root:not([data-theme]) .hz-neon { filter: blur(2.5px); }
-:root:not([data-theme]) .hz-car::after {
+:root:not([data-theme='contrast']) .hz-neon { filter: blur(2.5px); }
+:root:not([data-theme='contrast']) .hz-car::after {
   content: '';
   position: absolute;
   right: 0;
