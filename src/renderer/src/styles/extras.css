@@ -214,7 +214,7 @@
 
 /* A little paper lantern, pleated around a warm centre. Keep the same
    visitor, timer, pointer dismissal and motion preferences. */
-:root:not([data-theme]) .sky-egg-lantern {
+:root .sky-egg-lantern {
   width: 15px;
   height: 19px;
   border-radius: 42% 42% 48% 48%;
@@ -246,8 +246,89 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-theme]):not([data-motion]) .sky-egg-lantern::after {
+  :root:not([data-motion]) .sky-egg-lantern::after {
     animation: lantern-sway 2.8s ease-in-out infinite alternate;
   }
 }
 @keyframes lantern-sway { from { transform: rotate(-12deg); } to { transform: rotate(18deg); } }
+
+/* Small visitors. Let the light travel with them, without changing their paths
+   or the time you have to spot them. */
+:root[data-theme='snow'] { --egg-tint: hue-rotate(-28deg) saturate(.72); }
+:root[data-theme='rain'] { --egg-tint: hue-rotate(-72deg) saturate(1.32); }
+:root[data-theme='wisteria'] { --egg-tint: hue-rotate(24deg) saturate(.92); }
+.sky-egg-satellite {
+  width: 6px;
+  height: 5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--horizon), #fff 45%, var(--dusk));
+  box-shadow: 0 0 5px var(--horizon);
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    width: 10px;
+    height: 7px;
+    background: repeating-linear-gradient(90deg, transparent 0 2px, #fff7 2px 3px),
+      linear-gradient(var(--iris), var(--dusk-soft));
+    border: 1px solid color-mix(in srgb, var(--iris) 60%, #fff);
+    border-radius: 1px;
+  }
+  &::before { right: 100%; }
+  &::after { left: 100%; }
+}
+.sky-egg-comet::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0 -5px -7%;
+  background: linear-gradient(90deg, transparent, var(--iris) 68%, var(--horizon));
+  opacity: .56;
+  clip-path: polygon(0 0, 100% 43%, 100% 57%, 6% 100%, 76% 50%);
+}
+.sky-egg-ufo::after, .act .act-beam {
+  background: linear-gradient(180deg, #fffde088, transparent),
+    repeating-linear-gradient(94deg, transparent 0 6px, #fff4ae35 6px 7px),
+    linear-gradient(90deg, transparent, #ffca722b, transparent);
+}
+.sky-egg-whale::before {
+  content: '';
+  position: absolute;
+  top: 52%;
+  left: -7%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: -7px -10px 0 1px var(--iris), -16px -4px var(--dusk), -19px -21px var(--iris), -2px -17px var(--horizon);
+}
+.sky-egg-lighthouse::after {
+  content: '';
+  position: absolute;
+  right: 27px;
+  top: 13px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff4ca;
+  box-shadow: 0 0 7px 2px #ffd979, 0 0 20px 7px #ffbc5a66;
+}
+.sky-egg-balloon { filter: drop-shadow(1px 2px 4px #14062080); }
+.sky-egg-platypus-trot::before {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: 22%;
+  width: 60%;
+  height: 5px;
+  background: radial-gradient(ellipse, #170c23a6, transparent 70%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion]) .sky-egg-whale::before { animation: egg-bubbles 2.8s ease-out infinite; }
+  :root:not([data-motion]) .sky-egg-balloon img { animation: balloon-drift 4.2s ease-in-out infinite alternate; transform-origin: center 30%; }
+}
+@keyframes egg-bubbles {
+  from { transform: translate(18px, 2px); opacity: 0; }
+  30% { opacity: .88; }
+  to { transform: translate(-14px, -24px); opacity: 0; }
+}
+@keyframes balloon-drift { from { rotate: -3deg; } to { rotate: 4deg; } }
