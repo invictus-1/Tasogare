@@ -1374,6 +1374,23 @@ body.resizing .resize-handle { pointer-events: auto; }
 .wl-band-2 { bottom: 12.5%; height: 9px; opacity: .65; animation-delay: 1.05s; transform-origin: right; }
 .wl-band-3 { bottom: 7%; height: 16px; opacity: .8; animation-delay: 1.2s; }
 .wl-band-4 { bottom: 0; height: 7%; opacity: .95; animation-delay: 1.35s; transform-origin: right; }
+/* Keep the setting sun clear of the tagline and both actions in a short window. */
+@media (max-height: 900px) {
+  .welcome.is-intro .wl-sun {
+    --disc: min(28vh, 20vw, 226px);
+    width: var(--disc); height: var(--disc);
+    left: 13%; margin-left: calc(var(--disc) / -2);
+    bottom: 5%;
+    box-shadow: 0 0 80px 14px color-mix(in srgb, var(--horizon) 17%, transparent);
+  }
+}
+@media (max-height: 600px) {
+  .welcome.is-intro .wl-intro { margin-bottom: 13vh; gap: 8px; }
+  .welcome.is-intro .wl-icon { margin-bottom: 3px; }
+  .welcome.is-intro .wl-wordmark { font-size: clamp(54px, 14vh, 80px); }
+  .welcome.is-intro .wl-intro-actions { gap: 6px; margin-top: 8px; }
+  .welcome.is-intro .wl-tagline { color: var(--ink); font-size: 16px; }
+}
 .wl-sky.settled .wl-sun { filter: saturate(.9) brightness(.92); }
 @keyframes wl-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes wl-set { from { transform: translateY(-46vh) scale(.82); filter: brightness(1.15); } to { transform: none; } }
