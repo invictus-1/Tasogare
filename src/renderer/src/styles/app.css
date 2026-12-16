@@ -1788,6 +1788,30 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-options { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-3) var(--space-2); }
 .code-answer { display: flex; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); }
 .code-answer input { flex: 1; }
+.context-trigger { color: var(--iris); background: none; border: none; cursor: pointer; font: inherit; padding: 0 var(--space-2); }
+.code-context { box-sizing: border-box; width: min(410px,92vw); max-height: 85vh; margin: auto; padding: 20px; border-radius: 20px; color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line-strong); font: 14px/1.5 var(--font-ui,system-ui); white-space: normal; text-align: left; box-shadow: var(--shadow-sm); overflow: auto; }
+.code-context::backdrop { background: rgb(6 7 20 / 52%); }
+.code-context :is(header, label, dl div, .context-numbers) { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.code-context header { font-size: 19px; margin-bottom: 14px; }
+.code-context .context-track { display: flex; border-radius: 8px; overflow: hidden; height: 8px; background: var(--line); margin: 9px 0 14px; }
+.code-context i { background: var(--iris); }
+.code-context dt::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; background: var(--iris); }
+.code-context i:nth-child(2), .code-context dl div:nth-child(2) dt::before { background: #2cbaa5; }
+.code-context i:nth-child(3), .code-context dl div:nth-child(3) dt::before { background: #e7a251; }
+.code-context dl { line-height: 2; font-variant-numeric: tabular-nums; }
+.code-context dd { margin: 0; }
+.code-context p { color: var(--ink-muted); font-size: 13px; margin: 10px 0; }
+.code-context form { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.code-context label + label { margin-top: 8px; }
+.code-context :is(select,input) { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 7px; width: 168px; }
+.code-context form button { width: 100%; }
+@media (max-height: 600px) {
+  .code-context { max-height: 95vh; padding: 12px 18px; }
+  .code-context header, .code-context .context-track { margin-bottom: 6px; }
+  .code-context dl { margin: 4px 0; line-height: 1.6; }
+  .code-context p { margin: 6px 0; }
+  .code-context form { margin-top: 6px; padding-top: 6px; }
+}
 .code-usage { font-size: 12px; }
 
 /* ——— Tools: MCP servers and pictures ——— */

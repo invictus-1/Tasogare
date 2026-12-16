@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { changesLeft, checkpointLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
-import { usesPlan } from '@shared/story'
+import { SUMMARIZE_AT, usesPlan, type EngineView } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { modelName, useStore } from '../store'
@@ -315,6 +315,60 @@ export function PendingCard({ p }: { p: CodePending }) {
 export const endsTurn = (entries: CodeEntry[], i: number, running: boolean): boolean => {
   const next = entries.slice(i + 1).find((e) => e.kind !== 'note')
   return next ? next.kind === 'user' : !running
+}
+
+function ContextMenu({ engine, busy }: { engine: EngineView | null; busy: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const info = engine?.codeContext
+  const target = info?.target ?? 0
+  const [value, setValue] = useState(String(target))
+  const [custom, setCustom] = useState('')
+  const presets = SUMMARIZE_AT.filter((n) => !n || info && n >= info.minimum && n <= info.maximum)
+  const selected = value === 'custom' ? Number(custom) : Number(value)
+  const valid = value === '0' || !!info && Number.isSafeInteger(selected) && selected >= info.minimum && selected <= info.maximum
+  const fmt = (n: number) => n.toLocaleString()
+  const used = engine?.context ?? 0
+  const u = info?.usage
+  const cap = info?.capacity
+  const parts: [string, number][] = u ? [['New input', u.input], ['Read from cache', u.cacheRead], ['Written to cache', u.cacheWrite]] : [['Input', used]]
+  const open = () => {
+    setValue(presets.includes(target) ? String(target) : 'custom')
+    setCustom(target ? String(target) : '')
+    dialog.current?.showModal()
+  }
+  return (
+    <>
+      <button type="button" className="context-trigger" aria-haspopup="dialog" onClick={open}>Context{target ? ' · ' + fmt(target) : ''} ▾</button>
+      <dialog className="code-context" ref={dialog} aria-label="Context">
+        <header><strong>Context</strong><button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label="Close context" onClick={() => dialog.current?.close()}><CloseIcon size={16} /></button></header>
+        {engine && <>
+          <div className="context-numbers"><span>Last request</span><b>{fmt(used)}{cap ? ' / ' + fmt(cap) : ''} tokens</b></div>
+          {used > 0 && <>
+            <div className="context-track" aria-hidden="true">{parts.map(([key, n]) => <i key={key} style={{ width: 100 * n / Math.max(cap ?? used, used) + '%' }} />)}</div>
+            <dl>{parts.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{fmt(n)} · {Math.round(n * 1000 / used) / 10}%</dd></div>)}</dl>
+          </>}
+          <p>{cap ? 'Window from the selected model. ' : 'Model window unavailable. '}Percentages refer to input on the last request. Tool and message counts are combined.</p>
+          {info?.compactedAt && <p>Last compacted {new Date(info.compactedAt).toLocaleString()}</p>}
+        </>}
+        {info?.adjustable ? <form onSubmit={(e) => {
+          e.preventDefault()
+          if (busy || !valid) return
+          if (selected !== target) void useCode.getState().setAgent({ summarizeAt: selected })
+          dialog.current?.close()
+        }}>
+          <label>Auto-compact at
+            <select value={value} disabled={busy} onChange={(e) => setValue(e.target.value)}>
+              {presets.map((n) => <option key={n} value={n}>{n ? fmt(n) + ' tokens' : 'Auto'}</option>)}
+              <option value="custom">Custom…</option>
+            </select>
+          </label>
+          {value === 'custom' && <label>Tokens<input type="number" inputMode="numeric" min={info.minimum} max={info.maximum} step={1} required disabled={busy} value={custom} onChange={(e) => setCustom(e.target.value)} /></label>}
+          <p>{busy ? 'Wait for this turn to finish before making changes.' : value === 'custom' ? 'Choose ' + fmt(info.minimum) + ' to ' + fmt(info.maximum) + ' tokens.' : 'Auto lets the engine decide. A lower target summarizes older messages sooner.'} Applies to the next turn in this session. The engine may compact earlier.</p>
+          <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={busy || !valid}>Save</button>
+        </form> : <p>{!engine ? 'Tasogare’s own agent shows session totals and has no automatic summary setting. Choose Claude Code or a supported OpenCode provider for a context target.' : 'This model or connection controls its own context window. A custom threshold is unavailable.'}</p>}
+      </dialog>
+    </>
+  )
 }
 
 export function CodeView() {
@@ -728,7 +782,8 @@ function CodingView() {
             </span>
           </div>
         </CodeBox>
-        <p className="field-note code-usage">
+        <div className="field-note code-usage">
+          <ContextMenu key={id} engine={engine} busy={current.running} />
           {engine
             ? [
                 plan && engine.limit && engine.limit.percent >= 75 && `${engine.limit.percent}% of your ${engine.limit.window} limit used`,
@@ -740,7 +795,7 @@ function CodingView() {
                 .join(' · ')
             : current.tokens.input + current.tokens.cacheRead > 0 &&
             `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
-        </p>
+        </div>
       </div>
     </main>
   )

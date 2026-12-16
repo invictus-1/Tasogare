@@ -46,7 +46,7 @@ interface CodeState {
   /** Changes what is still to be written in a story; says whether it was. */
   setOpen(items: string[], was: string[]): Promise<boolean>
   /** What runs a coding session, and how Claude Code is paid and set when it does. */
-  setAgent(patch: { agent?: 'own' | StoryRunner; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
+  setAgent(patch: { agent?: 'own' | StoryRunner; summarizeAt?: number; open?: Partial<OpenChoice>; billing?: StoryBilling; account?: string; model?: string; effort?: string }): Promise<void>
   agreeToRules(restart?: boolean): Promise<void>
   init(): Promise<void>
   refresh(): Promise<void>

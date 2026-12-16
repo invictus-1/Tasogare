@@ -489,7 +489,7 @@ export interface StoryTurn {
 const WINDOWS: Record<string, string> = { five_hour: 'five-hour', seven_day: 'weekly', seven_day_opus: 'weekly Opus', seven_day_sonnet: 'weekly Sonnet' }
 
 /** What Claude Code leaves free below the size it is given, to write the summary in (asked of 2.1.332). */
-const KEEPS_FREE = 33_000
+export const KEEPS_FREE = 33_000
 
 /** Sends one message and runs until Claude has nothing left to do. Returns what it cost, and why it failed if it did. */
 export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: number; error: string | null }> {

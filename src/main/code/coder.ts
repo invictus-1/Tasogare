@@ -8,7 +8,7 @@ import { kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { accountFolder, MAIN } from './claudeAccounts'
 import type { CodingTurn, EngineCall } from './claudeCode'
-import { beginEngine, choicesOf, engineView, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
+import { beginEngine, codeContext, choicesOf, engineView, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { extrasOn, type Hook } from './extras'
 import { readyExtras, type ReadyExtras } from './extrasRun'
 import { commandGate, editGate, secretGate, type Refusal } from './gate'
@@ -35,6 +35,7 @@ import * as ws from './workspace'
 // same code as the agent's, as OpenCode would look for programs of its own to do them with.
 
 export interface CoderState extends EngineState {
+  summarizeAt?: number
   /** This session is run by the engine; off, by Tasogare's own agent. */
   on: boolean
   /** The rules its conversation began with. */
@@ -52,6 +53,7 @@ export interface CoderState extends EngineState {
 }
 
 export interface CoderChoices extends EngineChoices {
+  summarizeAt?: number
   agent?: 'own' | StoryRunner
 }
 
@@ -68,6 +70,14 @@ export function beginCoder(): CoderState | undefined {
 
 export function setCoder(s: Stored, patch: CoderChoices): void {
   if (s.story) return
+  if (patch.summarizeAt !== undefined) {
+    if (!s.coder?.on) throw new Error('Choose a coding engine first.')
+    const { minimum, maximum, adjustable } = codeContext(s.coder)
+    const n = patch.summarizeAt
+    if (n !== 0 && (!adjustable || !Number.isSafeInteger(n) || n < minimum || n > maximum)) throw new Error('Choose a supported context size or Auto.')
+    s.coder.summarizeAt = n
+    return
+  }
   const runner = patch.agent === 'claude' || patch.agent === 'opencode' ? patch.agent : undefined
   if (runner === 'opencode' && !openCodeProgram()) throw new Error('Get OpenCode first.')
   if (patch.agent === 'own' && s.coder) s.coder.on = false
@@ -83,7 +93,7 @@ export function setCoder(s: Stored, patch: CoderChoices): void {
   kvSet(CHOICES, { ...(s.coder ? { ...(before ? { billing: before } : {}), ...choicesOf(s.coder, previous) } : {}), agent: s.coder?.on ? (s.coder.runner ?? 'claude') : 'own' })
 }
 
-export const coderView = (s: Stored): EngineView | null => (s.coder?.on ? engineView(s.coder) : null)
+export const coderView = (s: Stored): EngineView | null => (s.coder?.on ? { ...engineView(s.coder), codeContext: codeContext(s.coder) } : null)
 
 /** What happened in the session while another agent was at work in it. */
 export function missed(entries: CodeEntry[]): string[] {
@@ -556,6 +566,7 @@ export async function runCoder(s: Stored, text: string, files: CodeFile[], notes
   try {
     const said = await moment('UserPromptSubmit', { prompt: text })
     const sent = await runEngine(s, st, {
+      summarizeAt: codeContext(st).target,
       text,
       files,
       notes: [...(st.engine ? missed(before.slice(st.seen)) : []), ...notes, ...skills, ...said],

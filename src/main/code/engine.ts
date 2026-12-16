@@ -12,8 +12,8 @@ import { contextOf } from '../localModels'
 import type { Stored } from './agent'
 import { fileMedia, fileNote, fileText } from './attached'
 import { accountFolder, listAccounts, MAIN } from './claudeAccounts'
-import { engineStatus, limitOf, LostConversation, noteLimit, planNow, runTurn, type StoryTurn } from './claudeCode'
-import { CLAUDE_AGENT, forgetConversations, runOpenCode, SignedOut, type OpenSource } from './openCode'
+import { KEEPS_FREE, engineStatus, limitOf, LostConversation, noteLimit, planNow, runTurn, type StoryTurn } from './claudeCode'
+import { CLAUDE_AGENT, roomOf, forgetConversations, runOpenCode, SignedOut, type OpenSource } from './openCode'
 import { openCodeProgram } from './openCodeSetup'
 import { noteSignedOut, signInOf } from './openCodeSignIns'
 
@@ -45,6 +45,8 @@ export interface EngineState {
   billed?: Record<string, number>
   billedTokens?: Record<string, Counts>
   context: number
+  lastRequest?: { input: number; cacheRead: number; cacheWrite: number }
+  compactedAt?: number
   cached: number | null
   cost: number
   unsent?: string | null
@@ -111,6 +113,24 @@ export function engineView(st: EngineState): EngineView {
   const { billing, paidBy, plan, model, effort, context, cached, cost } = st
   const account = st.account ?? MAIN
   return { runner: st.runner ?? 'claude', open: st.open ?? null, billing, account, paidBy, plan, model, effort, context, cached, cost, limit: limitOf(account), unsent: st.unsent ?? null, unsentFiles: st.unsentFiles ?? [] }
+}
+
+/** Per Code session. The provider still controls its true limit and may compact sooner. */
+export function codeContext(st: EngineState & { summarizeAt?: number }): NonNullable<EngineView['codeContext']> {
+  const open = st.runner === 'opencode'
+  const choice = open ? st.open : null
+  const supported = !open || !!choice && !byPlan(choice.provider)
+  const info = !supported ? undefined : choice ? modelInfo(choice.provider, choice.model) : modelInfo(CLAUDE, st.model)
+  const capacity = info?.contextWindow && Number.isSafeInteger(info.contextWindow) && info.contextWindow > 0 ? info.contextWindow : undefined
+  const reserve = open ? roomOf(info)?.output ?? 0 : KEEPS_FREE
+  const minimum = open ? 1_000 : 100_000 - KEEPS_FREE
+  const maximum = capacity ? Math.min(2_000_000, capacity - reserve) : 2_000_000
+  const adjustable = supported && maximum >= minimum
+  const n = st.summarizeAt
+  const target = adjustable && typeof n === 'number' && Number.isSafeInteger(n) && n >= minimum ? Math.min(n, maximum) : 0
+  const u = st.lastRequest
+  const usage = u && [u.input, u.cacheRead, u.cacheWrite].every((x) => Number.isSafeInteger(x) && x >= 0) && u.input + u.cacheRead + u.cacheWrite === st.context ? u : undefined
+  return { target, minimum, maximum, adjustable, capacity, usage, compactedAt: st.compactedAt }
 }
 
 /** What OpenCode is to write with, if it is something it still can. */
@@ -378,6 +398,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           // The first request of a message says whether what came before was still in the cache.
           if (sent++ === 0) st.cached = resume && total ? u.cacheRead / total : null
           st.context = total
+          if (job.coding) st.lastRequest = { input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite }
           s.tokens.input += u.input + u.cacheWrite
           s.tokens.cacheRead += u.cacheRead
         },
@@ -391,6 +412,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           host.push()
         },
         compacted: () => {
+          if (job.coding) st.compactedAt = Date.now()
           job.summed?.()
           s.entries.push({ kind: 'note', text: job.words.summed })
           host.push()

@@ -110,6 +110,15 @@ export interface StoryRule {
 
 /** A session another program runs, as the page sees it: what runs it, who pays, and how it stands. */
 export interface EngineView {
+  codeContext?: {
+    target: number
+    minimum: number
+    maximum: number
+    capacity?: number
+    adjustable: boolean
+    usage?: { input: number; cacheRead: number; cacheWrite: number }
+    compactedAt?: number
+  }
   runner: StoryRunner
   /** What OpenCode runs with; null until you have chosen. */
   open: OpenChoice | null
