@@ -123,6 +123,15 @@ export const THEMES = [
     symbol: '#e8cce5'
   },
   {
+    id: 'rain',
+    name: 'Neon Rain',
+    note: 'Jade rain on dark glass and rose signs.',
+    swatch: 'linear-gradient(142deg, #05111b, #123d48 48%, #5c1e42)',
+    dots: ['#52ecd6', '#ff9dcc', '#ffd490'],
+    night: '#080e17',
+    symbol: '#b1d9df'
+  },
+  {
     id: 'contrast',
     name: 'High contrast',
     note: 'Black and white with yellow, for the clearest reading.',

@@ -250,6 +250,40 @@ html:root[data-motion='off'] .rail-glide { transition: none; }
   & :is(.ins-hero, .rm-hero, .welcome) { background: linear-gradient(168deg, #1a0d21, #47224f 68%, #6d383e); }
 }
 
+/* Neon Rain. Jade rain on dark glass and rose signs. */
+:root[data-theme='rain'] {
+  --night: #080e17;
+  --surface: #0a1620;
+  --surface-raised: #102231;
+  --surface-overlay: #192d3f;
+  --line: #233b4e;
+  --line-strong: #668fa3;
+  --ink: #e9ffff;
+  --ink-muted: #b1d9df;
+  --ink-faint: #95b5c8;
+  --iris: #52ecd6;
+  --iris-soft: #103841;
+  --dusk: #ff9dcc;
+  --dusk-soft: #352033;
+  --horizon: #ffd490;
+  --horizon-soft: #432e1a;
+  --surface-hover: #ffffff0d;
+  --chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'12'%20height%3D'12'%3E%3Cpath%20d%3D'M3%204.5l3%203%203-3'%20fill%3D'none'%20stroke%3D'%2395b5c8'%20stroke-width%3D'1.1'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%2F%3E%3C%2Fsvg%3E");
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #52ecd644;
+  --shadow-lg: 0 12px 32px -4px #000000bc, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(105deg, var(--iris), var(--dusk));
+  --primary-line: transparent;
+  --ground-art:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'480'%20height%3D'260'%3E%3Cg%20stroke-linecap%3D'round'%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.17'%20d%3D'M90%20-10l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M161%20127l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M232%2082l-10%2024'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M303%2037l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.17'%20d%3D'M374%20-8l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M445%20129l-10%2031'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M126%2084l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M197%2039l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.17'%20d%3D'M268%20-6l-10%2024'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M339%20131l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M410%2086l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M91%2041l-10%2031'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.17'%20d%3D'M162%20-4l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M233%20133l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M304%2088l-10%2024'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M375%2043l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.17'%20d%3D'M446%20-2l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M127%20135l-10%2031'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M198%2090l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M269%2045l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.17'%20d%3D'M340%200l-10%2024'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M411%20137l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M92%2092l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M163%2047l-10%2031'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.17'%20d%3D'M234%202l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M305%20139l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M376%2094l-10%2024'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M447%2049l-10%2031'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.17'%20d%3D'M128%204l-10%2024'%2F%3E%3Cpath%20stroke%3D'%2355f9da'%20opacity%3D'.08'%20d%3D'M199%20141l-10%2031'%2F%3E%3Cpath%20stroke%3D'%23ff83cb'%20opacity%3D'.08'%20d%3D'M270%2096l-10%2024'%2F%3E%3C%2Fg%3E%3Cpath%20d%3D'M406%200l-22%2066h18l-15%2040m19-24%2022-60h25'%20fill%3D'none'%20stroke%3D'%23f598cf'%20stroke-width%3D'3'%20opacity%3D'.12'%2F%3E%3C%2Fsvg%3E") right top / 480px 260px no-repeat,
+    radial-gradient(ellipse 78% 62% at 96% -20%, var(--iris-soft), transparent 85%),
+    radial-gradient(ellipse 65% 44% at 22% 115%, var(--horizon-soft), transparent);
+  --side-art: linear-gradient(168deg, var(--dusk-soft), transparent 38%);
+  & :is(.ins-hero, .rm-hero, .welcome) { background: linear-gradient(142deg, #05111b, #123d48 48%, #5c1e42); }
+}
+
 /* Ultraviolet: near-black violet, violet for actions, magenta for tools, pink for writing. */
 :root[data-theme='ultraviolet'] {
   --night: #0c0614;
