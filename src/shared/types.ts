@@ -25,6 +25,8 @@ import type { Wrapped, WrappedOpen, WrappedYear } from './wrapped'
 export type ProviderKind = 'anthropic' | 'openai'
 
 export interface ProviderConfig {
+  /** Restored with a new address. Only explicit review reconnects it. */
+  reviewAddress?: boolean
   id: string
   kind: ProviderKind
   name: string
@@ -668,6 +670,7 @@ export interface TwilightApi {
   branchMap(id: string): Promise<BranchMap>
 
   listProviders(): Promise<ProviderConfig[]>
+  approveProviderAddress(id: string, expected: string, address: string): Promise<ProviderConfig[]>
   saveProvider(config: ProviderConfig, apiKey?: string): Promise<ProviderConfig[]>
   deleteProvider(id: string): Promise<ProviderConfig[]>
   /** Saves another API key for a provider and puts it in use. */

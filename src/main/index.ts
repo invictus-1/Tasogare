@@ -529,6 +529,7 @@ function registerIpc(): void {
     revealMessage: (_e, id: string, nodeId: string) => chat.revealMessage(id, nodeId),
     branchMap: (_e, id: string) => chat.branchMap(id),
     listProviders: () => providers.getProviders(),
+    approveProviderAddress: (_e, id: string, expected: string, address: string) => providers.approveProviderAddress(id, expected, address),
     saveProvider: (_e, config, apiKey?: string) => providers.saveProvider(config, apiKey),
     deleteProvider: (_e, id: string) => providers.deleteProvider(id),
     addProviderKey: (_e, id: string, name: string, apiKey: string) => providers.addProviderKey(id, name, apiKey),
@@ -744,7 +745,7 @@ function registerIpc(): void {
     },
     restoreBackup: async (_e, path: string) => {
       if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')
-      await stageRestore(path, [...mcp.servers().map(mcp.how), ...extraMarks(db.kvGet('code.extras'))])
+      await stageRestore(path, [...providers.knownProviders(), ...mcp.servers().map(mcp.how), ...extraMarks(db.kvGet('code.extras'))])
       restart()
     },
     moveData: async (e) => {
@@ -827,7 +828,7 @@ app.whenReady().then(() => {
   mark('appReady')
   // A restore you asked for goes in before the database opens.
   const known = knownBeforeRestore(app.getPath('userData'))
-  const restored = applyPendingRestore(app.getPath('userData'))
+  const restored = applyPendingRestore(app.getPath('userData'), saved => providers.guardProviders(saved, known))
   db.openDatabase(join(app.getPath('userData'), 'twilight.db'))
   if (restored) {
     db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now() })

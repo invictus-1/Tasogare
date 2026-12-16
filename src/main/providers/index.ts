@@ -1,6 +1,6 @@
 import { THIS_PC } from '@shared/localModels'
 import { ENGINE_KEY } from '../engineKey'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import type { ModelInfo, ModelOptions, ProviderConfig, ProviderStatus } from '@shared/types'
 import { kvDelete, kvGet, kvSet } from '../db'
 import { copySecret, deleteSecret, getSecret, hasSecret, setSecret } from '../secrets'
@@ -144,9 +144,42 @@ export function removeProviderKey(id: string, keyId: string): ProviderConfig[] {
   return saveRing(id, { active: ring.active === keyId ? (list[0]?.id ?? '') : ring.active, list })
 }
 
+// Only the provider identity, protocol and exact endpoint already in use here survive a restore.
+// Keep this list in the local pending note. Never accept an approval list from the backup.
+const destination = (p: ProviderConfig): string => 'provider:' + createHash('sha256').update(JSON.stringify([p.id, p.kind, p.baseUrl ?? ''])).digest('hex')
+const records = (): ProviderConfig[] => kvGet<ProviderConfig[]>('providers') ?? DEFAULT_PROVIDERS
+export const knownProviders = (): string[] => records().filter(p => !p.reviewAddress).map(destination)
+export function guardProviders(saved: ProviderConfig[] | undefined, known: string[]): ProviderConfig[] {
+  const seen = new Set<string>()
+  const trusted = new Set(known)
+  return (saved ?? DEFAULT_PROVIDERS).map(p => {
+    if (!p || typeof p.id !== 'string' || !p.id || seen.has(p.id) || !['openai', 'anthropic'].includes(p.kind) ||
+      (p.baseUrl !== undefined && typeof p.baseUrl !== 'string')) throw new Error('This backup has invalid model providers.')
+    seen.add(p.id)
+    return trusted.has(destination(p)) && !p.reviewAddress ? p : { ...p, enabled: false, reviewAddress: true }
+  })
+}
+
+const reviewFirst = 'Check this restored address in Settings → Model providers before using it.'
+export function approveProviderAddress(id: string, expected: string, address: string): ProviderConfig[] {
+  const list = records()
+  const p = list.find(v => v.id === id)
+  if (id === THIS_PC || !p?.reviewAddress || (p.baseUrl ?? '') !== expected) throw new Error('The saved address changed. Reopen Model providers.')
+  const url = new URL(address)
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
+      url.href !== address) throw new Error('Check the full server address and try again.')
+  kvSet('providers', list.map(v => v.id === id ? {
+    ...v, baseUrl: v.kind === 'anthropic' && url.href === 'https://api.anthropic.com/' ? undefined : url.href,
+    enabled: true, reviewAddress: false
+  } : v))
+  modelCache = null
+  return getProviders()
+}
+
 export function getProviders(): ProviderConfig[] {
   const stored = kvGet<ProviderConfig[]>('providers') ?? DEFAULT_PROVIDERS
   return stored.map((p) => {
+    if (p.reviewAddress) return { ...p, enabled: false, hasKey: false, keys: [], status: undefined }
     const ring = keyRing(p.id)
     return { ...p, hasKey: hasSecret(`provider:${p.id}`), keys: ring.list.map((k) => ({ ...k, active: k.id === ring.active })), status: statuses.get(p.id) }
   })
@@ -154,6 +187,7 @@ export function getProviders(): ProviderConfig[] {
 
 export function getProvider(id: string): ProviderConfig {
   const p = getProviders().find((x) => x.id === id)
+  if (p?.reviewAddress) throw new Error(reviewFirst)
   if (!p) throw new Error(`Provider "${id}" isn't set up. Pick another model.`)
   return p
 }
@@ -175,6 +209,7 @@ export function cleanApiKey(raw: string): string {
 
 // Cleaned on the way out too, so a key saved before cleaning existed works without re-pasting.
 export function getApiKey(id: string): string | undefined {
+  if (records().some(p => p.id === id && p.reviewAddress)) return undefined
   if (id === THIS_PC) return ENGINE_KEY
   const key = getSecret(`provider:${id}`)
   return key === undefined ? undefined : cleanApiKey(key)
@@ -182,6 +217,17 @@ export function getApiKey(id: string): string | undefined {
 
 /** Saves a provider's settings. With `apiKey`, the key in use is replaced by it (or, left empty, removed). */
 export function saveProvider(config: ProviderConfig, apiKey?: string): ProviderConfig[] {
+  return storeProvider(config, apiKey)
+}
+
+/** Only the engine that has just started can rebind This PC to its fresh loopback port. */
+export function runningProvider(port: number, shownModels: string[]): void {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid local engine port.')
+  storeProvider({ id: THIS_PC, kind: 'openai', name: 'This PC', baseUrl: `http://127.0.0.1:${port}/v1`, enabled: true, shownModels }, undefined, true)
+}
+
+function storeProvider(config: ProviderConfig, apiKey?: string, running = false): ProviderConfig[] {
+  if (!running && records().some(p => p.id === config.id && p.reviewAddress)) throw new Error(reviewFirst)
   const list = getProviders().filter((p) => p.id !== config.id).map(strip)
   list.push(strip(config))
   kvSet('providers', list)

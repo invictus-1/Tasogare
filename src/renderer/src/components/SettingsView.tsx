@@ -160,11 +160,11 @@ function ProviderListItem({ provider, selected, onSelect }: { provider: Provider
         <span className="provider-name">{provider.name}</span>
         <span className="provider-item-meta">
           <span className={`provider-dot ${status ? (status.ok ? 'ok' : 'bad') : ''}`} />
-          {provider.enabled ? `${count} model${count === 1 ? '' : 's'}` : 'Off'}
+          {provider.reviewAddress ? 'Check address' : provider.enabled ? `${count} model${count === 1 ? '' : 's'}` : 'Off'}
         </span>
       </span>
       <label className="switch" onClick={(e) => e.stopPropagation()} title={provider.enabled ? 'On' : 'Off'}>
-        <input type="checkbox" checked={provider.enabled} aria-label={`${provider.name} on`} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
+        <input type="checkbox" disabled={provider.reviewAddress} checked={provider.enabled} aria-label={`${provider.name} on`} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
         <span className="switch-track" />
       </label>
     </div>
@@ -292,6 +292,47 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
 }
 
 /** The selected provider: connection on top, then its models as a grid. */
+function ReviewProvider({ provider }: { provider: ProviderConfig }) {
+  const expected = provider.baseUrl ?? ''
+  const [address, setAddress] = useState(expected || (provider.kind === 'anthropic' ? 'https://api.anthropic.com/' : ''))
+  const [problem, warn] = useState('')
+  const [busy, setBusy] = useState(false)
+  const target = URL.canParse(address) ? new URL(address) : null
+  const valid = target && ['https:', 'http:'].includes(target.protocol) && !target.username && !target.password && !target.hash && !target.search
+  const allow = async (): Promise<void> => {
+    if (!target || !valid || busy) return
+    setBusy(true)
+    try {
+      const next = await window.twilight.approveProviderAddress(provider.id, expected, target.href)
+      useStore.getState().setProviders(next)
+      await useStore.getState().refreshModels(true)
+    } catch {
+      warn('Could not reconnect. Reopen Model providers and check the address again.')
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="provider-detail">
+      <section className="settings-card provider-review">
+        <h3 className="t-heading">Check this restored connection</h3>
+        <p><bdi>{provider.name}</bdi> has a new or changed address. It stays off until you approve it. Check the server with your provider before sending any saved key or messages.</p>
+        {provider.id === 'thispc' ? <p>Start your local model again to use its new address on this PC.</p> : <>
+          <label className="field">
+            <span className="field-label">Server address</span>
+            <input dir="ltr" value={address} spellCheck={false} disabled={busy} onChange={e => setAddress(e.target.value)}/>
+          </label>
+          {valid && target ? <>
+            <div>Requests will go to</div>
+            <code dir="ltr" style={{ overflowWrap: 'anywhere' }}>{target.href}</code>
+            {target.protocol === 'http:' && <p className="tw-msg-error">HTTP sends data without encryption. Only use this for a server you trust on your own PC.</p>}
+          </> : <p>Enter a full HTTP or HTTPS server address without credentials, a query or a fragment.</p>}
+          <div><button className="tw-btn tw-btn-primary" disabled={busy || !valid} onClick={() => void allow()}>Trust this address and connect</button></div>
+          {problem && <p role="alert">{problem}</p>}
+        </>}
+      </section>
+    </div>
+  )
+}
+
 function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter: string }) {
   const models = useStore((s) => s.models).filter((m) => m.providerId === provider.id)
   const [url, setUrl] = useState(provider.baseUrl ?? '')
@@ -526,7 +567,7 @@ function ProvidersSection() {
           )}
           <p className="field-note provider-list-note">Keys are encrypted with Windows' own credential protection and only ever sent to their provider.</p>
         </nav>
-        {selected ? <ProviderDetail key={selected.id} provider={selected} filter={filter} /> : <div className="provider-detail" />}
+        {selected?.reviewAddress ? <ReviewProvider key={selected.id} provider={selected} /> : selected ? <ProviderDetail key={selected.id} provider={selected} filter={filter} /> : <div className="provider-detail" />}
       </div>
     </>
   )

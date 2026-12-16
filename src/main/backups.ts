@@ -3,6 +3,7 @@ import { cpSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } f
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
+import type { ProviderConfig } from '@shared/types'
 import type { BackupInfo, BackupSettings } from '@shared/backups'
 import { backupDatabase, kvGet, kvSet } from './db'
 import { toRecycleBin } from './code/workspace'
@@ -214,7 +215,7 @@ export function knownBeforeRestore(dataDir: string): string[] {
  * Runs at start, before the database opens: puts a staged backup's files in place. Returns the
  * backup's name when it restored one. A failed restore leaves your data as it was.
  */
-export function applyPendingRestore(dataDir: string): string | null {
+export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderConfig[]) => ProviderConfig[]): string | null {
   const pending = join(dataDir, PENDING)
   if (!existsSync(pending)) return null
   let from = ''
@@ -246,6 +247,21 @@ export function applyPendingRestore(dataDir: string): string | null {
   try {
     clearSpare()
     cpSync(join(from, DB), spare(DB))
+    // Gate the private copy before it can become the live database, even across a power cut.
+    if (guard) {
+      const copy = new Database(spare(DB), { fileMustExist: true })
+      try {
+        copy.pragma('trusted_schema = OFF')
+        if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND lower(tbl_name)='kv'").get())
+          throw new Error('Unexpected provider table rules in this backup.')
+        const row = copy.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string } | undefined
+        const value = JSON.stringify(guard(row ? JSON.parse(row.value) : undefined))
+        copy.prepare("INSERT INTO kv (key, value) VALUES ('providers', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(value)
+        copy.pragma('wal_checkpoint(TRUNCATE)')
+        const check = copy.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string }
+        if (check.value !== value) throw new Error('Cannot protect the restored provider addresses.')
+      } finally { copy.close() }
+    }
     for (const f of folders) cpSync(join(from, f), spare(f), { recursive: true })
     // What's there moves aside rather than being deleted, so a file that won't move undoes it all.
     for (const f of SWAPPED) if (existsSync(join(dataDir, f))) renameFirmly(join(dataDir, f), aside(f))

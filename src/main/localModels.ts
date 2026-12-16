@@ -9,7 +9,7 @@ import { REG, TAR } from './winTools'
 import { fitFor, hasOptions, helpOptions, isSidecar, parseExtra, moeOf, quantOf, serverId, shardBase, THIS_PC, type Hardware, type HubModel, type HubVariant, type LoadedModel, type LocalDownload, type LocalModel, type LocalState, type LocalModelOptions } from '@shared/localModels'
 import { kvGet, kvSet } from './db'
 import { ENGINE_KEY } from './engineKey'
-import { getProviders, saveProvider } from './providers'
+import { getProviders, runningProvider, saveProvider } from './providers'
 import { because, note, Problem, system, webError } from './problems'
 
 // Models on this PC (see shared/localModels.ts). Everything that reaches the network is here, in
@@ -955,7 +955,7 @@ export async function startEngine(): Promise<void> {
       await new Promise((r) => setTimeout(r, 250))
     }
     const had = getProviders().find((p) => p.id === THIS_PC)
-    saveProvider({ id: THIS_PC, kind: 'openai', name: 'This PC', baseUrl: `${base}/v1`, enabled: true, shownModels: had?.shownModels ?? [] })
+    runningProvider(port, had?.shownModels ?? [])
   } catch (err) {
     engineError = (err as Error).message
     stopEngine()

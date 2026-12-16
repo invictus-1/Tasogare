@@ -236,6 +236,7 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'voteArena',
   'arenaVotes',
   'listProviders',
+  'approveProviderAddress',
   'saveProvider',
   'deleteProvider',
   'addProviderKey',
