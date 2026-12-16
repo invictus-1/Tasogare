@@ -1716,6 +1716,13 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-tool { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-raised); overflow: hidden; }
 .code-tool-head { width: 100%; display: flex; align-items: center; gap: var(--space-2); background: none; border: 0; color: var(--ink); font: inherit; font-size: 13px; padding: var(--space-1) var(--space-3); text-align: left; cursor: pointer; }
 .code-tool-head:disabled { cursor: default; }
+.cast-inspect { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.cast-inspect .field-note { display: block; margin-top: 4px; }
+.cast-reveal { color: var(--iris); font-size: 12px; max-width: 45%; }
+.cast-replies { padding: 10px 16px; overflow: auto; max-height: min(52vh, 32rem); overflow-wrap: anywhere; user-select: text; }
+.cast-replies > div { border-top: 1px solid var(--line); padding: 10px 0; margin-top: 8px; }
+.cast-replies b { color: var(--dusk); }
+.cast-replies p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.6; }
 .code-tool-head:not(:disabled):hover { background: var(--surface-hover); }
 .code-tool-mark { width: 14px; flex: none; text-align: center; font-family: var(--font-mono); color: var(--success); }
 .code-tool-title { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

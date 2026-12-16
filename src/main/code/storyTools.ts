@@ -842,7 +842,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
       }
 
       case 'let_characters_act': {
-        // Nothing of who they are or what they answered is put on the page: the story can still surprise you.
+        // The title stays spoiler free. Only an author who opted in can unfold replies.
         try {
           const done = await act(host.folder, host.cast, i, show)
           entry.title = done.title
@@ -857,6 +857,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
               host.snapshots.push({ n, label: 'what characters remember', undone: false, quiet: true, led: true })
               entry.snapshot = n
             })
+          if (done.replies) entry.characterReplies = done.replies
           return end(done.text)
         } catch (err) {
           if (!host.entries.includes(entry)) show('No character acted')

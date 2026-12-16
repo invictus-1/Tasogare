@@ -90,6 +90,8 @@ export type CodeEntry =
       status: 'running' | 'done' | 'declined' | 'error' | 'undone'
       /** The command's output, a listing, or why it failed (shown folded). */
       output?: string
+      /** Optional author view, separate from model messages and chapter text. */
+      characterReplies?: { name: string; reply?: string; issue?: 'late' | 'missing' | 'unseparated' }[]
       diff?: DiffLine[]
       /** The snapshot taken before this change, for undo. */
       snapshot?: number

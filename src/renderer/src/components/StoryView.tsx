@@ -613,7 +613,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </Fragment>
           ) : e.kind === 'tool' ? (
             <Fragment key={e.id}>
-              <ToolEntry e={e} />
+              <ToolEntry key={`${id}:${e.id}`} e={e} />
               <UsedLine entries={current.entries} at={i} />
             </Fragment>
           ) : e.kind === 'note' ? (

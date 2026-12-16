@@ -40,7 +40,8 @@ export function Diff({ lines }: { lines: DiffLine[] }) {
 
 export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false)
-  const has = !!e.output || !!e.diff
+  const replies = e.tool === 'let_characters_act' && e.characterReplies?.length ? e.characterReplies : undefined
+  const has = !!e.output || !!e.diff || !!replies
   const mark = { running: '…', done: '✓', declined: '✕', error: '!', undone: '↶' }[e.status]
   return (
     <div className={`code-tool code-tool-${e.status}`} data-tool={e.tool} data-node={e.id}>
@@ -49,10 +50,22 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
           {mark}
         </span>
         <span className="code-tool-title">{e.title}</span>
+        {replies && <span className="cast-reveal">{open ? 'Hide replies' : 'Show replies · spoilers'}</span>}
         {e.status === 'declined' && <span className="code-tool-note">declined</span>}
         {e.status === 'undone' && <span className="code-tool-note">undone</span>}
         {e.status === 'error' && <span className="code-tool-note">failed</span>}
       </button>
+      {open && replies && (
+        <div className="cast-replies" role="region" aria-label="Character replies" tabIndex={0}>
+          <span className="field-note">What each character sent before the writer shaped the scene. The finished scene may differ.</span>
+          {replies.map(({ name, reply, issue }, index) => (
+            <div key={index}>
+              <b dir="auto">{name}</b>
+              {reply ? <p dir="auto">{reply}</p> : <p className="field-note">{issue === 'late' ? 'Ran out of time.' : issue === 'unseparated' ? 'Reply withheld because private notes could be mixed in.' : 'No reply reached the writer.'}</p>}
+            </div>
+          ))}
+        </div>
+      )}
       {open && e.diff && <Diff lines={e.diff} />}
       {open && e.output && <pre className="code-output">{e.output}</pre>}
     </div>

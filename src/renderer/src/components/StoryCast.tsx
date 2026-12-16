@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { castOf, MOST_AT_ONCE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 
-// Characters that act for themselves: who, how many at once, and on which model. What they answer
-// is for the model that writes the story; nothing of it is shown here, so the story can surprise.
+// Characters that act for themselves: who, how many at once, and on which model.
 
 const MODES: [CastMode, string, string][] = [
   ['standard', 'Standard', 'One writer decides for everyone.'],
@@ -133,7 +132,13 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
       )}
       {on && (
         <>
-          <p className="field-note">Every character is a request of its own with its documents, so a scene takes longer and uses more the more of them act. You see who acted, but not what they decided.</p>
+          <p className="field-note">Each character makes a separate request. More characters take more time and tokens.</p>
+          <label className="cast-inspect">
+            <input type="checkbox" checked={cast.saveReplies === true} onChange={e => set({ saveReplies: e.target.checked })} />
+            <span><b>Save character replies for review</b>
+              <span className="field-note">Open a new “acted for themselves” row to see what each character sent to the writer. This can spoil surprises. Turning this off keeps earlier replies in the conversation.</span>
+            </span>
+          </label>
           <div className="story-cast-set">
             {SCENES.map((size) => (
               <label key={size}>

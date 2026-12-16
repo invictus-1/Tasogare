@@ -176,11 +176,15 @@ export async function castChecks({ check, js, shot, reload, widen, outDir, node 
       const kept = keptOf(folder, 'Wren')
       check(`${what}: the notes to itself are new each time, and what it did is added`, !!kept && kept.carries.includes('CARRY-WREN-2') && !kept.carries.includes('CARRY-WREN-1') && kept.lately.length === 2 && kept.documents.length === 2, kept)
 
+      cast({ saveReplies: true })
       // ——— One that can't ———
       await answers({ Wren: { says: '', fail: true }, Rowan: { says: deed('Rowan', 2) } })
       const part = await say('Fourth night.', [act([person('Wren'), person('Rowan')])])
       check(`${what}: when one can't act the other still does, and the writer is told`, view().error === null && /\[Wren\][^\n]*(couldn't act|gave no answer)/.test(part) && part.includes('DEED-ROWAN-2') && keptOf(folder, 'Wren')!.lately.length === 2 && /1 character acted for themselves, 1 couldn't/.test(tool().title), { error: view().error, tool: tool() })
 
+      const replies = tool().characterReplies
+      check(`${what}: only the action and the missing reply reach the author`, replies?.[0]?.issue === 'missing' && !!replies[1]?.reply?.includes('DEED-ROWAN-2') && !/CARRY|BELL|PROFILE/.test(JSON.stringify(replies)), replies)
+      cast({ saveReplies: false })
       // ——— Undo takes it along ———
       await answers({ Wren: { says: deed('Wren', 3) } })
       await say('Fifth night.', [act([person('Wren')]), ['write_draft', { text: 'FIFTH-SCENE.' }], ['save_section', { chapter: 'Chapter 01', now: 'Night. Wren by the stair.' }]])

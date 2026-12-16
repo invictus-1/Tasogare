@@ -229,6 +229,8 @@ export interface CastMember {
 }
 
 export interface StoryCast {
+  /** Opt in per story. Only future replies with a clear memory boundary. */
+  saveReplies?: boolean
   mode: CastMode
   limits: Record<SceneSize, number>
   /** How long one may take, in seconds. */

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { stripHidden } from '@shared/code'
+import { stripHidden, type CodeEntry } from '@shared/code'
 import { ARC_STATE, CAST, castName, castOf, docSections, findSections, MOST_AT_ONCE, SCENES, ruleFile, sealedFile, storyArea, type CastMember, type SceneSize, type StoryCast } from '@shared/story'
 import { arcRules } from './storyArcs'
 import { framed, storySettings, textAt } from './storyFolder'
@@ -233,6 +233,7 @@ function named(cast: StoryCast, names: string[]): string {
 }
 
 export interface Acted {
+  replies?: Extract<CodeEntry, { kind: 'tool' }>['characterReplies']
   /** For the Director. */
   text: string
   /** For the page. */
@@ -250,6 +251,8 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
   const files: Record<string, string> = {}
   const texts: string[] = []
   const did: string[] = []
+  // Keep the order the writer asked in, even if the last character answers first.
+  const replies: Acted['replies'] = cast.saveReplies === true ? [] : undefined
   const without = 'Go on without them, and decide for them yourself where the scene needs it.'
   let next = 0
   const work = async (): Promise<void> => {
@@ -258,6 +261,14 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
       const { answer, why } = await asked(host, cast.seconds, { system: systems[n], text: asking(p), model: cast.model })
       const at = CUT.exec(answer)
       const deed = stripHidden(at ? answer.slice(0, at.index) : answer).trim()
+      if (replies) {
+        // A missing or garbled divider might leave memory in the answer. Do not
+        // guess where to cut it. Never forward the prompt or raw provider errors.
+        const name = p.name
+        if (!deed) replies[n] = { name, issue: why.startsWith('took longer than ') ? 'late' : 'missing' }
+        else if (!at || /^(?:[\s#*=_-]*keep[\s:*=_-]*)$/im.test(deed) || deed.length > 32_000) replies[n] = { name, issue: 'unseparated' }
+        else replies[n] = { name, reply: deed }
+      }
       if (!deed) {
         texts[n] = `[${p.name}] ${why.replace("couldn't be asked", "couldn't act")} ${without}`
         continue
@@ -275,6 +286,7 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
   const missing = parts.length - did.length
   return {
     files,
+    ...(replies && storySettings(folder).cast?.saveReplies === true ? { replies } : {}),
     title: did.length ? `${named(cast, did)} acted for themselves${missing ? `, ${missing} couldn't` : ''}` : 'No character could act, so the story goes on without',
     text: `${texts.join('\n\n')}\n\n[This is what they decided. It isn't prose, and not canon yet. Keep what fits the documents and what the author asked for, settle what contradicts, and write it as one scene in the story's own voice. What the protagonist can't know stays out of the text, and out of your reply, until the story gets there. Where you settle something otherwise than they did, correct their notes in ${CAST_FOLDER}/ with edit_file.]`
   }
@@ -298,7 +310,7 @@ export function castNote(folder: string): string {
 - In "elapsed", give the time that has passed in the story since they last acted, not real time.
 - At most ${ordinary} act at once in an ordinary scene, ${involved} in an involved one and ${major} in a major one. None is often right.
 - They only decide. You keep canon, settle what contradicts, write the prose, and change the files.
-- The author doesn't see what they answer. What happens out of the protagonist's sight stays out of the text and out of your replies until the story gets there.`
+- Never assume the author knows their decisions. What happens out of the protagonist's sight stays out of the text and out of your replies until the story gets there.`
 }
 
 export const CAST_OFF = 'The author has turned off characters that act for themselves. Decide for everyone yourself again.'
@@ -306,6 +318,7 @@ export const CAST_OFF = 'The author has turned off characters that act for thems
 /** What you set for it. Anything that can't be taken leaves what there was. */
 export function castWith(now: Partial<StoryCast> | undefined, patch: Partial<StoryCast>): Partial<StoryCast> {
   const out: Partial<StoryCast> = { ...now }
+  if (typeof patch.saveReplies === 'boolean') out.saveReplies = patch.saveReplies
   if (patch.mode && ['standard', 'dynamic', 'ensemble', 'adventure'].includes(patch.mode)) out.mode = patch.mode
   if (patch.limits && typeof patch.limits === 'object') {
     const limits = { ...CAST.limits, ...now?.limits }
