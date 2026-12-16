@@ -5,6 +5,7 @@ import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { askAside, atOnce, beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { ARC_OVER, arcIdentity, arcNote, arcView } from './storyArcs'
+import { agentBook, agentTurn } from './storyAgents'
 import { CAST_OFF, castNote } from './storyCast'
 import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, completeNote } from './storyMemory'
@@ -111,7 +112,7 @@ export function storyView(s: Stored): StoryView | null {
   }
   const arc = arcView(s.folder)
   const suggestedEnd = arc && st.suggestedEnd === arcIdentity(arc) ? st.suggestedEnd : undefined
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), arc, suggestedEnd, rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), arc, suggestedEnd, agentBook: agentBook(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -225,7 +226,9 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     s.entries.push(entry)
     return entry
   }
+  const agents = agentTurn(s.folder, s.entries, job => askAside(s, st, job), signal)
   const tools: StoryHost = {
+    consultAgent: agents?.call,
     suggestEnd: () => {
       if (!started || signal.aborted || started !== arcIdentity(arcView(s.folder))) return false
       suggest = true
@@ -274,7 +277,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
+      notes: [...notes, ...news, ...(agents?.notes ?? []), ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
       signal,
       host,
       system: () => system,
@@ -286,7 +289,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
         return [text, standing(), recap(rest), choices && toldChoices ? OFFER : '']
       },
       again: () => (st.stale ? `The conversation was summarized since you were last told where the story stands, so here it is again.\n\n${[startingNotes(s.folder).text, standing()].filter(Boolean).join('\n\n')}` : ''),
-      tools: STORY_TOOLS,
+      tools: agents ? STORY_TOOLS : STORY_TOOLS.filter(t => t.name !== 'consult_story_agent'),
       call: (name, input, id) => (signal.aborted ? Promise.resolve({ content: 'Stopped by the author before this ran.', error: true }) : runStoryTool(tools, { id, name, input })),
       tool: (id, name) => {
         if (name !== 'write_draft') return
@@ -310,7 +313,8 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       }
     })
     if (sent) {
-      if (suggest && !signal.aborted && started === arcIdentity(arcView(s.folder))) st.suggestedEnd = started
+      if (!s.error && !signal.aborted) await agents?.finish()
+      if (suggest && !s.error && !signal.aborted && started === arcIdentity(arcView(s.folder))) st.suggestedEnd = started
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known

@@ -38,6 +38,11 @@ const text = (description: string): { type: string; description: string } => ({ 
 
 export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
   {
+    name: 'consult_story_agent',
+    description: 'Consult a custom agent the author set to When needed, by exact name, once per turn. It receives only this exchange and its own tracker. No other input.',
+    input_schema: { type: 'object', properties: { name: text('The exact name supplied by the author') }, required: ['name'], additionalProperties: false }
+  },
+  {
     name: 'suggest_arc_end',
     description: 'Ask the author whether to end the active arc once its ending is reached. This only proposes an ending. It changes neither files nor rules.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false }
@@ -213,6 +218,7 @@ export interface StoryHost {
   folder: string
   entries: CodeEntry[]
   snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string>; quiet?: boolean; led?: boolean }[]
+  consultAgent?(name: string): Promise<string>
   suggestEnd?(): boolean
   nextSnapshot(): number
   askSaves: boolean
@@ -425,6 +431,11 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
     const path = str(i.path).trim()
     if (stripHidden(path) !== path) throw new Error('That path holds invisible characters. Use the name in plain characters.')
     switch (call.name) {
+      case 'consult_story_agent': {
+        if (!host.consultAgent || Object.keys(i).length !== 1 || typeof i.name !== 'string') return end('No such custom agent is available.', 'error')
+        show('Consulted a custom agent')
+        return end(await host.consultAgent(i.name))
+      }
       case 'suggest_arc_end': {
         if (!host.suggestEnd?.()) return end('There is no matching active arc to ask about.', 'error')
         show('Suggested ending this arc')

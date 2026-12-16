@@ -1,0 +1,175 @@
+import { useState } from 'react'
+import type { AgentBook, StoryAgent, StoryModel, StoryView } from '@shared/story'
+
+const modes: [StoryAgent['when'], string, string][] = [
+  ['off', 'Off', 'Keep the tracker here without making requests.'],
+  ['manual', 'Manual', 'Only when you choose Run now.'],
+  ['needed', 'When needed', 'The writer sees the job and can ask once per turn. It receives the result.'],
+  ['every', 'Every turn', 'Update after each successful reply.']
+]
+const fresh = (): StoryAgent => ({
+  id: '', version: '', name: '', job: '', when: 'off', scope: '', seconds: 60, model: '', share: false, tracker: ''
+})
+type Draft = { agent: StoryAgent; brief: string; dirty: boolean }
+// Preserve unfinished edits when switching panels. Keep them out of the transcript.
+const drafts = new Map<string, Draft>()
+const last = (book: AgentBook): StoryAgent =>
+  [...book.agents].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0] ?? fresh()
+
+export function StoryAgents({ id, story, models, busy, canWrite, onClose }: {
+  id: string; story: StoryView; models: StoryModel[]; busy: boolean; canWrite: boolean; onClose: () => void
+}) {
+  const current = story.agentBook
+  const cache = id + '/' + current?.storyKey
+  const [book, setBook] = useState(current)
+  const [draft, setDraft] = useState<Draft>(() => {
+    const kept = drafts.get(cache)
+    if (kept?.dirty) return kept
+    const selected = current?.agents.find(b => b.id === kept?.agent.id)
+    return { agent: selected ?? (current ? last(current) : fresh()), brief: '', dirty: false }
+  })
+  const [working, setWorking] = useState(false)
+  const [notice, tell] = useState('')
+  const [problem, warn] = useState('')
+  const [preview, propose] = useState('')
+  const [seen, setSeen] = useState(current)
+  if (current && JSON.stringify(current) !== JSON.stringify(seen)) {
+    setSeen(current)
+    setBook(current)
+    if (!draft.dirty && draft.agent.id) {
+      const latest = current.agents.find(a => a.id === draft.agent.id)
+      if (latest) setDraft({ ...draft, agent: latest })
+    }
+  }
+  if (!book || !current || book.storyKey !== current.storyKey)
+    return <section className="story-accounts"><p>Reopen the story to check its agents. No tracker was changed.</p><button onClick={onClose}>Done</button></section>
+
+  const { agent: a, brief, dirty } = draft
+  const edit = (changes: Partial<StoryAgent>, idea = brief): void => {
+    const next = { agent: { ...a, ...changes }, brief: idea, dirty: true }
+    drafts.set(cache, next)
+    setDraft(next)
+    tell('')
+    warn('')
+  }
+  const select = (agent: StoryAgent): void => {
+    const next = { agent, brief: '', dirty: false }
+    drafts.set(cache, next)
+    setDraft(next)
+    propose('')
+    tell('')
+    warn('')
+  }
+  const blocked = working || busy
+  const expired = !!a.scope && a.scope !== book.scope
+  const stale = !!a.id && !book.agents.some(b => b.version === a.version && b.id === a.id)
+  const act = async (type: 'save' | 'run' | 'undo' | 'design'): Promise<void> => {
+    if (blocked) return
+    setWorking(true)
+    tell(type === 'design' ? 'Designing the job…' : type === 'run' ? 'Checking the latest turn…' : 'Saving…')
+    warn('')
+    try {
+      if (type === 'design') {
+        propose(await window.twilight.designStoryAgent(id, brief))
+        tell('Read the proposed job and choose whether to use it.')
+        return
+      }
+      const next = await window.twilight.updateStoryAgent(id, type === 'save'
+        ? { type, agent: a, storyKey: book.storyKey }
+        : { type, id: a.id, version: a.version, storyKey: book.storyKey })
+      setBook(next)
+      const saved = next.agents.find(b => a.id ? a.id === b.id : a.name.trim() === b.name)
+      if (saved) select(saved)
+      tell(type === 'save' ? 'Saved for this story.' : type === 'undo' ? 'Previous tracker restored.' :
+        saved?.tracker === a.tracker ? 'No changes this turn.' : 'Tracker updated. Compare it with the previous version below.')
+    } catch (e) {
+      warn(e instanceof Error ? e.message : 'Could not finish. Your edits are still here.')
+      tell('')
+    } finally { setWorking(false) }
+  }
+  return (
+    <section className="story-accounts story-cast story-agents" aria-label="Custom agents" onKeyDown={e => {
+      if (e.key === 'Escape') { e.stopPropagation(); if (!working) onClose() }
+    }}>
+      <div className="story-accounts-head">
+        <b>Custom agents</b>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={onClose}>Done</button>
+      </div>
+      <div className="agent-row">
+        <select className="code-model" aria-label="Agent" disabled={dirty || working} value={a.id}
+          onChange={e => select(book.agents.find(b => b.id === e.target.value) ?? fresh())}>
+          <option value="">New agent</option>
+          {book.agents.map(b => <option key={b.id} value={b.id}>{b.name} · {b.scope && b.scope !== book.scope ? 'paused' : modes.find(m => m[0] === b.when)?.[1]}</option>)}
+        </select>
+        {a.id && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={dirty || working} onClick={() => select(fresh())}>New agent</button>}
+        {dirty && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => select(book.agents.find(b => b.id === a.id) ?? fresh())}>Revert edits</button>}
+      </div>
+      {stale && <p role="alert">A newer version is available. Copy your edits before choosing Revert edits.</p>}
+      {expired && <p className="field-note">Paused. This agent was only for {a.arcName}. Choose another scope to use it again.</p>}
+      <label className="field">Agent name<input id="agent-name" value={a.name} disabled={working} maxLength={60} placeholder="Harbour watch" onChange={e => edit({ name: e.target.value })} /></label>
+      <details open={!a.id || undefined}>
+        <summary>Design with the story model</summary>
+        <label className="field">What should it keep track of?
+          <textarea id="agent-brief" disabled={working} value={brief} rows={2} maxLength={2400} placeholder="Track who knows each secret and when they learned it." onChange={e => { propose(''); edit({}, e.target.value) }} />
+        </label>
+        <div className="agent-row">
+          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || !canWrite || !brief.trim()} onClick={() => void act('design')}>Design agent</button>
+          <span className="field-note">Sends only this idea. Review the job before saving.</span>
+        </div>
+        {preview && <>
+          <pre className="agent-preview">{preview}</pre>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked} onClick={() => { edit({ job: preview }); propose('') }}>Use this job</button>
+        </>}
+      </details>
+      <label className="field">Instructions<textarea id="agent-job" disabled={working} value={a.job} maxLength={2400} rows={3} onChange={e => edit({ job: e.target.value })} /></label>
+      <div className="story-modes" role="radiogroup" aria-label="When to run">
+        {modes.map(([when, label, about]) => (
+          <label key={when}>
+            <input name="agent-mode" type="radio" value={when} disabled={working} checked={a.when === when} onChange={() => edit({ when })}/>
+            <span><b>{label}</b> <span className="field-note">{about}</span></span>
+          </label>
+        ))}
+      </div>
+      <div className="story-cast-set">
+        <label>Scope
+          <select id="agent-scope" disabled={working} className="code-model" value={a.scope} onChange={e => edit({ scope: e.target.value })}>
+            <option value="">This story</option>
+            {expired && <option value={a.scope}>Previous arc · paused</option>}
+            {book.scope && <option value={book.scope}>This arc only · {story.arc?.name}</option>}
+          </select>
+        </label>
+        <label>Time limit
+          <select className="code-model" disabled={working} value={a.seconds} onChange={e => edit({ seconds: Number(e.target.value) })}>
+            {[30, 60, 120, 300].map(t => <option key={t} value={t}>{t} s</option>)}
+          </select>
+        </label>
+        {story.runner === 'claude' && <label>Model
+          <select className="code-model" disabled={working} value={a.model} onChange={e => edit({ model: e.target.value })}>
+            <option value="">The story's own</option>
+            {a.model && !models.some(m => m.value === a.model) && <option value={a.model}>{a.model}</option>}
+            {models.map(m => <option key={m.value} value={m.value}>{m.name}</option>)}
+          </select>
+        </label>}
+      </div>
+      {(a.when === 'needed' || a.when === 'every') && <label className="check">
+        <input type="checkbox" checked={a.share} disabled={working} onChange={e => edit({ share: e.target.checked })}/>
+        Also share this tracker with the writer at the start of every turn
+      </label>}
+      <label className="field">Tracker · only for this agent
+        <textarea id="agent-tracker" rows={4} maxLength={6000} disabled={working} value={a.tracker} placeholder="Start empty or add what you already know." onChange={e => edit({ tracker: e.target.value })}/>
+      </label>
+      {a.previous !== undefined && <details>
+        <summary>Previous tracker</summary><pre className="agent-preview">{a.previous || 'Empty'}</pre>
+      </details>}
+      <p className="field-note">Each run sends the job, tracker and latest message with available reply text and saved scenes to the selected model. Extra requests can cost money. No file access. Undo restores one tracker update. It cannot recall shared text.</p>
+      <div className="agent-row">
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!dirty || blocked || stale || !a.name.trim() || !a.job.trim()} onClick={() => void act('save')}>Save agent</button>
+        {a.id && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || stale || dirty || expired || !canWrite || a.when === 'off'} onClick={() => void act('run')}>Run now</button>}
+        {a.previous !== undefined && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || stale || dirty} onClick={() => void act('undo')}>Undo update</button>}
+        {working && <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void window.twilight.stopCode(id)}>Stop</button>}
+      </div>
+      {problem && <p role="alert">{problem}</p>}
+      <p className="field-note" role="status">{notice || (!canWrite ? 'Choose a working story model and accept the story rules to run agents.' : dirty ? 'Unsaved edits stay in this window until you close Tasogare.' : '')}</p>
+    </section>
+  )
+}

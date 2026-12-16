@@ -15,6 +15,7 @@ import { SentAt } from './SentAt'
 import { draftOf, editOf, setDraft, setEdit } from '../sessionDrafts'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
+import { StoryAgents } from './StoryAgents'
 import { StoryArcs } from './StoryArcs'
 import { modeName, StoryCast } from './StoryCast'
 import { StoryComplete } from './StoryComplete'
@@ -357,9 +358,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [panel, setPanel] = useState(false)
   const [places, setPlaces] = useState(false)
   const [completing, setCompleting] = useState(false)
-  const [sheet, setSheet] = useState<'cast' | 'arcs' | 'review' | 'prepare' | null>(null)
+  const [sheet, setSheet] = useState<'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null>(null)
   // One of these windows at a time, as they share the room above the message box.
-  const show = (which: 'places' | 'complete' | 'cast' | 'arcs' | 'review' | 'prepare' | null): void => {
+  const show = (which: 'places' | 'complete' | 'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null): void => {
     setPlaces(which === 'places')
     setCompleting(which === 'complete')
     setSheet(which === 'places' || which === 'complete' ? null : which)
@@ -711,6 +712,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {sheet === 'cast' && <StoryCast id={id} story={story} models={models} onArcs={() => show('arcs')} onClose={() => show(null)} />}
+        {sheet === 'agents' && <StoryAgents key={id + story.agentBook?.storyKey} id={id} story={story} models={models} busy={current.running} canWrite={ready && !problem} onClose={() => show(null)} />}
         {sheet === 'review' && <StoryReview story={story} models={models} onClose={() => show(null)} />}
         {sheet === 'prepare' && <StoryPrepare id={id} busy={current.running} engine={writtenWith} problem={problem} onClose={() => show(null)} />}
         {sheet === 'arcs' && (
@@ -850,6 +852,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </button>
           <button className="story-finish" aria-expanded={sheet === 'review'} title="Have sections read over with fresh eyes before they are saved" onClick={() => show(sheet === 'review' ? null : 'review')}>
             Review{review.when === 'off' ? '' : `: ${whenName(review.when).toLowerCase()}`}
+          </button>
+          <button className="story-finish story-agents-button" aria-expanded={sheet === 'agents'} onClick={() => show(sheet === 'agents' ? null : 'agents')}>
+            Custom agents
           </button>
           <p className="field-note code-usage">
             {[

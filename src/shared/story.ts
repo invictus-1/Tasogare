@@ -134,7 +134,34 @@ export interface EngineView {
   limit: { percent: number; resetsAt: number | null; window: string } | null
 }
 
+export interface StoryAgent {
+  id: string
+  version: string
+  name: string
+  job: string
+  when: 'off' | 'manual' | 'needed' | 'every'
+  scope: string
+  arcName?: string
+  seconds: number
+  model: string
+  share: boolean
+  tracker: string
+  previous?: string
+  updated?: number
+}
+
+export interface AgentBook {
+  agents: StoryAgent[]
+  scope: string
+  storyKey: string
+}
+
+export type AgentAction =
+  | { type: 'save'; agent: StoryAgent; storyKey: string }
+  | { type: 'undo' | 'run'; id: string; version: string; storyKey: string }
+
 export interface StoryView extends EngineView {
+  agentBook?: AgentBook
   /** Scenes, chapters and notes are saved without asking unless this is on. */
   askSaves: boolean
   /** Replies may end in a card of choices. */

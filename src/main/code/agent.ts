@@ -21,6 +21,8 @@ import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDe
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { design, editAgent } from './storyAgents'
+import type { AgentAction, AgentBook } from '@shared/story'
 import { arcIdentity, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
 import { contradictions, readiness } from './storyReady'
@@ -568,6 +570,33 @@ export async function changeArcArchive(id: string, entry: string, shown?: string
 }
 
 export const arcTextOf = (id: string, path: string): string | null => arcText(load(id).folder, path)
+
+async function agentWork<T>(id: string, model: boolean, work: (s: Stored, st: StoryState, signal: AbortSignal) => Promise<T>): Promise<T> {
+  const s = idle(id)
+  const st = s.story
+  if (!st) throw new Error('Choose a story first.')
+  if (model) mayWrite(s)
+  if (checks.has(id)) throw new Error('Wait for the story check to finish first.')
+  const controller = new AbortController()
+  checks.set(id, controller)
+  try {
+    const result = await moved(s, () => work(s, st, controller.signal))
+    controller.signal.throwIfAborted()
+    return result
+  } finally {
+    if (checks.get(id) === controller) checks.delete(id)
+    if (sessions.get(id) === s) push(s)
+  }
+}
+
+export function designStoryAgent(id: string, brief: string): Promise<string> {
+  return agentWork(id, true, (s, st, signal) => design(brief, job => askAside(s, st, job), signal))
+}
+
+export function updateStoryAgent(id: string, action: AgentAction): Promise<AgentBook> {
+  return agentWork(id, action.type === 'run', (s, st, signal) =>
+    editAgent(s.folder, action, s.entries, job => askAside(s, st, job), signal))
+}
 
 export async function writeArcDraft(id: string, name: string, template: string, idea: string): Promise<string> {
   const s = idle(id)
