@@ -40,6 +40,103 @@
   --side-art: linear-gradient(180deg, #10132c, transparent 40%);
 }
 
+/* Twilight. Keep the same ink, light, dusk and sky. A wider pen on small
+   glyphs, a full selection in the rail and softer corners where hands go. */
+.icon-twilight { display: none; }
+:root:not([data-theme]) {
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 13px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 4px 14px color-mix(in srgb, var(--night) 52%, transparent);
+  & .icon-standard { display: none; }
+  & .icon-twilight { display: inline; }
+  & .tw-icon { stroke-width: 1.85; }
+  & .rail-icon .tw-icon { width: 22px; height: 22px; stroke-width: 1.7; }
+  & .rail-label { font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  & .rail-item { border-radius: 10px; color: var(--ink-muted); }
+  & .rail-item:hover { color: var(--ink); }
+  & .rail-item[aria-selected='true'] {
+    background: linear-gradient(145deg, var(--iris-soft), var(--surface-raised));
+    color: var(--ink);
+    font-weight: 600;
+  }
+  & .rail-item[aria-selected='true'] .rail-icon { background: transparent; color: var(--iris); }
+  & .rail-item[aria-selected='true'] .rail-label { font-weight: 650; }
+  & .rail-item[aria-selected='true'] .icon-twilight { fill: color-mix(in srgb, var(--iris) 18%, transparent); }
+  & .rail-item:active { background-color: var(--surface-overlay); }
+  & .chat-title { font-size: 15px; font-weight: 610; }
+  & .sidebar-head { border-bottom: 1px solid var(--line); }
+  & .side-section { color: var(--ink-muted); text-transform: none; font-size: 13px; font-weight: 550; letter-spacing: 0; }
+  & .tw-conv-title { font-weight: 550; }
+  & .tw-conv[aria-current='true'] { border-radius: 4px var(--radius-md) var(--radius-md) 4px; }
+  & .tw-conv[aria-current='true'] .tw-conv-title { font-weight: 650; }
+  & .tw-conv[aria-current='true'] .tw-conv-meta { color: color-mix(in srgb, var(--ink-muted) 72%, var(--ink)); }
+  & .tw-seg { border-radius: 11px; }
+  & .tw-seg button, & .side-switch::before { border-radius: 8px; }
+  & .tw-seg button[aria-pressed='true'] { font-weight: 620; }
+  & .tw-seg button[aria-pressed='false']:hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); }
+  & .chat-prompt { border-radius: 16px; }
+  & .chat-prompt-label { font-size: 13px; font-weight: 620; }
+  & .chat-prompt-none { color: var(--ink-muted); }
+  & .tw-msg-user { border-radius: 17px 17px 5px 17px; }
+  & .tw-msg-head { color: var(--iris); font-size: 13px; font-weight: 620; }
+  & .tw-msg-head::before {
+    content: '';
+    width: 14px;
+    height: 14px;
+    margin-right: 3px;
+    border-radius: 50%;
+    background: linear-gradient(var(--horizon), var(--dusk));
+    mask-image: linear-gradient(#000 50%, transparent 50% 57%, #000 57% 71%, transparent 71% 78%, #000 78%);
+  }
+  & .tw-msg-actions .tw-icon { width: 16px; height: 16px; }
+  & .tw-msg-actions .tw-btn-ghost { color: var(--ink-muted); }
+  & .tw-btn-ghost:hover:not(:disabled) { background-color: var(--surface-hover); color: var(--ink); }
+  & .tw-btn-ghost:active:not(:disabled) { background-color: var(--iris-soft); color: var(--ink); }
+  & :is(.rail-item, .tw-btn, .tw-send, .tw-seg button, .tw-conv):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+  & .cache-bar { border-radius: 12px; }
+  & .tw-composer { border-color: color-mix(in srgb, var(--iris) 40%, var(--line)); }
+  & .tw-composer:focus-within { border-color: var(--iris); box-shadow: var(--shadow-sm), 0 0 0 3px var(--halo); }
+  & .tw-composer-bar .tw-btn-icon .tw-icon { width: 18px; height: 18px; }
+  & .tw-send { border-radius: 11px; }
+  & .tw-send .tw-icon { width: 19px; height: 19px; }
+  & .tw-send:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--halo); }
+  & .tw-send:active:not(:disabled) { transform: scale(.96); }
+  & .settings-nav-item { border-radius: 10px; }
+  & .settings-nav-item[aria-current='true'] { font-weight: 650; }
+}
+@media (min-height: 600px) {
+  :root:not([data-theme]) {
+    & .rail-items { gap: 7px; padding-top: 8px; }
+    & .rail-item { padding-block: 8px; gap: 5px; }
+    & .side-section { padding-block: 16px 8px; }
+    & .tw-conv { padding-block: 10px; gap: 4px; contain-intrinsic-size: auto 58px; }
+    & .tw-conv-title { font-size: 14px; }
+  }
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  :root:not([data-theme]) {
+    & .tw-msg-user { padding: 10px 16px; }
+    & .tw-msg-actions { gap: 5px; }
+    & .tw-composer { padding: 14px 14px 10px; }
+    & .tw-composer-bar { padding-top: 7px; border-top: 1px solid var(--line); }
+    & .tw-composer-bar .tw-btn-sm { font-size: 13px; }
+    & .tw-send { width: 34px; height: 34px; }
+    & .chat-head .tw-btn-sm { font-size: 13px; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme]):not([data-motion]) {
+    & .empty-grid { animation-duration: 4.6s; }
+    & .tw-btn-ghost, & .tw-send { transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease; }
+  }
+}
+
 /* Ultraviolet: near-black violet, violet for actions, magenta for tools, pink for writing. */
 :root[data-theme='ultraviolet'] {
   --night: #0c0614;
