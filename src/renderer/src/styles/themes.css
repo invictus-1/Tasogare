@@ -137,21 +137,27 @@
   }
 }
 
-/* A short, fully rounded inlay inside each selection. Settings is on the
-   lower rail, outside the list that carries the gliding mark. */
+/* Follow the rail button's left corners and fade towards the open side.
+   Settings sits outside the list that carries the gliding highlight. */
 :root:not([data-theme]) {
   & .rail-drop { border-radius: 10px; }
+  & .rail-items .rail-glide, & .rail-item[aria-selected='true']::before {
+    box-sizing: border-box;
+    width: 31px;
+    height: calc(2 * var(--rail-middle, 50%));
+    border-radius: 10px 0 0 10px;
+    padding: 3px 0 3px 4px;
+    background: linear-gradient(90deg, var(--iris), var(--dusk) 18%, transparent);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
   & .rail-items .rail-glide {
-    --mark-x: 3px;
-    --mark-y: calc(var(--rail-middle) - 10px);
+    --mark-x: 0px;
+    --mark-y: 0px;
     z-index: 1;
-    border-radius: var(--radius-full);
   }
-  & .rail-item[aria-selected='true']::before {
-    left: 3px;
-    top: calc(50% - 10px);
-    border-radius: var(--radius-full);
-  }
+  & .rail-item[aria-selected='true']::before { left: 0; top: 0; }
   & .rail-foot .rail-item[aria-selected='true']::before { display: block; }
   & :is(.tw-conv[aria-current='true'], .settings-nav-item[aria-current='true'], .provider-item.selected,
     .palette-item[aria-selected='true'], .search-hit[aria-selected='true']) {
