@@ -6,9 +6,9 @@
 
 import { app, type WebContents } from 'electron'
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream, existsSync, lstatSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ReleaseInfo, UpdateState } from '@shared/types'
 import * as db from './db'
@@ -230,13 +230,38 @@ async function hashOf(file: string, expected: Expected): Promise<string> {
   return hash.digest(expected.encoding)
 }
 
-async function download(release: ReleaseInfo): Promise<string> {
+// The database backup can take time. Verify the final path after that work.
+function plainPath(file: string, folder = false): void {
+  if (!/^[a-z]:[\\/]/i.test(file)) throw new Error('A local folder is required to update Tasogare.')
+  const parent = dirname(file)
+  if (parent === file) return
+  plainPath(parent, true)
+  const info = lstatSync(file, { throwIfNoEntry: false })
+  if (info && (info.isSymbolicLink() || (folder ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)))
+    throw new Error('An update path is linked or unrecognized. Check the update folder.')
+}
+
+export async function verifyAtLaunch(file: string, expected: Expected): Promise<void> {
+  plainPath(file)
+  const a = lstatSync(file, { bigint: true })
+  const hash = await hashOf(file, expected)
+  plainPath(file)
+  const b = lstatSync(file, { bigint: true })
+  if (hash !== expected.hash || a.dev !== b.dev || a.ino !== b.ino || a.ctimeNs !== b.ctimeNs || a.size !== b.size)
+    throw new Error('The saved installer changed. Nothing was started. Check again.')
+}
+
+async function download(release: ReleaseInfo): Promise<{ file: string; expected: Expected }> {
   const target = installerPath(release.version)
+  plainPath(target)
+  plainPath(`${target}.json`)
   const expected = await expectedFor(release)
   // One already here is checked again: it has lain in a folder any program can write to.
   if (existsSync(target)) {
-    if ((await hashOf(target, expected)) === expected.hash) return target
-    await rm(target, { force: true })
+    if ((await hashOf(target, expected)) === expected.hash) return { file: target, expected }
+    plainPath(target)
+    const saved = await mkdtemp(join(updatesFolder(), 'unverified-'))
+    await rename(target, join(saved, 'installer.saved'))
   }
   stage = Problem.UpdateDownload
   if (!release.installer) throw new Error(`Release ${release.version} has no installer attached.`)
@@ -264,10 +289,14 @@ async function download(release: ReleaseInfo): Promise<string> {
   stage = Problem.UpdateSave
   // Written whole, then renamed, so a half-finished download never looks like an installer.
   downloading = null
-  await writeFile(`${target}.part`, Buffer.concat(chunks))
-  await rename(`${target}.part`, target)
+  plainPath(target)
+  const part = `${target}.${randomUUID()}.part`
+  await writeFile(part, Buffer.concat(chunks), { flag: 'wx' })
+  plainPath(part)
+  if (existsSync(target)) throw new Error('An installer appeared during the download. Check again.')
+  await rename(part, target)
   await prune(join(updatesFolder()), INSTALLER, KEEP_INSTALLERS, target)
-  return target
+  return { file: target, expected }
 }
 
 async function prune(folder: string, pattern: RegExp, keep: number, protect?: string): Promise<void> {
@@ -292,13 +321,16 @@ export async function install(version: string): Promise<UpdateState> {
   error = null
   stage = Problem.UpdateDownload
   try {
-    const file = await download(release)
+    const { file, expected } = await download(release)
     stage = Problem.UpdateSave
     // A copy of everything from before the switch, in case the other version needs it.
+    plainPath(backupsFolder(), true)
     await mkdir(backupsFolder(), { recursive: true })
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
     await db.backupDatabase(join(backupsFolder(), `twilight-${app.getVersion()}-${stamp}.db`))
     await prune(backupsFolder(), /^twilight-.*\.db$/, KEEP_BACKUPS)
+    stage = Problem.UpdateDamaged
+    await verifyAtLaunch(file, expected)
     if (testMode) {
       testInstalled = file
       return state()
@@ -311,10 +343,8 @@ export async function install(version: string): Promise<UpdateState> {
     await new Promise<void>((started, failed) => {
       const child = spawn(file, installed ? ['/S', '--updated', '--force-run'] : [], { detached: true, stdio: 'ignore' })
       child.once('spawn', () => started())
-      // An installer that won't run (blocked, or damaged on disk) is removed, so the next try downloads it afresh.
-      child.once('error', (err) => {
-        void rm(file, { force: true }).finally(() => failed(new Error(`The installer couldn't start: ${err.message}`, { cause: err })))
-      })
+      // Never remove a file by name after a failed start. Recheck it on retry.
+      child.once('error', (err) => failed(new Error(`The installer couldn't start: ${err.message}`, { cause: err })))
       child.unref()
     })
     setTimeout(() => app.quit(), 300)
