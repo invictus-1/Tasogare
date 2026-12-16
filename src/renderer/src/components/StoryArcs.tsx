@@ -26,6 +26,7 @@ export function StoryArcs({ id, story, busy, onAsk, onClose }: { id: string; sto
   const [about, setAbout] = useState('')
   const [name, setName] = useState('')
   const [template, setTemplate] = useState('')
+  const [removing, setRemoving] = useState(false)
   const [ending, setEnding] = useState(false)
   const [working, setWorking] = useState(false)
   const named = arcs?.arcs.find((a) => a.path === reading?.path)?.name ?? ''
@@ -45,7 +46,12 @@ export function StoryArcs({ id, story, busy, onAsk, onClose }: { id: string; sto
     void window.twilight.storyArcs(id, named).then((x) => !gone && setArcs(x), (err) => !gone && setProblem(problemOf(err)))
     return () => void (gone = true)
   }, [id, named, busy, on?.path])
-  const read = (path: string): Promise<void> => run(async () => setReading({ path, text: (await window.twilight.storyArcText(id, path)) ?? '' }))
+  const read = (path: string): Promise<void> => run(async () => {
+    setRemoving(false)
+    const text = await window.twilight.storyArcText(id, path)
+    if (text === null) throw new Error('This arc could not be read. Its file was left alone.')
+    setReading({ path, text })
+  })
   const shown = useCode.getState
   const start = (as: ArcKind): Promise<void> =>
     run(async () => {
@@ -134,6 +140,20 @@ export function StoryArcs({ id, story, busy, onAsk, onClose }: { id: string; sto
             ))}
         </div>
       )}
+      {!!arcs?.archived?.length && (
+        <details className="story-arc-new">
+          <summary>Removed arcs ({arcs.archived.length})</summary>
+          {arcs.archived.map((a) => (
+            <div key={a.id} className="story-place">
+              <span className="story-place-name">{a.name}</span>
+              <button type="button" className="tw-btn tw-btn-sm" disabled={stuck} aria-label={`Restore ${a.name}`}
+                onClick={() => void run(async () => setArcs(await window.twilight.restoreStoryArc(id, a.id)))}>
+                Restore
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
       {reading && (
         <div className="story-arc-read">
           <pre className="code-output story-rule-text">{reading.text || 'This document is empty, or can no longer be read.'}</pre>
@@ -169,7 +189,25 @@ export function StoryArcs({ id, story, busy, onAsk, onClose }: { id: string; sto
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working || !reading.text.trim()} title="For other arcs, in any of your stories" onClick={() => void run(async () => setArcs(await window.twilight.keepArcTemplate(id, reading.path)))}>
                   Keep as a template
                 </button>
+                {!removing && (
+                  <button type="button" className="tw-btn tw-btn-ghost tw-btn-sm" disabled={stuck} onClick={() => setRemoving(true)}>
+                    Remove arc…
+                  </button>
+                )}
               </div>
+              {removing && (
+                <div role="group" aria-label="Remove arc?">
+                  <p className="field-note">Move “{named}” to Removed arcs? You can restore it here. Chapters and progress stay where they are.</p>
+                  <div className="story-account-row">
+                    <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setRemoving(false)}>Keep it</button>
+                    <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => void run(async () => {
+                      setArcs(await window.twilight.archiveStoryArc(id, reading.path, reading.text))
+                      setReading(null)
+                      setRemoving(false)
+                    })}>Move to archive</button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

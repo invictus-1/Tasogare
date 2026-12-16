@@ -21,7 +21,7 @@ import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDe
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
-import { arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
+import { archiveArc, archivedArcs, restoreArc, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
 import { contradictions, readiness } from './storyReady'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
@@ -553,7 +553,18 @@ export async function setStoryOpen(id: string, items: string[], was: string[]): 
 /** The arcs there are for a story, the templates to make one from, and where a copy for one would go. */
 export function storyArcs(id: string, name = ''): StoryArcs {
   const { folder } = load(id)
-  return { arcs: arcsOf(folder), templates: templates(), beside: besideOf(folder, name) }
+  return { arcs: arcsOf(folder), archived: archivedArcs(folder), templates: templates(), beside: besideOf(folder, name) }
+}
+
+export async function changeArcArchive(id: string, entry: string, shown?: string): Promise<StoryArcs> {
+  const s = idle(id)
+  if (!s.story) throw new Error('Choose a story first.')
+  await inTurn(s.folder, async () => {
+    idle(id)
+    if (shown === undefined) restoreArc(s.folder, entry)
+    else archiveArc(s.folder, entry, shown)
+  })
+  return storyArcs(id)
 }
 
 export const arcTextOf = (id: string, path: string): string | null => arcText(load(id).folder, path)

@@ -300,6 +300,7 @@ export interface ArcTemplate {
 }
 
 export interface StoryArcs {
+  archived?: { id: string; name: string }[]
   arcs: { path: string; name: string }[]
   templates: ArcTemplate[]
   /** Where a copy of the story would be put, for an arc that isn't canon. */

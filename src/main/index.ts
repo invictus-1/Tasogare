@@ -510,6 +510,8 @@ function registerIpc(): void {
     setStoryOpen: (_e, id: string, items: string[], was: string[]) => code.setStoryOpen(id, items, was),
     storyArcs: (_e, id: string, name?: string) => code.storyArcs(id, String(name ?? '')),
     storyArcText: (_e, id: string, path: string) => code.arcTextOf(id, String(path)),
+    archiveStoryArc: (_e, id: string, path: string, shown: string) => code.changeArcArchive(id, String(path), String(shown)),
+    restoreStoryArc: (_e, id: string, entry: string) => code.changeArcArchive(id, String(entry)),
     makeStoryArc: (_e, id: string, name: string, template: string) => code.newArc(id, String(name), String(template)),
     keepArcTemplate: (_e, id: string, path: string) => code.keepArcTemplate(id, String(path)),
     dropArcTemplate: (_e, id: string, name: string) => code.dropArcTemplate(id, String(name)),

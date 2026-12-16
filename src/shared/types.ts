@@ -911,6 +911,8 @@ export interface TwilightApi {
   /** A story's arcs and the templates for one; `beside` is where a copy for the arc called `name` would go. */
   storyArcs(id: string, name?: string): Promise<StoryArcs>
   storyArcText(id: string, path: string): Promise<string | null>
+  archiveStoryArc(id: string, path: string, shown: string): Promise<StoryArcs>
+  restoreStoryArc(id: string, entry: string): Promise<StoryArcs>
   makeStoryArc(id: string, name: string, template: string): Promise<{ arcs: StoryArcs; path: string }>
   keepArcTemplate(id: string, path: string): Promise<StoryArcs>
   dropArcTemplate(id: string, name: string): Promise<StoryArcs>

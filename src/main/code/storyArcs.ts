@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { existsSync, promises as fs, readdirSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, promises as fs, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { secretFile, stripHidden } from '@shared/code'
 import { ARC_STATE, arcFile, ARCS, castName, headingOf, type ArcKind, type ArcTemplate, type StoryArc, type StoryArcs } from '@shared/story'
@@ -87,6 +87,76 @@ export function arcsOf(folder: string): StoryArcs['arcs'] {
 }
 
 export const arcText = (folder: string, path: string): string | null => (arcFile(path) ? textAt(folder, path) : null)
+
+// An archive is a user action. It is outside the documents the writer can list.
+// A unique directory keeps the exact original bytes and the original filename.
+const removed = 'backups/removed-arcs'
+const archiveId = /^[a-f0-9-]{36}$/
+
+function arcDirectory(folder: string, rel: string, create: boolean): string {
+  let dir = ws.real(folder)
+  for (const part of rel.split('/')) {
+    dir = join(dir, part)
+    if (create && !existsSync(dir)) mkdirSync(dir)
+    const info = lstatSync(dir)
+    if (!info.isDirectory() || info.isSymbolicLink() || ws.real(dir).toLowerCase() !== dir.toLowerCase()) throw new Error('This folder is linked. The arc was left alone.')
+  }
+  return dir
+}
+
+function plainArc(folder: string, rel: string): string {
+  const file = join(arcDirectory(folder, dirname(rel).replace(/\\/g, '/'), false), basename(rel))
+  const info = lstatSync(file)
+  if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || ws.inside(folder, rel).toLowerCase() !== file.toLowerCase()) {
+    throw new Error('This arc is linked. Its file was left alone.')
+  }
+  return file
+}
+
+function archived(folder: string, id: string): { id: string; file: string; name: string } {
+  if (!archiveId.test(id)) throw new Error('Choose an archived arc.')
+  const dir = removed + '/' + id
+  const names = readdirSync(arcDirectory(folder, dir, false))
+  if (names.length !== 1 || !/\.md\.saved$/i.test(names[0])) throw new Error('The archived copy changed.')
+  const name = names[0].slice(0, -6)
+  return { id, file: plainArc(folder, dir + '/' + names[0]), name }
+}
+
+export function archivedArcs(folder: string): { id: string; name: string }[] {
+  try {
+    return readdirSync(arcDirectory(folder, removed, false)).filter((id) => archiveId.test(id)).flatMap((id) => {
+      try {
+        const { name } = archived(folder, id)
+        return [{ id, name }]
+      } catch {
+        return []
+      }
+    }).sort((a, b) => a.name.localeCompare(b.name))
+  } catch {
+    return []
+  }
+}
+
+export function archiveArc(folder: string, path: string, shown: string): void {
+  if (!arcsOf(folder).some((a) => a.path === path)) throw new Error('Choose an arc in this story.')
+  const on = storySettings(folder).arc
+  if (on && on.path.replace(/\\/g, '/').toLowerCase() === path.toLowerCase()) throw new Error('End the active arc first.')
+  const src = plainArc(folder, path)
+  if (arcText(folder, path) !== shown) throw new Error('This arc changed. Read it again before removing it.')
+  const dir = join(arcDirectory(folder, removed, true), randomUUID())
+  mkdirSync(dir)
+  renameSync(src, join(dir, basename(path) + '.saved'))
+}
+
+export function restoreArc(folder: string, id: string): void {
+  const { file, name } = archived(folder, id)
+  const to = join(arcDirectory(folder, ARCS, true), name)
+  if (ws.inside(folder, ARCS + '/' + name).toLowerCase() !== to.toLowerCase()) throw new Error('Choose an unlinked folder.')
+  if (existsSync(to)) throw new Error('An arc with this name already exists. Both copies are safe.')
+  copyFileSync(file, to, constants.COPYFILE_EXCL)
+  // Keep the backup even after restoring. A failure here leaves both copies.
+  renameSync(dirname(file), join(dirname(dirname(file)), 'restored-' + randomUUID()))
+}
 
 // ——— Templates ———
 
