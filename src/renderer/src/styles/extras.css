@@ -211,3 +211,43 @@
 /* The Extras page: each switch with its line beneath. */
 .extras-switch { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-2); }
 .extras-switch .field-note { margin: 0 0 0 26px; }
+
+/* A little paper lantern, pleated around a warm centre. Keep the same
+   visitor, timer, pointer dismissal and motion preferences. */
+:root:not([data-theme]) .sky-egg-lantern {
+  width: 15px;
+  height: 19px;
+  border-radius: 42% 42% 48% 48%;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 3px, #8b35354d 3px 4px),
+    radial-gradient(ellipse at 50% 62%, #fffad2 5%, #ffcb70 35%, #ff7f49 68%, #b64754);
+  box-shadow: inset 1px 0 2px #ffecd888, 0 0 10px 2px #ffb35c66, 0 0 25px 5px #ff96533b;
+  &::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 3px;
+    width: 9px;
+    height: 3px;
+    border-radius: 1px;
+    background: #8c4140;
+    box-shadow: 0 18px #803940, 0 19px #ffd884;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    top: 20px;
+    left: 5px;
+    width: 5px;
+    height: 9px;
+    background: linear-gradient(#ffcd78 36%, #ff8865 37%);
+    clip-path: polygon(40% 0, 60% 0, 60% 32%, 100% 95%, 50% 85%, 10% 100%, 40% 32%);
+    transform-origin: center top;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme]):not([data-motion]) .sky-egg-lantern::after {
+    animation: lantern-sway 2.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes lantern-sway { from { transform: rotate(-12deg); } to { transform: rotate(18deg); } }
