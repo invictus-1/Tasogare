@@ -182,6 +182,40 @@ html:root[data-motion='off'] .rail-glide { transition: none; }
   html:root .rail-glide { transition: none; }
 }
 
+/* Snow Country. Blue snow, silver pines and lamplight. */
+:root[data-theme='snow'] {
+  --night: #091622;
+  --surface: #0d1c29;
+  --surface-raised: #132535;
+  --surface-overlay: #1b3042;
+  --line: #263d50;
+  --line-strong: #7295b3;
+  --ink: #eff9ff;
+  --ink-muted: #bbdbec;
+  --ink-faint: #a0bccf;
+  --iris: #92dbff;
+  --iris-soft: #183d57;
+  --dusk: #c2cafa;
+  --dusk-soft: #28354c;
+  --horizon: #ffd69a;
+  --horizon-soft: #422e22;
+  --surface-hover: #ffffff0d;
+  --chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'12'%20height%3D'12'%3E%3Cpath%20d%3D'M3%204.5l3%203%203-3'%20fill%3D'none'%20stroke%3D'%23a0bccf'%20stroke-width%3D'1.1'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%2F%3E%3C%2Fsvg%3E");
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #92dbff44;
+  --shadow-lg: 0 12px 32px -4px #000000bc, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(105deg, var(--iris), var(--dusk));
+  --primary-line: transparent;
+  --ground-art:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'480'%20height%3D'260'%3E%3Cg%20fill%3D'%23ddf4ff'%3E%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'173'%20cy%3D'47'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'346'%20cy%3D'94'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'39'%20cy%3D'141'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'212'%20cy%3D'188'%20r%3D'1'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'385'%20cy%3D'28'%20r%3D'1.6'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'78'%20cy%3D'75'%20r%3D'0.8'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'251'%20cy%3D'122'%20r%3D'1'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'424'%20cy%3D'169'%20r%3D'1.6'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'117'%20cy%3D'9'%20r%3D'0.8'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'290'%20cy%3D'56'%20r%3D'1'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'463'%20cy%3D'103'%20r%3D'1.6'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'156'%20cy%3D'150'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'329'%20cy%3D'197'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'22'%20cy%3D'37'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'195'%20cy%3D'84'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'368'%20cy%3D'131'%20r%3D'1'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'61'%20cy%3D'178'%20r%3D'1.6'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'234'%20cy%3D'18'%20r%3D'0.8'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'407'%20cy%3D'65'%20r%3D'1'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'100'%20cy%3D'112'%20r%3D'1.6'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'273'%20cy%3D'159'%20r%3D'0.8'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'446'%20cy%3D'206'%20r%3D'1'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'139'%20cy%3D'46'%20r%3D'1.6'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'312'%20cy%3D'93'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'5'%20cy%3D'140'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'178'%20cy%3D'187'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'351'%20cy%3D'27'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'44'%20cy%3D'74'%20r%3D'1'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'217'%20cy%3D'121'%20r%3D'1.6'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'390'%20cy%3D'168'%20r%3D'0.8'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'83'%20cy%3D'8'%20r%3D'1'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'256'%20cy%3D'55'%20r%3D'1.6'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'429'%20cy%3D'102'%20r%3D'0.8'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'122'%20cy%3D'149'%20r%3D'1'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'295'%20cy%3D'196'%20r%3D'1.6'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'468'%20cy%3D'36'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'161'%20cy%3D'83'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'334'%20cy%3D'130'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'27'%20cy%3D'177'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'200'%20cy%3D'17'%20r%3D'1'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'373'%20cy%3D'64'%20r%3D'1.6'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'66'%20cy%3D'111'%20r%3D'0.8'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'239'%20cy%3D'158'%20r%3D'1'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'412'%20cy%3D'205'%20r%3D'1.6'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'105'%20cy%3D'45'%20r%3D'0.8'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'278'%20cy%3D'92'%20r%3D'1'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'451'%20cy%3D'139'%20r%3D'1.6'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'144'%20cy%3D'186'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'317'%20cy%3D'26'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'10'%20cy%3D'73'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'183'%20cy%3D'120'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'356'%20cy%3D'167'%20r%3D'1'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'49'%20cy%3D'7'%20r%3D'1.6'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'222'%20cy%3D'54'%20r%3D'0.8'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'395'%20cy%3D'101'%20r%3D'1'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'88'%20cy%3D'148'%20r%3D'1.6'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'261'%20cy%3D'195'%20r%3D'0.8'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'434'%20cy%3D'35'%20r%3D'1'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'127'%20cy%3D'82'%20r%3D'1.6'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'300'%20cy%3D'129'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'473'%20cy%3D'176'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'166'%20cy%3D'16'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'339'%20cy%3D'63'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'32'%20cy%3D'110'%20r%3D'1'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'205'%20cy%3D'157'%20r%3D'1.6'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'378'%20cy%3D'204'%20r%3D'0.8'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'71'%20cy%3D'44'%20r%3D'1'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'244'%20cy%3D'91'%20r%3D'1.6'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'417'%20cy%3D'138'%20r%3D'0.8'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'110'%20cy%3D'185'%20r%3D'1'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'283'%20cy%3D'25'%20r%3D'1.6'%20opacity%3D'0.13'%2F%3E%3Ccircle%20cx%3D'456'%20cy%3D'72'%20r%3D'0.8'%20opacity%3D'0.05'%2F%3E%3Ccircle%20cx%3D'149'%20cy%3D'119'%20r%3D'1'%20opacity%3D'0.08'%2F%3E%3Ccircle%20cx%3D'322'%20cy%3D'166'%20r%3D'1.6'%20opacity%3D'0.11'%2F%3E%3Ccircle%20cx%3D'15'%20cy%3D'6'%20r%3D'0.8'%20opacity%3D'0.13'%2F%3E%3C%2Fg%3E%3Cpath%20d%3D'M190%20113l96-41%2011%204%2058-38%2075%2043%2050-27'%20stroke%3D'%23cbe8ff'%20stroke-opacity%3D'.1'%20fill%3D'none'%2F%3E%3Cpath%20d%3D'M260%2099l95-61-25%2031%2016-6-18%2026%2026-22%2028%209-8-11%2054%2016-73-43'%20fill%3D'%23e5fcff'%20opacity%3D'.055'%2F%3E%3C%2Fsvg%3E") right top / 480px 260px no-repeat,
+    radial-gradient(ellipse 78% 62% at 96% -20%, var(--iris-soft), transparent 85%),
+    radial-gradient(ellipse 65% 44% at 22% 115%, var(--horizon-soft), transparent);
+  --side-art: linear-gradient(168deg, var(--dusk-soft), transparent 38%);
+  & :is(.ins-hero, .rm-hero, .welcome) { background: linear-gradient(166deg, #061626 5%, #203c58 65%, #704948); }
+}
+
 /* Ultraviolet: near-black violet, violet for actions, magenta for tools, pink for writing. */
 :root[data-theme='ultraviolet'] {
   --night: #0c0614;

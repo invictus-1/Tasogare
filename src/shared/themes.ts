@@ -105,6 +105,15 @@ export const THEMES = [
     symbol: '#4a4666'
   },
   {
+    id: 'snow',
+    name: 'Snow Country',
+    note: 'Blue snow, silver pines and lamplight.',
+    swatch: 'linear-gradient(166deg, #061626 5%, #203c58 65%, #704948)',
+    dots: ['#92dbff', '#c2cafa', '#ffd69a'],
+    night: '#091622',
+    symbol: '#bbdbec'
+  },
+  {
     id: 'contrast',
     name: 'High contrast',
     note: 'Black and white with yellow, for the clearest reading.',
