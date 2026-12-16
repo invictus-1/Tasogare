@@ -2352,7 +2352,69 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-agents [role="alert"] { color: var(--danger); }
 .story-modes { display: flex; flex-direction: column; gap: var(--space-1); }
 .story-modes label { display: flex; align-items: flex-start; gap: var(--space-2); cursor: pointer; }
-.story-modes input { accent-color: var(--iris); margin: 3px 0 0; }
+/* The label is the hit target. Native radios still own grouping, arrow keys and form state. */
+label:has(> input[type='radio']) {
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.story-modes label:has(> input[type='radio']) {
+  padding: 7px 11px;
+  border-color: var(--line);
+  border-radius: 13px;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+label:has(> input[type='radio']:enabled):hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+label:has(> input[type='radio']:checked),
+label:has(> input[type='radio']:checked):hover {
+  background: color-mix(in srgb, var(--iris) 11%, transparent);
+  border-color: var(--iris);
+}
+label:has(> input[type='radio']:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+label:has(> input[type='radio']:disabled) { cursor: default; color: var(--ink-muted); }
+label > input[type='radio'] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--night);
+  cursor: inherit;
+}
+.story-modes label > input[type='radio'] { margin-top: 2px; }
+label > input[type='radio']:focus-visible { outline: none; box-shadow: none; }
+label > input[type='radio']:checked { background: var(--iris); border-color: var(--iris); }
+label > input[type='radio']:checked::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  border: solid var(--on-iris);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+label > input[type='radio']:disabled { opacity: .55; }
+@media (prefers-reduced-motion: reduce) {
+  label:has(> input[type='radio']) { transition: none; }
+}
+@media (forced-colors: active) {
+  label > input[type='radio'] { appearance: auto; }
+  label > input[type='radio']:checked::after { content: none; }
+  label:has(> input[type='radio']:checked) { border-color: Highlight; }
+  label:has(> input[type='radio']:focus-visible) { outline-color: Highlight; }
+}
 .story-held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0 var(--space-2) var(--space-4); border-left: 2px solid var(--line-strong); color: var(--ink-muted); font-size: 13px; }
 .story-prepare { max-height: min(62vh, 640px); overflow-y: auto; }
 .story-prepare p { margin: 0; }
