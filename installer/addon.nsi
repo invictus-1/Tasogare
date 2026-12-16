@@ -57,7 +57,9 @@ Var priorTree
 Var hadNote
 Var n
 
-; A missing leaf is allowed. A link, access failure or non-local drive is not.
+; Every part must be there as an ordinary folder on a local drive: a missing one, a link or an
+; access failure stops it with 2. That includes app.asar.unpacked, which an installed Tasogare always
+; has, as its database driver lives there.
 ; Inspect parents first so that a link never sends the next query elsewhere.
 Function CheckFolder
   Exch $0
@@ -140,7 +142,8 @@ Section
     StrCmp $2 2 0 invalid
 
   ; Reserve a new directory on the same volume. Never reuse an unfinished
-  ; transaction. Keep previous contents together for manual inspection.
+  ; transaction. Keep previous contents together for manual inspection: nothing here deletes them,
+  ; and the add-on's last words say where they are (installer/ui/index.html, setup.cpp).
   reserve:
     StrCpy $n 0
   again:

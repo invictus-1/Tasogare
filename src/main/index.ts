@@ -210,7 +210,9 @@ function createWindow(): BrowserWindow {
   // screenshots and timings expect.
   const primary = screen.getPrimaryDisplay()
   const areas = [primary, ...screen.getAllDisplays().filter(d => d.id !== primary.id)].map(d => d.workArea)
-  const place = testDir ? { maximized: false, minimized: false } : placement(db.kvGet<WindowState>('windowState') ?? null, areas)
+  // Started by hand after being quit minimized, it opens as it was before (maximized if it was),
+  // never minimized: only a start with Windows may bring it back minimized, and Tasogare has none.
+  const place = testDir ? { maximized: false } : placement(db.kvGet<WindowState>('windowState') ?? null, areas)
   const win = new BrowserWindow({
     width: place.width ?? 1280,
     height: place.height ?? 820,
@@ -220,7 +222,7 @@ function createWindow(): BrowserWindow {
     // Shown at once in the theme's own colour: waiting for the first paint of a hidden window kept
     // it from view a few hundred milliseconds longer than the page needed.
     // A maximized window shows as it maximizes, so it never flashes at its smaller size first.
-    show: !place.maximized && !place.minimized,
+    show: !place.maximized,
     backgroundColor: frame.night,
     title: LOCAL ? '黄昏 Local' : '黄昏',
     titleBarStyle: 'hidden',
@@ -235,10 +237,6 @@ function createWindow(): BrowserWindow {
   })
   if (place.maximized) win.maximize()
   if (!testDir) trackWindow(win, (state) => db.kvSet('windowState', state))
-  if (place.minimized) {
-    if (!win.isVisible()) win.showInactive()
-    win.minimize()
-  }
   mark('windowShown')
   // Windows signs out or shuts down: it doesn't wait for the usual goodbyes.
   win.on('session-end', problems.finish)

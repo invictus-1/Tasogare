@@ -499,7 +499,7 @@ int runClassic() {
     DeleteFileW(inner.c_str());
   }
   if (g_addon) {
-    const wchar_t* said = code == 0   ? L"The extras are in. Open Tasogare to use them."
+    const wchar_t* said = code == 0   ? L"The extras are in. The files they replaced are kept in Tasogare's resources folder (app.asar.public and extras-...) until you delete them."
                           : code == 2 ? L"Tasogare isn't installed on this PC. Install the same version first, then run this again."
                           : code == 3 ? L"This is for another version of Tasogare. Build the add-on again for the one on this PC."
                           : code == 4 ? L"Tasogare is open. Close it, then try again."

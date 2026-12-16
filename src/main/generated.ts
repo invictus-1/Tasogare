@@ -36,7 +36,11 @@ export async function savePicture(data: Buffer, type: string): Promise<string> {
 /** A data: URL or an address a server gave, saved; returns the file name. */
 const MAX_PICTURE = 60 * 1024 * 1024
 
-const refused = 'The picture must come directly from the same public HTTPS server as the model.'
+// Image models often answer with a link on a server of their own (DALL·E's is a storage server),
+// so the link may be on any server, but only over HTTPS, at an address on the public internet, with
+// that address kept for the download, no redirects and only so much of a picture. So an address on
+// this PC or your network can't be read through it and sent on with the chat.
+const refused = 'The picture must come directly from a public HTTPS server.'
 const tooBig = 'The picture was too big to keep.'
 const invalid = "What came back wasn't a supported picture, so it wasn't kept."
 const ipv4 = new BlockList()
@@ -56,19 +60,21 @@ function publicNumber(address: string): boolean {
   return isIP(address) === 6 && !address.includes('%') && global6.check(address, 'ipv6') && !special6.check(address, 'ipv6')
 }
 
-export async function savePictureFrom(url: string, provider: string, signal?: AbortSignal): Promise<string> {
+export async function savePictureFrom(url: string, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted()
-  if (typeof url !== 'string' || url.length > MAX_PICTURE * 4 / 3 + 64) throw new Error(tooBig)
-  const m = /^data:(image\/(?:png|jpeg|webp));base64,([a-z0-9+/]+={0,2})$/i.exec(url)
+  if (typeof url !== 'string' || url.length > (MAX_PICTURE * 4) / 3 + MAX_PICTURE / 32 + 64) throw new Error(tooBig)
+  // Base64 may come broken into lines, which say nothing.
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([a-z0-9+/=\s]+)$/i.exec(url)
   if (m) {
-    const bytes = Buffer.from(m[2], 'base64')
+    const text = m[2].replace(/\s+/g, '')
+    if (!/^[a-z0-9+/]+={0,2}$/i.test(text)) throw new Error(invalid)
+    const bytes = Buffer.from(text, 'base64')
     if (!bytes.length || bytes.length > MAX_PICTURE) throw new Error(invalid)
     return savePicture(bytes, m[1].toLowerCase())
   }
-  if (url.length > 16384 || !URL.canParse(url) || !URL.canParse(provider)) throw new Error(refused)
+  if (url.length > 16384 || !URL.canParse(url)) throw new Error(refused)
   const target = new URL(url)
-  const base = new URL(provider)
-  if (target.protocol !== 'https:' || target.origin !== base.origin || target.username || target.password || base.username || base.password) throw new Error(refused)
+  if (target.protocol !== 'https:' || target.username || target.password) throw new Error(refused)
   const name = target.hostname.replace(/^\[|\]$/g, '')
   const family = isIP(name)
   if (!family && (!name.includes('.') || /(?:^|\.)(?:local|localhost|internal|lan|home|home\.arpa)\.?$/i.test(name))) throw new Error(refused)

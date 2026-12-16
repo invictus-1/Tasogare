@@ -87,6 +87,30 @@ Function un.TasogareTree
 FunctionEnd
 !endif
 
+; An update runs the installed version's uninstaller first, silently. When its check stops it (11),
+; electron-builder's own words would be "Failed to uninstall old application files", and Tasogare,
+; which closed for the update, wouldn't open again. Nothing was removed then, so say that, and how
+; to go on. Every other failure keeps electron-builder's handling.
+!macro TasogareUninstallResult
+  ${If} ${Errors}
+    DetailPrint "Uninstall was not successful. Not able to launch uninstaller!"
+  ${ElseIf} $R0 == 11
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Tasogare wasn't updated, and nothing was changed.$\r$\n$\r$\nThe version on this PC checks that its folders are ordinary folders before it is replaced, and one of them isn't: a folder may be a link to another place, or a path may be too long. Your chats and writing are where they were.$\r$\n$\r$\nOpen Tasogare again from the Start menu. The update can go in once its folders are ordinary ones."
+    SetErrorLevel 11
+    Quit
+  ${ElseIf} $R0 != 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+!macroend
+!macro customUnInstallCheck
+  !insertmacro TasogareUninstallResult
+!macroend
+!macro customUnInstallCheckCurrentUser
+  !insertmacro TasogareUninstallResult
+!macroend
+
 !macro TasogareRequireFile relative
   System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${relative}") i .r0'
   IntOp $0 $0 & 0x410

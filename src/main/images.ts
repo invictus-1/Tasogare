@@ -65,7 +65,7 @@ async function askForImage(prompt: string, size: string | undefined, signal: Abo
     const json = (await res.json()) as { choices?: { message?: { images?: { image_url?: { url?: string } }[] } }[] }
     const url = json.choices?.[0]?.message?.images?.[0]?.image_url?.url
     if (!url) throw new Error(`${config.modelId} answered without a picture. Is it an image model?`)
-    return savePictureFrom(url, base, signal)
+    return savePictureFrom(url, signal)
   }
   const res = await fetch(`${base}/images/generations`, {
     method: 'POST',
@@ -76,7 +76,7 @@ async function askForImage(prompt: string, size: string | undefined, signal: Abo
   if (!res.ok) throw webError(res.status, `${provider.name} returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
   const json = (await res.json()) as { data?: { b64_json?: string; url?: string }[] }
   const first = json.data?.[0]
-  if (first?.b64_json) return savePictureFrom('data:image/png;base64,' + first.b64_json, base, signal)
-  if (first?.url) return savePictureFrom(first.url, base, signal)
+  if (first?.b64_json) return savePictureFrom('data:image/png;base64,' + first.b64_json, signal)
+  if (first?.url) return savePictureFrom(first.url, signal)
   throw new Error(`${provider.name} answered without a picture.`)
 }

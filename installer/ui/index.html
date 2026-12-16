@@ -232,7 +232,7 @@ host && host.addEventListener('message', (e) => {
         return $('closeDone').focus()
       }
       $('eyebrow').textContent = 'Ready'
-      $('tagline').textContent = addon ? 'The extras are in. A Tasogare update takes them away until you run the add-on made for it.' : 'Tasogare is installed. Its welcome will walk you through the rest.'
+      $('tagline').textContent = addon ? "The extras are in. The files they replaced stay in Tasogare's resources folder until you delete them." : 'Tasogare is installed. Its welcome will walk you through the rest.'
       $('open').focus()
     }, 450)
   } else if (m.type === 'error') {

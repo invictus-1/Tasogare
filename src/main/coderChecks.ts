@@ -254,6 +254,31 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
       }
       check(`${what}: it is told that you undid something`, /undid|undo|put back/i.test((await seen()).slice(asBefore.length)))
 
+      if (standIn) {
+        // ——— When a long session is summarized, per session (0038) ———
+        const compactAt = async (): Promise<string> => {
+          const { args } = (await lines<{ args: string[] }>('requests.jsonl')).at(-1)!
+          const i = args.findIndex((a) => a.startsWith('--settings'))
+          return i < 0 ? '' : args[i].includes('=') ? args[i] : args[i + 1]
+        }
+        const shownUse = view().engine?.codeContext?.usage
+        code.setAgent(id, { summarizeAt: 150_000 })
+        let tooSmall = ''
+        try {
+          code.setAgent(id, { summarizeAt: 5 })
+        } catch (err) {
+          tooSmall = (err as Error).message
+        }
+        await run('Still lit?')
+        const told = await compactAt()
+        const shown = await ui(`/Context · 150,000/.test(document.querySelector('.code-view .context-trigger')?.textContent ?? '')`)
+        code.setAgent(id, { summarizeAt: 0 })
+        await run('And now?')
+        check('coding: a size you choose for a session is when Claude Code summarizes it, and Auto leaves it to it', told.includes('"autoCompactWindow":183000') && !(await compactAt()).includes('autoCompactWindow') && /supported context size/.test(tooSmall) && shown && view().engine?.codeContext?.target === 0, { told, tooSmall, shown })
+        const use = view().engine?.codeContext?.usage
+        check('coding: the last request is shown as it was reported, new, read and written to the cache', !!use && use.input + use.cacheRead + use.cacheWrite === view().engine?.context && (shownUse === undefined || use.cacheRead >= 0), use)
+      }
+
       // ——— What it can't reach ———
       const outside = await run('Look around.', [
         ['Read', { file_path: join(outDir, 'outside.txt') }],

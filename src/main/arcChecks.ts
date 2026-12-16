@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync } from 'node:fs'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { CodePending, CodeSessionView } from '@shared/code'
-import { ARC_STATE, NOW, sealedFile } from '@shared/story'
+import { ARC_STATE, NOW, sealedFile, type StoryAgent } from '@shared/story'
 import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
@@ -203,6 +203,98 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     code.dropArcTemplate(id, 'The drowned city')
     check('arcs: a template of yours can be taken off', !templates().some((t) => t.own) && existsSync(join(folder, made.path)))
 
+    // ——— Put away and brought back (0008) ———
+    const SECOND = 'scenarios/Second.md'
+    const secondWas = await at(SECOND)
+    const shownSecond = arcText(folder, SECOND)!
+    const changedAway = await refused(() => code.changeArcArchive(id, SECOND, `${shownSecond} `))
+    let shelf = await code.changeArcArchive(id, SECOND, shownSecond)
+    const kept = (shelf.archived ?? []).find((x) => x.name === 'Second.md')
+    const keptText = kept ? await readFile(join(folder, 'backups/removed-arcs', kept.id, 'Second.md.saved'), 'utf8').catch(() => null) : null
+    check('arcs: one you aren\'t using is put away as you read it, word for word, out of the list', /changed/.test(changedAway) && !existsSync(join(folder, SECOND)) && !!kept && keptText === secondWas && !shelf.arcs.some((x) => x.path === SECOND), { changedAway, shelf })
+    await writeFile(join(folder, SECOND), 'ANOTHER-SECOND\n')
+    const both = await refused(() => code.changeArcArchive(id, kept!.id))
+    check('arcs: it is never brought back over one of the same name, and both are kept', /already exists/.test(both) && (await at(SECOND)) === 'ANOTHER-SECOND\n' && (code.storyArcs(id).archived ?? []).some((x) => x.id === kept!.id), both)
+    await rm(join(folder, SECOND))
+    shelf = await code.changeArcArchive(id, kept!.id)
+    const removedDir = join(folder, 'backups/removed-arcs')
+    check('arcs: and brought back as it was, its copy kept aside', (await at(SECOND)) === secondWas && !(shelf.archived ?? []).length && shelf.arcs.some((x) => x.path === SECOND) && readdirSync(removedDir).some((d) => d.startsWith('restored-')), shelf)
+
+    // ——— Written up from your idea, or pasted (0009) ———
+    const TIDE = 'scenarios/The tide gate.md'
+    await mode({ says: '# The tide gate\n\nThe gate opens at low water. TIDE-MARK\n' })
+    const drafted = await code.writeArcDraft(id, 'The tide gate', templates()[0].name, 'Wren finds a gate that opens only at low water.')
+    const draftAsk = (await readFile(join(home, 'requests.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { message?: string; text?: string }).at(-1)
+    check('arcs: the model drafts one from your idea, and nothing is written until you save it', drafted.includes('TIDE-MARK') && !existsSync(join(folder, TIDE)) && JSON.stringify(draftAsk).includes('opens only at low water'), { drafted, draftAsk })
+    await mode({ says: ' ' })
+    const copied = await refused(() => code.writeArcDraft(id, 'The tide gate', templates()[0].name, 'Wren finds a gate.'))
+    await mode({})
+    check('arcs: a draft with nothing in it is refused, and nothing is written', !!copied && !existsSync(join(folder, TIDE)), copied)
+    const savedArc = await code.saveWrittenArc(id, 'The tide gate', drafted)
+    check('arcs: the draft is saved as you read it, under its name', savedArc.path === TIDE && (await at(TIDE)) === drafted && savedArc.arcs.arcs.some((x) => x.path === TIDE), savedArc.path)
+    check('arcs: a saved arc is never written over', /taken/.test(await refused(() => code.saveWrittenArc(id, 'The tide gate', 'Other words.'))) && (await at(TIDE)) === drafted)
+    const pasted = await code.saveWrittenArc(id, 'Pasted shoals', '# Pasted shoals\n\nSHOAL-MARK\n')
+    check('arcs: one you paste in is saved the same way, with no model asked', (await at(pasted.path)) === '# Pasted shoals\n\nSHOAL-MARK\n', pasted.path)
+
+    // ——— An ending the author decides (0010) ———
+    const noArc = await say('Is anything on?', [['suggest_arc_end', {}]])
+    check('arcs: with no arc on, the model has no ending to suggest', /no matching active arc/.test(noArc.said[0] ?? '') && !view().story!.suggestedEnd, noArc.said)
+    await code.beginArc(id, TIDE, arcText(folder, TIDE)!, 'canon')
+    await say('Begin.')
+    const suggested = await say('The gate shut.', [['suggest_arc_end', {}]])
+    const endKey = view().story!.suggestedEnd ?? ''
+    check('arcs: the model may only suggest an ending; the arc stays on', !!endKey && view().story!.arc?.name === 'The tide gate' && suggested.asked.length === 0, { endKey, arc: view().story!.arc })
+    // The question waits while the Arcs sheet is open, so close it as you would.
+    if (await js<boolean>(`!!document.querySelector('.story-arcs')`)) await js(`document.querySelector('.story-arc-button').click()`)
+    check('arcs: and the page asks you', await ui(`!!document.querySelector('.story-arc-question') && document.querySelector('.story-arc-question').textContent.includes('The tide gate')`), await js(`({ sheet: !!document.querySelector('.story-arcs'), title: document.querySelector('.story-view .chat-title, .code-title')?.textContent, finish: [...document.querySelectorAll('.story-finish')].map((b) => b.textContent), dialogs: [...document.querySelectorAll('[role=dialog]')].map((d) => d.className) })`))
+    const wrongKey = await refused(() => code.finishArc(id, `${endKey}x`, false))
+    await code.finishArc(id, endKey, true)
+    check('arcs: "Keep going" keeps it, and an answer to another arc is refused', /changed/.test(wrongKey) && view().story!.arc?.name === 'The tide gate' && !view().story!.suggestedEnd && (await ui(`!document.querySelector('.story-arc-question')`)), wrongKey)
+    await say('Now it ends.', [['suggest_arc_end', {}]])
+    await code.finishArc(id, view().story!.suggestedEnd ?? '', false)
+    check('arcs: "End arc" ends it, as your answer', view().story!.arc === null && !view().story!.suggestedEnd)
+    await say('After.')
+
+    // ——— Custom agents (0011) ———
+    const tracked = async (): Promise<{ name: string; system: string; text: string; tools: number }[]> =>
+      (await readFile(join(home, 'cast.jsonl'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { name: string; system: string; text: string; tools: number })
+    const noAgent = await say('Anyone keeping track?', [['consult_story_agent', { name: 'Tide clerk' }]])
+    check('agents: the tool to ask one is always there, and says when none is on', (await last()).text.includes('consult_story_agent') && /No custom agent is active/.test(noAgent.said[0] ?? '') && !/custom agents/.test(await sent()), noAgent.said)
+    const book = (): NonNullable<CodeSessionView['story']>['agentBook'] => view().story!.agentBook
+    const agent = (over: Partial<StoryAgent> = {}): StoryAgent => ({ id: '', version: '', name: 'Tide clerk', job: 'Track the tides at the gate.', when: 'needed', scope: '', seconds: 30, model: '', share: true, tracker: 'TRACK-ONE', ...over })
+    await mode({ cast: { Designer: { says: 'Track each tide and who saw it. JOB-MARK' } } })
+    const job = await code.designStoryAgent(id, 'Keep the tides straight.')
+    check('agents: the model drafts a job from yours, and nothing is saved', /JOB-MARK/.test(job) && !book()?.agents.length, job)
+    await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: agent() })
+    await say('With a clerk now.')
+    const toldOf = await sent()
+    await say('And again.')
+    check('agents: one that is on goes with your next message, its job and shared tracker once', toldOf.includes('Track the tides at the gate.') && toldOf.includes('TRACK-ONE') && !(await sent()).includes('TRACK-ONE'), toldOf.slice(-800))
+    await mode({ cast: { Tracker: { says: 'TRACK-TWO: low water at dusk.' } } })
+    const asked = await say('Ask the clerk.', [['consult_story_agent', { name: 'Tide clerk' }]])
+    const clerk = (await tracked()).filter((x) => x.name === 'Tracker').at(-1)
+    const twice = await say('Ask it twice.', [['consult_story_agent', { name: 'Tide clerk' }], ['consult_story_agent', { name: 'Tide clerk' }]])
+    const changedTold = await sent()
+    check('agents: the writer can ask one by name, once a message', /TRACK-TWO/.test(asked.said[0] ?? '') && /TRACK-TWO/.test(twice.said[0] ?? '') && /unavailable|already/.test(twice.said[1] ?? ''), { asked: asked.said, twice: twice.said })
+    check('agents: it sees its tracker and the message, and nothing of the folder or a tool', !!clerk && clerk.text.includes('TRACK-ONE') && clerk.text.includes('Ask the clerk.') && !/SECRET-MARK|PLOT-MARK|MEMORY-MARK|CHAPTER-MARK/.test(clerk.text) && clerk.tools === 0, clerk && { text: clerk.text.slice(0, 400), tools: clerk.tools })
+    const clerkNow = book()!.agents[0]
+    check('agents: what it found is clerkNow once the reply is done, and you are told', /TRACK-TWO/.test(clerkNow.tracker) && clerkNow.previous === 'TRACK-ONE' && view().entries.some((e) => e.kind === 'note' && /Tide clerk updated its tracker/.test(e.text)), clerkNow)
+    await say('Carry on.')
+    const quiet = await sent()
+    await code.updateStoryAgent(id, { type: 'undo', id: clerkNow.id, version: clerkNow.version, storyKey: book()!.storyKey })
+    check('agents: a changed tracker goes with the next message, once, and undo puts the last one back', changedTold.includes('TRACK-TWO') && !quiet.includes('TRACK-TWO') && book()!.agents[0].tracker === 'TRACK-ONE', changedTold.slice(-400))
+    const stale = await refused(() => code.updateStoryAgent(id, { type: 'undo', id: clerkNow.id, version: clerkNow.version, storyKey: book()!.storyKey }))
+    const many = await refused(async () => {
+      for (const n of ['Two', 'Three', 'Four', 'Five']) await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: agent({ name: `Clerk ${n}`, when: 'every', tracker: '' }) })
+    })
+    check('agents: a change to an agent that changed since is refused, and only four run by themselves', /changed/.test(stale) && /four automatic/.test(many) && book()!.agents.length === 4, { stale, many, n: book()!.agents.length })
+    for (const a of book()!.agents) await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: { ...a, when: 'off' } })
+    await say('All off.')
+    const offTold = await sent()
+    const offCall = await say('Ask anyway.', [['consult_story_agent', { name: 'Tide clerk' }]])
+    check('agents: turned off, the model is told once, and the tool stays but has none to ask', offTold.includes('no custom agents active') && !(await sent()).includes('no custom agents active') && (await last()).text.includes('consult_story_agent') && /No custom agent is active/.test(offCall.said[0] ?? ''), { offTold: offTold.slice(-300), said: offCall.said })
+    await mode({})
+
     // ——— Not canon: in a copy ———
     const before = { chapter: await at('chapters/Chapter 01.md'), entries: view().entries.length, id }
     code.setSettings(id, { memory: 'memory.md' })
@@ -225,7 +317,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     let bells = 0
     const section = (more: object): Calls => [['write_draft', { text: `The bell rang ${++bells} times.` }], ['save_section', { chapter: 'Chapter 01', ...more }]]
     await say('Write.', section({ now: 'Dawn, third day. Wren by the bell. NOW-ONE' }))
-    check('now: where the story stands is kept with the section', (await at(NOW))?.includes('NOW-ONE') === true && (await at(NOW))!.includes('At the end of Chapter 01'), await at(NOW))
+    check('now: where the story stands is clerkNow with the section', (await at(NOW))?.includes('NOW-ONE') === true && (await at(NOW))!.includes('At the end of Chapter 01'), await at(NOW))
     await say('Write.', section({ now: 'Noon. Wren at sea. NOW-TWO' }))
     check('now: and is new with the next', (await at(NOW))!.includes('NOW-TWO') && !(await at(NOW))!.includes('NOW-ONE'))
     await code.undo(id, false)

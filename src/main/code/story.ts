@@ -57,7 +57,11 @@ export interface Told {
   review?: string
   cast?: string
   arc?: string
+  agents?: string
 }
+
+/** Said once when the custom agents a conversation was told of are gone. */
+export const AGENTS_OFF = 'The author has no custom agents active now. consult_story_agent has none to ask, and no trackers are shared.'
 
 interface Choices extends EngineChoices {
   askSaves?: boolean
@@ -205,13 +209,18 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const started = arcIdentity(arcView(s.folder))
   let suggest = false
   const review = reviewNote(s.folder)
-  const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}) }
+  // The custom agents' jobs and shared trackers (up to four of 6,000 characters) go with a message
+  // only when they changed, as the characters and the arc do.
+  const agents = agentTurn(s.folder, s.entries, job => askAside(s, st, job), signal)
+  const helpers = agents?.notes.join('\n\n') ?? ''
+  const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}), ...(helpers ? { agents: short(helpers) } : {}) }
   const was = fresh ? {} : (st.told ?? {})
   const news = [
     ...(knows.house && knows.house !== was.house ? [`Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n${HOUSE}`] : []),
     ...(knows.arc !== was.arc ? [arc || ARC_OVER] : []),
     ...(knows.cast !== was.cast ? [cast || CAST_OFF] : []),
-    ...(knows.review !== was.review ? [review || REVIEW_OFF] : [])
+    ...(knows.review !== was.review ? [review || REVIEW_OFF] : []),
+    ...(knows.agents !== was.agents ? [helpers || AGENTS_OFF] : [])
   ]
   const standing = (): string => (goOn ? '' : openNote(s.folder))
   const wants = reviewOf(storySettings(s.folder))
@@ -226,7 +235,6 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     s.entries.push(entry)
     return entry
   }
-  const agents = agentTurn(s.folder, s.entries, job => askAside(s, st, job), signal)
   const tools: StoryHost = {
     consultAgent: agents?.call,
     suggestEnd: () => {
@@ -277,7 +285,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...news, ...(agents?.notes ?? []), ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
+      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
       signal,
       host,
       system: () => system,
@@ -289,7 +297,8 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
         return [text, standing(), recap(rest), choices && toldChoices ? OFFER : '']
       },
       again: () => (st.stale ? `The conversation was summarized since you were last told where the story stands, so here it is again.\n\n${[startingNotes(s.folder).text, standing()].filter(Boolean).join('\n\n')}` : ''),
-      tools: agents ? STORY_TOOLS : STORY_TOOLS.filter(t => t.name !== 'consult_story_agent'),
+      // Always the same list, with or without agents, so the prompt cache holds (CLAUDE.md).
+      tools: STORY_TOOLS,
       call: (name, input, id) => (signal.aborted ? Promise.resolve({ content: 'Stopped by the author before this ran.', error: true }) : runStoryTool(tools, { id, name, input })),
       tool: (id, name) => {
         if (name !== 'write_draft') return

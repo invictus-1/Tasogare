@@ -317,6 +317,28 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
       await again(story, title)
       const allBack = await ui(`document.querySelectorAll('.code-view .tw-composer .attach-chip').length === 20`)
       check(`look: a refused attachment keeps the last good draft (${where})`, !!warned && kept.includes('lamp-20.txt') && !kept.includes('one-too-many.txt') && allBack)
+      if (!story) {
+        // In a session of its own: a file that fails is said on its own and can be tried again, the
+        // good ones are kept, and copies from before go only once a whole list is saved (0014).
+        const retryId = (await code.newSession(null, folder, false))!.id
+        mine.push(retryId)
+        const draftDir = join(app.getPath('userData'), 'code-files', retryId, 'draft')
+        const old = code.keepDraft(retryId, [{ file: { name: 'old.txt', text: 'From before.' } }])
+        code.confirmCodeDraft(retryId, old.token)
+        const partial = code.keepDraft(retryId, [{ file: { name: 'gull.txt', text: 'Gulls at dawn.' } }, { file: { name: 'lamp.exe', text: '', data: Buffer.from('MZ').toString('base64'), mediaType: 'application/octet-stream' } }])
+        code.confirmCodeDraft(retryId, partial.token)
+        const afterPartial = await readdir(draftDir)
+        check('look: one file that fails is said beside it, and nothing from before goes', !!partial.items[0].file && /can't be attached/.test(partial.items[1].error ?? '') && afterPartial.includes(old.items[0].file!.id) && afterPartial.length === 2, { items: partial.items, afterPartial })
+        const retried = code.keepDraft(retryId, [{ saved: partial.items[0].file! }, { file: { name: 'tern.txt', text: 'Terns at noon.' } }])
+        code.confirmCodeDraft(retryId, 'not-the-token')
+        const stale = await readdir(draftDir)
+        code.confirmCodeDraft(retryId, retried.token)
+        const afterRetry = await readdir(draftDir)
+        check('look: tried again, only the one that failed is sent, and the old copy goes once the list is saved', retried.items.every((i) => !!i.file) && retried.items[0].file!.id === partial.items[0].file!.id && stale.includes(old.items[0].file!.id) && afterRetry.sort().join() === retried.items.map((i) => i.file!.id).sort().join(), { stale, afterRetry })
+        await writeFile(join(draftDir, partial.items[0].file!.id), 'Changed behind its back.')
+        const changed = code.keepDraft(retryId, [{ saved: partial.items[0].file! }])
+        check('look: a saved copy that changed on disk is never used as it was', /changed/.test(changed.items[0].error ?? ''), changed.items)
+      }
       if (story) {
         await js(`document.querySelector('.code-user-row button[aria-label="Edit"]').click()`)
         await ui(`!!document.querySelector('textarea[aria-label="Change your message"]')`)
@@ -414,6 +436,10 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     check('look: dragged in from the other side it gets narrower, and the line you are reading stays', Math.abs(narrower.column - (wider.column - 2 * (by + 60))) < 8 && Math.abs(lineIs - lineWas) < 3, { wider, narrower, lineWas, lineIs })
     await again(true, 'Send this one.')
     check('look: the width is kept after a restart', await ui(`Math.round(document.querySelector('.code-thread')?.getBoundingClientRect().width ?? 0) === ${narrower.column}`), await wide())
+    // Kept in the database too, so it holds when the window's own storage is cleared (0012).
+    await js(`localStorage.removeItem('twilight.storyWidth')`)
+    await again(true, 'Send this one.')
+    check('look: the width is kept with your data, not only in the window', kvGet<number>('column.story') === narrower.column && (await ui(`Math.round(document.querySelector('.code-thread')?.getBoundingClientRect().width ?? 0) === ${narrower.column}`)), { kept: kvGet('column.story'), now: await wide() })
     await again(false, 'An old program')
     check('look: Code has a width of its own', await ui(`Math.round(document.querySelector('.code-view:not(.story-view) .code-thread')?.getBoundingClientRect().width ?? 0) === 760`), await wide())
     await again(true, 'Send this one.')
@@ -428,7 +454,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     check('look: the arrow keys change it too', await ui(`Math.round(document.querySelector('.code-thread').getBoundingClientRect().width) === 520`), await wide())
     const edge = await wide()
     for (const n of [1, 2]) for (const type of ['mouseDown', 'mouseUp'] as const) await point(type, edge.right, edge.y, n)
-    check('look: a double-click puts the usual width back', (await ui(`Math.round(document.querySelector('.code-thread').getBoundingClientRect().width) === 760`)) && (await js(`localStorage.getItem('twilight.storyWidth') === null`)), await wide())
+    check('look: a double-click puts the usual width back, and keeps it', (await ui(`Math.round(document.querySelector('.code-thread').getBoundingClientRect().width) === 760`)) && (await ui(`[null, '760'].includes(localStorage.getItem('twilight.storyWidth'))`)) && [undefined, 760].includes(kvGet<number>('column.story')), { now: await wide(), kept: kvGet('column.story') })
   } finally {
     for (const x of mine) await code.deleteSession(x).catch(() => {})
     await js(`delete document.documentElement.dataset.fxSunProgress`)

@@ -26,10 +26,11 @@ import { bestStarter, fitFor, moeOf, parseExtra, quantOf, suggestFor, type Hardw
 // A PC for the fit checks: 32 GB of memory and an 8 GB graphics card.
 const HW49: Hardware = { memory: 32 * 1024 ** 3, gpu: { name: 'Test card', memory: 8 * 1024 ** 3 }, cpus: 8 }
 import Database from 'better-sqlite3'
-import { applyPendingRestore, backupDue, backupSettings, createBackup, listBackups, pruneBackups, setBackupSettings, stageRestore, takeRestoredWindowSettings } from './backups'
+import { applyPendingRestore, backupDue, backupSettings, createBackup, knownBeforeRestore, listBackups, pruneBackups, setBackupSettings, stageRestore, takeRestoredWindowSettings } from './backups'
 import { checkTarget, forgetMoved, lastLocationChange, moveData, stageMove, startFolder } from './location'
 import { settle } from './settle'
 import { setImageConfig } from './images'
+import { savePictureFrom } from './generated'
 import { DECLINED } from '@shared/mcp'
 import { commandRisk, editRisk, hiddenCharacters, HIDDEN_NOTE, lineDiff, secretFile, stripHidden } from '@shared/code'
 import { writeText as writeWorkspaceText } from './code/workspace'
@@ -63,6 +64,7 @@ import { anthropicClient, describeAnthropicError } from './providers/anthropic'
 import * as problems from './problems'
 import { setSecret } from './secrets'
 import * as updates from './updates'
+import { addCounts, extraCounts, outside, usageStart } from './code/turnUse'
 import * as insights from './insights'
 import * as battle from './battle'
 import * as insightsAi from './insightsAi'
@@ -73,11 +75,11 @@ import { longestStreak, monthsOf, wrappedYearOf } from '@shared/wrapped'
 import * as wrappedMain from './wrapped'
 import type { StoryAnalysis } from '@shared/insights'
 import { chineseNumber, storyOrder } from '@shared/order'
-import type { Usage, UsageRange, UsageTotals } from '@shared/types'
+import type { ProviderConfig, Usage, UsageRange, UsageTotals } from '@shared/types'
 import { usageStats } from './usage'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { blake2b } from './signature'
-import { existsSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, linkSync, readFileSync, renameSync } from 'node:fs'
 import { TO_CHAT, TO_CODE } from './testNav'
 import { homedir } from 'node:os'
 import { placement } from './windowState'
@@ -1004,6 +1006,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         offScreen.x === 260 && offScreen.y === 70 && offScreen.width === 1400 && huge.width === 1920 && huge.height === 480,
         { offScreen, huge }
       )
+      // Quit minimized, it opens as it was before it was minimized (the window itself never opens
+      // minimized: index.ts shows it, as Tasogare doesn't start with Windows).
+      const wasMaxed = placement({ x: 0, y: 0, width: 1280, height: 820, maximized: true, minimized: true }, screens)
+      const wasPlain = placement({ x: 200, y: 100, width: 1400, height: 900, maximized: false, minimized: true }, screens)
+      check('a window quit while minimized opens maximized if it was before, and otherwise where it was', wasMaxed.maximized && !wasPlain.maximized && wasPlain.x === 200 && wasPlain.width === 1400, { wasMaxed, wasPlain })
 
       // Model settings opens before any chat exists: it starts the chat the first message would.
       const early = await win.webContents.executeJavaScript(`(async () => {
@@ -3183,10 +3190,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -4528,6 +4535,29 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('recently deleted panel lists and shows deletions', actionsUi.headCount === '1' && actionsUi.panelItems === 1 && actionsUi.viewShown === 1, actionsUi)
       await shot('e2e-deleted.png')
 
+      // What a reply used, from the counts the engine reports (0016): a running total counts only
+      // what is new, a total that started again counts from nothing, and what the stream already
+      // counted isn't counted twice; a check running beside a reply is kept out of what it used.
+      const extra29 = extraCounts({ input: 100, cacheRead: 50, output: 30 }, { input: 60, cacheRead: 20, output: 10 }, { input: 10, cacheRead: 0, output: 5 })
+      const restart29 = extraCounts({ input: 20, cacheRead: 0, output: 4 }, { input: 60, cacheRead: 20, output: 10 }, { input: 5, cacheRead: 0, output: 4 })
+      const session29 = { tokens: { input: 0, cacheRead: 0, output: 0 } }
+      const engine29 = { cost: 1 }
+      const reply29 = usageStart(session29, engine29)
+      addCounts(session29.tokens, { input: 100, cacheRead: 10, output: 20 })
+      engine29.cost += 0.5
+      const beside29 = outside(session29)
+      addCounts(session29.tokens, { input: 40, cacheRead: 0, output: 6 })
+      addCounts(beside29, { input: 40, cacheRead: 0, output: 6 })
+      engine29.cost += 0.2
+      beside29.cost += 0.2
+      const used29 = reply29()
+      check(
+        'what a reply used counts only what is new, never twice, and not what a check beside it used',
+        JSON.stringify(extra29) === JSON.stringify({ input: 30, cacheRead: 30, output: 15 }) && JSON.stringify(restart29) === JSON.stringify({ input: 15, cacheRead: 0, output: 0 }) &&
+          session29.tokens.input - used29.basis.input === 100 && session29.tokens.output - used29.basis.output === 20 && Math.abs((used29.paid ?? 0) - 0.5) < 1e-9,
+        { extra29, restart29, used29 }
+      )
+
       // 29. Updates: the releases list, a checksum-verified download, a backup first, and
       // rolling back. In tests the installer is never run.
       check('BLAKE2b matches its published test value', blake2b(Buffer.from('abc')).toString('hex').startsWith('ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1'))
@@ -4560,6 +4590,23 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await updates.install(bump(cur, 1))
       updateTrick = ''
       check('a downloaded installer changed since is fetched again, not run', (await readFile(updates.lastTestInstall()!)).equals(installerBytes(bump(cur, 1))))
+      // The one that changed isn't deleted by name: it is put aside, as something to look at (0006b).
+      const updatesDir29 = dirname(updates.lastTestInstall()!)
+      const aside29 = (await readdir(updatesDir29)).filter((d) => d.startsWith('unverified-'))
+      const asideText29 = await Promise.all(aside29.map((d) => readFile(join(updatesDir29, d, 'installer.saved'), 'utf8').catch(() => '')))
+      check('and the changed one is kept aside, not deleted', asideText29.includes('MZ something else'), aside29)
+      // Checked again just before it would run, after the backup: the same file, unchanged, and no link.
+      const probe29 = join(outDir, 'launch-check', 'Tasogare-Setup-probe.exe')
+      await mkdir(dirname(probe29), { recursive: true })
+      await writeFile(probe29, 'MZ the probe installer')
+      const sha29 = createHash('sha256').update('MZ the probe installer').digest('hex')
+      const launch29 = async (file: string, hash = sha29): Promise<string> => updates.verifyAtLaunch(file, { algorithm: 'sha256', encoding: 'hex', hash }).then(() => '', (err: Error) => err.message)
+      const fine29 = await launch29(probe29)
+      const wrong29 = await launch29(probe29, '0'.repeat(64))
+      const relative29 = await launch29('Tasogare-Setup-probe.exe')
+      linkSync(probe29, `${probe29}.twin`)
+      const twin29 = await launch29(probe29)
+      check('before it runs, the installer is checked again where it lies, and a changed or linked one is refused', fine29 === '' && /changed/.test(wrong29) && /local folder/.test(relative29) && /linked/.test(twin29), { fine29, wrong29, relative29, twin29 })
       us = updates.state()
       check('update downloads and verifies the installer', !!updates.lastTestInstall()?.endsWith(`Tasogare-Setup-${bump(cur, 1)}.exe`) && existsSync(updates.lastTestInstall()!) && us.cached.includes(bump(cur, 1)))
       const backups = await readdir(join(app.getPath('userData'), 'backups'))
@@ -4936,7 +4983,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // A look at each new theme on a chat, for the record.
       await key('1', ['control'])
       await new Promise((r) => setTimeout(r, 300))
-      for (const id of ['phosphor', 'nightshade', 'ember', 'midnight', 'synthwave', 'aurora', 'campfire', 'moonlit', 'contrast']) {
+      for (const id of ['phosphor', 'nightshade', 'ember', 'midnight', 'synthwave', 'aurora', 'campfire', 'moonlit', 'snow', 'wisteria', 'rain', 'contrast']) {
         await js(`(() => { document.documentElement.dataset.theme = '${id}' })()`)
         await new Promise((r) => setTimeout(r, 250))
         await shot(`e2e-theme-${id}.png`)
@@ -6291,7 +6338,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await wait(400)
         const bar = document.querySelector('.rail-glide')
         const item = document.querySelector('.rail-item[data-mode="judge"]')
-        const out = { shown: !!bar && getComputedStyle(bar).display !== 'none', matches: !!bar && !!item && Math.abs(bar.getBoundingClientRect().top - (item.getBoundingClientRect().top + 10)) < 3 }
+        const out = { shown: !!bar && getComputedStyle(bar).display !== 'none', matches: !!bar && !!item && Math.abs((bar.getBoundingClientRect().top + bar.getBoundingClientRect().bottom) - (item.getBoundingClientRect().top + item.getBoundingClientRect().bottom)) < 6 }
         ${TO_CHAT}
         await wait(300)
         return out
@@ -6881,6 +6928,75 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return { jump, flashed, stored, after: !!document.querySelector('.bookmark-jump') }
       })()`)
       check('a starred reply is a bookmark the header jumps to, and unstarring removes it', markUi.jump === '1' && markUi.flashed && markUi.stored === 1 && !markUi.after, markUi)
+      // A jump made as a chat opens isn't pulled back to where you left it: a search result and a
+      // bookmark, each with the place you left far below, stay in view after the retries that put
+      // you back have all run (spots.ts, 0006a).
+      const jm = chat.create().id
+      let jmParent = db.getConversation(jm).root_id
+      for (let i = 0; i < 24; i++) {
+        const q = i === 2 ? 'Where did the cormorants roost' : `Entry ${i} for the tide book`
+        const a = `Tide ${i} came in over the stones. `.repeat(40)
+        const u = db.insertNode({ id: randomUUID(), conversation_id: jm, parent_id: jmParent, role: 'user', text: q, content: JSON.stringify([{ type: 'text', text: q }]), thinking: null, model: null, provider_id: null, usage: null, status: 'done', error: null, created_at: Date.now() - 3500_000 + i * 2 })
+        jmParent = db.insertNode({ id: randomUUID(), conversation_id: jm, parent_id: u.id, role: 'assistant', text: a, content: JSON.stringify([{ type: 'text', text: a }]), thinking: null, model: 'mock-a', provider_id: 'mock', usage: null, status: 'done', error: null, created_at: Date.now() - 3500_000 + i * 2 + 1 }).id
+      }
+      db.updateConversation(jm, { started: 1, title: 'Tide book' })
+      await reloadUi()
+      const leaveAtEnd = `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        ${TO_CHAT}
+        await wait(200)
+        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Tide book')?.click()
+        await wait(600)
+        const sc = document.querySelector('.thread-scroll')
+        sc.scrollTop = sc.scrollHeight
+        sc.dispatchEvent(new Event('scroll'))
+        await wait(300)
+        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Keepers on the web')?.click()
+        await wait(500)
+      })()`
+      const seen = `((el) => {
+        const sc = document.querySelector('.thread-scroll').getBoundingClientRect()
+        const r = el ? el.getBoundingClientRect() : null
+        return !!r && r.bottom > sc.top + 20 && r.top < sc.bottom - 20
+      })`
+      await js(leaveAtEnd)
+      await key('F', ['control', 'shift'])
+      await win.webContents.insertText('cormorants')
+      await new Promise((r) => setTimeout(r, 600))
+      await key('Return')
+      await new Promise((r) => setTimeout(r, 1800))
+      const searchJump = await js<{ title: string; seen: boolean }>(`({ title: document.querySelector('.chat-title')?.textContent ?? '', seen: ${seen}([...document.querySelectorAll('.thread .msg[data-node]')].find((m) => m.textContent.includes('cormorants'))) })`)
+      await js(leaveAtEnd)
+      const markJump = await js<{ seen: boolean; jumped: boolean }>(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        // Star the third reply while the chat is open at its start.
+        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Tide book')?.click()
+        await wait(600)
+        const reply = () => document.querySelectorAll('.thread .tw-msg-ai')[2]
+        document.querySelector('.thread-scroll').scrollTop = 0
+        await wait(200)
+        reply()?.querySelector('.star-btn')?.click()
+        await wait(200)
+        const sc = document.querySelector('.thread-scroll')
+        sc.scrollTop = sc.scrollHeight
+        sc.dispatchEvent(new Event('scroll'))
+        await wait(300)
+        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Keepers on the web')?.click()
+        await wait(500)
+        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Tide book')?.click()
+        // The moment its header can jump, jump.
+        let jumped = false
+        for (let i = 0; i < 100 && !jumped; i++) {
+          const button = document.querySelector('.chat-title')?.textContent === 'Tide book' && document.querySelector('.bookmark-jump')
+          if (button) { button.click(); jumped = true } else await wait(10)
+        }
+        await wait(1800)
+        const seen = ${seen}(reply())
+        reply()?.querySelector('.star-btn')?.click()
+        await wait(200)
+        return { seen, jumped }
+      })()`)
+      check('a search result or a bookmark opened as the chat opens stays in view, and is not pulled back to where you left it', /Tide book/.test(searchJump.title) && searchJump.seen && markJump.jumped && markJump.seen, { searchJump, markJump })
       // Find in a long, compacted chat (some 100k words): every step brings its match into view,
       // including words in the folded summary and in folded thinking.
       const fl = chat.create().id
@@ -7151,7 +7267,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const offered42 = ((steps42[0]?.body as { tools?: { function: { name: string } }[] }).tools ?? []).map((t) => t.function.name)
       check('the agent is offered its tools', offered42.join() === 'list_files,read_file,search_files,edit_file,write_file,delete_file,run_command,update_tasks,ask_user', offered42)
       const usage42 = await js<string>(`document.querySelector('.code-usage')?.textContent ?? ''`)
-      check('the session shows what it used and how much came from the cache', /^[\d.]+k? in · [\d.]+k? out · \d+% cached$/.test(usage42), usage42)
+      // The Context button comes first on that line (0038).
+      check('the session shows what it used and how much came from the cache', /(^|[^\d.])[\d.]+k? in · [\d.]+k? out · \d+% cached$/.test(usage42), usage42)
       const used42 = code.openSession(cs.id).entries.find((e) => e.kind === 'user')
       const under42 = await js<string[]>(`[...document.querySelectorAll('.code-view .turn-use')].map((e) => e.textContent)`)
       check('what the steps of a reply used is under it, without a price for a model on this PC', under42.length === 1 && /^[\d.k]+ tok$/.test(under42[0]) && used42?.kind === 'user' && used42.used?.paid === 'pc' && used42.used.cost === null && used42.used.output === 20 * steps42.length, { under42, used: used42?.kind === 'user' && used42.used })
@@ -7747,6 +7864,16 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const imgTool45 = ((log[before45d]?.body as { tools?: { function: { name: string } }[] }).tools ?? []).map((t) => t.function.name)
       check('with Pictures on, the chat offers generate_image', imgTool45.join() === 'generate_image', imgTool45)
       check('a picture is made, saved and kept with the reply', pic45.images?.length === 1 && pic45.images[0].prompt === 'a lamp at dusk' && existsSync(join(app.getPath('userData'), 'generated', pic45.images[0].file)), pic45.images)
+      // A picture model may answer with a link: only to a public HTTPS server, never one on this PC or
+      // its network, and base64 broken into lines is still a picture (0002). Nothing here is fetched.
+      const dot45 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+      const lined45 = await savePictureFrom(`data:image/png;base64,${dot45.replace(/(.{20})/g, '$1\r\n')}`).catch((err: Error) => err.message)
+      const links45: Record<string, string> = {}
+      for (const link of ['http://pictures.example/lamp.png', 'https://localhost/lamp.png', 'https://127.0.0.1/lamp.png', 'https://10.0.0.5/lamp.png', 'https://192.168.1.20/lamp.png', 'https://169.254.169.254/latest', 'https://[::1]/lamp.png', 'https://printer/lamp.png', 'https://lamp.local/lamp.png', 'https://user:pass@8.8.8.8/lamp.png', 'file:///C:/lamp.png', 'data:image/png;base64,ab$c']) {
+        links45[link] = await savePictureFrom(link).then(() => '', (err: Error) => err.message)
+      }
+      check('a picture in base64 broken into lines is saved', !!lined45 && existsSync(join(app.getPath('userData'), 'generated', lined45)), lined45)
+      check('a picture link to anything but a public HTTPS server is refused without being fetched', Object.entries(links45).every(([link, why]) => (link.startsWith('data:') ? /./ : /public HTTPS server/).test(why)), links45)
       const shown45 = await js<number>(`(async () => {
         for (let end = Date.now() + 4000; Date.now() < end; ) {
           const img = [...document.querySelectorAll('.gen-image img')].at(-1)
@@ -8307,6 +8434,75 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const settings46 = takeRestoredWindowSettings(fake46)
       check("the window's settings come back once", !!settings46 && Object.keys(settings46).length === Object.keys(windowSettings46).length && takeRestoredWindowSettings(fake46) === null)
       check('nothing happens at start without a restore', applyPendingRestore(fake46) === null)
+
+      // A restore can't bring back a provider address this PC didn't have: it comes back off,
+      // without its key, until you check it in Settings (0003). The gate runs on the copy, before
+      // it becomes the database.
+      const restoredProviders46 = async (known: string[]): Promise<ProviderConfig[]> => {
+        const dir = join(outDir, `restore-gate-${randomUUID().slice(0, 8)}`)
+        await mkdir(dir, { recursive: true })
+        await writeFile(join(dir, 'twilight.db'), 'not the backup')
+        await stageRestore(made46.path, known)
+        await rename(join(app.getPath('userData'), 'restore.json'), join(dir, 'restore.json'))
+        applyPendingRestore(dir, (saved) => providers.guardProviders(saved, knownBeforeRestore(dir)))
+        const back = new Database(join(dir, 'twilight.db'), { readonly: true })
+        const row = back.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string } | undefined
+        back.close()
+        return row ? (JSON.parse(row.value) as ProviderConfig[]) : []
+      }
+      const strange46 = await restoredProviders46([])
+      const same46 = await restoredProviders46(providers.knownProviders())
+      check(
+        'a restore keeps the provider addresses this PC knew, and turns off any it did not until you check them',
+        strange46.length > 0 && strange46.every((p) => p.reviewAddress === true && !p.enabled) && same46.length === strange46.length && same46.every((p) => !p.reviewAddress),
+        { strange46: strange46.map((p) => [p.id, p.enabled, p.reviewAddress]), same46: same46.map((p) => [p.id, p.enabled, p.reviewAddress]) }
+      )
+      const live46 = providers.getProviders().filter((p) => !p.reviewAddress).map(({ hasKey: _k, keys: _ks, status: _s, ...p }) => p)
+      const moved46 = live46.map((p, i) => (i === 0 ? { ...p, baseUrl: 'https://lamp.example/v1' } : p))
+      const guarded46 = providers.guardProviders(moved46, providers.knownProviders())
+      let twice46 = ''
+      try {
+        providers.guardProviders([...live46, live46[0]], providers.knownProviders())
+      } catch (err) {
+        twice46 = (err as Error).message
+      }
+      check(
+        'a known provider with a new address in the backup waits too, and a backup naming one twice is refused',
+        guarded46[0].reviewAddress === true && !guarded46[0].enabled && guarded46.slice(1).every((p) => !p.reviewAddress) && /invalid model providers/.test(twice46),
+        { first: guarded46[0], twice46 }
+      )
+      const providersBefore46 = db.kvGet<ProviderConfig[]>('providers')
+      try {
+        db.kvSet('providers', [...live46, { id: 'restored-lamp', kind: 'openai', name: 'Restored lamp', baseUrl: 'https://lamp.example/v1', enabled: true, reviewAddress: true, shownModels: ['lamp-1'] }])
+        setSecret('provider:restored-lamp', 'dummy-restored-key-0000')
+        const shown46 = providers.getProviders().find((p) => p.id === 'restored-lamp')
+        const refusals46: string[] = []
+        for (const attempt of [
+          () => providers.getProvider('restored-lamp'),
+          () => providers.saveProvider({ id: 'restored-lamp', kind: 'openai', name: 'Restored lamp', baseUrl: 'https://lamp.example/v1', enabled: true }, 'dummy-other-key-0000'),
+          () => providers.approveProviderAddress('restored-lamp', 'https://other.example/v1', 'https://lamp.example/v1'),
+          () => providers.approveProviderAddress('restored-lamp', 'https://lamp.example/v1', 'https://user:pass@lamp.example/v1')
+        ]) {
+          try {
+            attempt()
+            refusals46.push('')
+          } catch (err) {
+            refusals46.push((err as Error).message)
+          }
+        }
+        check(
+          'until then it is off, its key is never used, and it can\'t be changed or approved from an address you weren\'t shown',
+          !!shown46 && !shown46.enabled && !shown46.hasKey && providers.getApiKey('restored-lamp') === undefined && refusals46.every(Boolean) && /Model providers/.test(refusals46[0]) && /changed/.test(refusals46[2]) && /full server address/.test(refusals46[3]),
+          { shown46, refusals46 }
+        )
+        const approved46 = providers.approveProviderAddress('restored-lamp', 'https://lamp.example/v1', 'https://lamp.example/v1').find((p) => p.id === 'restored-lamp')
+        check('once you approve the address it is on again, with its key', !!approved46 && approved46.enabled && !approved46.reviewAddress && providers.getApiKey('restored-lamp') === 'dummy-restored-key-0000', approved46)
+      } finally {
+        // Its key goes with it; then the list is put back as it was.
+        providers.deleteProvider('restored-lamp')
+        if (providersBefore46) db.kvSet('providers', providersBefore46)
+        else db.kvDelete('providers')
+      }
 
       // A move: copied and checked at start; caches left behind, the old copy kept.
       const std46 = join(outDir, 'move-standard')

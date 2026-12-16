@@ -434,7 +434,8 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
     if (stripHidden(path) !== path) throw new Error('That path holds invisible characters. Use the name in plain characters.')
     switch (call.name) {
       case 'consult_story_agent': {
-        if (!host.consultAgent || Object.keys(i).length !== 1 || typeof i.name !== 'string') return end('No such custom agent is available.', 'error')
+        if (!host.consultAgent) return end('No custom agent is active in this story now.', 'error')
+        if (Object.keys(i).length !== 1 || typeof i.name !== 'string') return end('No such custom agent is available.', 'error')
         show('Consulted a custom agent')
         return end(await host.consultAgent(i.name))
       }

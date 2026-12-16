@@ -68,6 +68,8 @@ html:root {
   & .chat-title { font-size: 15px; font-weight: 610; }
   & .sidebar-head { border-bottom: 1px solid var(--line); }
   & .side-section { color: var(--ink-muted); text-transform: none; font-size: 13px; font-weight: 550; letter-spacing: 0; }
+  /* Settings' group names stay apart from the pages under them. */
+  & .settings-nav .side-section { color: var(--dusk); font-weight: 700; }
   & .tw-conv-title { font-weight: 550; }
   & .tw-conv[aria-current='true'] { border-radius: var(--radius-md); }
   & .tw-conv[aria-current='true'] .tw-conv-title { font-weight: 650; }
@@ -724,6 +726,9 @@ html:root[data-motion='off'] .rail-glide { transition: none; }
 :root[data-theme='aurora'] .welcome { background: radial-gradient(90% 60% at 20% 10%, #12503f, transparent 65%), radial-gradient(80% 50% at 85% 20%, #2a1f5c, transparent 65%), linear-gradient(180deg, #010605, #03100f 60%, #0a2a24); }
 :root[data-theme='campfire'] .welcome { background: linear-gradient(180deg, #050302 0%, #110b07 30%, #2d1a0c 62%, #5a2a0e 86%, #8a3f12 100%); }
 :root[data-theme='contrast'] .welcome { background: #000; }
+/* High contrast stays free of decoration: the rail's wrap is one solid colour, and the model's name has no sun before it. */
+:root[data-theme='contrast'] .rail-items .rail-glide, :root[data-theme='contrast'] .rail-item[aria-selected='true']::before { background: var(--iris); }
+:root[data-theme='contrast'] .tw-msg-head::before { content: none; }
 :root[data-theme='phosphor'] .ins-hero, :root[data-theme='phosphor'] .rm-hero { background: linear-gradient(180deg, #04120a 0%, #082417 55%, #0f3a22 100%); }
 :root[data-theme='nightshade'] .ins-hero, :root[data-theme='nightshade'] .rm-hero { background: linear-gradient(180deg, #0d0820 0%, #1d1240 55%, #2d1a55 100%); }
 :root[data-theme='ember'] .ins-hero, :root[data-theme='ember'] .rm-hero { background: linear-gradient(180deg, #1a0606 0%, #3a0d0d 55%, #5a1a0f 100%); }

@@ -452,7 +452,7 @@ export const openaiProvider: Provider = {
     const asked = [...req.history].reverse().find((n) => n.role === 'user')?.text ?? ''
     for (const url of pictures) {
       try {
-        generated.push({ type: 'generated_image', file: await savePictureFrom(url, base(req.config), req.signal), prompt: asked })
+        generated.push({ type: 'generated_image', file: await savePictureFrom(url, req.signal), prompt: asked })
       } catch {
         // A picture that can't be read or saved is left out; the reply's text stays.
       }
