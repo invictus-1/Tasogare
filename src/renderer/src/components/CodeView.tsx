@@ -38,10 +38,24 @@ export function Diff({ lines }: { lines: DiffLine[] }) {
   )
 }
 
+export function DecisionNote({ entry }: { entry: Extract<CodeEntry, { kind: 'note' }> }) {
+  if (!entry.decline) return <div className="code-note">{entry.text}</div>
+  return (
+    <details className="code-decision">
+      <summary><strong>Declined</strong> · {entry.text} · {entry.decline.reason ? 'Your reason' : 'No reason given'}</summary>
+      <div tabIndex={0} role="region" aria-label="Your decision" dir="auto">{entry.decline.reason || 'You declined without adding a reason.'}</div>
+    </details>
+  )
+}
+
+function DeclineNote({ text, setText }: { text: string; setText: (text: string) => void }) {
+  return <textarea rows={2} className="code-decline-note" aria-label="Why you declined" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
+}
+
 export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false)
   const replies = e.tool === 'let_characters_act' && e.characterReplies?.length ? e.characterReplies : undefined
-  const has = !!e.output || !!e.diff || !!replies
+  const has = !!e.output || !!e.diff || !!replies || e.status === 'declined'
   const mark = { running: '…', done: '✓', declined: '✕', error: '!', undone: '↶' }[e.status]
   return (
     <div className={`code-tool code-tool-${e.status}`} data-tool={e.tool} data-node={e.id}>
@@ -66,6 +80,7 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
           ))}
         </div>
       )}
+      {open && e.status === 'declined' && <div className="code-full-decline" tabIndex={0} dir="auto">{e.title}</div>}
       {open && e.diff && <Diff lines={e.diff} />}
       {open && e.output && <pre className="code-output">{e.output}</pre>}
     </div>
@@ -190,7 +205,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
           <CheckIcon size={14} />
           {!changes.length ? 'Yes' : left.size === changes.length ? (changes.length === 1 ? 'Make the change' : 'Make all changes') : `Make ${left.size} of ${changes.length}`}
         </button>
-        <input className="code-decline-note" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
+        <DeclineNote text={text} setText={setText} />
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void respond({ approve: false, text: text.trim() || undefined })}>
           <CloseIcon size={14} />
           Decline
@@ -286,7 +301,7 @@ export function PendingCard({ p }: { p: CodePending }) {
             Always allow this tool
           </button>
         )}
-        <input className="code-decline-note" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
+        <DeclineNote text={text} setText={setText} />
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void respond({ approve: false, text: text.trim() || undefined })}>
           <CloseIcon size={14} />
           Decline
@@ -543,9 +558,7 @@ function CodingView() {
               {e.answer && <span className="code-asked-answer">You: {e.answer}</span>}
             </div>
           ) : (
-            <div key={i} className="code-note">
-              {e.text}
-            </div>
+            e.kind === 'note' ? <DecisionNote key={e.decline?.id ?? i} entry={e} /> : <div key={i} className="code-note">{e.text}</div>
           )
         )}
         {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}

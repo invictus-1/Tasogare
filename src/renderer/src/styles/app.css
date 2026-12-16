@@ -1762,8 +1762,13 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-risk { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--danger); font-size: 13px; }
 .code-risk .tw-icon { flex: none; margin-top: 2px; }
 .code-pending-actions { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); flex-wrap: wrap; }
-.code-decline-note { flex: 1; min-width: 160px; }
-.code-pending input, .code-answer input { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px var(--space-2); font: inherit; font-size: 13px; }
+.code-decline-note { flex: 1 1 260px; min-width: min(160px,100%); max-width: 100%; resize: vertical; field-sizing: content; min-height: 3.5em; max-height: 25vh; line-height: 1.5; overflow: auto; }
+.code-decision { border-left: 3px solid var(--dusk); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); font-size: 13px; min-width: 0; }
+.code-decision summary { cursor: pointer; color: var(--ink-muted); overflow-wrap: anywhere; }
+.code-decision strong { color: var(--ink); }
+.code-decision > div, .code-full-decline, .code-tool-declined .code-output, .code-pending .code-command { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 40vh; }
+.code-decision > div, .code-full-decline { padding: var(--space-2); color: var(--ink); line-height: 1.6; user-select: text; }
+.code-pending input, .code-pending textarea, .code-answer input { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px var(--space-2); font: inherit; font-size: 13px; }
 .story-view .code-diff { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-changes-what { font-weight: 400; color: var(--ink-muted); }
 .code-changes > ul { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 620px); overflow-y: auto; border-block: 1px solid var(--line); }

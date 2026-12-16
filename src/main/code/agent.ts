@@ -106,7 +106,7 @@ export interface Stored {
 
 interface Live {
   controller: AbortController
-  pending: { request: CodePending; resolve: (r: CodeResponse) => void } | null
+  pending: { request: CodePending; resolve: (r: CodeResponse, answered?: boolean) => void } | null
 }
 
 const live = new Map<string, Live>()
@@ -762,7 +762,7 @@ export function stop(id: string): void {
 
 export function respond(id: string, pendingId: string, response: CodeResponse): void {
   const p = live.get(id)?.pending
-  if (p && p.request.id === pendingId) p.resolve(response)
+  if (p && p.request.id === pendingId) p.resolve(response, true)
 }
 
 /** Undoes the newest change (or every change) still in place. */
@@ -1152,10 +1152,17 @@ function ask(s: Stored, request: Omit<CodePending, 'id'>, withdraw?: AbortSignal
   return new Promise((resolve) => {
     const pending: NonNullable<typeof l.pending> = {
       request: { ...request, id: randomUUID() },
-      resolve: (r) => {
-        if (l.pending === pending) l.pending = null
+      resolve: (r, answered) => {
+        const current = l.pending === pending
+        if (current) l.pending = null
         withdraw?.removeEventListener('abort', away)
         resolve(r)
+        // A short-lived approval card has no tool id. Keep the actual answer with its own
+        // request, never by looking back for the last tool. Withdrawal and Stop are silent.
+        if (current && answered && !r.approve && request.kind !== 'question') {
+          s.entries.push({ kind: 'note', text: request.title, decline: { id: pending.request.id, reason: typeof r.text === 'string' ? r.text : '' } })
+          push(s)
+        }
       }
     }
     // Taken away: the card goes, and whoever asked is told no.

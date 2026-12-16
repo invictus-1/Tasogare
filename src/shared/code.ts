@@ -97,7 +97,7 @@ export type CodeEntry =
       snapshot?: number
     }
   | { kind: 'question'; question: string; answer: string | null }
-  | { kind: 'note'; text: string }
+  | { kind: 'note'; text: string; decline?: { id: string; reason: string } }
   | {
       /** Story mode: a section of the story, shown as it is written. */
       kind: 'scene'

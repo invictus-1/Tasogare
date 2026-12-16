@@ -7,7 +7,7 @@ import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
-import { Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
+import { DecisionNote, Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
@@ -617,9 +617,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               <UsedLine entries={current.entries} at={i} />
             </Fragment>
           ) : e.kind === 'note' ? (
-            <div key={i} className="code-note">
-              {e.text}
-            </div>
+            <DecisionNote key={e.decline?.id ?? i} entry={e} />
           ) : null
         )}
         {left && !current.running && (
