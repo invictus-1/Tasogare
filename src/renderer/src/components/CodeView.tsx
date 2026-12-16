@@ -25,7 +25,7 @@ const MODES: { id: CodeMode; label: string; note: string }[] = [
   { id: 'read', label: 'Read only', note: 'The agent can look but not change anything or run commands.' }
 ]
 
-function Diff({ lines }: { lines: DiffLine[] }) {
+export function Diff({ lines }: { lines: DiffLine[] }) {
   return (
     <pre className="code-diff">
       {lines.map((l, i) => (

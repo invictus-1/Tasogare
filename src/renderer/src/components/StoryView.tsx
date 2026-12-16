@@ -7,7 +7,7 @@ import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
-import { endsTurn, PendingCard, ToolEntry } from './CodeView'
+import { Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
@@ -358,9 +358,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [panel, setPanel] = useState(false)
   const [places, setPlaces] = useState(false)
   const [completing, setCompleting] = useState(false)
-  const [sheet, setSheet] = useState<'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null>(null)
+  const [sheet, setSheet] = useState<'compare' | 'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null>(null)
   // One of these windows at a time, as they share the room above the message box.
-  const show = (which: 'places' | 'complete' | 'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null): void => {
+  const show = (which: 'places' | 'complete' | 'compare' | 'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null): void => {
     setPlaces(which === 'places')
     setCompleting(which === 'complete')
     setSheet(which === 'places' || which === 'complete' ? null : which)
@@ -712,6 +712,24 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {sheet === 'cast' && <StoryCast id={id} story={story} models={models} onArcs={() => show('arcs')} onClose={() => show(null)} />}
+        {sheet === 'compare' && current.restoreReview && (
+          <section className="story-accounts story-cast restore-compare" aria-label="Compare after restore" onKeyDown={e => {
+            if (e.key === 'Escape') { e.stopPropagation(); show(null) }
+          }}>
+            <div className="story-accounts-head">
+              <b>Partial restore · read only</b>
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => show(null)}>Done</button>
+            </div>
+            <p className="field-note">Captured at {new Date(current.restoreReview.at).toLocaleString()}. Minus shows the recovery copy. Plus shows what remained after the failure. Later edits are not shown.</p>
+            {current.restoreReview.files.map((f, n) => (
+              <details key={n} open={n === 0}>
+                <summary>{f.name}</summary>
+                {f.note && <p>{f.note}</p>}
+                {f.lines && <Diff lines={f.lines}/>}
+              </details>
+            ))}
+          </section>
+        )}
         {sheet === 'agents' && <StoryAgents key={id + story.agentBook?.storyKey} id={id} story={story} models={models} busy={current.running} canWrite={ready && !problem} onClose={() => show(null)} />}
         {sheet === 'review' && <StoryReview story={story} models={models} onClose={() => show(null)} />}
         {sheet === 'prepare' && <StoryPrepare id={id} busy={current.running} engine={writtenWith} problem={problem} onClose={() => show(null)} />}
@@ -833,6 +851,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </div>
         </CodeBox>
         <div className="story-under">
+          {current.restoreReview && <button className="story-finish story-compare-button" aria-expanded={sheet === 'compare'} onClick={() => show(sheet === 'compare' ? null : 'compare')}>Compare partial restore</button>}
           <button className="story-finish" aria-expanded={sheet === 'prepare'} title={`See where the story stands and whether everything is loaded, before you write (${PREPARE_COMMAND})`} onClick={() => show(sheet === 'prepare' ? null : 'prepare')}>
             Prepare
           </button>

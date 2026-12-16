@@ -2311,6 +2311,9 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-cast p, .story-arcs p { margin: 0; }
 /* They scroll when they are too tall: nothing in them is squeezed, which would draw one line over another. */
 .story-cast > *, .story-arcs > *, .story-prepare > * { flex: none; }
+.story-finish.story-compare-button { color: var(--warning); }
+.restore-compare summary { overflow-wrap: anywhere; cursor: pointer; }
+.restore-compare .code-diff { max-width: 100%; overflow: auto; }
 .story-agents { overflow-wrap: anywhere; }
 .story-agents .agent-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .story-agents .field { display: flex; flex-direction: column; gap: 4px; }

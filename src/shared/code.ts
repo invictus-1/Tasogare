@@ -172,7 +172,13 @@ export function changesLeft(changes: Pick<CodeChange, 'id' | 'needs'>[], out: Re
   return left
 }
 
+export interface RestoreReview {
+  at: number
+  files: { name: string; note: string; lines?: DiffLine[] }[]
+}
+
 export interface CodeSessionView {
+  restoreReview?: RestoreReview
   id: string
   title: string
   folder: string

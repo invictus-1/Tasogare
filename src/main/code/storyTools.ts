@@ -30,6 +30,8 @@ const DRAFT = 'scenes/current.md'
 const ROLLS = 'state/rolls.log'
 /** What a story is kept in. Programs, settings and files that hold keys are none of the model's business. */
 const DOCUMENT = /\.(md|markdown|txt|log)$/i
+import { failedRestore, restoreStep } from './restoreReview'
+
 const BREAK = '\n\n---\n\n'
 
 const PAGE = { type: 'integer', description: 'For an answer that came in pages: which one. The first when left out.' }
@@ -1045,23 +1047,22 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
  * nobody carries on from a mix of versions believing nothing happened.
  */
 async function putBack(host: StoryHost, n: number, err: unknown): Promise<Error | null> {
-  const missed: string[] = []
   try {
-    for (const f of await ws.snapshotFiles(host.id, n)) {
-      await ws.place(host.folder, f.path, f.backup).catch(async () => {
-        // One that couldn't be written to at all is still as it was, and needs no checking.
-        const as = f.backup ? await fs.readFile(f.backup, 'utf8').catch(() => undefined) : null
-        const { full } = at(host.folder, f.path)
-        const is = existsSync(full) ? await fs.readFile(full, 'utf8').catch(() => undefined) : null
-        if (as === undefined || is !== as) missed.push(f.path)
-      })
-    }
+    const files = await ws.snapshotFiles(host.id, n)
+    const missed = await restoreStep(host.id, files.map(f => ({
+      path: f.path,
+      restore: () => ws.place(host.folder, f.path, f.backup),
+      compare: async () => {
+        const { full, rel } = at(host.folder, f.path)
+        const before = f.backup ? await fs.readFile(f.backup, 'utf8').catch(() => undefined) : null
+        const after = await fs.readFile(full, 'utf8').catch((e: NodeJS.ErrnoException) => e.code === 'ENOENT' ? null : undefined)
+        return { before, after, resolved: rel }
+      }
+    })))
+    return missed.length ? failedRestore(missed, err, false) : null
   } catch {
-    missed.push('the files of this step')
+    return failedRestore(['the files of this step'], err, false)
   }
-  if (!missed.length) return null
-  const names = missed.length === 1 ? missed[0] : `${missed.slice(0, -1).join(', ')} and ${missed.at(-1)}`
-  return new Error(`A file couldn't be written, and Tasogare couldn't restore ${names}, so ${missed.length === 1 ? 'it' : 'they'} may hold part of this change. Ask the author to check ${missed.length === 1 ? 'it' : 'them'} before going on. (${err instanceof Error ? err.message : String(err)})`)
 }
 
 /** Makes the changes you said yes to: all of them, or none. The number of their snapshot. */
@@ -1103,7 +1104,7 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
     const unsure = await putBack(host, n, err)
     // Only the folders this made, and only empty ones. One left behind is only an empty folder, so it isn't worth a warning.
     for (const dir of made.reverse()) await fs.rmdir(dir).catch(() => undefined)
-    throw unsure ?? new Error(`A file couldn't be written, so all of them are as they were. Ask the author to close it if it is open in another program. (${err instanceof Error ? err.message : String(err)})`)
+    throw unsure ?? failedRestore([], err, false)
   }
   host.snapshots.push({ n, label, undone: false, after: Object.fromEntries(files.map((x) => [x.to, hash(x.after)])) })
   return n

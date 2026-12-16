@@ -8,6 +8,7 @@ import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { nextSnapshot, renewStory, storyPrompt, useEra, type StoryState } from './story'
 import { buildPrompt } from './storyFolder'
+import { failedRestore, restoreStep } from './restoreReview'
 import { copyTo } from './storyTools'
 import * as ws from './workspace'
 
@@ -66,7 +67,7 @@ interface Change {
 }
 
 /** Puts files in place: all of them, or none. */
-async function change(list: Change[]): Promise<void> {
+async function change(id: string, list: Change[]): Promise<void> {
   const done: Change[] = []
   try {
     for (const c of list) {
@@ -74,20 +75,17 @@ async function change(list: Change[]): Promise<void> {
       await ws.place(c.root, c.path, c.from)
     }
   } catch (err) {
-    const missed: string[] = []
-    for (const c of done.reverse()) {
-      await ws.place(c.root, c.path, c.back).catch(async () => {
-        // One that couldn't be written to at all is still as it was, and needs no checking.
-        const as = c.back ? await fs.readFile(c.back, 'utf8').catch(() => undefined) : null
+    const missed = await restoreStep(id, done.reverse().map(c => ({
+      path: c.path,
+      restore: () => ws.place(c.root, c.path, c.back),
+      compare: async () => {
         const full = ws.inside(c.root, c.path)
-        const is = existsSync(full) ? await fs.readFile(full, 'utf8').catch(() => undefined) : null
-        if (as === undefined || is !== as) missed.push(c.path)
-      })
-    }
-    const why = err instanceof Error ? err.message : String(err)
-    // Said only when it is so: after a second failure some files may be from one version and some from the other.
-    if (missed.length) throw new Error(`A file couldn't be put back, and Tasogare couldn't restore ${missed.length === 1 ? missed[0] : `${missed.slice(0, -1).join(', ')} and ${missed.at(-1)}`}, so ${missed.length === 1 ? 'it' : 'they'} may be from the other version. Check ${missed.length === 1 ? 'it' : 'them'} before going on. (${why})`)
-    throw new Error(`A file couldn't be put back, so nothing was changed. Close it if it is open in another program. (${why})`)
+        const before = c.back ? await fs.readFile(c.back, 'utf8').catch(() => undefined) : null
+        const after = await fs.readFile(full, 'utf8').catch((e: NodeJS.ErrnoException) => e.code === 'ENOENT' ? null : undefined)
+        return { before, after, resolved: ws.shown(c.root, full) }
+      }
+    })))
+    throw failedRestore(missed, err, true)
   }
 }
 
@@ -135,7 +133,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
   nextSnapshot(s)
   kvSet(takeKey(s.id, id), take)
   s.takes = [...(s.takes ?? []), id]
-  await change(list)
+  await change(s.id, list)
 
   const fork = forks.find((f) => f.at === index) ?? { at: index, here: 0, takes: [null], last: 0 }
   fork.takes[fork.here] = id
@@ -186,7 +184,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
     if (back) await fs.copyFile(full, back)
     list.push({ root, path: f.path, from, back })
   }
-  await change(list)
+  await change(s.id, list)
 
   const st = s.story!
   const fork = s.forks!.find((f) => f.at === at)!

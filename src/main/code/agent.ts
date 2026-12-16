@@ -21,6 +21,7 @@ import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDe
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { restoreReview } from './restoreReview'
 import { design, editAgent } from './storyAgents'
 import type { AgentAction, AgentBook } from '@shared/story'
 import { arcIdentity, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
@@ -277,6 +278,7 @@ export function view(s: Stored): CodeSessionView {
     mode: s.mode,
     entries: s.entries,
     pending: l?.pending?.request ?? null,
+    restoreReview: s.story ? restoreReview(s.id) : undefined,
     running: !!l,
     undoable: s.snapshots.filter((x) => !x.undone && !x.quiet).map(({ n, label }) => ({ n, label })),
     allowed: s.allowed,
@@ -404,8 +406,12 @@ const idle = (id: string): Stored => {
 /** Nothing else may happen in a session while its files change places. */
 async function moved<T>(s: Stored, work: () => Promise<T>): Promise<T> {
   moving.add(s.id)
+  const before = restoreReview(s.id)
   try {
     return await work()
+  } catch (error) {
+    if (restoreReview(s.id) !== before && sessions.get(s.id) === s) emit({ kind: 'view', view: view(s) })
+    throw error
   } finally {
     moving.delete(s.id)
   }
