@@ -177,4 +177,5 @@ if (run) (async () => {
     log(`built ${target} (${(statSync(target).size / 1024 / 1024).toFixed(1)} MB)`)
   }
   writeLatest(target)
+  require('../scripts/public-batch.cjs').batch(release, version, true)
 })()

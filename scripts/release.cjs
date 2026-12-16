@@ -29,7 +29,10 @@ const fail = (msg) => {
 // goes up under that name too (the same file, so latest.yml's checksum holds for both).
 const installer = join(root, 'release', `Tasogare-Setup-${version}.exe`)
 if (!existsSync(installer)) fail(`missing ${installer}; run npm run dist first.`)
-copyFileSync(installer, join(root, 'release', `Twilight-Setup-${version}.exe`))
+require('./public-batch.cjs').batch(join(root, 'release'), version)
+const legacy = join(root, 'release', `Twilight-Setup-${version}.exe`)
+if (!existsSync(legacy)) copyFileSync(installer, legacy, require('node:fs').constants.COPYFILE_EXCL)
+if (!readFileSync(legacy).equals(readFileSync(installer))) fail('The legacy setup differs from the public setup. Preserve it separately and try again.')
 // Both are signed with the suite's key after the build: the updater checks latest.yml.sig, and the
 // suite's hub checks the installer's.
 const files = [`Tasogare-Setup-${version}.exe`, `Tasogare-Setup-${version}.exe.sig`, 'latest.yml', 'latest.yml.sig', `Tasogare-${version}-x64.zip`, `Twilight-Setup-${version}.exe`].map((f) =>
