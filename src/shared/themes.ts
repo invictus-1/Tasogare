@@ -114,6 +114,15 @@ export const THEMES = [
     symbol: '#bbdbec'
   },
   {
+    id: 'wisteria',
+    name: 'Wisteria',
+    note: 'Twilight in a plum garden with gold and lilac.',
+    swatch: 'linear-gradient(168deg, #1a0d21, #47224f 68%, #6d383e)',
+    dots: ['#e1aeff', '#ffb3cd', '#ffd18a'],
+    night: '#190f1e',
+    symbol: '#e8cce5'
+  },
+  {
     id: 'contrast',
     name: 'High contrast',
     note: 'Black and white with yellow, for the clearest reading.',
