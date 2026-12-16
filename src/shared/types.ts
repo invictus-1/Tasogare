@@ -913,6 +913,8 @@ export interface TwilightApi {
   storyArcText(id: string, path: string): Promise<string | null>
   archiveStoryArc(id: string, path: string, shown: string): Promise<StoryArcs>
   restoreStoryArc(id: string, entry: string): Promise<StoryArcs>
+  writeArcDraft(id: string, name: string, template: string, idea: string): Promise<string>
+  saveWrittenArc(id: string, name: string, text: string): Promise<{ arcs: StoryArcs; path: string }>
   makeStoryArc(id: string, name: string, template: string): Promise<{ arcs: StoryArcs; path: string }>
   keepArcTemplate(id: string, path: string): Promise<StoryArcs>
   dropArcTemplate(id: string, name: string): Promise<StoryArcs>

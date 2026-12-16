@@ -204,6 +204,8 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'storyArcText',
   'archiveStoryArc',
   'restoreStoryArc',
+  'writeArcDraft',
+  'saveWrittenArc',
   'makeStoryArc',
   'keepArcTemplate',
   'dropArcTemplate',

@@ -700,14 +700,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {sheet === 'prepare' && <StoryPrepare id={id} busy={current.running} engine={writtenWith} problem={problem} onClose={() => show(null)} />}
         {sheet === 'arcs' && (
           <StoryArcs
+            key={id}
             id={id}
             story={story}
             busy={current.running}
+            canWrite={ready && !problem}
             onClose={() => show(null)}
-            onAsk={(words) => {
-              show(null)
-              setText(text.trim() ? `${text.trim()}\n\n${words}` : words)
-            }}
           />
         )}
         {panel && !current.running && (

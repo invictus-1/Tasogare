@@ -8,7 +8,17 @@ import type { CodeFile } from '@shared/code'
 
 const KEY = 'twilight.sessionDrafts'
 
+export interface ArcDraft {
+  name: string
+  about: string
+  template: string
+  result: string
+  pasted: string
+  premade: boolean
+}
+
 interface Kept {
+  arcs: Record<string, ArcDraft>
   text: Record<string, string>
   /** By `<session>:<which entry>`. */
   edits: Record<string, string>
@@ -16,7 +26,7 @@ interface Kept {
 }
 
 const kept: Kept = (() => {
-  const none = { text: {}, edits: {}, files: {} }
+  const none = { arcs: {}, text: {}, edits: {}, files: {} }
   try {
     return { ...none, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Kept>) }
   } catch {
@@ -42,6 +52,9 @@ function put<T>(where: Record<string, T>, key: string, value: T | null): void {
   else where[key] = value
   timer ??= setTimeout(write, 400)
 }
+
+export const arcDraftOf = (session: string): ArcDraft | undefined => kept.arcs[session]
+export const setArcDraft = (session: string, draft: ArcDraft): void => put(kept.arcs, session, draft)
 
 export const draftOf = (session: string): string => kept.text[session] ?? ''
 export const setDraft = (session: string, text: string): void => put(kept.text, session, text || null)

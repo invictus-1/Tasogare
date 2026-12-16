@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ARCS, type ArcKind, type StoryArcs as Arcs, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
+import { arcDraftOf, setArcDraft, type ArcDraft } from '../sessionDrafts'
 
 // Arcs with rules of their own for a while. You read an arc's document and start it; a canon one is
 // written in the story itself, any other in a copy of it, which opens as a session of its own.
@@ -12,20 +13,22 @@ const KINDS: [ArcKind, string, string][] = [
   ['standalone', 'By itself', 'The same people and world without anything that has happened, in a copy without chapters, notes and memory.']
 ]
 
-const ask = (about: string): string =>
-  `Propose a new arc for this story with propose_changes, as a document in ${ARCS}/, so I can read it and start it. Look at the documents it touches first, and change nothing else. Ask me if something important is open. What I have in mind: ${about.trim()}`
-
 const problemOf = (err: unknown): string => (err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : String(err))
 
-export function StoryArcs({ id, story, busy, onAsk, onClose }: { id: string; story: StoryView; busy: boolean; onAsk: (text: string) => void; onClose: () => void }) {
+export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; story: StoryView; busy: boolean; canWrite: boolean; onClose: () => void }) {
   const on = story.arc
   const [arcs, setArcs] = useState<Arcs | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [reading, setReading] = useState<{ path: string; text: string } | null>(null)
   const [kind, setKind] = useState<ArcKind>('canon')
-  const [about, setAbout] = useState('')
-  const [name, setName] = useState('')
-  const [template, setTemplate] = useState('')
+  const [form, setForm] = useState<ArcDraft>(() => arcDraftOf(id) ?? { name: '', about: '', template: '', pasted: '', result: '', premade: false })
+  const [writing, setWriting] = useState(false)
+  const { about, name, template, pasted, result, premade } = form
+  const change = (patch: Partial<ArcDraft>): void => {
+    const next = { ...form, ...patch }
+    setArcDraft(id, next)
+    setForm(next)
+  }
   const [removing, setRemoving] = useState(false)
   const [ending, setEnding] = useState(false)
   const [working, setWorking] = useState(false)
@@ -212,60 +215,74 @@ export function StoryArcs({ id, story, busy, onAsk, onClose }: { id: string; sto
           )}
         </div>
       )}
-      <details className="story-arc-new" open={arcs ? !arcs.arcs.length : false}>
+      <details className="story-arc-new" open={!!(about || pasted || result || (arcs && !arcs.arcs.length))}>
         <summary>Make a new arc</summary>
-        <label htmlFor="story-arc-about">Say what you have in mind, and the model writes it up for you to read</label>
-        <textarea id="story-arc-about" className="tw-input" rows={3} placeholder="Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave." value={about} onChange={(e) => setAbout(e.target.value)} />
-        <div className="story-account-row">
-          <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!about.trim()} onClick={() => onAsk(ask(about))}>
-            Have it written up
-          </button>
-          <span className="field-note">This puts the request in the message box.</span>
-        </div>
-        <form
-          className="story-arc-from"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void run(async () => {
-              const made = await window.twilight.makeStoryArc(id, name, template || arcs!.templates[0].name)
-              setArcs(made.arcs)
-              setName('')
-              setReading({ path: made.path, text: (await window.twilight.storyArcText(id, made.path)) ?? '' })
-            })
-          }}
-        >
-          <label htmlFor="story-arc-name">Or fill in a template yourself</label>
+        <div className="story-arc-from">
+          <label htmlFor="story-arc-name">Name of the arc</label>
           <div className="story-account-row">
-            <input id="story-arc-name" className="tw-input" maxLength={60} placeholder="Name of the arc" value={name} onChange={(e) => setName(e.target.value)} />
-            <select className="code-model" aria-label="Template" title={own?.about} value={template || (arcs?.templates[0]?.name ?? '')} onChange={(e) => setTemplate(e.target.value)}>
-              {arcs?.templates.map((t) => (
-                <option key={t.name} value={t.name} title={t.about}>
-                  {t.name}
-                  {t.own ? ' (yours)' : ''}
-                </option>
-              ))}
-            </select>
-            <button className="tw-btn tw-btn-sm" type="submit" disabled={stuck || !name.trim() || !arcs}>
-              Make it
-            </button>
-            {own?.own && (
-              <button
-                className="tw-btn tw-btn-ghost tw-btn-sm"
-                type="button"
-                disabled={working}
-                onClick={() =>
-                  void run(async () => {
-                    setArcs(await window.twilight.dropArcTemplate(id, own.name))
-                    setTemplate('')
-                  })
-                }
-              >
-                Take this template off
-              </button>
-            )}
+            <input id="story-arc-name" className="tw-input" maxLength={60} placeholder="The drowned city" disabled={working} value={name} onChange={(e) => change({ name: e.target.value })} />
+            <label><input type="checkbox" checked={premade} disabled={working} onChange={(e) => change({ premade: e.target.checked })} /> Pre-made arc</label>
           </div>
-          <span className="field-note">It is put in the story's folder, under {ARCS}. Write in it with any editor, then read and start it here.</span>
-        </form>
+          {premade ? (
+            <>
+              <label htmlFor="story-arc-paste">Paste the complete arc. No model is used.</label>
+              <textarea id="story-arc-paste" className="tw-input" rows={9} maxLength={60000} disabled={working} value={pasted} onChange={(e) => change({ pasted: e.target.value })} />
+            </>
+          ) : (
+            <>
+              <label htmlFor="story-arc-about">Say what you have in mind</label>
+              <textarea id="story-arc-about" className="tw-input" rows={4} maxLength={60000} disabled={working} placeholder="Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave." value={about} onChange={(e) => change({ about: e.target.value })} />
+              <div className="story-account-row">
+                <select className="code-model" aria-label="Template" title={own?.about} disabled={working} value={template || (arcs?.templates[0]?.name ?? '')} onChange={(e) => change({ template: e.target.value })}>
+                  {arcs?.templates.map((t) => <option key={t.name} value={t.name} title={t.about}>{t.name}{t.own ? ' (yours)' : ''}</option>)}
+                </select>
+                <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck || !name.trim() || !about.trim() || !arcs?.templates.length || !canWrite} onClick={() => void run(async () => {
+                  const draft = arcDraftOf(id)
+                  setWriting(true)
+                  try {
+                    const text = await window.twilight.writeArcDraft(id, name, template || arcs!.templates[0].name, about)
+                    if (arcDraftOf(id) === draft) change({ result: text })
+                  } finally {
+                    setWriting(false)
+                  }
+                })}>
+                  {writing ? 'Writing…' : result ? 'Rewrite draft' : 'Make it'}
+                </button>
+                {writing && <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.stopCode(id)}>Stop</button>}
+                {own?.own && (
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => void run(async () => {
+                    setArcs(await window.twilight.dropArcTemplate(id, own.name))
+                    change({ template: '' })
+                  })}>Take this template off</button>
+                )}
+              </div>
+              <p className="field-note" role="status">
+                {!canWrite ? 'Choose a working story model and accept the story rules first.' : 'Your story model receives the name, idea and template. Normal model costs apply. Read and edit the draft before saving.'}
+              </p>
+              {result !== '' && (
+                <>
+                  <label htmlFor="story-arc-result">Review your arc</label>
+                  <textarea id="story-arc-result" className="tw-input" rows={10} maxLength={60000} disabled={working} value={result} onChange={(e) => change({ result: e.target.value })} />
+                </>
+              )}
+            </>
+          )}
+          {(premade || result !== '') && (
+            <div className="story-account-row">
+              <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck || !name.trim() || !(premade ? pasted : result).trim()} onClick={() => void run(async () => {
+                const draft = arcDraftOf(id)
+                const made = await window.twilight.saveWrittenArc(id, name, premade ? pasted : result)
+                const saved = await window.twilight.storyArcText(id, made.path)
+                if (!saved) throw new Error('The arc was saved but could not be read back. Check its file before trying again.')
+                setArcs(made.arcs)
+                setRemoving(false)
+                setReading({ path: made.path, text: saved })
+                if (arcDraftOf(id) === draft) change(premade ? { pasted: '', name: '' } : { result: '', about: '', name: '' })
+              })}>Save arc</button>
+              <span className="field-note">Saving puts it in {ARCS}. You decide when to start it.</span>
+            </div>
+          )}
+        </div>
       </details>
     </section>
   )

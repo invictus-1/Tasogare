@@ -21,7 +21,7 @@ import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDe
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
-import { archiveArc, archivedArcs, restoreArc, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
+import { archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
 import { contradictions, readiness } from './storyReady'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
@@ -568,6 +568,31 @@ export async function changeArcArchive(id: string, entry: string, shown?: string
 }
 
 export const arcTextOf = (id: string, path: string): string | null => arcText(load(id).folder, path)
+
+export async function writeArcDraft(id: string, name: string, template: string, idea: string): Promise<string> {
+  const s = idle(id)
+  const st = s.story
+  if (!st) throw new Error('Choose a story first.')
+  mayWrite(s)
+  if (checks.has(id)) throw new Error('Wait for the story check to finish first.')
+  const controller = new AbortController()
+  checks.set(id, controller)
+  try {
+    const text = await moved(s, () => draftArc(name, template, idea, (job) => askAside(s, st, { ...job, model: '', signal: controller.signal })))
+    if (controller.signal.aborted || sessions.get(id) !== s) throw new Error('Stopped. Your idea is still here.')
+    return text
+  } finally {
+    if (checks.get(id) === controller) checks.delete(id)
+    if (sessions.get(id) === s) push(s)
+  }
+}
+
+export async function saveWrittenArc(id: string, name: string, text: string): Promise<{ arcs: StoryArcs; path: string }> {
+  const s = idle(id)
+  if (!s.story) throw new Error('Choose a story first.')
+  const path = await moved(s, () => inTurn(s.folder, () => saveArcDocument(s.folder, name, text)))
+  return { arcs: storyArcs(id), path }
+}
 
 export async function newArc(id: string, name: string, template: string): Promise<{ arcs: StoryArcs; path: string }> {
   const { folder } = load(id)
