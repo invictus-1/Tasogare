@@ -98,6 +98,14 @@ Code sits beside your chats, a switch away at the top of the Chat tab. Open a pr
 - **Story mode** writes a story in a folder of your own documents: the model reads what it needs, writes each section as you watch and adds it to the chapter. Your documents are locked until you choose what it may change, chapters are backed up first, and you can go between versions. Completing a session brings the story's memory up to date, and a panel keeps the status, the roster and any document beside it.
 - It keeps a task list you can follow, reads your project's `AGENTS.md`, `CLAUDE.md` or `TWILIGHT.md`, and can search the web with Claude.
 
+### Story mode
+
+In Chat, switch to Code and open Story. Drag the edge of the reading column to set its width. Code and Story each remember their own width.
+
+- **Arcs** keeps your idea while **Make it** asks your selected model to draft an arc. Review the draft before saving. Use **Pre-made** to paste your own without a model call. You decide whether to accept a suggested ending. You can archive an inactive arc and restore it from **Removed arcs**.
+- **Characters** lets you turn on **Save character replies for review**. Open a new “acted for themselves” row to see the actions and dialogue each sent to the writer. Replies can spoil surprises. They remain in that conversation when you turn the option off.
+- **Custom agents** can follow a detail across scenes. Give an agent a job or ask the model for a draft. Check the job, then choose when it runs and whether it follows only the current arc. You can edit its tracker or undo its last update. Automatic runs and model drafts can cost tokens.
+
 ### The Judge
 
 ![The Judge: per-criterion scores for two passages, and a verdict](docs/screenshots/judge.png)
@@ -130,7 +138,7 @@ Each December, your year in writing, a slide at a time over your theme's own sky
 
 ![Six of Tasogare's themes side by side: Tasogare, Ultraviolet, Synthwave, Aurora, Campfire and the light Moonlit Paper](docs/screenshots/themes.png)
 
-Eleven themes, from the default dusk to Synthwave, Aurora, Campfire, a high-contrast one and **Moonlit Paper**, a light theme of warm paper and dark ink, or **build your own** from a ground colour and three accents (every colour is kept readable). Put a picture of your own or a gradient behind the whole window, framed how you like. Drag the sections on the left into your own order. Pages fade in, messages ease in, and the window opens on a moment of evening glow, or turn the motion down or off.
+Fourteen themes, from the default dusk to Snow Country, Neon Rain, Wisteria, Synthwave, Aurora, Campfire, a high-contrast one and **Moonlit Paper**, a light theme of warm paper and dark ink, or **build your own** from a ground colour and three accents (every colour is kept readable). Put a picture of your own or a gradient behind the whole window, framed how you like. Drag the sections on the left into your own order. Pages fade in, messages ease in, and the window opens on a moment of evening glow, or turn the motion down or off.
 
 ![An empty chat: a retro evening with a striped sun, a drifting neon grid and twinkling stars](docs/screenshots/evening.gif)
 
@@ -181,12 +189,6 @@ The installers aren't code-signed yet, so Windows SmartScreen may warn the first
 **Code signing:** Tasogare is applying to the [SignPath Foundation](https://signpath.org) for free code signing of open-source projects. Once accepted, Windows releases will be built by [GitHub Actions](.github/workflows/build.yml) from this repository's public source and signed with a certificate from SignPath Foundation (free code signing provided by [SignPath.io](https://signpath.io)).
 
 For Claude you need an API key from [console.anthropic.com](https://console.anthropic.com) (a Claude subscription can't be used). Local models can be downloaded and run in Settings → Models on this PC, or served by LM Studio or Ollama.
-
-## Part of the 生活 Suite
-
-<a href="https://github.com/invictus-1/Seikatsu/releases/latest"><img src="https://raw.githubusercontent.com/invictus-1/Seikatsu/main/docs/banner.svg" width="100%" alt="Seikatsu: one home for the whole suite"></a>
-
-Tasogare is one of the apps in the 生活 Suite. [**Seikatsu**](https://github.com/invictus-1/Seikatsu/releases/latest) is the hub: pick the apps you want, install them together, and update them all from one window. [See the whole suite](https://github.com/invictus-1/Seikatsu).
 
 ## For developers
 
@@ -244,3 +246,9 @@ After `npm run build`, each runs the real app in a throwaway profile and never t
 [GPLv3](LICENSE) with [additional terms](ADDITIONAL-TERMS.md): use it, study it, change it and share it, but keep the credits, pass on the source, and don't pass it off as your own. Versions up to 2.1.3 were released under MIT and stay under it. Parts made by others are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Tasogare is free. If you paid someone for it, the money didn't go to the people who made it.
+
+## Part of the 生活 Suite
+
+<a href="https://github.com/invictus-1/Seikatsu/releases/latest"><img src="https://raw.githubusercontent.com/invictus-1/Seikatsu/main/docs/banner.svg" width="100%" alt="Seikatsu: one home for the whole suite"></a>
+
+Tasogare is one of the apps in the 生活 Suite. [**Seikatsu**](https://github.com/invictus-1/Seikatsu/releases/latest) is the hub: pick the apps you want, install them together, and update them all from one window. [See the whole suite](https://github.com/invictus-1/Seikatsu).
