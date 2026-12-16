@@ -1,10 +1,10 @@
 import { app } from 'electron'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, promises as fs, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { attachmentKind, tooBig } from '@shared/attachments'
 import { HIDDEN_NOTE, hiddenCharacters, stripHidden, type CodeFile } from '@shared/code'
-import type { Attachment } from '@shared/types'
+import type { Attachment, DraftItem, DraftResult } from '@shared/types'
 import type { Block, Msg } from './llm'
 
 // Files you attach to a message in the Code tab or Story mode. Each is copied into Tasogare's own
@@ -29,7 +29,7 @@ function placeOf(session: string, id: string): string {
 const nameOf = (name: string): string => stripHidden(name).replace(/[\p{Cc}<>"]/gu, ' ').trim().slice(0, 200) || 'file'
 
 /** Keeps what goes with a message. Nothing is kept unless all of it can be. */
-export function keepFiles(session: string, attached: Attachment[]): CodeFile[] {
+export function keepFiles(session: string, attached: Attachment[], created?: (id: string, bytes: Buffer) => void): CodeFile[] {
   if (attached.length > MOST) throw new Error(`Attach at most ${MOST} files to one message.`)
   const ready = attached.map((a): { file: CodeFile; bytes: Buffer } => {
     const name = nameOf(a.name)
@@ -43,16 +43,31 @@ export function keepFiles(session: string, attached: Attachment[]): CodeFile[] {
     return { file: { id, name, kind, size: kind === 'text' ? a.text.length : bytes.length }, bytes }
   })
   if (ready.length) mkdirSync(folderOf(session), { recursive: true })
-  for (const { file, bytes } of ready) if (!existsSync(placeOf(session, file.id))) writeFileSync(placeOf(session, file.id), bytes)
+  for (const { file, bytes } of ready) {
+    let path = placeOf(session, file.id)
+    if (existsSync(path)) {
+      const existing = lstatSync(path)
+      if (existing.isFile() && !existing.isSymbolicLink() && existing.nlink === 1 && existing.size === bytes.length && readFileSync(path).equals(bytes)) continue
+      // Preserve an interrupted or unknown file, even when its name appears to match.
+      file.id = randomUUID().replace(/-/g, '') + file.id.slice(32)
+      path = placeOf(session, file.id)
+    }
+    writeFileSync(path, bytes, { flag: 'wx' })
+    created?.(file.id, bytes)
+  }
   return ready.map((r) => r.file)
 }
 
 /** Files as they were attached, for the message box: a message taken back brings its files along. */
 export function filesBack(session: string, files: CodeFile[], draft = false): Attachment[] {
-  if (draft) session = draftIn(session)
+  if (draft) {
+    draftFolder(session)
+    session = draftIn(session)
+  }
   return files.flatMap((f): Attachment[] => {
     const at = placeOf(session, f.id)
     if (!existsSync(at)) return []
+    if (draft) identity(at)
     if (f.kind === 'text') return [{ name: f.name, text: readFileSync(at, 'utf8') }]
     return [{ name: f.name, text: '', kind: f.kind, mediaType: TYPES[f.id.split('.')[1]], data: readFileSync(at).toString('base64') }]
   })
@@ -61,14 +76,74 @@ export function filesBack(session: string, files: CodeFile[], draft = false): At
 /** Where files wait that go with a message you haven't sent: apart from those of the conversation, so one you take off again isn't left there. */
 const draftIn = (session: string): string => join(session, 'draft')
 
-/** Keeps what is attached now, and nothing that was before. */
-export function keepDraftFiles(session: string, attached: Attachment[]): CodeFile[] {
+// Stage individual copies so retry needs to submit only the failed ones. The author must
+// still have a complete list saved before any previously verified draft copy can go.
+type Receipt = { identity: string; sha: string }
+const owned = new Map<string, Map<string, Receipt>>()
+const pending = new Map<string, { token: string; ids: Set<string> }>()
+function draftFolder(session: string): string {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session)) throw new Error('Unknown draft session.')
+  let dir = app.getPath('userData')
+  for (const part of ['', 'code-files', session, 'draft']) {
+    if (part) dir = join(dir, part)
+    const s = lstatSync(dir, { throwIfNoEntry: false })
+    if (s && (!s.isDirectory() || s.isSymbolicLink())) throw new Error('Draft attachments need an ordinary folder.')
+  }
+  return dir
+}
+const digest = (data: Buffer): string => createHash('sha256').update(data).digest('hex')
+function identity(path: string): string {
+  const s = lstatSync(path, { bigint: true })
+  if (!s.isFile() || s.isSymbolicLink() || s.nlink !== 1n || !s.ino) throw new Error('Cannot verify this draft copy.')
+  return [s.dev, s.ino, s.birthtimeNs, s.size, s.mtimeNs, s.ctimeNs].join('/')
+}
+const reason = (err: unknown): string => err instanceof Error && !('code' in err) ? err.message : 'The draft copy could not be saved. Check the drive and try again.'
+export function keepDraftFiles(session: string, attached: DraftItem[]): DraftResult {
+  const token = randomUUID()
+  const ids = new Set<string>()
+  pending.set(session, { token: '', ids })
+  const folder = draftFolder(session)
   const here = draftIn(session)
-  const files = keepFiles(here, attached)
-  const ids = new Set(files.map((f) => f.id))
-  // In one go: two files attached one right after the other come here twice, and the first must not take the second away.
-  if (existsSync(folderOf(here))) for (const name of readdirSync(folderOf(here))) if (!ids.has(name)) rmSync(join(folderOf(here), name), { force: true })
-  return files
+  const copies = owned.get(session) ?? new Map<string, Receipt>()
+  owned.set(session, copies)
+  const items = attached.map((item, i) => {
+    try {
+      if (i >= MOST) throw new Error(`Attach at most ${MOST} files to one message.`)
+      if ('saved' in item) {
+        const file = item.saved
+        const path = placeOf(here, file.id)
+        const known = copies.get(file.id)
+        if (known && known.identity !== identity(path)) throw new Error('A saved copy changed. Retry to make a fresh copy.')
+        if (!known) identity(path)
+        ids.add(file.id)
+        return { file }
+      }
+      const [file] = keepFiles(here, [item.file], (id, data) => {
+        const path = join(folder, id)
+        copies.set(id, { identity: identity(path), sha: digest(data) })
+      })
+      ids.add(file.id)
+      return { file }
+    } catch (e) { return { error: reason(e) } }
+  })
+  if (items.every(item => item.file)) pending.set(session, { token, ids })
+  return { items, token }
+}
+
+export function confirmDraft(session: string, token: string): void {
+  const last = pending.get(session)
+  if (!token || !last || token !== last.token) return
+  const copies = owned.get(session)
+  if (!copies) return
+  for (const [id, receipt] of copies) {
+    if (last.ids.has(id)) continue
+    try {
+      const path = join(draftFolder(session), id)
+      if (identity(path) !== receipt.identity || digest(readFileSync(path)) !== receipt.sha || identity(path) !== receipt.identity) continue
+      rmSync(path)
+      copies.delete(id)
+    } catch { /* A locked, moved or unverifiable copy stays where it is. */ }
+  }
 }
 
 export const forgetFiles = (session: string): Promise<void> => fs.rm(folderOf(session), { recursive: true, force: true })

@@ -167,6 +167,7 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'removeCodeFolder',
   'codeFiles',
   'keepCodeDraft',
+  'confirmCodeDraft',
   'respondCode',
   'stopCode',
   'undoCode',

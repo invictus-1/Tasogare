@@ -14,10 +14,16 @@ import { CloseIcon, DocIcon, FolderIcon, FolderPlusIcon, ImageIcon, PaperclipIco
 
 /** What's attached for each session and not sent yet; it outlives the page. */
 const drafts = new Map<string, Attachment[]>()
+const draftWarnings = new Map<string, string>()
+const saved = new WeakMap<Attachment, { id: string; copy: CodeFile }>()
+const status = new Map<string, { busy: boolean; failed: string[] }>()
 
 const complain = (err: unknown): void => useStore.getState().setError((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
 
 export interface Attached {
+  failed: string[]
+  lastSaved: string[]
+  retry(): void
   files: Attachment[]
   set(files: Attachment[]): void
   add(files: File[]): Promise<void>
@@ -30,15 +36,46 @@ export function useAttached(id: string): Attached {
   const [, redraw] = useState(0)
   const set = (files: Attachment[]): void => {
     drafts.set(id, files)
-    redraw((n) => n + 1)
-    // Copied as they are attached, so they are still here after a restart. One that can't be kept leaves
-    // the last list that was, so the others come back, and the reason is said.
-    const now = (names: CodeFile[]): void => {
-      if (drafts.get(id) === files) setDraftFiles(id, names)
-    }
-    void window.twilight.keepCodeDraft(id, files).then(now, (err: unknown) => {
-      if (drafts.get(id) === files) complain(err)
+    const state = { busy: true, failed: [] as string[] }
+    status.set(id, state)
+    redraw(n => n + 1)
+    const pending = files.map(file => {
+      const old = saved.get(file)
+      return old?.id === id ? { saved: old.copy } : { file }
     })
+    const failed = (err: unknown): void => {
+      if (status.get(id) !== state) return
+      state.busy = false
+      if (!state.failed.length) state.failed = files.map(f => f.name)
+      if (!state.failed.length) state.failed.push('Attachment list')
+      redraw(n => n + 1)
+      complain(err)
+      draftWarnings.set(id, useStore.getState().error ?? '')
+    }
+    void window.twilight.keepCodeDraft(id, pending).then(result => {
+      if (status.get(id) !== state) return
+      const names: CodeFile[] = []
+      let why = ''
+      files.forEach((file, i) => {
+        const copy = result.items[i]
+        if (copy?.file) {
+          saved.set(file, { id, copy: copy.file })
+          names.push(copy.file)
+        } else {
+          saved.delete(file)
+          state.failed.push(file.name)
+          why ||= copy?.error ?? 'The attachment could not be saved.'
+        }
+      })
+      if (why) return failed(new Error(why))
+      if (!setDraftFiles(id, names)) return failed(new Error('The draft list could not be saved. Check the storage space.'))
+      state.busy = false
+      const warning = draftWarnings.get(id)
+      if (warning && useStore.getState().error === warning) useStore.getState().setError(null)
+      draftWarnings.delete(id)
+      redraw(n => n + 1)
+      void window.twilight.confirmCodeDraft(id, result.token).catch(complain)
+    }).catch(failed)
   }
   const more = (files: Attachment[]): void => set([...(drafts.get(id) ?? []), ...files])
   // Those from before Tasogare was closed.
@@ -46,10 +83,21 @@ export function useAttached(id: string): Attached {
     const names = draftFiles(id)
     if (drafts.has(id) || !names.length) return
     drafts.set(id, [])
-    void window.twilight.codeFiles(id, names, true).then((files) => set([...files, ...(drafts.get(id) ?? [])]), () => drafts.delete(id))
+    void window.twilight.codeFiles(id, names, true).then(files => {
+      if (files.length !== names.length) {
+        drafts.set(id, [...files, ...(drafts.get(id) ?? [])])
+        redraw(n => n + 1)
+        complain(new Error('Some draft copies are missing. Check your attachments before sending.'))
+        return
+      }
+      set([...files, ...(drafts.get(id) ?? [])])
+    }, complain)
   }, [id])
   return {
     files: drafts.get(id) ?? [],
+    failed: status.get(id)?.failed ?? [],
+    lastSaved: draftFiles(id).map(f => f.name),
+    retry: () => { if (!status.get(id)?.busy) set([...(drafts.get(id) ?? [])]) },
     set,
     async add(files) {
       // One that can't be attached doesn't keep the others out.
@@ -107,6 +155,13 @@ export function CodeBox({ attached, folders, busy, children }: { attached: Attac
               </button>
             </span>
           ))}
+        </div>
+      )}
+      {!!attached.failed.length && (
+        <div className="attachment-retry" role="status">
+          <div>Not saved · {attached.failed.join(', ')}</div>
+          <details><summary>Last saved · {attached.lastSaved.length}</summary>{attached.lastSaved.join(', ') || 'No attachments saved yet.'}</details>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={busy} onClick={attached.retry}>Retry failed attachments</button>
         </div>
       )}
       <AttachChips files={attached.files} onRemove={(i) => attached.set(attached.files.filter((_, j) => j !== i))} />

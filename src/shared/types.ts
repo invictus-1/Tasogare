@@ -24,6 +24,9 @@ import type { Wrapped, WrappedOpen, WrappedYear } from './wrapped'
 
 export type ProviderKind = 'anthropic' | 'openai'
 
+export type DraftItem = { file: Attachment } | { saved: CodeFile }
+export type DraftResult = { token: string; items: { file?: CodeFile; error?: string }[] }
+
 export interface ProviderConfig {
   /** Restored with a new address. Only explicit review reconnects it. */
   reviewAddress?: boolean
@@ -856,7 +859,8 @@ export interface TwilightApi {
   /** Files that went with a message which is back in the box. */
   codeFiles(id: string, files: CodeFile[], draft?: boolean): Promise<Attachment[]>
   /** Copies what is attached and not sent yet, in place of what was before, so it is there after a restart. */
-  keepCodeDraft(id: string, files: Attachment[]): Promise<CodeFile[]>
+  keepCodeDraft(id: string, files: DraftItem[]): Promise<DraftResult>
+  confirmCodeDraft(id: string, token: string): Promise<void>
   /** Your answer to the approval or question the agent is waiting on. */
   respondCode(id: string, pendingId: string, response: CodeResponse): Promise<void>
   stopCode(id: string): Promise<void>

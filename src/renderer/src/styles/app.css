@@ -2314,6 +2314,9 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-finish.story-compare-button { color: var(--warning); }
 .restore-compare summary { overflow-wrap: anywhere; cursor: pointer; }
 .restore-compare .code-diff { max-width: 100%; overflow: auto; }
+.attachment-retry { padding: 6px 10px; max-height: min(19vh, 140px); overflow: auto; overflow-wrap: anywhere; font-size: 12px; }
+.attachment-retry > div { color: var(--warning); }
+.attachment-retry summary { cursor: pointer; color: var(--ink-muted); }
 .story-agents { overflow-wrap: anywhere; }
 .story-agents .agent-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .story-agents .field { display: flex; flex-direction: column; gap: 4px; }

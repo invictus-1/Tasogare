@@ -35,14 +35,15 @@ const kept: Kept = (() => {
 })()
 
 let timer: ReturnType<typeof setTimeout> | null = null
-function write(): void {
+function write(): boolean {
   if (timer) clearTimeout(timer)
   timer = null
   try {
     if (Object.values(kept).some((x) => Object.keys(x).length)) localStorage.setItem(KEY, JSON.stringify(kept))
     else localStorage.removeItem(KEY)
+    return true
   } catch {
-    // Storage unavailable: it still holds while Tasogare is open.
+    return false
   }
 }
 window.addEventListener('beforeunload', write)
@@ -63,7 +64,13 @@ export const editOf = (message: string): string | null => kept.edits[message] ??
 export const setEdit = (message: string, text: string | null): void => put(kept.edits, message, text)
 
 export const draftFiles = (session: string): CodeFile[] => kept.files[session] ?? []
-export const setDraftFiles = (session: string, files: CodeFile[]): void => put(kept.files, session, files.length ? files : null)
+export function setDraftFiles(session: string, files: CodeFile[]): boolean {
+  const before = kept.files[session]
+  put(kept.files, session, files.length ? files : null)
+  if (write()) return true
+  put(kept.files, session, before ?? null)
+  return false
+}
 
 /** A deleted session takes what was never sent in it along. */
 export function keepOnly(sessions: ReadonlySet<string>): void {
