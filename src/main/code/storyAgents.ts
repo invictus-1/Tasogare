@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { stripHidden, type CodeEntry } from '@shared/code'
-import type { AgentAction, AgentBook, StoryAgent } from '@shared/story'
+import type { AgentAction, AgentBook, DesignedAgent, ProposedAgent, StoryAgent } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { arcIdentity, arcView } from './storyArcs'
 import { place } from './storyFolder'
@@ -58,15 +58,47 @@ function replace(a: StoryAgent, tracker: string): StoryAgent {
   return { ...a, tracker, previous: a.tracker, version: randomUUID(), updated: Date.now() }
 }
 
-export async function design(brief: string, ask: Ask, signal: AbortSignal): Promise<string> {
+/** A whole agent from your idea: a name, when it should run and its instructions, for you to read before saving. */
+export async function design(brief: string, ask: Ask, signal: AbortSignal): Promise<DesignedAgent> {
   const limit = AbortSignal.any([signal, AbortSignal.timeout(120000)])
   const answer = await ask({
-    system: 'Write concise instructions for a fictional continuity tracker. It sees only its previous tracker, one user request and visible story text. Specify what to track, how to format it, and what counts as evidence. No tools or file access. Return only the proposed job in at most 2400 characters. Never activate it.',
+    system: 'Design a custom agent for a fictional story: a private continuity tracker. It sees only its previous tracker, one user request and visible story text. No tools or file access. Answer in exactly this form and nothing else:\nNAME: a short name, at most 60 characters\nRUNS: manual, needed or every (manual: only when the author runs it; needed: the writer may ask it once a turn; every: it updates after each reply)\nINSTRUCTIONS:\nwhat to track, how to format the tracker, and what counts as evidence, in at most 2200 characters.\nNever activate it.',
     text: field(brief, 2400), signal: limit, model: ''
   })
   limit.throwIfAborted()
-  return field(answer.trim(), 2400)
+  return designed(answer)
 }
+
+/** The draft as fields. A draft that ignored the form is still usable: all of it becomes the instructions. */
+export function designed(answer: string): DesignedAgent {
+  const text = answer.replace(/\r\n?/g, '\n').trim()
+  const form = /^\s*NAME:[ \t]*(.*)\n\s*RUNS:[ \t]*(\w*)[^\n]*\n\s*INSTRUCTIONS:[ \t]*\n?([\s\S]*)$/i.exec(text)
+  const runs = form?.[2].toLowerCase()
+  const when: StoryAgent['when'] = runs === 'needed' || runs === 'every' ? runs : 'manual'
+  const name = (form?.[1] ?? '').replace(/[*_`#]/g, '').trim().slice(0, 60)
+  return { name: field(name, 60, true), job: field((form ? form[3] : text).trim().slice(0, 2400), 2400), when }
+}
+
+/**
+ * An agent the writer worked out with you, checked as one you would save, and kept only as a card.
+ * It is added when you say so, as you, through the same save as the panel; nothing is made here.
+ */
+export function proposal(folder: string, input: Record<string, unknown>): ProposedAgent {
+  const book = agentBook(folder)
+  if (!book) throw new Error('Custom agents are unavailable in this story now.')
+  const text = (v: unknown, max: number, empty = false): string => field(typeof v === 'string' ? v.trim() : '', max, empty)
+  const name = text(input.name, 60)
+  if (/[\r\n]/.test(name)) throw new Error('Give the agent a one-line name.')
+  if (book.agents.some(a => a.name.toLowerCase() === name.toLowerCase())) throw new Error(`The author already has an agent called ${name}. Choose another name.`)
+  const when = input.when === undefined ? 'manual' : input.when
+  if (when !== 'off' && when !== 'manual' && when !== 'needed' && when !== 'every') throw new Error('"when" is one of off, manual, needed or every.')
+  if (input.share !== undefined && typeof input.share !== 'boolean') throw new Error('"share" is true or false.')
+  return { key: randomUUID(), storyKey: book.storyKey, name, job: text(input.job, 2400), when, share: input.share === true, tracker: text(input.tracker ?? '', 6000, true) }
+}
+
+/** The proposal as the panel's own new agent: this story, the story's model, a minute. */
+export const proposedAgent = (p: ProposedAgent): StoryAgent =>
+  ({ id: '', version: '', name: p.name, job: p.job, when: p.when, scope: '', seconds: 60, model: '', share: p.share, tracker: p.tracker })
 
 // Only the current visible exchange. No file names, notes, tools, private context, attachments or drafts.
 function exchange(entries: CodeEntry[]): { request: string; reply: string } {

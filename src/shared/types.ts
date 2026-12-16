@@ -919,8 +919,10 @@ export interface TwilightApi {
   storyArcText(id: string, path: string): Promise<string | null>
   archiveStoryArc(id: string, path: string, shown: string): Promise<StoryArcs>
   restoreStoryArc(id: string, entry: string): Promise<StoryArcs>
-  designStoryAgent(id: string, brief: string): Promise<string>
+  designStoryAgent(id: string, brief: string): Promise<import('./story').DesignedAgent>
   updateStoryAgent(id: string, action: import('./story').AgentAction): Promise<import('./story').AgentBook>
+  /** Adds an agent the writer proposed, as it was shown, or puts its card away. */
+  answerProposedAgent(id: string, key: string, add: boolean): Promise<CodeSessionView>
   writeArcDraft(id: string, name: string, template: string, idea: string): Promise<string>
   saveWrittenArc(id: string, name: string, text: string): Promise<{ arcs: StoryArcs; path: string }>
   makeStoryArc(id: string, name: string, template: string): Promise<{ arcs: StoryArcs; path: string }>

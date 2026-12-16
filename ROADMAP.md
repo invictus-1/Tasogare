@@ -5,12 +5,12 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 ## Shipped
 
 ### 3.0.0 · December 2026
-- [x] **A fresh look** · Look — softer controls and a rail selection that wraps and fades in every theme, more life in the skies, still painted once
+- [x] **A fresh look** · Look — softer controls and a thin rail selection that wraps, fades and moves between buttons in every theme, more life in the skies, still painted once
 - [x] **Three new themes** · Look — Snow Country, Wisteria and Neon Rain, fourteen in all, with the gold in each
 - [x] **Arcs from an idea** · Code — the story's model drafts an arc from your idea and a template, or you paste one in, and you save it yourself
 - [x] **Endings you decide** · Code — the model may suggest that an arc is complete; only you end it
 - [x] **Arcs put away** · Code — an arc you aren't using is kept word for word and can be brought back
-- [x] **Custom agents** · Code — helpers with jobs of your own and trackers you can read, change and undo, for a story or one arc
+- [x] **Custom agents** · Code — helpers with jobs of your own and trackers you can read, change and undo, for a story or one arc, drafted from an idea or proposed by the writer after you talk it over
 - [x] **Characters in their own words** · Code — what each said, folded under the reply, if you turn it on
 - [x] **Context for coding** · Code — when a long session is summarized, per session, and what the last request used
 - [x] **Safer restores, pictures and updates** · Core — a restored provider address waits for you, picture links only from public servers, and folders checked before an uninstall or an update

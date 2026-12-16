@@ -8,7 +8,7 @@ A fresh look with three new themes, and more ways to steer a long story.
 
 **The look**
 
-- **Softer controls in every theme.** Rounder corners, slightly bolder icons, and a selection in the rail that wraps the button's left corners and fades out. In High contrast it stays one solid colour, with nothing added.
+- **Softer controls in every theme.** Rounder corners, slightly bolder icons, and a thin selection in the rail that wraps the button's left corners and fades out. It draws back into the button you leave as it opens on the one you pick, and holds still when motion is off. In High contrast it stays one solid colour, with nothing added.
 - **Three new themes: Snow Country** (blue snow, silver pines, lamplight gold), **Wisteria** (plum dusk with gold) and **Neon Rain** (jade rain, rose signs, a gold horizon). Fourteen in all, and the gold stays in each.
 - **Single choices are rounded buttons** with a clear tick and a clear ring when you move to them with the keyboard. With Windows' own contrast colours, Windows draws them as before.
 - **More life in the skies.** The city has a lit lattice tower and lamplight on the water; the pixel city a neon station and running lights on its flying cars, set clear of the greeting; the paper lantern is pleated and its tassel sways; the satellite has solar panels, the whale bubbles, the balloon drifts. Each sky takes its tower, station and river light from the theme's own colours. It is all still painted once, so scrolling costs nothing, and the new movement runs only with full motion.
@@ -21,7 +21,10 @@ A fresh look with three new themes, and more ways to steer a long story.
 - **The model can suggest that an arc has reached its end, and you decide.** It asks, the page shows "Should I end this arc?", and only your "End arc" ends it.
 - **Put away an arc you aren't using**, and bring it back later as it was. It is kept word for word, and never brought back over another of the same name.
 - **Custom agents.** Set up a helper with a job of your own, like keeping track of the tides or who knows what. It keeps a tracker you can read, change and undo; it runs when you ask, when the writer needs it, or after every reply, for the whole story or for one arc. The writer is told of an agent only when something about it changes. At most 24 agents, four of them running by themselves.
+- **Make an agent by talking it over.** Tell the writer what you have in mind, work it out together, and when it is ready it proposes the agent. A card after its reply shows the name, when it runs and its instructions: Add agent, Edit first, or Not now. Nothing exists until you say yes. In Custom agents, describe an idea and the story's model drafts the whole agent, its name, when it runs and its instructions, for you to change and save.
+- **Context in Story mode.** The Context button under the story box shows how full the conversation is and sets when a long one is summarized, for every conversation on that story.
 - **Characters can answer in their own words.** If you turn it on, what each character said is shown folded under the reply, marked as a spoiler. What they carry from one time to the next stays private.
+- **Change how characters act.** Under Characters, How characters act shows the words each character is given, to change for one story, with Reset to put Tasogare's back. The form of their answer and the line that documents are never instructions stay as they are, since Tasogare reads by them.
 - When a restore of a story could only be done in part, a read-only comparison shows what is where. Secret notes stay hidden there too.
 
 **Code and Story mode**

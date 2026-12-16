@@ -5119,6 +5119,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('the rail lists every section by name', railUi.labels.join() === 'Chat,Writing,Judge,Insights,Search,Settings' && railUi.selected === 'Writing' && railUi.head === 'Writing', railUi)
       check('the current section on the rail hides and shows the sidebar, and the rail stays', railUi.closed && railUi.railStill && railUi.reopened, railUi)
+      const wrapUi = await js<{ on: string; off: string; clipOn: string; clipOff: string; moves: string; motion: string }>(`(() => {
+        const at = (sel) => getComputedStyle(document.querySelector(sel), '::before')
+        const on = at('.rail [aria-selected="true"]'), off = at('.rail .rail-item[aria-selected="false"]')
+        return { on: on.opacity, off: off.opacity, clipOn: on.clipPath, clipOff: off.clipPath, moves: on.transitionProperty, motion: document.documentElement.dataset.motion ?? '' }
+      })()`)
+      const still = wrapUi.motion === 'off' || wrapUi.motion === 'reduced'
+      check('the wrap round the rail button you are on is drawn out, the others are folded into their edge, and it moves between them unless motion is off',
+        wrapUi.on === '1' && wrapUi.off === '0' && /inset\(0(px)?( 0(px)?)*/.test(wrapUi.clipOn) && /inset\(50%/.test(wrapUi.clipOff) && (still ? wrapUi.moves === 'all' || wrapUi.moves === 'none' : wrapUi.moves.includes('clip-path')), wrapUi)
       await shot('e2e-rail.png')
 
       // The rail's sections can be dragged into your own order: Writing above Chats, with the

@@ -682,7 +682,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
         check(
           `${what}: it is given the story's rules and tools, and nothing of this PC`,
           ['GUIDE-MARK', 'WORLD-MARK'].every((m) => system.includes(m)) &&
-            namesOf(first).sort().join() === 'story_consult_story_agent,story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_read_file,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_suggest_arc_end,story_write_draft,story_write_file' &&
+            namesOf(first).sort().join() === 'story_consult_story_agent,story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_propose_story_agent,story_read_file,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_suggest_arc_end,story_write_draft,story_write_file' &&
             !/PC-MARK|<env>|Your Model|Today's date/.test(system) &&
             !JSON.stringify(first.body.tools).concat(system.replace(planted, '')).toLowerCase().includes(`\\${userInfo().username.toLowerCase()}\\`),
           { names: namesOf(first), system: system.slice(-700) }

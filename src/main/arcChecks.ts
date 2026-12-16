@@ -264,7 +264,10 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const agent = (over: Partial<StoryAgent> = {}): StoryAgent => ({ id: '', version: '', name: 'Tide clerk', job: 'Track the tides at the gate.', when: 'needed', scope: '', seconds: 30, model: '', share: true, tracker: 'TRACK-ONE', ...over })
     await mode({ cast: { Designer: { says: 'Track each tide and who saw it. JOB-MARK' } } })
     const job = await code.designStoryAgent(id, 'Keep the tides straight.')
-    check('agents: the model drafts a job from yours, and nothing is saved', /JOB-MARK/.test(job) && !book()?.agents.length, job)
+    check('agents: a draft that ignores the form is all instructions, and nothing is saved', /JOB-MARK/.test(job.job) && job.name === '' && job.when === 'manual' && !book()?.agents.length, job)
+    await mode({ cast: { Designer: { says: 'NAME: **Bell ringer**\nRUNS: every hour\nINSTRUCTIONS:\nRing the hours and note who hears. FORM-MARK' } } })
+    const whole = await code.designStoryAgent(id, 'Someone to ring the hours.')
+    check('agents: from your idea the model drafts the whole agent, its name, when it runs and its instructions', whole.name === 'Bell ringer' && whole.when === 'every' && /^Ring the hours[\s\S]*FORM-MARK$/.test(whole.job) && !book()?.agents.length, whole)
     await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: agent() })
     await say('With a clerk now.')
     const toldOf = await sent()
@@ -293,6 +296,31 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const offTold = await sent()
     const offCall = await say('Ask anyway.', [['consult_story_agent', { name: 'Tide clerk' }]])
     check('agents: turned off, the model is told once, and the tool stays but has none to ask', offTold.includes('no custom agents active') && !(await sent()).includes('no custom agents active') && (await last()).text.includes('consult_story_agent') && /No custom agent is active/.test(offCall.said[0] ?? ''), { offTold: offTold.slice(-300), said: offCall.said })
+    // ——— One the writer proposes ———
+    const offerNow = (): NonNullable<CodeSessionView['story']>['proposedAgent'] => view().story!.proposedAgent
+    const lamp = { name: 'Lamp keeper', job: 'Track which lamps are lit. LAMP-JOB', when: 'needed', share: true, tracker: 'LAMP-START' }
+    const offered = await say("Let's make an agent for the lamps.", [['propose_story_agent', lamp]])
+    const card = offerNow()
+    check('agents: the writer can propose an agent it worked out with you, and nothing exists until you answer', /sees Lamp keeper on a card/.test(offered.said[0] ?? '') && card?.name === 'Lamp keeper' && card.when === 'needed' && card.tracker === 'LAMP-START' && !book()!.agents.some((a) => a.name === 'Lamp keeper'), { said: offered.said, card })
+    const clash = await say('Another clerk?', [['propose_story_agent', { name: 'tide CLERK', job: 'More tides.' }], ['propose_story_agent', { name: 'Odd', job: 'x', when: 'always' }]])
+    check('agents: a proposal with a name in use or an unknown way to run is refused, and the card stays as it was', /already has an agent called/.test(clash.said[0] ?? '') && /one of off, manual, needed or every/.test(clash.said[1] ?? '') && offerNow()?.key === card?.key, clash.said)
+    check('agents: the card shows the proposal, what it does and that it can cost money', await ui(`document.querySelector('.story-agent-question')?.textContent.includes('Add the agent Lamp keeper?') && document.querySelector('.story-agent-question')?.textContent.includes('once a turn') && document.querySelector('.story-agent-question')?.textContent.includes('cost money')`))
+    const oldCard = await refused(() => code.answerProposedAgent(id, 'an-old-card', true))
+    await code.answerProposedAgent(id, card!.key, true)
+    const added = book()!.agents.find((a) => a.name === 'Lamp keeper')
+    check('agents: Add agent adds it as it was shown, for this story on its model, and an old card is refused', /changed/.test(oldCard) && !!added && added.job === lamp.job && added.when === 'needed' && added.share && added.tracker === 'LAMP-START' && added.scope === '' && added.model === '' && !offerNow() &&
+      view().entries.some((e) => e.kind === 'note' && /You added the agent Lamp keeper/.test(e.text)) && (await ui(`!document.querySelector('.story-agent-question')`)), { oldCard, added })
+    await say('Tell me about the lamps.')
+    check('agents: the writer is told of the one you added with your next message', (await sent()).includes('LAMP-JOB'))
+    await say('One more?', [['propose_story_agent', { name: 'Gull counter', job: 'Count the gulls.' }]])
+    await code.answerProposedAgent(id, offerNow()!.key, false)
+    check('agents: Not now puts the card away and adds nothing, and a proposal runs only when you run it unless it says otherwise', !offerNow() && !book()!.agents.some((a) => a.name === 'Gull counter'))
+    await say('Then a bell agent.', [['propose_story_agent', { name: 'Bell ringer', job: 'Ring the hours. EDIT-MARK', when: 'manual' }]])
+    await ui(`!!document.querySelector('.story-agent-question')`)
+    await button('Edit first')
+    const editing = await ui(`document.querySelector('#agent-name')?.value === 'Bell ringer' && document.querySelector('#agent-job')?.value.includes('EDIT-MARK')`)
+    check('agents: Edit first opens it in Custom agents to change before saving, and nothing is added yet', editing && !offerNow() && !book()!.agents.some((a) => a.name === 'Bell ringer'))
+    await button('Done')
     await mode({})
 
     // ——— Not canon: in a copy ———

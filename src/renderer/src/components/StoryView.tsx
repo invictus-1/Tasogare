@@ -1,13 +1,13 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { castOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { castOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
-import { DecisionNote, Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
+import { ContextMenu, DecisionNote, Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
@@ -406,6 +406,30 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       setAnsweringArc(false)
     }
   }
+  // An agent the writer proposed: added as shown, opened in Custom agents to change first, or put away.
+  const [answeringAgent, setAnsweringAgent] = useState(false)
+  const [agentProblem, setAgentProblem] = useState('')
+  const [agentStart, setAgentStart] = useState<StoryAgent | undefined>()
+  const answerAgent = async (how: 'add' | 'edit' | 'no'): Promise<void> => {
+    const proposed = story.proposedAgent
+    if (answeringAgent || !proposed) return
+    setAnsweringAgent(true)
+    setAgentProblem('')
+    try {
+      const view = await window.twilight.answerProposedAgent(id, proposed.key, how === 'add')
+      if (useCode.getState().current?.id === id) useCode.setState({ current: view })
+      if (how === 'edit') {
+        setAgentStart({ id: '', version: '', name: proposed.name, job: proposed.job, when: proposed.when, scope: '', seconds: 60, model: '', share: proposed.share, tracker: proposed.tracker })
+        show('agents')
+      }
+    } catch (e) {
+      // Main's messages are written for you: too many agents, a name in use, a card that changed.
+      const why = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : ''
+      setAgentProblem((why || 'The agent could not be added.') + ' Use Edit first to change it.')
+    } finally {
+      setAnsweringAgent(false)
+    }
+  }
   const text = draftOf(id)
   const setText = (t: string): void => {
     setDraft(id, t)
@@ -728,7 +752,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             ))}
           </section>
         )}
-        {sheet === 'agents' && <StoryAgents key={id + story.agentBook?.storyKey} id={id} story={story} models={models} busy={current.running} canWrite={ready && !problem} onClose={() => show(null)} />}
+        {sheet === 'agents' && <StoryAgents key={id + story.agentBook?.storyKey + (agentStart ? '+' : '')} id={id} story={story} models={models} busy={current.running} canWrite={ready && !problem} start={agentStart} onClose={() => { setAgentStart(undefined); show(null) }} />}
         {sheet === 'review' && <StoryReview story={story} models={models} onClose={() => show(null)} />}
         {sheet === 'prepare' && <StoryPrepare id={id} busy={current.running} engine={writtenWith} problem={problem} onClose={() => show(null)} />}
         {sheet === 'arcs' && (
@@ -759,6 +783,25 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               choose(name, { account }, 'Each account keeps its own conversations, so the story goes on there from the recent part, and your rules and documents are sent in full once.')
             }}
           />
+        )}
+        {story.proposedAgent && !current.running && !sheet && !panel && !accounts && !places && (
+          <section className="story-arc-question story-agent-question" role="group" aria-label="Add this agent?">
+            <div aria-live="polite">
+              <b>Add the agent {story.proposedAgent.name}?</b>
+              <span> {({ off: 'Kept, not run', manual: 'Runs when you choose Run now', needed: 'The writer may ask it once a turn', every: 'Updates after every reply' } as const)[story.proposedAgent.when]}{story.proposedAgent.share ? ', and the writer sees its tracker' : ''}. Each run is a request that can cost money.</span>
+              <details>
+                <summary>Its instructions</summary>
+                <p>{story.proposedAgent.job}</p>
+                {story.proposedAgent.tracker && <p className="field-note">Starts with: {story.proposedAgent.tracker}</p>}
+              </details>
+              {agentProblem && <div role="alert">{agentProblem}</div>}
+            </div>
+            <div className="story-account-row">
+              <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('no')}>Not now</button>
+              <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('edit')}>Edit first</button>
+              <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('add')}>Add agent</button>
+            </div>
+          </section>
         )}
         {story.arc && story.suggestedEnd && !current.running && !sheet && !panel && !accounts && !places && (
           <section className="story-arc-question" role="group" aria-label="End this arc?">
@@ -873,7 +916,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <button className="story-finish story-agents-button" aria-expanded={sheet === 'agents'} onClick={() => show(sheet === 'agents' ? null : 'agents')}>
             Custom agents
           </button>
-          <p className="field-note code-usage">
+          <div className="field-note code-usage">
+            <ContextMenu key={id} engine={story} busy={current.running} onSave={(n) => void useCode.getState().setStorySettings({ summarizeAt: n })} />
             {[
               story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
               begun && `${tokens(story.context)} tokens in view`,
@@ -881,7 +925,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             ]
               .filter(Boolean)
               .join(' · ')}
-          </p>
+          </div>
         </div>
       </div>
       {docs && room > 0 && <StoryPanel id={id} story={story} running={current.running} width={docsWidth} setWidth={setDocsWidth} onClose={() => showDocs(false)} />}

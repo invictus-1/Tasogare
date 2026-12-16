@@ -139,28 +139,39 @@ html:root {
   }
 }
 
-/* Follow the rail button's left corners and fade towards the open side.
-   Settings sits outside the list that carries the gliding highlight. */
+/* Follow the rail button's left corners and fade towards the open side, thin and half lit.
+   Every button carries the wrap, folded away into its left edge: the one you leave draws it
+   back in as the one you pick lets it out. Settings sits outside the list that carries the
+   gliding highlight. */
 html:root {
   & .rail-drop { border-radius: 10px; }
-  & .rail-items .rail-glide, & .rail-item[aria-selected='true']::before {
+  & .rail-items .rail-glide, & .rail-item::before {
     box-sizing: border-box;
-    width: 31px;
+    width: 26px;
     height: calc(2 * var(--rail-middle, 50%));
     border-radius: 10px 0 0 10px;
-    padding: 3px 0 3px 4px;
-    background: linear-gradient(90deg, var(--iris), var(--dusk) 18%, transparent);
+    padding: 2px 0 2px 3px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--iris) 78%, transparent), color-mix(in srgb, var(--dusk) 45%, transparent) 20%, transparent);
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
     pointer-events: none;
   }
+  & .rail-item::before {
+    content: '';
+    position: absolute;
+    clip-path: inset(50% 100% 50% 0 round 10px 0 0 10px);
+    opacity: 0;
+    transition: clip-path 260ms cubic-bezier(.3, .8, .2, 1), opacity 200ms ease;
+  }
+  & .rail-item[aria-selected='true']::before { clip-path: inset(0 0 0 0 round 10px 0 0 10px); opacity: 1; }
+  & .rail-item[aria-selected='true'] { background: linear-gradient(145deg, color-mix(in srgb, var(--iris-soft) 70%, transparent), var(--surface-raised)); }
   & .rail-items .rail-glide {
     --mark-x: 0px;
     --mark-y: 0px;
     z-index: 1;
   }
-  & .rail-item[aria-selected='true']::before { left: 0; top: 0; }
-  & .rail-foot .rail-item[aria-selected='true']::before { display: block; }
+  & .rail-item::before { left: 0; top: 0; }
+  & .rail-foot .rail-item::before { display: block; }
   & :is(.tw-conv[aria-current='true'], .settings-nav-item[aria-current='true'], .provider-item.selected,
     .palette-item[aria-selected='true'], .search-hit[aria-selected='true']) {
     position: relative;
@@ -179,9 +190,9 @@ html:root {
     }
   }
 }
-html:root[data-motion='off'] .rail-glide { transition: none; }
+html:root[data-motion='off'] .rail-glide, html:root:is([data-motion='off'], [data-motion='reduced']) .rail-item::before { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  html:root .rail-glide { transition: none; }
+  html:root .rail-glide, html:root .rail-item::before { transition: none; }
 }
 
 /* Snow Country. Blue snow, silver pines and lamplight. */
@@ -727,7 +738,7 @@ html:root[data-motion='off'] .rail-glide { transition: none; }
 :root[data-theme='campfire'] .welcome { background: linear-gradient(180deg, #050302 0%, #110b07 30%, #2d1a0c 62%, #5a2a0e 86%, #8a3f12 100%); }
 :root[data-theme='contrast'] .welcome { background: #000; }
 /* High contrast stays free of decoration: the rail's wrap is one solid colour, and the model's name has no sun before it. */
-:root[data-theme='contrast'] .rail-items .rail-glide, :root[data-theme='contrast'] .rail-item[aria-selected='true']::before { background: var(--iris); }
+:root[data-theme='contrast'] .rail-items .rail-glide, :root[data-theme='contrast'] .rail-item::before { background: var(--iris); }
 :root[data-theme='contrast'] .tw-msg-head::before { content: none; }
 :root[data-theme='phosphor'] .ins-hero, :root[data-theme='phosphor'] .rm-hero { background: linear-gradient(180deg, #04120a 0%, #082417 55%, #0f3a22 100%); }
 :root[data-theme='nightshade'] .ins-hero, :root[data-theme='nightshade'] .rm-hero { background: linear-gradient(180deg, #0d0820 0%, #1d1240 55%, #2d1a55 100%); }

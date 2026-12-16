@@ -50,6 +50,22 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
     input_schema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
+    name: 'propose_story_agent',
+    description: 'When the author asks for a custom agent, talk it through with them first. Once you agree on it, call this with the finished agent. The author sees it on a card after your reply and adds it with one click or edits it first; nothing exists or runs until then. Use it only when the author asked for an agent.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: text('A short name, one line, up to 60 characters.'),
+        job: text('Its instructions: what to keep track of, how to lay out the tracker, and what counts as evidence. Up to 2400 characters. It sees only its tracker and the latest exchange, with no files or tools.'),
+        when: { type: 'string', enum: ['manual', 'needed', 'every', 'off'], description: 'manual: only when the author runs it. needed: you may ask it once a turn. every: it updates after each reply. off: kept, not run. Each run is a request that can cost money.' },
+        share: { type: 'boolean', description: 'For needed or every: whether you see its tracker at the start of each turn.' },
+        tracker: text('What it starts with, if the author gave anything. Up to 6000 characters.')
+      },
+      required: ['name', 'job'],
+      additionalProperties: false
+    }
+  },
+  {
     name: 'list_files',
     description: 'List the files in the story folder, or in one folder of it.',
     input_schema: { type: 'object', properties: { path: text('A folder, relative to the story folder. Leave out for all of it.') } },
@@ -222,6 +238,8 @@ export interface StoryHost {
   snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string>; quiet?: boolean; led?: boolean }[]
   consultAgent?(name: string): Promise<string>
   suggestEnd?(): boolean
+  /** Checks an agent the writer proposes and keeps it for the card; returns its name. */
+  proposeAgent?(input: Record<string, unknown>): string
   nextSnapshot(): number
   askSaves: boolean
   push(): void
@@ -443,6 +461,12 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         if (!host.suggestEnd?.()) return end('There is no matching active arc to ask about.', 'error')
         show('Suggested ending this arc')
         return end('The author will be asked after your reply. The arc is still active. Do not change its state.')
+      }
+      case 'propose_story_agent': {
+        if (!host.proposeAgent) return end('Custom agents are unavailable here.', 'error')
+        const name = host.proposeAgent(i)
+        show(`Proposed the agent ${name}`)
+        return end(`The author sees ${name} on a card after your reply and decides. It doesn't exist yet: don't consult it or say it is running.`)
       }
 
       case 'list_files': {

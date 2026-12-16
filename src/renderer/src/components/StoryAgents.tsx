@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AgentBook, StoryAgent, StoryModel, StoryView } from '@shared/story'
+import type { AgentBook, DesignedAgent, StoryAgent, StoryModel, StoryView } from '@shared/story'
 
 const modes: [StoryAgent['when'], string, string][] = [
   ['off', 'Off', 'Keep the tracker here without making requests.'],
@@ -16,13 +16,21 @@ const drafts = new Map<string, Draft>()
 const last = (book: AgentBook): StoryAgent =>
   [...book.agents].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0] ?? fresh()
 
-export function StoryAgents({ id, story, models, busy, canWrite, onClose }: {
-  id: string; story: StoryView; models: StoryModel[]; busy: boolean; canWrite: boolean; onClose: () => void
+export function StoryAgents({ id, story, models, busy, canWrite, start, onClose }: {
+  id: string; story: StoryView; models: StoryModel[]; busy: boolean; canWrite: boolean
+  /** An agent the writer proposed, opened here to change before it is saved. */
+  start?: StoryAgent
+  onClose: () => void
 }) {
   const current = story.agentBook
   const cache = id + '/' + current?.storyKey
   const [book, setBook] = useState(current)
   const [draft, setDraft] = useState<Draft>(() => {
+    if (start) {
+      const opened = { agent: start, brief: '', dirty: true }
+      drafts.set(cache, opened)
+      return opened
+    }
     const kept = drafts.get(cache)
     if (kept?.dirty) return kept
     const selected = current?.agents.find(b => b.id === kept?.agent.id)
@@ -31,7 +39,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, onClose }: {
   const [working, setWorking] = useState(false)
   const [notice, tell] = useState('')
   const [problem, warn] = useState('')
-  const [preview, propose] = useState('')
+  const [preview, propose] = useState<DesignedAgent | null>(null)
   const [seen, setSeen] = useState(current)
   if (current && JSON.stringify(current) !== JSON.stringify(seen)) {
     setSeen(current)
@@ -56,7 +64,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, onClose }: {
     const next = { agent, brief: '', dirty: false }
     drafts.set(cache, next)
     setDraft(next)
-    propose('')
+    propose(null)
     tell('')
     warn('')
   }
@@ -66,12 +74,12 @@ export function StoryAgents({ id, story, models, busy, canWrite, onClose }: {
   const act = async (type: 'save' | 'run' | 'undo' | 'design'): Promise<void> => {
     if (blocked) return
     setWorking(true)
-    tell(type === 'design' ? 'Designing the job…' : type === 'run' ? 'Checking the latest turn…' : 'Saving…')
+    tell(type === 'design' ? 'Drafting the agent…' : type === 'run' ? 'Checking the latest turn…' : 'Saving…')
     warn('')
     try {
       if (type === 'design') {
         propose(await window.twilight.designStoryAgent(id, brief))
-        tell('Read the proposed job and choose whether to use it.')
+        tell('Read the draft and choose whether to use it.')
         return
       }
       const next = await window.twilight.updateStoryAgent(id, type === 'save'
@@ -107,18 +115,25 @@ export function StoryAgents({ id, story, models, busy, canWrite, onClose }: {
       {stale && <p role="alert">A newer version is available. Copy your edits before choosing Revert edits.</p>}
       {expired && <p className="field-note">Paused. This agent was only for {a.arcName}. Choose another scope to use it again.</p>}
       <label className="field">Agent name<input id="agent-name" value={a.name} disabled={working} maxLength={60} placeholder="Harbour watch" onChange={e => edit({ name: e.target.value })} /></label>
-      <details open={!a.id || undefined}>
-        <summary>Design with the story model</summary>
-        <label className="field">What should it keep track of?
-          <textarea id="agent-brief" disabled={working} value={brief} rows={2} maxLength={2400} placeholder="Track who knows each secret and when they learned it." onChange={e => { propose(''); edit({}, e.target.value) }} />
+      <details open={(!a.id && !start) || undefined}>
+        <summary>Describe it and let the story's model draft it</summary>
+        <label className="field">What should it do?
+          <textarea id="agent-brief" disabled={working} value={brief} rows={3} maxLength={2400} placeholder="Track who knows each secret and when they learned it. Run when the writer needs it." onChange={e => { propose(null); edit({}, e.target.value) }} />
         </label>
         <div className="agent-row">
-          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || !canWrite || !brief.trim()} onClick={() => void act('design')}>Design agent</button>
-          <span className="field-note">Sends only this idea. Review the job before saving.</span>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || !canWrite || !brief.trim()} onClick={() => void act('design')}>Draft agent</button>
+          <span className="field-note">Sends only this idea. Read the draft before saving.</span>
         </div>
         {preview && <>
-          <pre className="agent-preview">{preview}</pre>
-          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked} onClick={() => { edit({ job: preview }); propose('') }}>Use this job</button>
+          <div className="agent-preview" aria-label="Drafted agent">
+            {preview.name && <p><b>{preview.name}</b> · {modes.find(m => m[0] === preview.when)?.[1]}</p>}
+            <pre>{preview.job}</pre>
+          </div>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked} onClick={() => {
+            // A name you typed stays; an agent that's already saved keeps when it runs.
+            edit({ job: preview.job, ...(preview.name && !a.name.trim() ? { name: preview.name } : {}), ...(a.id ? {} : { when: preview.when }) })
+            propose(null)
+          }}>Use this draft</button>
         </>}
       </details>
       <label className="field">Instructions<textarea id="agent-job" disabled={working} value={a.job} maxLength={2400} rows={3} onChange={e => edit({ job: e.target.value })} /></label>

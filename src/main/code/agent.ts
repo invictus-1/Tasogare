@@ -23,7 +23,7 @@ import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemProm
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
 import { usageStart } from './turnUse'
 import { restoreReview } from './restoreReview'
-import { design, editAgent } from './storyAgents'
+import { design, editAgent, proposedAgent } from './storyAgents'
 import type { AgentAction, AgentBook } from '@shared/story'
 import { arcIdentity, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
@@ -597,13 +597,27 @@ async function agentWork<T>(id: string, model: boolean, work: (s: Stored, st: St
   }
 }
 
-export function designStoryAgent(id: string, brief: string): Promise<string> {
+export function designStoryAgent(id: string, brief: string): Promise<import('@shared/story').DesignedAgent> {
   return agentWork(id, true, (s, st, signal) => design(brief, job => askAside(s, st, job), signal))
 }
 
 export function updateStoryAgent(id: string, action: AgentAction): Promise<AgentBook> {
   return agentWork(id, action.type === 'run', (s, st, signal) =>
     editAgent(s.folder, action, s.entries, job => askAside(s, st, job), signal))
+}
+
+/** Your answer to an agent the writer proposed: add it as it is, or put the card away. */
+export async function answerProposedAgent(id: string, key: string, add: boolean): Promise<CodeSessionView> {
+  const s = idle(id)
+  const shown = storyView(s)?.proposedAgent
+  if (!s.story || !shown || shown.key !== key) throw new Error('This proposal changed. Read it again before deciding.')
+  if (add) {
+    await agentWork(id, false, (s2, _st, signal) => editAgent(s2.folder, { type: 'save', storyKey: shown.storyKey, agent: proposedAgent(shown) }, s2.entries, () => Promise.reject(new Error('Nothing is asked to add an agent.')), signal))
+    s.entries.push({ kind: 'note', text: `You added the agent ${shown.name}. Change it or turn it off in Custom agents.` })
+  }
+  if (s.story.proposedAgent?.key === key) s.story.proposedAgent = undefined
+  push(s)
+  return view(s)
 }
 
 export async function writeArcDraft(id: string, name: string, template: string, idea: string): Promise<string> {

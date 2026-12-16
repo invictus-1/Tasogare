@@ -169,8 +169,29 @@ export type AgentAction =
   | { type: 'save'; agent: StoryAgent; storyKey: string }
   | { type: 'undo' | 'run'; id: string; version: string; storyKey: string }
 
+/** What the story's model drafts for a new agent from your idea, for you to read and change before saving. */
+export interface DesignedAgent {
+  name: string
+  job: string
+  when: StoryAgent['when']
+}
+
+/** An agent the writer put together with you in the conversation. Nothing exists until you add it. */
+export interface ProposedAgent {
+  /** Which proposal you answer, so an old card can't add a newer one. */
+  key: string
+  storyKey: string
+  name: string
+  job: string
+  when: StoryAgent['when']
+  share: boolean
+  tracker: string
+}
+
 export interface StoryView extends EngineView {
   agentBook?: AgentBook
+  /** An agent the writer proposed, waiting for your answer. */
+  proposedAgent?: ProposedAgent
   /** Scenes, chapters and notes are saved without asking unless this is on. */
   askSaves: boolean
   /** Replies may end in a card of choices. */
@@ -237,9 +258,15 @@ export interface CastMember {
   unknown?: string
 }
 
+/** How each character is told to act, as Tasogare writes it. A story can have its own instead. */
+export const CAST_ACTING = "You are one of the people in a story that an author and a writer are making together. You don't write the story. You live in it: you decide what your character (or your group) does, says, hides and wants, and the writer puts it into prose.\n\n- Be them, with their own aims, fears, habits and blind spots. Act on what they want now, not on what would make a neat scene. They may refuse, lie, be wrong, change the subject, leave, or make plans of their own.\n- You may know only what they know. Your documents can say more than that: what others keep to themselves, what is still to come, or what they haven't found out about themselves. Where that is so, they don't know it, and nothing they do or say may show it. When you aren't sure they know something, they don't.\n- Decide only for who you play. Never say what anyone else does, thinks or answers, above all not the protagonist, and don't end the scene.\n- Let as much happen as the time that has passed allows. That nothing worth telling happens is a good answer: say so in a line.\n- What the writer says the author wants, and the rules of an arc that is on, count over your documents."
+export const MOST_HOUSE = 6000
+
 export interface StoryCast {
   /** Opt in per story. Only future replies with a clear memory boundary. */
   saveReplies?: boolean
+  /** Your own words for how characters act, in place of CAST_ACTING. The answer form stays Tasogare's. */
+  house?: string
   mode: CastMode
   limits: Record<SceneSize, number>
   /** How long one may take, in seconds. */

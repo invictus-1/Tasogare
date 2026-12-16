@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { isComplete, isContinue, permissionsOf, reviewOf, SceneStream, type LeftOut, type StoryView } from '@shared/story'
+import { isComplete, isContinue, permissionsOf, reviewOf, SceneStream, SUMMARIZE_AT, type LeftOut, type ProposedAgent, type StoryView } from '@shared/story'
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
-import { askAside, atOnce, beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
+import { askAside, atOnce, beginEngine, choicesOf, codeContext, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { ARC_OVER, arcIdentity, arcNote, arcView } from './storyArcs'
-import { agentBook, agentTurn } from './storyAgents'
+import { agentBook, agentTurn, proposal } from './storyAgents'
 import { CAST_OFF, castNote } from './storyCast'
 import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, completeNote } from './storyMemory'
@@ -25,6 +25,8 @@ import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './
 
 export interface StoryState extends EngineState {
   suggestedEnd?: string
+  /** An agent the writer proposed, shown on a card until you answer. */
+  proposedAgent?: ProposedAgent
   askSaves: boolean
   /** Replies may end in a card of choices. */
   choices?: boolean
@@ -115,8 +117,16 @@ export function storyView(s: Stored): StoryView | null {
     // The folder is gone; sending says so.
   }
   const arc = arcView(s.folder)
+  const settingsNow = storySettings(s.folder)
   const suggestedEnd = arc && st.suggestedEnd === arcIdentity(arc) ? st.suggestedEnd : undefined
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), arc, suggestedEnd, agentBook: agentBook(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  const agentsNow = agentBook(s.folder)
+  // A card for another folder or a copy of it is never shown.
+  const proposedAgent = st.proposedAgent && st.proposedAgent.storyKey === agentsNow?.storyKey ? st.proposedAgent : undefined
+  // The story's setting can't go below its smallest choice, whatever the engine allows.
+  const sum = codeContext({ ...st, summarizeAt: settingsNow.summarizeAt })
+  const least = Math.max(sum.minimum, SUMMARIZE_AT[1])
+  const context = { ...sum, minimum: least, adjustable: sum.adjustable && sum.maximum >= least }
+  return { ...engineView(st), codeContext: context, askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: settingsNow, completing: !!st.completing, toWrite: openOf(s.folder), arc, suggestedEnd, agentBook: agentsNow, proposedAgent, rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -208,6 +218,8 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const arc = arcNote(s.folder)
   const started = arcIdentity(arcView(s.folder))
   let suggest = false
+  // A proposal is shown only once the reply that made it is done.
+  let proposed: ProposedAgent | undefined
   const review = reviewNote(s.folder)
   // The custom agents' jobs and shared trackers (up to four of 6,000 characters) go with a message
   // only when they changed, as the characters and the arc do.
@@ -237,6 +249,10 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   }
   const tools: StoryHost = {
     consultAgent: agents?.call,
+    proposeAgent: (input) => {
+      proposed = proposal(s.folder, input)
+      return proposed.name
+    },
     suggestEnd: () => {
       if (!started || signal.aborted || started !== arcIdentity(arcView(s.folder))) return false
       suggest = true
@@ -324,6 +340,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     if (sent) {
       if (!s.error && !signal.aborted) await agents?.finish()
       if (suggest && !s.error && !signal.aborted && started === arcIdentity(arcView(s.folder))) st.suggestedEnd = started
+      if (proposed && !s.error && !signal.aborted) st.proposedAgent = proposed
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known

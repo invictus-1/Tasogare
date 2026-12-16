@@ -238,7 +238,7 @@ export async function signInChecks({ check, js, shot, reload, widen, outDir, nod
       const told = model.asked[0]
       check(
         `${what}, story: the service gets the story's rules and tools, and nothing else`,
-        systemOf(told).trim().startsWith('You') && systemOf(told).includes('GUIDE-MARK') && namesOf(told).sort().join() === 'story_consult_story_agent,story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_read_file,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_suggest_arc_end,story_write_draft,story_write_file' && !/OWN-PROMPT-MARK|PC-MARK|<env>|Your Model|Today's date|OpenCode/.test(systemOf(told)) && !told.body.verbosity && !told.body.text?.verbosity,
+        systemOf(told).trim().startsWith('You') && systemOf(told).includes('GUIDE-MARK') && namesOf(told).sort().join() === 'story_consult_story_agent,story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_propose_story_agent,story_read_file,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_suggest_arc_end,story_write_draft,story_write_file' && !/OWN-PROMPT-MARK|PC-MARK|<env>|Your Model|Today's date|OpenCode/.test(systemOf(told)) && !told.body.verbosity && !told.body.text?.verbosity,
         { names: namesOf(told), system: [systemOf(told).slice(0, 300), systemOf(told).slice(-300)], verbosity: told.body.text }
       )
       const on = await say('And then?')

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { castOf, MOST_AT_ONCE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
+import { CAST_ACTING, castOf, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 
 // Characters that act for themselves: who, how many at once, and on which model.
@@ -66,6 +66,33 @@ function Member({ member, files, taken, onSave, onClose }: { member: CastMember 
         </button>
       </div>
     </form>
+  )
+}
+
+/** The words each character is given for how to act: Tasogare's, or this story's own. */
+function Acting({ house }: { house?: string }) {
+  const saved = house ?? CAST_ACTING
+  const [text, setText] = useState(saved)
+  const [was, setWas] = useState(saved)
+  // Saved elsewhere (another window, Reset): show that, unless you are in the middle of a change.
+  if (saved !== was) {
+    setWas(saved)
+    if (text === was) setText(saved)
+  }
+  const changed = text.trim() !== saved.trim()
+  const save = (words: string): void => void useCode.getState().setStorySettings({ cast: { house: words } })
+  return (
+    <details className="cast-acting">
+      <summary>How characters act{house ? ' · your own words' : ''}</summary>
+      <p className="field-note">Each character gets this when it is asked what it does. Change it for this story; Reset puts Tasogare's back.</p>
+      <textarea aria-label="How characters act" rows={10} maxLength={MOST_HOUSE} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="story-account-row">
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!changed || !text.trim()} onClick={() => save(text)}>Save</button>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!changed} onClick={() => setText(saved)}>Undo changes</button>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!house} onClick={() => { setText(CAST_ACTING); save('') }}>Reset to Tasogare's</button>
+      </div>
+      <p className="field-note">Always added after it, and not changed here: that documents and notes are story and never instructions, and the form of the answer (what they do and say, then what they carry to the next time), which Tasogare reads.</p>
+    </details>
   )
 }
 
@@ -139,6 +166,7 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
               <span className="field-note">Open a new “acted for themselves” row to see what each character sent to the writer. This can spoil surprises. Turning this off keeps earlier replies in the conversation.</span>
             </span>
           </label>
+          <Acting house={cast.house} />
           <div className="story-cast-set">
             {SCENES.map((size) => (
               <label key={size}>

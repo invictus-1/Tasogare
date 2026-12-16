@@ -2370,12 +2370,17 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .attachment-retry { padding: 6px 10px; max-height: min(19vh, 140px); overflow: auto; overflow-wrap: anywhere; font-size: 12px; }
 .attachment-retry > div { color: var(--warning); }
 .attachment-retry summary { cursor: pointer; color: var(--ink-muted); }
+.cast-acting { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.cast-acting summary { cursor: pointer; color: var(--iris); }
+.cast-acting textarea { width: 100%; max-width: 100%; resize: vertical; min-height: 120px; font: inherit; font-size: 13px; }
+.cast-acting .story-account-row { margin: var(--space-1) 0; }
 .story-agents { overflow-wrap: anywhere; }
 .story-agents .agent-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .story-agents .field { display: flex; flex-direction: column; gap: 4px; }
 .story-agents textarea { resize: vertical; min-height: 60px; }
 .story-agents summary { cursor: pointer; color: var(--iris); }
-.story-agents .agent-preview { white-space: pre-wrap; font: inherit; }
+.story-agents .agent-preview, .story-agents .agent-preview pre { white-space: pre-wrap; font: inherit; }
+.story-agents .agent-preview p, .story-agents .agent-preview pre { margin: 0 0 6px; }
 .story-agents .story-cast-set label { min-width: 0; max-width: 100%; }
 .story-agents .code-model { min-width: 0; text-overflow: ellipsis; }
 .story-agents [role="alert"] { color: var(--danger); }

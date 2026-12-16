@@ -317,7 +317,8 @@ export const endsTurn = (entries: CodeEntry[], i: number, running: boolean): boo
   return next ? next.kind === 'user' : !running
 }
 
-function ContextMenu({ engine, busy }: { engine: EngineView | null; busy: boolean }) {
+/** Context: what the last request held, and when a long conversation is summarized. A story saves its own setting. */
+export function ContextMenu({ engine, busy, onSave }: { engine: EngineView | null; busy: boolean; onSave?: (n: number) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const info = engine?.codeContext
   const target = info?.target ?? 0
@@ -353,7 +354,10 @@ function ContextMenu({ engine, busy }: { engine: EngineView | null; busy: boolea
         {info?.adjustable ? <form onSubmit={(e) => {
           e.preventDefault()
           if (busy || !valid) return
-          if (selected !== target) void useCode.getState().setAgent({ summarizeAt: selected })
+          if (selected !== target) {
+            if (onSave) onSave(selected)
+            else void useCode.getState().setAgent({ summarizeAt: selected })
+          }
           dialog.current?.close()
         }}>
           <label>Auto-compact at
@@ -363,7 +367,7 @@ function ContextMenu({ engine, busy }: { engine: EngineView | null; busy: boolea
             </select>
           </label>
           {value === 'custom' && <label>Tokens<input type="number" inputMode="numeric" min={info.minimum} max={info.maximum} step={1} required disabled={busy} value={custom} onChange={(e) => setCustom(e.target.value)} /></label>}
-          <p>{busy ? 'Wait for this turn to finish before making changes.' : value === 'custom' ? 'Choose ' + fmt(info.minimum) + ' to ' + fmt(info.maximum) + ' tokens.' : 'Auto lets the engine decide. A lower target summarizes older messages sooner.'} Applies to the next turn in this session. The engine may compact earlier.</p>
+          <p>{busy ? 'Wait for this turn to finish before making changes.' : value === 'custom' ? 'Choose ' + fmt(info.minimum) + ' to ' + fmt(info.maximum) + ' tokens.' : 'Auto lets the engine decide. A lower target summarizes older messages sooner.'} {onSave ? 'Applies to every conversation on this story from its next turn' : 'Applies to the next turn in this session'}. The engine may compact earlier.</p>
           <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={busy || !valid}>Save</button>
         </form> : <p>{!engine ? 'Tasogare’s own agent shows session totals and has no automatic summary setting. Choose Claude Code or a supported OpenCode provider for a context target.' : 'This model or connection controls its own context window. A custom threshold is unavailable.'}</p>}
       </dialog>
