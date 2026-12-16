@@ -1,3 +1,4 @@
+import { addCounts, counts, emptyCounts, extraCounts, type Counts } from './turnUse'
 import { app } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
@@ -444,6 +445,7 @@ function coding(turn: CodingTurn, server: string, rules: string): Partial<Option
 }
 
 export interface StoryTurn {
+  priorUsage?: Counts
   system: string
   text: string
   /** Pictures and PDFs that go with it, in Claude's block format. */
@@ -478,6 +480,7 @@ export interface StoryTurn {
     at(session: string, message: string): void
     request(usage: { input: number; cacheRead: number; cacheWrite: number }): void
     output(tokens: number): void
+    additional?(extra: Counts, total: Counts): void
     limit(limit: { percent: number; resetsAt: number | null; window: string }): void
     compacted(): void
   }
@@ -528,6 +531,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
     turn.on.started(opened.account)
     turn.signal.addEventListener('abort', stop, { once: true })
     opened.send(turn.media?.length ? ([...turn.media, { type: 'text', text: turn.text }] as unknown as SDKUserMessage['message']['content']) : turn.text)
+    const seenUsage = emptyCounts()
     let refused: string | null = null
     const calls = new Map<number, string>()
     for await (const m of opened.query as AsyncIterable<SDKMessage>) {
@@ -552,6 +556,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
         if (e.type === 'message_start') {
           calls.clear()
           const u = e.message.usage
+          addCounts(seenUsage, { ...counts(u), output: 0 })
           turn.on.request({ input: u.input_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 })
         } else if (e.type === 'content_block_start') {
           if (e.content_block.type === 'text') turn.on.text()
@@ -563,6 +568,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
           if (e.delta.type === 'text_delta') turn.on.delta(e.delta.text)
           else if (e.delta.type === 'input_json_delta' && calls.has(e.index)) turn.on.input(calls.get(e.index)!, e.delta.partial_json)
         } else if (e.type === 'message_delta') {
+          seenUsage.output += e.usage.output_tokens
           turn.on.output(e.usage.output_tokens)
           if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to do this. Change your message and send it again, or use another model.'
         }
@@ -572,6 +578,11 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
       } else if (m.type === 'result') {
         const failed = m.subtype !== 'success' ? m.errors.join(' ') || 'Claude Code stopped before it finished.' : m.is_error ? m.result : null
         if (failed && /no (conversation|message) found/i.test(failed)) throw new LostConversation(failed)
+        if (m.usage) {
+          const total = counts(m.usage)
+          // An old resumed session without a baseline cannot safely be charged its whole history.
+          turn.on.additional?.(turn.resume && !turn.priorUsage ? emptyCounts() : extraCounts(total, turn.priorUsage, seenUsage), total)
+        }
         // A running total for the conversation, also when a plan pays, so the next message on a key counts only its own part.
         return { cost: turn.billing === 'api' ? m.total_cost_usd : 0, total: m.total_cost_usd, error: turn.signal.aborted ? null : (refused ?? failed) }
       }

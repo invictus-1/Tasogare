@@ -52,6 +52,7 @@ export interface StepRequest {
   cacheTtl?: '5m' | '1h' | null
   signal: AbortSignal
   onText(delta: string): void
+  onInterrupted?(usage: StepResult['usage']): void
 }
 
 /** A reply without its thinking, for when Claude no longer accepts it. */
@@ -101,6 +102,16 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
     const sent = content.length ? [...messages, { role: 'assistant', content: [...content] }] : messages
     const stream = client.messages.stream({ ...body, messages: sent } as never, { signal: req.signal })
     let wrote = false
+    const live = { ...usage }
+    stream.on('streamEvent', event => {
+      if (event.type === 'message_start') {
+        const u = event.message.usage
+        live.input = usage.input + u.input_tokens
+        live.output = usage.output + u.output_tokens
+        live.cacheRead = usage.cacheRead + (u.cache_read_input_tokens ?? 0)
+        live.cacheWrite = usage.cacheWrite + (u.cache_creation_input_tokens ?? 0)
+      } else if (event.type === 'message_delta') live.output = usage.output + event.usage.output_tokens
+    })
     stream.on('text', (delta) => {
       wrote = true
       req.onText(delta)
@@ -112,7 +123,10 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
       // Thinking is signed against everything before it, so once an earlier message has changed
       // (earlier searches left out when web tools are off, say) Claude refuses it. It goes once
       // more without the thinking of earlier replies, as the chat does.
-      if (thinkingDropped || wrote || content.length || req.signal.aborted || !staleThinking(err)) throw err
+      if (thinkingDropped || wrote || content.length || req.signal.aborted || !staleThinking(err)) {
+        req.onInterrupted?.(live)
+        throw err
+      }
       thinkingDropped = true
       messages = messages.map((m) => withoutThinking(m as Msg))
       round--
@@ -214,7 +228,10 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   const decoder = new TextDecoder()
   let buffer = ''
   for (;;) {
-    const { value, done } = await reader.read()
+    const { value, done } = await reader.read().catch(err => {
+      req.onInterrupted?.(usage)
+      throw err
+    })
     if (done) break
     buffer += decoder.decode(value, { stream: true })
     let nl: number

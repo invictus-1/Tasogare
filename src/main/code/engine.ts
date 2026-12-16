@@ -1,3 +1,4 @@
+import { addCounts, outside, type Counts } from './turnUse'
 import { randomUUID } from 'node:crypto'
 import { THIS_PC } from '@shared/localModels'
 import type { CodeEntry, CodeEvent, CodeFile, CodePending, CodeResponse } from '@shared/code'
@@ -42,6 +43,7 @@ export interface EngineState {
    * running total. A conversation that goes on from an earlier message, after going back, begins from that one's.
    */
   billed?: Record<string, number>
+  billedTokens?: Record<string, Counts>
   context: number
   cached: number | null
   cost: number
@@ -254,13 +256,17 @@ export const atOnce = (st: EngineState): number => (st.runner === 'opencode' && 
  * One question to the engine a session runs on, outside its conversation, with rules of its own and
  * no tools. It is paid for as the session is, and that is checked the same way.
  */
-export async function askAside(s: Stored, st: EngineState, job: { system: string; text: string; signal: AbortSignal; model: string }): Promise<string> {
+export async function askAside(s: Stored, st: EngineState, job: { system: string; text: string; signal: AbortSignal; model: string }, separate = false): Promise<string> {
   if (!plansAllowed() && needsPlan({ runner: st.runner ?? 'claude', billing: st.billing, open: st.open ?? null })) throw new Error(NO_PLANS)
   const account = st.account ?? MAIN
   const opencode = st.runner === 'opencode'
   const folder = opencode && st.open?.provider !== CLAUDE_AGENT ? null : accountFolder(account)
   const program = openCodeProgram()
   if (opencode && !program) throw new Error("OpenCode isn't on this PC.")
+  const record = (n: Counts): void => {
+    addCounts(s.tokens, n)
+    if (separate) addCounts(outside(s), n)
+  }
   let answer = ''
   const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
     system: job.system,
@@ -280,11 +286,9 @@ export async function askAside(s: Stored, st: EngineState, job: { system: string
         // OpenCode keeps a copy, which is deleted with the story's own.
         if (opencode && !st.copies?.includes(session)) st.copies = [...(st.copies ?? []), session]
       },
-      request: (u) => {
-        s.tokens.input += u.input + u.cacheWrite
-        s.tokens.cacheRead += u.cacheRead
-      },
-      output: (n) => void (s.tokens.output += n),
+      request: u => record({ input: u.input + u.cacheWrite, cacheRead: u.cacheRead, output: 0 }),
+      output: output => record({ input: 0, cacheRead: 0, output }),
+      additional: record,
       limit: (limit) => noteLimit(account, limit),
       compacted: () => {}
     }
@@ -293,6 +297,7 @@ export async function askAside(s: Stored, st: EngineState, job: { system: string
     ? await runOpenCode(program!.exe, { ...turn, ...(await openSource(st, account, folder)) })
     : await runTurn({ ...turn, model: job.model || st.model, effort: job.model && job.model !== st.model ? '' : st.effort, billing: st.billing, apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined, account, accountFolder: folder })
   st.cost += cost
+  if (separate) outside(s).cost += cost
   if (error) throw new Error(signInAdvice(error, account))
   return answer
 }
@@ -326,6 +331,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     const resume = st.engine && here ? { session: st.engine.session, ...(st.fork ? { at: st.engine.at, fork: true } : {}) } : null
     // The message the conversation goes on from, whose running total it begins with.
     const from = resume ? st.engine!.at : null
+    let reported: Counts | undefined
     const said = [fileText(s.id, job.files), noted([...(resume ? [job.again?.() ?? ''] : await job.opening()), ...job.notes, fileNote(job.files)], job.text).trim()].filter(Boolean).join('\n\n')
     const turn: Omit<StoryTurn, 'model' | 'effort' | 'billing' | 'account' | 'accountFolder'> = {
       system: job.system(),
@@ -335,6 +341,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
       tools: job.tools,
       call: job.call,
       coding: job.coding,
+      priorUsage: from ? st.billedTokens?.[from] : undefined,
       ...(job.summarizeAt ? { summarizeAt: job.summarizeAt } : {}),
       signal,
       on: {
@@ -375,6 +382,10 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           s.tokens.cacheRead += u.cacheRead
         },
         output: (n) => void (s.tokens.output += n),
+        additional: (extra, total) => {
+          addCounts(s.tokens, extra)
+          reported = total
+        },
         limit: (limit) => {
           noteLimit(account, limit)
           host.push()
@@ -401,6 +412,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
       const now = total ?? 0
       if (cost) st.cost += now >= before ? now - before : now
       // The last few hundred are plenty to go back to.
+      if (st.engine && reported) st.billedTokens = Object.fromEntries([...Object.entries(st.billedTokens ?? {}), [st.engine.at, reported] as const].slice(-300))
       if (st.engine && now) st.billed = Object.fromEntries([...Object.entries(st.billed ?? {}), [st.engine.at, now] as const].slice(-300))
     }
     if (error) s.error = signInAdvice(error, account)

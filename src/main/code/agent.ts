@@ -21,6 +21,7 @@ import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDe
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { usageStart } from './turnUse'
 import { restoreReview } from './restoreReview'
 import { design, editAgent } from './storyAgents'
 import type { AgentAction, AgentBook } from '@shared/story'
@@ -544,7 +545,7 @@ export async function checkStory(id: string): Promise<StoryConflicts> {
   checks.set(id, controller)
   const st = s.story
   try {
-    return await contradictions(s.folder, { signal: controller.signal, aside: (job) => askAside(s, st, job) }, reviewOf(storySettings(s.folder)))
+    return await contradictions(s.folder, { signal: controller.signal, aside: (job) => askAside(s, st, job, true) }, reviewOf(storySettings(s.folder)))
   } finally {
     if (checks.get(id) === controller) checks.delete(id)
     if (sessions.get(id) === s) push(s)
@@ -1013,8 +1014,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   st.unsentFiles = []
   const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.told ? { news: s.story.told } : {}), ...(s.story.stale ? { stale: true } : {}) }
   joinFork(s)
-  const used = { ...s.tokens }
-  const spent = st.cost
+  const replyUse = usageStart(s, st)
   const pc = onThisPc(st)
   const yours: Yours = {
     kind: 'user',
@@ -1037,7 +1037,8 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
     })
     .then((sent) => {
       // A price of nothing is one that isn't known: the model has none here, or it was stopped before it was said.
-      noteUse(s, yours, used, st.cost > spent ? st.cost - spent : null, pc ? 'pc' : st.paidBy === 'plan' ? 'plan' : 'key')
+      const { basis, paid } = replyUse()
+      noteUse(s, yours, basis, paid, pc ? 'pc' : st.paidBy === 'plan' ? 'plan' : 'key')
       // Started and cut short, it is part of the conversation; stopped before that, it never was:
       // your words go back in the box, and what was to be told goes with the next message.
       if (sent || s.entries.length > before.length + 1) return
@@ -1067,6 +1068,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       const entry: CodeEntry = { kind: 'assistant', text: '', id: randomUUID() }
       s.entries.push(entry)
       push(s)
+      pc = isLocal(config.baseUrl ?? '')
       const result = await step({
         config,
         apiKey: getApiKey(config.id),
@@ -1078,6 +1080,13 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
         web: !!s.web && config.kind === 'anthropic',
         cacheTtl: getDefaults().caching ? getDefaults().cacheTtl : null,
         signal,
+        onInterrupted: usage => {
+          s.tokens.input += usage.input + usage.cacheWrite
+          s.tokens.output += usage.output
+          s.tokens.cacheRead += usage.cacheRead
+          // The request may still be billed. Only show a price when reported by the provider.
+          cost = cost === null || usage.costUsd === undefined ? null : cost + usage.costUsd
+        },
         onText: (delta) => {
           entry.text += delta
           emit({ kind: 'text', sessionId: s.id, delta })
@@ -1091,7 +1100,6 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       s.tokens.input += result.usage.input + result.usage.cacheWrite
       s.tokens.output += result.usage.output
       s.tokens.cacheRead += result.usage.cacheRead
-      pc = isLocal(config.baseUrl ?? '')
       const webSearches = result.content.filter((b) => b.type === 'server_tool_use' && b.name === 'web_search').length
       const priced = costOf(s.modelId, { ...result.usage, ms: 0, webSearches, cacheTtl: getDefaults().cacheTtl }, pc)
       cost = cost === null || priced === null ? null : cost + priced
