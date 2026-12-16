@@ -625,6 +625,7 @@ html:root[data-motion='off'] .rail-glide { transition: none; }
   --wash-mid: color-mix(in srgb, var(--dusk) 34%, var(--night));
   --wash-near: color-mix(in srgb, color-mix(in srgb, var(--dusk) 52%, var(--night)) 90%, var(--ink));
   --wash-glow: #f6bd94;
+  --station-opacity: .58;
 }
 /* Night is a deeper lavender, and the moon a paper disc with a violet rim. */
 :root[data-theme='moonlit'] .empty-sky[data-sky='night']::before { background: linear-gradient(180deg, color-mix(in srgb, var(--iris) 22%, transparent), color-mix(in srgb, var(--dusk) 12%, transparent) var(--horizon-at), transparent calc(var(--horizon-at) + 1%)); }
