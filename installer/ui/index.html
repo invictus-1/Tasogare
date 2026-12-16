@@ -22,7 +22,8 @@ button { font: inherit; cursor: pointer; }
 .scene { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #05060f 0%, #0b0d1c 30%, #171a3d 62%, #3a2245 86%, #5a2c45 100%); animation: fade 500ms ease-out both; }
 .sky { position: absolute; inset: 0; pointer-events: none; }
 .star { position: absolute; border-radius: 50%; background: #fff; opacity: 0; animation: twinkle 3.6s ease-in-out infinite; }
-.sun { position: absolute; left: 50%; bottom: 0; width: 240px; height: 240px; margin-left: -120px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #ffe2bd 0%, var(--horizon) 42%, #e0708a 78%, #8c3a6b 100%); box-shadow: 0 0 120px 34px #ff9a7a33; animation: set 2.8s cubic-bezier(.3, .7, .2, 1) both; transition: translate 1.8s cubic-bezier(.3, .7, .2, 1), box-shadow 1.6s ease; }
+/* At most 31vh, so in a short window (a 150 % screen) its top stays below the line of fine print. */
+.sun { --sun: min(240px, 31vh); position: absolute; left: 50%; bottom: 0; width: var(--sun); height: var(--sun); margin-left: calc(var(--sun) / -2); border-radius: 50%; background: radial-gradient(circle at 50% 38%, #ffe2bd 0%, var(--horizon) 42%, #e0708a 78%, #8c3a6b 100%); box-shadow: 0 0 120px 34px #ff9a7a33; animation: set 2.8s cubic-bezier(.3, .7, .2, 1) both; transition: translate 1.8s cubic-bezier(.3, .7, .2, 1), box-shadow 1.6s ease; }
 .band { position: absolute; left: 0; right: 0; background: #05060f; transform-origin: left; animation: band 1.2s cubic-bezier(.2, .8, .2, 1) both; }
 .band-1 { bottom: 17%; height: 4px; opacity: .55; animation-delay: .9s; }
 .band-2 { bottom: 12.5%; height: 7px; opacity: .65; animation-delay: 1.05s; transform-origin: right; }
@@ -52,7 +53,8 @@ body.night .sun { box-shadow: none; }
 .primary:focus-visible, .ghost:focus-visible, .win:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--night), 0 0 0 4px var(--iris); }
 .ghost { background: none; border: 0; color: var(--ink-faint); font-size: 13px; padding: 4px 8px; border-radius: 6px; }
 .ghost:hover { color: var(--ink); }
-.note { font-size: 12px; color: var(--ink-faint); }
+/* In a short window the sun's top comes up behind this line, so it gets a darker glow of its own. */
+.note { font-size: 12px; color: var(--ink-muted); text-shadow: 0 0 3px #0b0d1c, 0 0 6px #0b0d1c, 0 1px 12px #0b0d1c; }
 .row { display: flex; gap: 12px; align-items: center; }
 
 .progress { width: 360px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }

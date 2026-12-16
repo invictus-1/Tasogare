@@ -13,6 +13,7 @@ A fresh look with three new themes, and more ways to steer a long story.
 - **Single choices are rounded buttons** with a clear tick and a clear ring when you move to them with the keyboard. With Windows' own contrast colours, Windows draws them as before.
 - **More life in the skies.** The city has a lit lattice tower and lamplight on the water; the pixel city a neon station and running lights on its flying cars, set clear of the greeting; the paper lantern is pleated and its tassel sways; the satellite has solar panels, the whale bubbles, the balloon drifts. Each sky takes its tower, station and river light from the theme's own colours. It is all still painted once, so scrolling costs nothing, and the new movement runs only with full motion.
 - In a short window the welcome's sun moves aside, so the words under it stay on clear sky.
+- In the setup window the sun is smaller in a short window, so the fine print stays clear of it.
 
 **Stories**
 
@@ -36,7 +37,7 @@ A fresh look with three new themes, and more ways to steer a long story.
 - **A picture a model sends as a link** is fetched only from a public HTTPS server, at the address that was checked, with no redirects and within the size limit. Pictures sent as base64 broken into lines are kept again.
 - **After a restore, a model provider whose address this PC didn't have** comes back turned off, and none of its keys is used until you check the address in Settings → Model providers.
 - **Secret notes in a folder of their own** (like `state/secrets/…`) are secret at any depth, and their names stay out of the "Looked in" line.
-- **The uninstaller and updates check Tasogare's folders first**, and stop before removing anything if one is a link to another place or a path is too long. An update that stops this way says so and changes nothing.
+- **The uninstaller and updates check Tasogare's folders first**, and stop before removing anything if one is a link to another place or a path is too long. An update that stops this way says so and changes nothing, and the setup window says the same.
 - **The updater checks the installer once more right before it runs**, after the backup of your data. One that changed is kept aside to look at, not deleted.
 - A search result or a bookmark opened as a chat opens is no longer pulled back to where you last left it.
 - A window quit while minimized opens as it was before (maximized if it was), on a screen that is there.

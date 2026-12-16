@@ -349,6 +349,9 @@ void installWorker() {
   CloseHandle(process);
   DeleteFileW(inner.c_str());
   if (code == 0) post(L"{\"type\":\"done\"}");
+  // 11: the version on this PC found a linked folder or a path too long and stopped before
+  // anything was removed (build/uninstall-check.nsh). Closing Tasogare wouldn't help then.
+  else if (code == 11) post(L"{\"type\":\"error\",\"code\":11,\"message\":\"Nothing was changed. One of Tasogare's folders is a link to another place, or its path is too long, so the version on this PC stopped before anything was replaced. Your chats and writing are where they were.\"}");
   else {
     wchar_t buf[200];
     swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"message\":\"The installer stopped with code %lu. Close Tasogare if it's open, then try again.\"}", code, code);
@@ -437,6 +440,7 @@ void uninstallWorker() {
   CloseHandle(process);
   const bool left = GetFileAttributesW(g_removing.c_str()) != INVALID_FILE_ATTRIBUTES;
   if (code == 0) post(left ? L"{\"type\":\"done\",\"left\":true}" : L"{\"type\":\"done\"}");
+  else if (code == 11) post(L"{\"type\":\"error\",\"code\":11,\"message\":\"Nothing was removed. One of Tasogare's folders is a link to another place, or its path is too long. Check where Tasogare and its data folder are.\"}");
   else post(L"{\"type\":\"error\",\"message\":\"Tasogare couldn't be removed. Close it if it's open, then try again.\"}");
   g_installing = false;
 }
