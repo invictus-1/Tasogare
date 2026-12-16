@@ -82,7 +82,7 @@ import { blake2b } from './signature'
 import { existsSync, linkSync, readFileSync, renameSync } from 'node:fs'
 import { TO_CHAT, TO_CODE } from './testNav'
 import { homedir } from 'node:os'
-import { placement } from './windowState'
+import { placement, secondStart } from './windowState'
 import { shouldSignal } from './doneNotice'
 import { sinceCompaction } from './providers/compactionBlocks'
 import { locatePassage } from '@shared/passage'
@@ -1011,6 +1011,15 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const wasMaxed = placement({ x: 0, y: 0, width: 1280, height: 820, maximized: true, minimized: true }, screens)
       const wasPlain = placement({ x: 200, y: 100, width: 1400, height: 900, maximized: false, minimized: true }, screens)
       check('a window quit while minimized opens maximized if it was before, and otherwise where it was', wasMaxed.maximized && !wasPlain.maximized && wasPlain.x === 200 && wasPlain.width === 1400, { wasMaxed, wasPlain })
+
+      // A start while Tasogare runs: the window comes forward, or comes forward once it exists, or,
+      // right after you closed it, Tasogare starts again once this copy has gone (index.ts).
+      const toFront = secondStart(true, false, ['Tasogare.exe', '--settings'])
+      const starting = secondStart(false, false, ['Tasogare.exe'])
+      const closing = secondStart(false, true, ['Tasogare.exe', '--allow-file-access', '--settings'])
+      const closingPlain = secondStart(false, true, ['Tasogare.exe', '--some-chromium-switch'])
+      check('a second start brings the window forward, or does once it is made, and right after you closed it starts Tasogare again with only Settings passed on',
+        toFront.act === 'show' && starting.act === 'later' && closing.act === 'again' && closing.args.join() === '--settings' && closingPlain.act === 'again' && closingPlain.args.length === 0, { toFront, starting, closing, closingPlain })
 
       // Model settings opens before any chat exists: it starts the chat the first message would.
       const early = await win.webContents.executeJavaScript(`(async () => {

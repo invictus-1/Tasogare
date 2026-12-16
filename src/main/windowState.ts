@@ -10,6 +10,19 @@ export interface WindowState {
   minimized?: boolean
 }
 
+/**
+ * What a start does while Tasogare is already running. A window that is there is brought forward;
+ * one still being made is brought forward once it is. After you closed the last window this copy is
+ * on its way out and holds the lock until it has gone, so the click would do nothing: Tasogare
+ * starts again once it has gone instead, with Settings if that was asked for. Nothing else the start
+ * was given is passed on. An update or a restart quits without closing the window first, so it never
+ * gets here, and never has a second copy started on top of it.
+ */
+export function secondStart(windowOpen: boolean, closedByHand: boolean, argv: string[]): { act: 'show' | 'later' | 'again'; args: string[] } {
+  if (closedByHand) return { act: 'again', args: argv.includes('--settings') ? ['--settings'] : [] }
+  return { act: windowOpen ? 'show' : 'later', args: [] }
+}
+
 /** Primary work area first. Keep a complete window within a single available display. */
 export function placement(saved: WindowState | null, workAreas: Rectangle[], min = { width: 720, height: 480 }): Partial<Rectangle> & { maximized: boolean; minimized?: boolean } {
   const areas = workAreas.filter(a => a.width > 0 && a.height > 0)

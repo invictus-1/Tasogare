@@ -1,5 +1,5 @@
 import { app, clipboard, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron'
-import { placement, trackWindow, type WindowState } from './windowState'
+import { placement, secondStart, trackWindow, type WindowState } from './windowState'
 import { modelKey, pickModelDefaults, type ModelDefaults } from '@shared/modelDefaults'
 import { join } from 'node:path'
 import { appendFileSync } from 'node:fs'
@@ -115,15 +115,30 @@ let openSettings = process.argv.includes('--settings')
 // restore or a move. A second start brings the open window forward instead. Tests and the
 // development build keep their own way of starting.
 const alone = !!testDir || !!devUrl || app.requestSingleInstanceLock()
+/** You closed the last window, so this copy is quitting. */
+let closedByHand = false
+/** A start came while the window was still being made: it is brought forward once it is. */
+let bringForward = false
+let startingAgain = false
 if (!alone) app.quit()
 else
   app.on('second-instance', (_e, argv) => {
     const win = BrowserWindow.getAllWindows()[0]
+    const next = secondStart(!!win, closedByHand, argv)
+    if (next.act === 'again') {
+      // Asked for once, however many times it is clicked: each call would start another copy.
+      if (!startingAgain) app.relaunch({ args: next.args })
+      startingAgain = true
+      return
+    }
     if (argv.includes('--settings')) {
       openSettings = true
       win?.webContents.send('twilight:settings')
     }
-    if (!win) return
+    if (!win) {
+      bringForward = true
+      return
+    }
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
@@ -235,7 +250,11 @@ function createWindow(): BrowserWindow {
       spellcheck: true
     }
   })
+  // maximize() shows the window without giving it the keyboard, so it could open behind the one in
+  // front; a start that came while it was being made wants it in front too.
   if (place.maximized) win.maximize()
+  if (place.maximized || bringForward) win.focus()
+  bringForward = false
   if (!testDir) trackWindow(win, (state) => db.kvSet('windowState', state))
   mark('windowShown')
   // Windows signs out or shuts down: it doesn't wait for the usual goodbyes.
@@ -900,7 +919,9 @@ app.whenReady().then(() => {
   app.exit(1)
 })
 
+// Only closing the last window comes here; app.quit() from an update doesn't (secondStart).
 app.on('window-all-closed', () => {
+  closedByHand = true
   if (process.platform !== 'darwin') app.quit()
 })
 

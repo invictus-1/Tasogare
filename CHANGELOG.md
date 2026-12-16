@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## Unreleased
+
+Goes out with the next release; rename this section to its version then.
+
+- **Opening it again right after closing it works.** For a moment after the window closes, Tasogare is still finishing up, and a start in that moment did nothing. It now starts again as soon as the old copy has gone. An update or a restart is never doubled this way.
+- **A window that opens maximized comes to the front**, and a start made while Tasogare is still opening brings it forward once it is there.
+
 ## 3.0.1
 
 Custom agents you add are easy to find.
