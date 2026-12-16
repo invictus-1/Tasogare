@@ -1,5 +1,10 @@
 ; Tasogare Local's installer (scripts/local.cjs). electron-builder keeps a copy of every installer for
 ; an updater Tasogare doesn't use (110 MB).
+!include "${BUILD_RESOURCES_DIR}\uninstall-check.nsh"
+!macro customUnInit
+  !insertmacro TasogareUninstallCheck
+!macroend
+
 !macro customInstall
   Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
   RMDir "$LOCALAPPDATA\tasogare-local-updater"
@@ -8,6 +13,7 @@
 ; The problem log (src/main/problems.ts) always goes, also when the data is kept: it has no use without
 ; the app. An update runs the uninstaller too, and keeps it. The three names are all it ever has there.
 !macro customUnInstall
+  !insertmacro TasogareUninstallCheck
   ${ifNot} ${isUpdated}
     SetShellVarContext current
     ; Only in a real folder: a link in its place (0x400) leads to somebody else's files. No folder is -1.

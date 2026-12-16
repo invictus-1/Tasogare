@@ -71,8 +71,10 @@ FunctionEnd
 ; Opened by a person, the uninstaller shows the animated window (installer/setup.cpp) and waits;
 ; that window runs the uninstaller again, silently. Updates and /S never come this way. If the
 ; window can't open (no WebView2), the classic pages follow.
-!if /FileExists "${BUILD_RESOURCES_DIR}\..\installer\.build\setup.exe"
+!include "${BUILD_RESOURCES_DIR}\uninstall-check.nsh"
 !macro customUnInit
+  !insertmacro TasogareUninstallCheck
+!if /FileExists "${BUILD_RESOURCES_DIR}\..\installer\.build\setup.exe"
   ${IfNot} ${Silent}
   ${AndIf} $installMode == "CurrentUser"
     InitPluginsDir
@@ -86,8 +88,8 @@ FunctionEnd
       Quit
     ${EndIf}
   ${EndIf}
-!macroend
 !endif
+!macroend
 
 ; electron-builder keeps a copy of every installer for an updater Tasogare doesn't use (110 MB).
 !macro customInstall
@@ -98,6 +100,7 @@ FunctionEnd
 ; The problem log (src/main/problems.ts) always goes, also when the data is kept: it has no use without
 ; the app. An update runs the uninstaller too, and keeps it. The three names are all it ever has there.
 !macro customUnInstall
+  !insertmacro TasogareUninstallCheck
   ${ifNot} ${isUpdated}
     SetShellVarContext current
     ; Only in a real folder: a link in its place (0x400) leads to somebody else's files. No folder is -1.
