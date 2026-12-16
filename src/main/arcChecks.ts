@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { CodePending, CodeSessionView } from '@shared/code'
-import { ARC_STATE, NOW } from '@shared/story'
+import { ARC_STATE, NOW, sealedFile } from '@shared/story'
 import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
@@ -56,6 +56,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
   const at = (rel: string, where = folder): Promise<string | null> => readFile(join(where, rel), 'utf8').catch(() => null)
 
   // ——— Worked out ———
+  check('story: secret folders stay sealed at any depth', sealedFile('State/Secrets/Future.md') && sealedFile('state/secret-plan/part/turn.txt') && !sealedFile('state/now.md'))
   const plain = roomOf({ id: 'x', contextWindow: 400_000 } as never)
   const sooner = roomOf({ id: 'x', contextWindow: 400_000 } as never, 100_000)
   const tiny = roomOf({ id: 'x', contextWindow: 40_000 } as never, 100_000)

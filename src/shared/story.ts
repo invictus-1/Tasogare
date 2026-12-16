@@ -483,7 +483,7 @@ export function smallChange(before: string, after: string): boolean {
 /** Notes the model keeps from the author (what happens next): never shown, in any form. */
 export function sealedFile(rel: string): boolean {
   const p = parts(rel)
-  return p[0] === 'state' && (p[1] === 'archive' || /^(day-card|secret[^/]*)\.(md|txt)$/.test(p[1] ?? ''))
+  return p[0] === 'state' && (p[1] === 'archive' || /^secret/.test(p[1] ?? '') || /^day-card\.(md|txt)$/.test(p[1] ?? ''))
 }
 
 // ——— Documents ———

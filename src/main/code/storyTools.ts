@@ -420,7 +420,8 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
     if (stripHidden(path) !== path) throw new Error('That path holds invisible characters. Use the name in plain characters.')
     switch (call.name) {
       case 'list_files': {
-        show(path ? `Looked in ${path}` : 'Looked through the folder')
+        const rel = at(host.folder, path || '.').rel
+        show(!path ? 'Looked through the folder' : sealedFile(rel) || sealedFile(path) ? 'Looked through the secret notes' : `Looked in ${rel}`)
         const found = await documents(host.folder, path)
         return end(found.map((f) => clean(f.rel)).join('\n') || 'Nothing here yet.')
       }
