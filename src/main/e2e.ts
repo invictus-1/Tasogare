@@ -87,6 +87,7 @@ import { locatePassage } from '@shared/passage'
 import { clockTime, moonPhase, seasonFor, weatherFor, WEATHER_SPELL_MS } from '@shared/sky'
 import { modelKey, pickModelDefaults } from '@shared/modelDefaults'
 import { addedChecks } from './addedChecks'
+import { failedRestore, restoreReview, restoreStep } from './code/restoreReview'
 import { editionChecks } from './editionChecks'
 import { LOCAL, useTestPlans } from './edition'
 import { signInChecks } from './signInChecks'
@@ -933,6 +934,28 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =editions its first part, and =extras, =added, =signin, =look, =thread, =permit, =memory, =panel or =versions one of its last.
       // =llama runs the updates of llama.cpp from section 49.
       const only = process.env.TWILIGHT_E2E_ONLY
+      if (!only || only === 'editions' || only === 'story' || only === 'versions') {
+        // Exercise the actual rollback loop with in-memory files. The second failure must
+        // not prevent the third restore, and the wording must agree with what came back.
+        for (const version of [true, false]) for (const partial of [true, false]) {
+          const id = 'restore-check-' + version + '-' + partial
+          const restored: string[] = []
+          const missed = await restoreStep(id, ['one.md', 'two.md', 'three.md'].map(path => ({
+            path,
+            restore: async () => {
+              if (partial && path === 'two.md') throw new Error('Restore failed')
+              restored.push(path)
+            },
+            compare: async () => ({ before: 'prior', after: 'written', resolved: path })
+          })))
+          const why = failedRestore(missed, new Error('Save failed'), version).message
+          const safe = /nothing was changed|all of them are as they were/i.test(why)
+          check('story restore · ' + (version ? 'version' : 'group') + (partial ? ' incomplete' : ' complete'),
+            why.endsWith('(Save failed)') && (partial
+              ? !safe && why.includes("couldn't restore two.md") && restored.join() === 'one.md,three.md' && restoreReview(id)?.files[0].name === 'two.md'
+              : safe && restored.length === 3 && !restoreReview(id)), { restored, why })
+        }
+      }
       if (only === 'llama') {
         await new Promise((r) => setTimeout(r, 2500))
         const press = async (keyCode: string, modifiers: ('control' | 'shift' | 'alt')[] = []): Promise<void> => {

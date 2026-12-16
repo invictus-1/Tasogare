@@ -5,7 +5,7 @@ import type { CodeSessionView } from '@shared/code'
 import { NO_PLANS } from '@shared/story'
 import * as code from './code/agent'
 import { planNow, useTestClaudeCode } from './code/claudeCode'
-import { storyStatus } from './code/engine'
+import { beginEngine, choicesOf, setEngine, storyStatus } from './code/engine'
 import { useTestOpenCode } from './code/openCode'
 import { openCodeState, signInOpenCode, signOutOpenCode, useTestReleases } from './code/openCodeSetup'
 import { kvDelete, kvGet, kvSet } from './db'
@@ -100,6 +100,19 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     useTestPlans(false)
     check('editions: the version on GitHub has no way to turn plans on, even in its own tests', LOCAL || (useTestPlans(true), !plansAllowed()), { plans: plansAllowed() })
     useTestPlans(false)
+    for (const provider of ['signin:openai', 'claude-agent']) {
+      const previous = { provider, model: 'Lamp', effort: '' }
+      const state = beginEngine({ runner: 'opencode', open: previous })
+      setEngine(state, { effort: 'medium' })
+      const saved = choicesOf(state, previous)
+      check('editions: a hidden model survives an unrelated setting without running here · ' + provider,
+        state.open === null && beginEngine(saved).open === null && saved.open?.provider === provider)
+      useTestPlans(true)
+      check('editions: only Local recovers the hidden choice · ' + provider, (beginEngine(saved).open?.provider ?? null) === (LOCAL ? provider : null))
+      useTestPlans(false)
+      setEngine(state, { open: { provider: 'mock', model: 'mock-a', effort: '' } })
+      check('editions: choosing an available provider replaces the hidden choice · ' + provider, choicesOf(state, previous).open?.provider === 'mock')
+    }
     const noKey = await storyStatus(true)
     check('editions: without a key, the public version finds Claude Code but never starts it', onPlan && noKey.found && noKey.plan === null && noKey.email === null && !noKey.apiKey && (await starts()).length === 0, { onPlan, noKey, starts: await starts() })
 
