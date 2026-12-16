@@ -457,3 +457,40 @@
 @keyframes peek-look { 0%, 100% { rotate: 0deg; } 25% { rotate: -9deg; } 60% { rotate: 7deg; } }
 @keyframes peek-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 5px; } }
 @keyframes peek-sway { 0%, 100% { rotate: -4deg; translate: -2px 0; } 50% { rotate: 4deg; translate: 2px 0; } }
+
+/* Local light and surface detail. Keep the timing, paths and landing points
+   shared with the existing acts, including the immediate retreat on input. */
+.act-banner-cloth {
+  border-block: 1px solid #e3c39b;
+  background: linear-gradient(110deg, #ffebc4, #fff8e2 25%, #efdab8 67%, #fffaed);
+  box-shadow: 1px 2px 0 #3d2943;
+  color: #902538;
+}
+.act-shop::before, .act-cart::before {
+  content: '';
+  position: absolute;
+  inset: -12% -12% -4%;
+  background: radial-gradient(ellipse at 46% 32%, #ffb25757, transparent 64%);
+  z-index: -1;
+}
+.act-cart::before { background: radial-gradient(ellipse, #39f8ff40, #ff399d30 42%, transparent 72%); }
+.act-steam { box-shadow: -3px 5px 3px #ffebda70, 3px -4px 4px #ffe5c848; }
+.act-holo-trail { mask-image: linear-gradient(90deg, transparent, black 84%); box-shadow: 0 0 7px #46e6ff90; }
+.act-sparks i { border-radius: 100% 0; }
+.act-dust::after, .act-snow::after {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  bottom: 4px;
+  right: 22%;
+  color: #ffca79;
+  border-radius: 50%;
+  box-shadow: -8px -4px, -16px -3px, -19px -10px, -30px -7px, -35px -13px;
+}
+.act-snow::after { color: #fff; }
+.act-board { box-shadow: inset 0 -2px #ba584b, 0 1px 2px #38193088; }
+.act-splash i:nth-child(odd) { border-radius: 80% 30% 65% 45%; background: linear-gradient(#fff, #99d7ff); }
+.act-wake { mask-image: linear-gradient(90deg, transparent, #000 55%); }
+.act-bubbles i:nth-child(even) { box-shadow: 0 0 4px #fff9, 4px 6px 0 -1px #b7d9ff; }
+.act-peek-art { filter: drop-shadow(0 1px 1px #120b2477); }
