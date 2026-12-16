@@ -252,7 +252,8 @@ function startServer(): Promise<Server> {
         assets: [{ name: `Tasogare-Setup-${version}.exe`, size: 122_600_000, browser_download_url: '' }]
       })
       const [major, minor, patch] = app.getVersion().split('.').map(Number)
-      const before = (n: number): string => (patch >= n ? `${major}.${minor}.${patch - n}` : `${major}.${Math.max(0, minor - 1)}.${n - patch}`)
+      // Always older than this one, also for an x.0.0 (3.0.0 gives 2.9.1 and 2.9.2), so no update is offered.
+      const before = (n: number): string => (patch >= n ? `${major}.${minor}.${patch - n}` : minor > 0 ? `${major}.${minor - 1}.${n - patch}` : `${major - 1}.9.${n - patch}`)
       return json(res, [
         release(app.getVersion(), 1, '- Past Wrapped in Settings\n- Arrows on the slides'),
         release(before(1), 4, '- Wrapped, your year in writing'),
@@ -722,7 +723,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await js(`const page = document.createElement('div'); page.id = 'showcase-grid';
         page.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;justify-content:center;gap:28px;padding:0 44px;background:radial-gradient(120% 80% at 50% 120%, #3a2245, #05060f 70%)';
         const head = document.createElement('div');
-        head.textContent = 'Eleven themes, light and dark, or your own';
+        head.textContent = 'Fourteen themes, light and dark, or your own';
         head.style.cssText = 'text-align:center;font-family:var(--font-serif);font-size:40px;font-weight:600;color:#eceefe;letter-spacing:-.02em';
         page.appendChild(head);
         const grid = document.createElement('div');
