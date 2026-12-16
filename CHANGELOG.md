@@ -2,6 +2,46 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.0.0
+
+A fresh look with three new themes, and more ways to steer a long story.
+
+**The look**
+
+- **Softer controls in every theme.** Rounder corners, slightly bolder icons, and a selection in the rail that wraps the button's left corners and fades out. In High contrast it stays one solid colour, with nothing added.
+- **Three new themes: Snow Country** (blue snow, silver pines, lamplight gold), **Wisteria** (plum dusk with gold) and **Neon Rain** (jade rain, rose signs, a gold horizon). Fourteen in all, and the gold stays in each.
+- **Single choices are rounded buttons** with a clear tick and a clear ring when you move to them with the keyboard. With Windows' own contrast colours, Windows draws them as before.
+- **More life in the skies.** The city has a lit lattice tower and lamplight on the water; the pixel city a neon station and running lights on its flying cars, set clear of the greeting; the paper lantern is pleated and its tassel sways; the satellite has solar panels, the whale bubbles, the balloon drifts. Each sky takes its tower, station and river light from the theme's own colours. It is all still painted once, so scrolling costs nothing, and the new movement runs only with full motion.
+- In a short window the welcome's sun moves aside, so the words under it stay on clear sky.
+
+**Stories**
+
+- **Write an arc from an idea.** Describe what you have in mind, pick a template, and the story's model drafts the arc. You read it and save it yourself; nothing is written before that. You can also paste one you wrote elsewhere.
+- **The model can suggest that an arc has reached its end, and you decide.** It asks, the page shows "Should I end this arc?", and only your "End arc" ends it.
+- **Put away an arc you aren't using**, and bring it back later as it was. It is kept word for word, and never brought back over another of the same name.
+- **Custom agents.** Set up a helper with a job of your own, like keeping track of the tides or who knows what. It keeps a tracker you can read, change and undo; it runs when you ask, when the writer needs it, or after every reply, for the whole story or for one arc. The writer is told of an agent only when something about it changes. At most 24 agents, four of them running by themselves.
+- **Characters can answer in their own words.** If you turn it on, what each character said is shown folded under the reply, marked as a spoiler. What they carry from one time to the next stays private.
+- When a restore of a story could only be done in part, a read-only comparison shows what is where. Secret notes stay hidden there too.
+
+**Code and Story mode**
+
+- **Choose when a long coding session is summarized**, per session, from the new Context button, which also shows how much the last request used: new, read from the cache and written to it.
+- **The width you drag the text to is kept with your data**, so it holds after a restart even if the window's own storage is cleared. The grey grips are gone; the edge still shows where to drag.
+- **An attachment that fails can be tried again** on its own; the ones that worked stay. Copies from before are removed only once the whole list is saved.
+- **The full reason you give when you say no** stays beside the request it answered.
+- What a reply used now counts what helpers and a stopped reply used, and a check running beside it no longer counts under it.
+
+**Safety**
+
+- **A picture a model sends as a link** is fetched only from a public HTTPS server, at the address that was checked, with no redirects and within the size limit. Pictures sent as base64 broken into lines are kept again.
+- **After a restore, a model provider whose address this PC didn't have** comes back turned off, and none of its keys is used until you check the address in Settings → Model providers.
+- **Secret notes in a folder of their own** (like `state/secrets/…`) are secret at any depth, and their names stay out of the "Looked in" line.
+- **The uninstaller and updates check Tasogare's folders first**, and stop before removing anything if one is a link to another place or a path is too long. An update that stops this way says so and changes nothing.
+- **The updater checks the installer once more right before it runs**, after the backup of your data. One that changed is kept aside to look at, not deleted.
+- A search result or a bookmark opened as a chat opens is no longer pulled back to where you last left it.
+- A window quit while minimized opens as it was before (maximized if it was), on a screen that is there.
+- The release script refuses a batch that wasn't built together as the public version.
+
 ## 2.5.0
 
 Chat and Code in one tab.
