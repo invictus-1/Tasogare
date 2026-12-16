@@ -362,15 +362,13 @@ h1, h2, h3 { margin: 0; }
 .split-handle { background: var(--night); position: relative; }
 .resize-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: background-color 120ms ease; }
 .resize-handle:hover::after, body.resizing .resize-handle::after { background: var(--iris); }
-/* The edges of the column in Code and Story mode; a small grip shows where, once the mouse is over the page. */
+/* Invisible in the reading area. Keep a cue for keyboard focus and the active drag. */
 .column-edge { position: absolute; top: 0; bottom: 0; width: 8px; outline: none; }
 .column-edge-left { left: max(0px, calc(50% - var(--thread) / 2 - 4px)); }
 .column-edge-right { right: max(12px, calc(50% - var(--thread) / 2 - 4px)); }
-.column-edge::after { left: 3px; }
-.column-edge::before { content: ''; position: absolute; left: 2px; top: calc(50% - 20px); width: 4px; height: 40px; border-radius: 2px; background: var(--ink-faint); opacity: 0; transition: opacity 160ms ease; }
-.thread-wrap:hover .column-edge::before { opacity: .45; }
-.column-edge:hover::before, .column-edge:focus-visible::before, body.resizing .column-edge::before { opacity: 1; background: var(--iris); }
-.column-edge:focus-visible::after { background: var(--iris); }
+.column-edge::after { left: 3px; border-radius: 2px; }
+.resize-handle.column-edge:hover::after, body.resizing .resize-handle.column-edge::after { background: transparent; }
+.resize-handle.column-edge:focus-visible::after, body.resizing .resize-handle.column-edge:active::after { background: var(--iris); }
 body.resizing { cursor: col-resize; user-select: none; }
 body.resizing * { pointer-events: none; }
 body.resizing .resize-handle { pointer-events: auto; }

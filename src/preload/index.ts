@@ -68,6 +68,8 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'deleteForever',
   'emptyTrash',
   'getRequestLogs',
+  'getColumnWidth',
+  'setColumnWidth',
   'setRequestLogs',
   'listRequestLogDays',
   'readRequestLogDay',

@@ -598,6 +598,8 @@ export interface TwilightApi {
   deleteForever(id: string): Promise<void>
   emptyTrash(): Promise<void>
   getRequestLogs(): Promise<{ enabled: boolean; folder: string; encrypted: boolean }>
+  getColumnWidth(story: boolean): Promise<number | null>
+  setColumnWidth(story: boolean, width: number): Promise<void>
   setRequestLogs(enabled: boolean): Promise<void>
   /** The days there are request logs for, newest first. */
   listRequestLogDays(): Promise<{ day: string; entries: number }[]>

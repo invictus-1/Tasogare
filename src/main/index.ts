@@ -324,6 +324,13 @@ function registerIpc(): void {
     deleteForever: (_e, id: string) => db.deleteConversationForever(id),
     emptyTrash: () => db.listTrash().forEach((c) => db.deleteConversationForever(c.id)),
     getRequestLogs: () => ({ enabled: logs.loggingEnabled(), folder: logs.logsFolder(), encrypted: logs.canEncrypt() }),
+    getColumnWidth: (_e, story: boolean) => {
+      const width = db.kvGet<number>(story === true ? 'column.story' : 'column.code')
+      return typeof width === 'number' && Number.isInteger(width) && width >= 480 && width <= 32768 ? width : null
+    },
+    setColumnWidth: (_e, story: boolean, width: number) => {
+      if (Number.isInteger(width) && width >= 480 && width <= 32768) db.kvSet(story === true ? 'column.story' : 'column.code', width)
+    },
     setRequestLogs: (_e, enabled: boolean) => db.kvSet('requestLogs', enabled),
     listRequestLogDays: () => logs.listLogDays(),
     readRequestLogDay: (_e, day: string) => logs.readLogDay(String(day)),
