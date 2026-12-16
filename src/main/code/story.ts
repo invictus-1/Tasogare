@@ -4,7 +4,7 @@ import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { askAside, atOnce, beginEngine, choicesOf, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
-import { ARC_OVER, arcNote, arcView } from './storyArcs'
+import { ARC_OVER, arcIdentity, arcNote, arcView } from './storyArcs'
 import { CAST_OFF, castNote } from './storyCast'
 import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, completeNote } from './storyMemory'
@@ -23,6 +23,7 @@ import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './
 // prompt it began with.)
 
 export interface StoryState extends EngineState {
+  suggestedEnd?: string
   askSaves: boolean
   /** Replies may end in a card of choices. */
   choices?: boolean
@@ -108,7 +109,9 @@ export function storyView(s: Stored): StoryView | null {
   } catch {
     // The folder is gone; sending says so.
   }
-  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), arc: arcView(s.folder), rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  const arc = arcView(s.folder)
+  const suggestedEnd = arc && st.suggestedEnd === arcIdentity(arc) ? st.suggestedEnd : undefined
+  return { ...engineView(st), askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: storySettings(s.folder), completing: !!st.completing, toWrite: openOf(s.folder), arc, suggestedEnd, rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
@@ -198,6 +201,8 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const house = system.includes(HOUSE) ? undefined : short(HOUSE)
   const cast = castNote(s.folder)
   const arc = arcNote(s.folder)
+  const started = arcIdentity(arcView(s.folder))
+  let suggest = false
   const review = reviewNote(s.folder)
   const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}) }
   const was = fresh ? {} : (st.told ?? {})
@@ -221,6 +226,11 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     return entry
   }
   const tools: StoryHost = {
+    suggestEnd: () => {
+      if (!started || signal.aborted || started !== arcIdentity(arcView(s.folder))) return false
+      suggest = true
+      return true
+    },
     id: s.id,
     folder: s.folder,
     entries: s.entries,
@@ -300,6 +310,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       }
     })
     if (sent) {
+      if (suggest && !signal.aborted && started === arcIdentity(arcView(s.folder))) st.suggestedEnd = started
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known

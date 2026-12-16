@@ -390,6 +390,21 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     if (useCode.getState().engine?.account !== story.account) void useCode.getState().checkEngine()
   }, [story.account])
   const id = current.id
+  const [answeringArc, setAnsweringArc] = useState(false)
+  const [arcProblem, setArcProblem] = useState('')
+  const answerArc = async (key: string, end: boolean): Promise<void> => {
+    if (answeringArc) return
+    setAnsweringArc(true)
+    setArcProblem('')
+    try {
+      const view = await window.twilight.answerArcEnd(id, key, end)
+      if (useCode.getState().current?.id === id) useCode.setState({ current: view })
+    } catch {
+      setArcProblem('The decision could not be saved. Check the active arc before trying again.')
+    } finally {
+      setAnsweringArc(false)
+    }
+  }
   const text = draftOf(id)
   const setText = (t: string): void => {
     setDraft(id, t)
@@ -726,6 +741,19 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               choose(name, { account }, 'Each account keeps its own conversations, so the story goes on there from the recent part, and your rules and documents are sent in full once.')
             }}
           />
+        )}
+        {story.arc && story.suggestedEnd && !current.running && !sheet && !panel && !accounts && !places && (
+          <section className="story-arc-question" role="group" aria-label="End this arc?">
+            <div aria-live="polite">
+              <b>Should I end this arc?</b>
+              <span> The model thinks “{story.arc.name}” is complete. Ending it keeps the story and saves its progress.</span>
+              {arcProblem && <div role="alert">{arcProblem}</div>}
+            </div>
+            <div className="story-account-row">
+              <button className="tw-btn tw-btn-sm" disabled={answeringArc} onClick={() => void answerArc(story.suggestedEnd!, false)}>Keep going</button>
+              <button className="tw-btn tw-btn-sm" disabled={answeringArc} onClick={() => void answerArc(story.suggestedEnd!, true)}>End arc</button>
+            </div>
+          </section>
         )}
         <CodeBox attached={attached} busy={current.running}>
           <textarea

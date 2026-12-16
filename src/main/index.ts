@@ -519,6 +519,7 @@ function registerIpc(): void {
     dropArcTemplate: (_e, id: string, name: string) => code.dropArcTemplate(id, String(name)),
     startStoryArc: (_e, id: string, path: string, shown: string, kind: ArcKind) => code.beginArc(id, String(path), String(shown), (['canon', 'alternate', 'aside', 'standalone'] as const).find((k) => k === kind) ?? 'standalone'),
     endStoryArc: (_e, id: string) => code.finishArc(id),
+    answerArcEnd: (_e, id: string, key: string, end: boolean) => code.finishArc(id, String(key), end !== true),
     prepareStory: (_e, id: string) => code.prepareStory(id),
     checkStory: (_e, id: string) => code.checkStory(id),
     setStorySettings: (_e, id: string, patch: Parameters<typeof code.setSettings>[1]) => code.setSettings(id, patch),

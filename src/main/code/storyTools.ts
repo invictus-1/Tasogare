@@ -38,6 +38,11 @@ const text = (description: string): { type: string; description: string } => ({ 
 
 export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
   {
+    name: 'suggest_arc_end',
+    description: 'Ask the author whether to end the active arc once its ending is reached. This only proposes an ending. It changes neither files nor rules.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
     name: 'list_files',
     description: 'List the files in the story folder, or in one folder of it.',
     input_schema: { type: 'object', properties: { path: text('A folder, relative to the story folder. Leave out for all of it.') } },
@@ -208,6 +213,7 @@ export interface StoryHost {
   folder: string
   entries: CodeEntry[]
   snapshots: { n: number; label: string; undone: boolean; after?: Record<string, string>; quiet?: boolean; led?: boolean }[]
+  suggestEnd?(): boolean
   nextSnapshot(): number
   askSaves: boolean
   push(): void
@@ -419,6 +425,12 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
     const path = str(i.path).trim()
     if (stripHidden(path) !== path) throw new Error('That path holds invisible characters. Use the name in plain characters.')
     switch (call.name) {
+      case 'suggest_arc_end': {
+        if (!host.suggestEnd?.()) return end('There is no matching active arc to ask about.', 'error')
+        show('Suggested ending this arc')
+        return end('The author will be asked after your reply. The arc is still active. Do not change its state.')
+      }
+
       case 'list_files': {
         const rel = at(host.folder, path || '.').rel
         show(!path ? 'Looked through the folder' : sealedFile(rel) || sealedFile(path) ? 'Looked through the secret notes' : `Looked in ${rel}`)

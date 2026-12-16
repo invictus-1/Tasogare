@@ -2346,6 +2346,9 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .story-arc-read > .tw-btn { align-self: flex-start; }
 .story-arcs .story-rule-text { max-height: min(30vh, 320px); margin: 0; }
 .story-arc-where { overflow-wrap: anywhere; }
+.story-arc-question { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 4px; font-size: 13px; max-height: 28vh; overflow: auto; }
+.story-arc-question > :first-child { flex: 1 1 250px; min-width: 0; overflow-wrap: anywhere; }
+.story-arc-question .story-account-row { margin: 0; }
 .story-arc-new summary { cursor: pointer; }
 .story-arc-new textarea { width: 100%; margin: var(--space-1) 0; }
 .story-arc-new > label, .story-arc-from > label { display: block; margin-top: var(--space-2); }

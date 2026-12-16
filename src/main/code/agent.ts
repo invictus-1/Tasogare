@@ -21,7 +21,7 @@ import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDe
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
-import { archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
+import { arcIdentity, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
 import { contradictions, readiness } from './storyReady'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
@@ -638,11 +638,23 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
 }
 
 /** Ends the arc that is on; the model hears of it with your next message. */
-export async function finishArc(id: string): Promise<CodeSessionView> {
+export async function finishArc(id: string, expected?: string, keep = false): Promise<CodeSessionView> {
   const s = idle(id)
   const on = storyView(s)?.arc
   if (!on) return view(s)
-  await inTurn(s.folder, () => endArc(s.folder))
+  const key = arcIdentity(on)
+  await moved(s, () => inTurn(s.folder, async () => {
+    if (!s.story || arcIdentity(storyView(s)?.arc ?? null) !== key ||
+        (expected !== undefined && (expected !== key || s.story.suggestedEnd !== key))) {
+      throw new Error('The active arc changed. Read it again before deciding.')
+    }
+    if (!keep) await endArc(s.folder)
+    s.story.suggestedEnd = undefined
+  }))
+  if (keep) {
+    push(s)
+    return view(s)
+  }
   s.entries.push({ kind: 'note', text: `You ended the arc "${on.name}". Its rules no longer hold.` })
   push(s)
   return view(s)

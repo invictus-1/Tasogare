@@ -920,6 +920,7 @@ export interface TwilightApi {
   dropArcTemplate(id: string, name: string): Promise<StoryArcs>
   /** Starts an arc as it was shown. One that isn't canon gets a copy of the story, and its session comes back. */
   startStoryArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView>
+  answerArcEnd(id: string, key: string, end: boolean): Promise<CodeSessionView>
   endStoryArc(id: string): Promise<CodeSessionView>
   /** How a story stands before you write, from its files alone. A session that hasn't begun takes its documents as they are now. */
   prepareStory(id: string): Promise<{ view: CodeSessionView; ready: StoryReady }>

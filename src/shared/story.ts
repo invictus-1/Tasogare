@@ -160,6 +160,7 @@ export interface StoryView extends EngineView {
   toWrite: string[]
   /** The arc that is on, and whether its file changed since you agreed to it. */
   arc: (StoryArc & { changed: boolean }) | null
+  suggestedEnd?: string
 }
 
 /** What you set for a story. Tasogare keeps it, not the folder: one from someone else can't bring its own. */
@@ -285,6 +286,8 @@ export const arcFile = (rel: string): boolean => {
 export type ArcKind = 'canon' | 'alternate' | 'aside' | 'standalone'
 
 export interface StoryArc {
+  /** A fresh start of the same document must invalidate old questions. */
+  started?: string
   path: string
   name: string
   kind: ArcKind

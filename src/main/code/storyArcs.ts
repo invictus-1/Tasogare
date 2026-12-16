@@ -38,6 +38,10 @@ function active(folder: string): { arc: StoryArc; text: string } | null {
   return arc && text && markOf(text) === arc.mark ? { arc, text } : null
 }
 
+export function arcIdentity(on: StoryArc | null): string {
+  return on ? markOf(JSON.stringify([on.path, on.mark, on.started ?? ''])) : ''
+}
+
 export function arcView(folder: string): (StoryArc & { changed: boolean }) | null {
   const on = active(folder)
   if (!on) return null
@@ -66,6 +70,8 @@ export function arcNote(folder: string): string {
   return `The author has started an arc: "${on.arc.name}". They have read its document and agreed to it, and until they end it, what it says holds as if they had said it themselves. Where it and the story's other documents differ (what a character can do or perceive, how a place works), the arc counts, and only while it is on.
 
 ${KINDS[on.arc.kind]}
+
+When a scene actually resolves the arc's ending conditions, call suggest_arc_end once after finishing that scene. Only the author decides. Do not ask based on a plan, an unfinished objective or a chapter break. Keep its rules in force until the author agrees. If they continue, wait for a new resolution before suggesting it again.
 
 Keep what changes in it, such as its values, what has been found, and how far its objectives are, in ${ARC_STATE}. The author can read that file, so what the arc's document marks as hidden stays out of it.
 
@@ -311,7 +317,7 @@ export function startArc(folder: string, path: string, shown: string, kind: ArcK
   const on = active(folder)
   if (on && on.arc.path !== path) throw new Error(`"${on.arc.name}" is still on. End it first.`)
   kvSet(textKey(folder), shown)
-  setArc(folder, { path, name, kind: on ? on.arc.kind : kind, mark: markOf(shown) })
+  setArc(folder, { path, name, started: randomUUID(), kind: on ? on.arc.kind : kind, mark: markOf(shown) })
 }
 
 /** Ends the arc that is on. What was kept of its progress leaves the notes the model always gets. */
