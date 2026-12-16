@@ -77,7 +77,16 @@ export function Rail() {
     const item = list.current?.querySelector<HTMLElement>('.rail-item[aria-selected="true"]')
     if (!bar) return
     bar.style.opacity = item ? '1' : '0'
-    if (item) bar.style.transform = `translate(${item.offsetLeft - 6}px, ${item.offsetTop + 10}px)`
+    if (!item) return
+    // The selected button can grow when the window passes a height breakpoint.
+    const place = (): void => {
+      bar.style.setProperty('--rail-middle', `${item.offsetHeight / 2}px`)
+      bar.style.transform = `translate(calc(${item.offsetLeft}px + var(--mark-x, -6px)), calc(${item.offsetTop}px + var(--mark-y, 10px)))`
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(item)
+    return () => observer.disconnect()
   })
   useLayoutEffect(() => {
     if (!settle) return

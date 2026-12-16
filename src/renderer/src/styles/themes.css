@@ -69,7 +69,7 @@
   & .sidebar-head { border-bottom: 1px solid var(--line); }
   & .side-section { color: var(--ink-muted); text-transform: none; font-size: 13px; font-weight: 550; letter-spacing: 0; }
   & .tw-conv-title { font-weight: 550; }
-  & .tw-conv[aria-current='true'] { border-radius: 4px var(--radius-md) var(--radius-md) 4px; }
+  & .tw-conv[aria-current='true'] { border-radius: var(--radius-md); }
   & .tw-conv[aria-current='true'] .tw-conv-title { font-weight: 650; }
   & .tw-conv[aria-current='true'] .tw-conv-meta { color: color-mix(in srgb, var(--ink-muted) 72%, var(--ink)); }
   & .tw-seg { border-radius: 11px; }
@@ -135,6 +135,45 @@
     & .empty-grid { animation-duration: 4.6s; }
     & .tw-btn-ghost, & .tw-send { transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease; }
   }
+}
+
+/* A short, fully rounded inlay inside each selection. Settings is on the
+   lower rail, outside the list that carries the gliding mark. */
+:root:not([data-theme]) {
+  & .rail-drop { border-radius: 10px; }
+  & .rail-items .rail-glide {
+    --mark-x: 3px;
+    --mark-y: calc(var(--rail-middle) - 10px);
+    z-index: 1;
+    border-radius: var(--radius-full);
+  }
+  & .rail-item[aria-selected='true']::before {
+    left: 3px;
+    top: calc(50% - 10px);
+    border-radius: var(--radius-full);
+  }
+  & .rail-foot .rail-item[aria-selected='true']::before { display: block; }
+  & :is(.tw-conv[aria-current='true'], .settings-nav-item[aria-current='true'], .provider-item.selected,
+    .palette-item[aria-selected='true'], .search-hit[aria-selected='true']) {
+    position: relative;
+    &:not(:focus-visible) { box-shadow: none; }
+    &::before {
+      content: '';
+      position: absolute;
+      left: 3px;
+      top: 50%;
+      transform: translateY(-50%);
+      height: min(20px, 60%);
+      width: 3px;
+      background: var(--accent-run);
+      border-radius: var(--radius-full);
+      pointer-events: none;
+    }
+  }
+}
+:root:not([data-theme])[data-motion='off'] .rail-glide { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-theme]) .rail-glide { transition: none; }
 }
 
 /* Ultraviolet: near-black violet, violet for actions, magenta for tools, pink for writing. */
