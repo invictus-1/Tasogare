@@ -1,6 +1,6 @@
 # Start here
 
-> **3.1.0, 2026-12-16, ready to sign:** built (public, Local and the add-on) from `9f61a6b` and tested: the full suite, the packaged app, and on test PCs installing, updating from 3.0.2, reopening and uninstalling. The setup and `latest.yml` are on the suite's signing list. Not pushed or released: that waits for the owner's yes. Building again means testing, scanning and signing again.
+> **3.1.0, 2026-12-16, ready to sign:** built (public, Local and the add-on) from `d69a5a3` and tested: the full suite, the packaged app, and on test PCs installing, updating from 3.0.2, reopening and uninstalling. The setup and `latest.yml` are on the suite's signing list. Not pushed or released: that waits for the owner's yes. Building again means testing, scanning and signing again. Don't run two full suites on one PC at once: they share the clipboard and disturb each other, and a run over midnight fails the Trends check.
 
 For a Claude session picking up Tasogare with no memory of how it got here. Read this, then [CLAUDE.md](../CLAUDE.md) (ground rules and a map of the code), then skim [CHANGELOG.md](../CHANGELOG.md) and [ROADMAP.md](../ROADMAP.md). Together they are everything earlier sessions knew.
 
