@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.0, 2026-12-16, paused:** committed and built (public, Local and the add-on) from `bb9a938`; not pushed, signed or released. The Local build passed every check; the public one passed all but three old expectations, corrected since. Left: the full suite on the packaged build (it was stopped part way), startup against 3.0.2, the test PC (install, update from 3.0.2, open, close and open again at once, uninstall), the virus scan, signing, and the owner's yes before any push or release.
+
 For a Claude session picking up Tasogare with no memory of how it got here. Read this, then [CLAUDE.md](../CLAUDE.md) (ground rules and a map of the code), then skim [CHANGELOG.md](../CHANGELOG.md) and [ROADMAP.md](../ROADMAP.md). Together they are everything earlier sessions knew.
 
 ## What Tasogare is
