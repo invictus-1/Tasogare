@@ -656,7 +656,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     check('story: agreed rules need no second yes', second.story?.trusted === true)
     await writeFile(join(folder, 'AGENTS.md'), `${WORKFLOW}\nAn extra line.\n`)
     check('story: a new session asks again about a rule file that changed', code.openSession(second.id).story?.rules.map((r) => r.state).join() === 'same,changed' && code.openSession(second.id).story?.trusted === false)
-    await code.deleteSession(second.id)
+    await code.deleteSessionForever(second.id)
     await writeFile(join(folder, 'AGENTS.md'), WORKFLOW)
 
     // ——— A conversation Claude Code has cleared ———
@@ -833,8 +833,8 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')
     check('story: the Code side keeps its own sessions and its own page', (await ui(`!document.querySelector('.story-view') && document.querySelectorAll('.code-session-item').length === ${coding}`)) && code.listSessions().filter((x) => x.story).length === 1)
-    await code.deleteSession(id)
-    await code.deleteSession(coder.id)
+    await code.deleteSessionForever(id)
+    await code.deleteSessionForever(coder.id)
     check('story: deleting a session leaves the story alone', !!(await stat(join(folder, 'chapters', 'Chapter 01.md'))) && code.listSessions().every((x) => !x.story))
   } finally {
     useTestClaudeCode(null)

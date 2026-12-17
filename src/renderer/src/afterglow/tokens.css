@@ -1,29 +1,4 @@
-/* The eleven painted themes of 3.1 (styles/themes.css has the rest, and what all of them share). */
-:root[data-theme='orbit'] {
-  --night: #06101f;
-  --surface: #0a1727;
-  --surface-raised: #101f30;
-  --surface-overlay: #152639;
-  --line: #1f364c;
-  --line-strong: #507da1;
-  --ink: #f5f6ff;
-  --ink-muted: #c3cbe3;
-  --ink-faint: #a3aecb;
-  --iris: #85ccff;
-  --iris-soft: #1c3045;
-  --dusk: #afbaff;
-  --dusk-soft: #212b43;
-  --horizon: #ffcc89;
-  --horizon-soft: #2e2e30;
-  --on-iris: var(--night);
-  --on-horizon: var(--night);
-  --selection: #85ccff44;
-  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
-  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
-  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
-  --welcome-sky: var(--hero-sky);
-}
+/* The nine painted themes of 3.1 (styles/themes.css has the rest, and what all of them share). */
 :root[data-theme='rings'] {
   --night: #160f1e;
   --surface: #1e1522;
@@ -174,31 +149,6 @@
   --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
   --welcome-sky: var(--hero-sky);
 }
-:root[data-theme='lanterns'] {
-  --night: #1e1019;
-  --surface: #26161d;
-  --surface-raised: #301d21;
-  --surface-overlay: #382425;
-  --line: #4b322e;
-  --line-strong: #a07456;
-  --ink: #f5f6ff;
-  --ink-muted: #c3cbe3;
-  --ink-faint: #a3aecb;
-  --iris: #ffbc82;
-  --iris-soft: #442d2b;
-  --dusk: #f1a8cf;
-  --dusk-soft: #402836;
-  --horizon: #ffe6a2;
-  --horizon-soft: #42322f;
-  --on-iris: var(--night);
-  --on-horizon: var(--night);
-  --selection: #ffbc8244;
-  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
-  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
-  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
-  --welcome-sky: var(--hero-sky);
-}
 :root[data-theme='genkan'] {
   --night: #071c22;
   --surface: #0b2329;
@@ -302,9 +252,6 @@
 .theme-option[data-theme-id='wisteria'] { --ag-print: url('./prints/small/wisteria.webp'); }
 :root[data-theme='rain'] { --ag-print: url('./prints/rain.webp'); }
 .theme-option[data-theme-id='rain'] { --ag-print: url('./prints/small/rain.webp'); }
-:root[data-theme='orbit'],
-.ag-world[data-world='orbit'] { --ag-print: url('./prints/orbit.webp'); }
-.theme-option[data-theme-id='orbit'] { --ag-print: url('./prints/small/orbit.webp'); }
 :root[data-theme='rings'],
 .ag-world[data-world='rings'] { --ag-print: url('./prints/rings.webp'); }
 .theme-option[data-theme-id='rings'] { --ag-print: url('./prints/small/rings.webp'); }
@@ -323,9 +270,6 @@
 :root[data-theme='shrine'],
 .ag-world[data-world='shrine'] { --ag-print: url('./prints/shrine.webp'); }
 .theme-option[data-theme-id='shrine'] { --ag-print: url('./prints/small/shrine.webp'); }
-:root[data-theme='lanterns'],
-.ag-world[data-world='lanterns'] { --ag-print: url('./prints/lanterns.webp'); }
-.theme-option[data-theme-id='lanterns'] { --ag-print: url('./prints/small/lanterns.webp'); }
 :root[data-theme='genkan'],
 .ag-world[data-world='genkan'] { --ag-print: url('./prints/genkan.webp'); }
 .theme-option[data-theme-id='genkan'] { --ag-print: url('./prints/small/genkan.webp'); }

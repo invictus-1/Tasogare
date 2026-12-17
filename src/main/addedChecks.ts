@@ -317,7 +317,7 @@ export async function addedChecks({ check, js, shot, reload, widen, outDir, node
       }
       const kept = join(app.getPath('userData'), 'code-files', id)
       const had = existsSync(kept) && (await readdir(kept)).length > 0
-      await code.deleteSession(id)
+      await code.deleteSessionForever(id)
       mine.splice(mine.indexOf(id), 1)
       check(`${what}: deleting the session deletes its copies, and not the folder`, had && !existsSync(kept) && existsSync(log))
     }
@@ -347,7 +347,7 @@ export async function addedChecks({ check, js, shot, reload, widen, outDir, node
       check(`added, Story mode on ${runner}: one stopped before it was sent comes back with its files`, st.unsent === 'Stop this one.' && st.unsentFiles.map((f) => f.name).join() === 'notes.txt', { unsent: st.unsent, files: st.unsentFiles })
     }
   } finally {
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     kvDelete('code.choices')
     useTestOpenCode(null)
     useTestReleases(null)

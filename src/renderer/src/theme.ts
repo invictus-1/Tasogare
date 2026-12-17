@@ -1,5 +1,6 @@
 import { readExtras } from './extras'
-import { isTheme, type Theme as BuiltIn } from '@shared/themes'
+import { useSyncExternalStore } from 'react'
+import { isTheme, RETIRED, type Theme as BuiltIn } from '@shared/themes'
 import { injectCustom } from './customTheme'
 
 /** A built-in theme, or "custom": your own, made in Settings → General. */
@@ -10,18 +11,28 @@ const KEY = 'twilight.theme'
 /** The theme chosen last; read before the first paint so the app never flashes the other one. */
 export function savedTheme(): Theme {
   try {
-    const saved = localStorage.getItem(KEY)
+    const was = localStorage.getItem(KEY)
+    // A painted theme taken out since (3.1.1) gives way to the one that took its place.
+    const saved = (was && RETIRED[was]) || was
     return saved === 'custom' || isTheme(saved) ? saved : 'twilight'
   } catch {
     return 'twilight'
   }
 }
 
+let showing: Theme = 'twilight'
+const listeners = new Set<() => void>()
+const subscribe = (cb: () => void): (() => void) => (listeners.add(cb), () => listeners.delete(cb))
+/** The theme on the page now, for what draws itself after it (the sky's scene). */
+export const useShownTheme = (): Theme => useSyncExternalStore(subscribe, () => showing)
+
 /** Applies a theme to the page; returns the custom theme's tokens when that's the one. */
 export function applyTheme(theme: Theme): Record<string, string> | null {
   const tokens = theme === 'custom' ? injectCustom() : null
   if (theme === 'twilight') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
+  showing = theme
+  listeners.forEach((l) => l())
   return tokens
 }
 

@@ -58,7 +58,6 @@
 .ag-skiff svg {width:100%;-webkit-box-reflect:below -8px linear-gradient(transparent 25%,#0006)}
 @keyframes ag-road {to{transform:translateX(132cqw)}}
 .ag-drift {position:absolute;top:-12%;background:#ffd7d3;width:9px;height:5px;border-radius:90% 10%;animation:ag-petal 16s linear infinite}
-[data-horizon=lanterns] .ag-drift {top:85%;width:9px;height:14px;border-radius:42%;background:#ffe6a2;box-shadow:0 0 16px 4px #ff925f;animation-name:ag-lantern}
 [data-horizon=shrine] .ag-drift {background:#c1ff8f;box-shadow:0 0 12px #ccff95}
 [data-horizon=port] .ag-drift {border-radius:0;background:#fff8b9;width:4px;height:4px}
 @keyframes ag-petal {0%{opacity:0}10%,72%{opacity:.89}to{transform:translate(9cqw,105cqh) rotate(530deg);opacity:0}}

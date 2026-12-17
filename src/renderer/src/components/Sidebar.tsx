@@ -643,7 +643,56 @@ function JudgeList() {
   )
 }
 
-/** Deleting a session asks once more; it drops the history and snapshots, never the folder's files. */
+/** Deleted sessions of the side you're on wait here until restored or deleted for good, like deleted chats. */
+function CodeTrash({ story }: { story: boolean }) {
+  const trash = useCode((s) => s.trash).filter((s) => s.story === story)
+  const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  if (trash.length === 0) return null
+  const code = useCode.getState()
+  const what = story ? 'stor' : 'session'
+  return (
+    <div className="trash code-trash">
+      <div className="folder-head" onClick={() => setOpen((o) => !o)}>
+        {open ? <ChevronDown size={14} className="folder-chevron" /> : <ChevronRight size={14} className="folder-chevron" />}
+        <TrashIcon size={15} className="folder-icon" />
+        <span className="folder-name">Trash</span>
+        <span className="folder-count">{trash.length}</span>
+      </div>
+      {open && (
+        <>
+          {trash.map((c) => (
+            <div key={c.id} className="tw-conv trash-row" style={{ paddingLeft: 28 }}>
+              <span className="tw-conv-title">{c.title}</span>
+              <span className="tw-conv-meta">Deleted {relativeTime(c.deletedAt ?? 0)}</span>
+              <span className="trash-actions">
+                <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void code.restore(c.id)}>
+                  Restore
+                </button>
+                <button className="tw-btn tw-btn-ghost tw-btn-sm danger-text" title="Its history and undo snapshots go; the folder's files stay as they are" onClick={() => void code.deleteForever(c.id)}>
+                  Delete forever
+                </button>
+              </span>
+            </div>
+          ))}
+          <button
+            className={`tw-btn tw-btn-sm empty-trash ${confirming ? 'tw-btn-danger' : 'tw-btn-ghost'}`}
+            onBlur={() => setConfirming(false)}
+            onClick={() => {
+              if (!confirming) return setConfirming(true)
+              setConfirming(false)
+              void code.emptyTrash()
+            }}
+          >
+            {confirming ? `Delete ${trash.length} ${what}${trash.length === 1 ? (story ? 'y' : '') : story ? 'ies' : 's'} forever` : 'Empty trash'}
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Deleting a session moves it to the trash below the list; the folder's files are never touched. */
 function CodeSessionActions({ id, title }: { id: string; title: string }) {
   const [confirming, setConfirming] = useState(false)
   return (
@@ -652,7 +701,7 @@ function CodeSessionActions({ id, title }: { id: string; title: string }) {
         <button
           className="tw-btn tw-btn-sm tw-btn-danger remove-confirm"
           autoFocus
-          title="Files in the folder stay as they are; this session's undo history goes"
+          title="It goes to the trash below the list, where you can restore it. Files in the folder stay as they are"
           onBlur={() => setConfirming(false)}
           onClick={() => {
             setConfirming(false)
@@ -662,7 +711,7 @@ function CodeSessionActions({ id, title }: { id: string; title: string }) {
           Delete session
         </button>
       ) : (
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Delete ${title}`} title="Delete this session (files stay as they are)" onClick={() => setConfirming(true)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Delete ${title}`} title="Move this session to the trash (files stay as they are)" onClick={() => setConfirming(true)}>
           <TrashIcon size={13} />
         </button>
       )}
@@ -701,6 +750,7 @@ function CodeList() {
         </div>
       ))}
       {sessions.length === 0 && <p className="sidebar-empty">{story ? 'No stories yet.' : 'No sessions yet.'}</p>}
+      <CodeTrash story={story} />
     </div>
   )
 }

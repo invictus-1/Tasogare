@@ -835,13 +835,13 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
     // ——— Deleting ———
     const copies = (): number => readdirSync(join(env(start, 'XDG_DATA_HOME'), 'fake')).length
     const had = copies()
-    for (const s of mine) await code.deleteSession(s)
+    for (const s of mine) await code.deleteSessionForever(s)
     // What is left is from the tests each new copy went through: two each, or the one it failed.
     const tests = 5
     await until(() => copies() <= tests, "OpenCode's copies to go").catch(() => {})
     check("opencode: deleting a story deletes OpenCode's copies of it", had > tests + 3 && copies() <= tests, { had, left: copies() })
   } finally {
-    for (const s of mine) if (code.listSessions().some((x) => x.id === s)) await code.deleteSession(s)
+    for (const s of mine) if (code.listSessions().some((x) => x.id === s)) await code.deleteSessionForever(s)
     useTestOpenCode(null)
     useTestReleases(null)
     for (const p of ['lamp', 'lamp-claude']) providers.deleteProvider(p)

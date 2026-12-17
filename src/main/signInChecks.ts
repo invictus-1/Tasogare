@@ -305,7 +305,7 @@ export async function signInChecks({ check, js, shot, reload, widen, outDir, nod
     const holding = readdirSync(data).filter((f) => /^twilight\.db/.test(f) && readFileSync(join(data, f)).includes(ACCESS))
     check('sign-in: Tasogare keeps nothing of a sign-in itself', holding.length === 0, holding)
   } finally {
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     for (const [name, value] of Object.entries(proxies)) if (value === undefined) delete process.env[name]
       else process.env[name] = value
     if (had) kvSet('story.opencode.signins', had)

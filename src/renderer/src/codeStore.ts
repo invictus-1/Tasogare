@@ -12,6 +12,8 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 
 interface CodeState {
   sessions: CodeSessionSummary[]
+  /** Deleted sessions of both sides, until restored or deleted for good. */
+  trash: CodeSessionSummary[]
   current: CodeSessionView | null
   /** Story mode is on: its sessions are listed, and a new one writes a story. */
   story: boolean
@@ -68,6 +70,9 @@ interface CodeState {
   /** Rewinds to before one of your messages; returns its text for the message box. */
   rewind(entryIndex: number): Promise<{ text: string; files: CodeFile[] } | null>
   remove(id: string): Promise<void>
+  restore(id: string): Promise<void>
+  deleteForever(id: string): Promise<void>
+  emptyTrash(): Promise<void>
 }
 
 const guard = async (fn: () => Promise<void>): Promise<void> => {
@@ -83,6 +88,7 @@ const STORY = 'twilight.storyMode'
 
 export const useCode = create<CodeState>((set, get) => ({
   sessions: [],
+  trash: [],
   current: null,
   story: localStorage.getItem(STORY) === '1',
   engine: null,
@@ -236,11 +242,12 @@ export const useCode = create<CodeState>((set, get) => ({
   },
 
   async refresh() {
-    const sessions = await api.listCodeSessions()
-    keepOnly(new Set(sessions.map((x) => x.id)))
+    const [sessions, trash] = await Promise.all([api.listCodeSessions(), api.listCodeTrash()])
+    // What you had typed in one stays while it is in the trash.
+    keepOnly(new Set([...sessions, ...trash].map((x) => x.id)))
     // A session deleted elsewhere (another window, a test) closes here too.
     const current = get().current
-    set({ sessions, current: current && !sessions.some((x) => x.id === current.id) ? null : current })
+    set({ sessions, trash, current: current && !sessions.some((x) => x.id === current.id) ? null : current })
   },
 
   open: (id) =>
@@ -345,5 +352,23 @@ export const useCode = create<CodeState>((set, get) => ({
       await get().refresh()
       const next = get().sessions.find((x) => x.story === get().story)
       if (!get().current && next) await get().open(next.id)
+    }),
+
+  restore: (id) =>
+    guard(async () => {
+      await api.restoreCodeSession(id)
+      await get().refresh()
+    }),
+
+  deleteForever: (id) =>
+    guard(async () => {
+      await api.deleteCodeSessionForever(id)
+      await get().refresh()
+    }),
+
+  emptyTrash: () =>
+    guard(async () => {
+      await api.emptyCodeTrash(get().story)
+      await get().refresh()
     })
 }))

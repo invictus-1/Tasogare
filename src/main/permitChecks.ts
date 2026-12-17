@@ -242,7 +242,7 @@ export async function permitChecks({ check, js, shot, reload, widen, outDir, nod
     check('permit: a change to the rules says what it is, and you are asked to agree to them again', rules.asked.length === 1 && (await at('writer.md')) === 'Short, plain sentences.\n' && view().story!.trusted === false && view().story!.changed.join() === 'writer.md', rules.said)
     check('permit: what you set is kept by Tasogare and not in the folder', !(await readdir(folder)).some((n) => /permission|tasogare/i.test(n)) && permissionsText(folder).includes('Everything else: the author is asked'))
   } finally {
-    for (const x of mine) await code.deleteSession(x)
+    for (const x of mine) await code.deleteSessionForever(x)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
     useTestClaudeCode(standInBefore)
     if (keyBefore) setSecret('provider:anthropic', keyBefore)

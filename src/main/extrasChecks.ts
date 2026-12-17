@@ -386,7 +386,7 @@ export async function extrasChecks({ check, js, shot, reload, widen, outDir, nod
       check('extras: a hook that never ends is stopped, and said', slow.failed.length === 1 && /still running/.test(slow.failed[0]), slow)
     }
   } finally {
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     closeExtras()
     useTestHome(null)
     kvDelete('code.extras')

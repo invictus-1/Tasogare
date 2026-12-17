@@ -353,7 +353,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
       await type(box, 'Never sent.')
       await new Promise((r) => setTimeout(r, 600))
       const there = (await stored()).includes(nid)
-      await code.deleteSession(nid)
+      await code.deleteSessionForever(nid)
       await ui(`!(localStorage.getItem('twilight.sessionDrafts') ?? '').includes(${JSON.stringify(nid)})`)
       check(`look: a deleted session takes it along (${where})`, there && !(await stored()).includes(nid) && !(await readdir(join(app.getPath('userData'), 'code-files', nid)).catch(() => [])).length)
     }
@@ -456,7 +456,7 @@ export async function lookChecks({ check, js, shot, reload, widen, outDir, node 
     for (const n of [1, 2]) for (const type of ['mouseDown', 'mouseUp'] as const) await point(type, edge.right, edge.y, n)
     check('look: a double-click puts the usual width back, and keeps it', (await ui(`Math.round(document.querySelector('.code-thread').getBoundingClientRect().width) === 760`)) && (await ui(`[null, '760'].includes(localStorage.getItem('twilight.storyWidth'))`)) && [undefined, 760].includes(kvGet<number>('column.story')), { now: await wide(), kept: kvGet('column.story') })
   } finally {
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     await js(`delete document.documentElement.dataset.fxSunProgress`)
     useTestRecords(null)
     useTestClaudeCode(standInBefore)

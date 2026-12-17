@@ -71,7 +71,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     if (s.coder) s.coder.billing = 'plan'
     kvSet(`code.session.${copy}`, s)
     kvSet('code.sessions', [copy, ...(kvGet<string[]>('code.sessions') ?? [])])
-    await code.deleteSession(id)
+    await code.deleteSessionForever(id)
     return copy
   }
 
@@ -194,7 +194,7 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     check("editions: a new session there is on the key, and your own copy still begins on the plan you chose", here === 'api' && kept.join() === 'plan,plan' && back.story?.billing === (LOCAL ? 'plan' : 'api'), { here, kept, back: back.story?.billing })
   } finally {
     useTestPlans(true)
-    for (const id of mine) await code.deleteSession(id)
+    for (const id of mine) await code.deleteSessionForever(id)
     useTestClaudeCode(null)
     useTestOpenCode(null)
     useTestReleases(null)

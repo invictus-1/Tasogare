@@ -250,7 +250,8 @@ function createWindow(): BrowserWindow {
     backgroundColor: frame.night,
     title: LOCAL ? '黄昏 Local' : '黄昏',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: frame.night, symbolColor: frame.symbol, height: 40 },
+    // A pixel short of the page's 40 px bar, so the line under the bar runs on under the window's buttons.
+    titleBarOverlay: { color: frame.night, symbolColor: frame.symbol, height: 39 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
@@ -512,6 +513,10 @@ function registerIpc(): void {
     showCodeVersion: (_e, id: string, at: number, n: number) => code.showVersion(id, at, n),
     rewindCode: (_e, id: string, entryIndex: number) => code.rewind(id, entryIndex),
     deleteCodeSession: (_e, id: string) => code.deleteSession(id),
+    listCodeTrash: () => code.listTrash(),
+    restoreCodeSession: (_e, id: string) => code.restoreSession(id),
+    deleteCodeSessionForever: (_e, id: string) => code.deleteSessionForever(id),
+    emptyCodeTrash: (_e, story: boolean) => code.emptyTrash(story),
     codeExtras: (_e, id: string) => listExtras(code.openSession(id).folder),
     showCodeExtra: (_e, id: string, extra: string) => showExtra(code.openSession(id).folder, extra),
     setCodeExtra: (_e, id: string, extra: string, seen: string | null) => {
@@ -819,7 +824,7 @@ function registerIpc(): void {
       const frame = theme === 'custom' && custom ? custom : frameFor(theme)
       const win = BrowserWindow.fromWebContents(e.sender)
       win?.setBackgroundColor(frame.night)
-      win?.setTitleBarOverlay({ color: frame.night, symbolColor: frame.symbol, height: 40 })
+      win?.setTitleBarOverlay({ color: frame.night, symbolColor: frame.symbol, height: 39 })
     },
     getWelcomed: () => db.kvGet<boolean>('welcomed') ?? false,
     takeOpenSettings: () => {

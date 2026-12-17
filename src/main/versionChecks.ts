@@ -240,7 +240,7 @@ export async function versionChecks({ check, js, shot, reload, widen, outDir, no
       const names = kvGet<Kept>(`code.session.${id}`)!.takes!
       const data = join(app.getPath('userData'), 'code-snapshots', id)
       const full = names.length > 2 && names.every((t) => !!kvGet(`code.take.${id}.${t}`)) && existsSync(data)
-      await code.deleteSession(id)
+      await code.deleteSessionForever(id)
       check(`${what}: deleting the session forgets every version, and leaves your files`, full && names.every((t) => !kvGet(`code.take.${id}.${t}`)) && !existsSync(data) && !kvGet(sys) && !kvGet(`${sys}.1`) && (await chapter()) !== null, names.length)
     }
 
@@ -339,7 +339,7 @@ export async function versionChecks({ check, js, shot, reload, widen, outDir, no
     const last = JSON.parse((await readFile(join(home, 'requests.jsonl'), 'utf8')).trim().split('\n').at(-1)!) as { message: string }
     check('choices: after a summary the model is told of them again', last.message.includes('The author has turned on choices.') && last.message.endsWith('After the summary.'), last.message.slice(0, 200))
   } finally {
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     if (choicesBefore) kvSet('story.choices', choicesBefore)
     else kvDelete('story.choices')
     useTestOpenCode(null)

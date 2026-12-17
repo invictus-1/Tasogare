@@ -756,7 +756,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       // The themes: the Dashboard in six of them, where each one's picture shows best, set side by side.
       await js(`document.querySelector('[data-mode="insights"]').click(); await wait(500); ${INSIGHTS_PAGE('Dashboard')}`)
       const tiles: { name: string; src: string }[] = []
-      for (const [theme, name] of [['orbit', 'Earthrise'], ['fuji', 'Fuji in spring'], ['lanterns', 'Lantern festival'], ['genkan', 'Genkan'], ['twilight', 'Twilight'], ['moonlit', 'Moonlit Paper']]) {
+      for (const [theme, name] of [['tomorrow', 'Skyway'], ['fuji', 'Fuji in spring'], ['shrine', 'Floating gate'], ['genkan', 'Genkan'], ['twilight', 'Twilight'], ['moonlit', 'Moonlit Paper']]) {
         await js(`${theme === 'twilight' ? 'delete document.documentElement.dataset.theme' : `document.documentElement.dataset.theme = '${theme}'`}; await wait(350)`)
         tiles.push({ name, src: (await win.webContents.capturePage()).resize({ width: 960 }).toDataURL() })
       }
@@ -765,7 +765,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await js(`const page = document.createElement('div'); page.id = 'showcase-grid';
         page.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;justify-content:center;gap:28px;padding:0 44px;background:radial-gradient(120% 80% at 50% 120%, #3a2245, #05060f 70%)';
         const head = document.createElement('div');
-        head.textContent = 'Twenty-five themes, light and dark, or your own';
+        head.textContent = 'Twenty-three themes, light and dark, or your own';
         head.style.cssText = 'text-align:center;font-family:var(--font-serif);font-size:40px;font-weight:600;color:#eceefe;letter-spacing:-.02em';
         page.appendChild(head);
         const grid = document.createElement('div');

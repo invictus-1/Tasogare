@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { clockTime, isSpace, isWorld, moonPhase, seasonFor, weatherFor, type Weather } from '@shared/sky'
 import { World, Shenanigans } from '../afterglow/World'
-import { useExtras, type Horizon, type SkyTime } from '../extras'
+import { sceneFor, useExtras, type Horizon, type SkyTime } from '../extras'
+import { useShownTheme } from '../theme'
 import { useMotion } from '../look'
 import { actFor, PeekingPlatypus, peeksBehind } from './SkyActs'
 import { HorizonScene, Meteors } from './Horizons'
@@ -184,7 +185,8 @@ function moonShade(): string | null {
  */
 export function EmptySky({ watch = false, session = false, preview }: { watch?: boolean; session?: boolean; preview?: { scene: Horizon; guest: Egg; take?: number } }) {
   const saved = useExtras()
-  const extras = preview ? { ...saved, horizon: preview.scene } : saved
+  const theme = useShownTheme()
+  const extras = { ...saved, horizon: preview ? preview.scene : sceneFor(saved, theme) }
   const time = useSkyTime()
   // Visitors and their acts are movement: none under Gentle or Off.
   const motion = useMotion()

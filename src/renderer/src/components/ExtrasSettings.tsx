@@ -1,4 +1,6 @@
-import { setExtras, useExtras, type Extras, type Horizon, type SkyTime } from '../extras'
+import { isWorld } from '@shared/sky'
+import { sceneFor, setExtras, useExtras, type Extras, type Horizon, type SkyTime } from '../extras'
+import { useShownTheme } from '../theme'
 import { ScrollFxPicker } from './LookSettings'
 
 const SKY_TIMES: { id: SkyTime; label: string }[] = [
@@ -16,14 +18,12 @@ const HORIZONS: { id: Horizon; label: string; note: string }[] = [
   { id: 'city', label: 'City', note: 'A skyline at dusk, with windows lighting up here and there.' },
   { id: 'dunes', label: 'Dunes', note: 'Desert dunes catching the last light on their crests.' },
   { id: 'cyberpunk', label: 'Cyberpunk', note: 'A pixel-art city of neon and billboards, flying cars weaving through it, all mirrored in the wet street.' },
-  { id: 'orbit', label: 'Earthrise', note: 'Shuttles skim the blue edge of Earth at sunrise.' },
   { id: 'rings', label: 'Ring system', note: 'A copper giant, small moons and deep violet dust.' },
   { id: 'starsea', label: 'Sea of stars', note: 'Blue starlight and a trail of constellations.' },
   { id: 'marina', label: 'Blue hour', note: 'Glass towers at sunset with an optional bridge.' },
   { id: 'tomorrow', label: 'Skyway', note: 'Air traffic above the electric blue waterfront.' },
   { id: 'fuji', label: 'Fuji in spring', note: 'Cherry blossoms over the lakeside at dawn.' },
   { id: 'shrine', label: 'Floating gate', note: 'A vermilion torii at high tide.' },
-  { id: 'lanterns', label: 'Lantern festival', note: 'Riverside lanterns and warm light on the canal.' },
   { id: 'genkan', label: 'Genkan', note: 'An open doorway, a green garden and mist over the lake.' },
   { id: 'port', label: 'Pixel harbour', note: 'A coastal town in the last light of summer.' },
   { id: 'arcade', label: 'Pixel frontier', note: 'A ringed planet over a pixel city.' },
@@ -52,7 +52,11 @@ function Switch({ name, label, note }: { name: keyof Extras; label: string; note
 /** Settings → Extras: the sky, small motions, celebrations and comforts, each its own switch. */
 export function ExtrasSettings() {
   const extras = useExtras()
-  const { sky, horizon } = extras
+  const { sky } = extras
+  const theme = useShownTheme()
+  // What the sky shows now: on a painted theme with its own scene switched on, that scene.
+  const horizon = sceneFor(extras, theme)
+  const painted = isWorld(theme)
   return (
     <>
       <div className="settings-card">
@@ -68,10 +72,19 @@ export function ExtrasSettings() {
         <p className="field-note">
           {sky === 'clock' ? 'Dawn, day, dusk and night as the hours pass, with a moon after dark.' : 'Held at this time of day, whatever the clock says.'}
         </p>
+        <Switch
+          name="themeScene"
+          label="The theme's own scene"
+          note={
+            painted
+              ? "On a painted theme, the sky over your chats, code and stories shows that theme's picture. Switch it off, or pick another scene below, to keep the one you choose on every theme."
+              : "On a painted theme, the sky shows that theme's picture. This theme has none, so the sky shows the scene below."
+          }
+        />
         <span className="field-label extras-horizon-label">Under the sky</span>
         <div className="tw-seg extras-horizon" role="radiogroup" aria-label="What stands under the sky">
           {HORIZONS.map((h) => (
-            <button key={h.id} role="radio" data-horizon={h.id} aria-checked={horizon === h.id} aria-pressed={horizon === h.id} onClick={() => setExtras({ horizon: h.id })}>
+            <button key={h.id} role="radio" data-horizon={h.id} aria-checked={horizon === h.id} aria-pressed={horizon === h.id} onClick={() => setExtras(painted && extras.themeScene && h.id !== theme ? { horizon: h.id, themeScene: false } : { horizon: h.id })}>
               {h.label}
             </button>
           ))}

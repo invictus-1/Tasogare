@@ -233,7 +233,7 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     const safe = await say(write('EIGHTH-MARK'))
     check('memory: a broken list of numbers never keeps a section from being saved, and is left for you', /Added/.test(safe.said[1]) && /can't be read any more/.test(safe.said[1]) && (await at('chapters/Chapter 02.md'))!.endsWith('EIGHTH-MARK\n') && (await at(LEDGER)) === '{ broken', safe.said)
   } finally {
-    for (const x of mine) await code.deleteSession(x)
+    for (const x of mine) await code.deleteSessionForever(x)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
     useTestClaudeCode(standInBefore)
     if (keyBefore) setSecret('provider:anthropic', keyBefore)

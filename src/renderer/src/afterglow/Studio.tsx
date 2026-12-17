@@ -13,7 +13,7 @@ export function Studio({ theme }: { theme: string }) {
   const extras=useExtras()
   const motion=useMotion()
   const [open,setOpen]=useState(false)
-  const [scene,setScene]=useState<Horizon>(isWorld(theme)?theme as Horizon:extras.horizon)
+  const [scene,setScene]=useState<Horizon>(isWorld(theme)&&extras.themeScene?theme as Horizon:extras.horizon)
   const [guest,setGuest]=useState<Egg>('pumpkin')
   const [run,setRun]=useState(0)
   const [take,setTake]=useState(0)
@@ -22,9 +22,10 @@ export function Studio({ theme }: { theme: string }) {
   const duo=isWorld(scene) && (guest==='pumpkin'||guest==='platypus-trot')
   return <div className="ag-studio">
     <div><b>Scenes &amp; surprises</b><p className="field-note">Try a sky with this palette. Visitors appear in idle chats when Surprises is on.</p></div>
+    {isWorld(theme) && <label className="check ag-theme-scene"><input type="checkbox" checked={extras.themeScene} onChange={e=>setExtras({themeScene:e.target.checked})}/>This theme's scene in the sky</label>}
     {theme==='marina' && <label className="check"><input type="checkbox" checked={extras.bridge} onChange={e=>setExtras({bridge:e.target.checked})}/>Show bridge</label>}
     <button className="tw-btn" onClick={()=>{
-      setScene(isWorld(theme)?theme as Horizon:extras.horizon)
+      setScene(isWorld(theme)&&extras.themeScene?theme as Horizon:extras.horizon)
       setOpen(true);ref.current?.showModal()
     }}>Preview scenes</button>
     <dialog ref={ref} aria-label="Scene preview" onClose={()=>setOpen(false)}>
@@ -45,7 +46,7 @@ export function Studio({ theme }: { theme: string }) {
         <span>{!moving?'Full motion is needed to play visitors.':backdrop.kind!=='none'?'Choose Theme under Background to see skies in chats.':'Use this scene saves the sky. Surprises saves immediately.'}</span>
         {scene==='marina' && <label className="check"><input type="checkbox" checked={extras.bridge} onChange={e=>setExtras({bridge:e.target.checked})}/>Show bridge</label>}
         <label className="check"><input type="checkbox" checked={extras.easterEggs} onChange={e=>setExtras({easterEggs:e.target.checked})}/>Surprises</label>
-        <button className="tw-btn" onClick={()=>{setExtras({horizon:scene});ref.current?.close()}}>Use this scene</button>
+        <button className="tw-btn" onClick={()=>{setExtras(isWorld(theme)?{horizon:scene,themeScene:scene===theme}:{horizon:scene});ref.current?.close()}}>Use this scene</button>
       </div>
     </dialog>
   </div>

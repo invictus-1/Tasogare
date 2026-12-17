@@ -417,7 +417,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
       }
     }
   } finally {
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     kvDelete('code.choices')
     useTestOpenCode(null)
     useTestReleases(null)

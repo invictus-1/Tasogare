@@ -183,7 +183,7 @@ export async function threadChecks({ check, js, shot, reload, outDir, node }: St
     const { text } = startingNotes(folder)
     check('thread: a section that was written and never saved is part of where things stand', (await at('scenes/current.md')) === 'The section of B.\n' && /The draft holds a section that isn't in any chapter:[\s\S]*The section of B/.test(text), text.slice(-300))
   } finally {
-    for (const x of mine) await code.deleteSession(x)
+    for (const x of mine) await code.deleteSessionForever(x)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
     useTestClaudeCode(standInBefore)
     if (keyBefore) setSecret('provider:anthropic', keyBefore)

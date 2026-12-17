@@ -124,7 +124,7 @@ export async function panelChecks({ check, js, shot, reload, widen, outDir, node
   } finally {
     await js(`localStorage.removeItem('twilight.storyPanel')`)
     code.watchStory(null)
-    if (id) await code.deleteSession(id)
+    if (id) await code.deleteSessionForever(id)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
     useTestClaudeCode(standInBefore)
   }

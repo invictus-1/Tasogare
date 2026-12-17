@@ -408,7 +408,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     check('update: and so is a version that begins before it was told', /Tasogare was updated/.test(await sent()))
   } finally {
     await widen()
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     useTestClaudeCode(standInBefore)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
     if (templatesBefore) kvSet('story.arcTemplates', templatesBefore)

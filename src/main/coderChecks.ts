@@ -432,7 +432,7 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
     }
   } finally {
     model.stop()
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     kvDelete('code.choices')
     useTestClaudeCode(standInBefore)
     if (before.config) process.env.CLAUDE_CONFIG_DIR = before.config

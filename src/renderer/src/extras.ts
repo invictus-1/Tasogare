@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { isWorld, type World } from '@shared/sky'
+import { RETIRED } from '@shared/themes'
 
 // Settings → Extras: small things that don't change how anything works. Each is a switch, kept in
 // this browser's storage like the theme, and shown to CSS as data-fx-* on <html> so the styles can
@@ -13,6 +14,8 @@ export type Horizon = 'grid' | 'ocean' | 'mountains' | 'city' | 'dunes' | 'cyber
 export interface Extras {
   sky: SkyTime
   horizon: Horizon
+  /** On a painted theme, the sky shows the theme's own scene instead of `horizon`. */
+  themeScene: boolean
   /** The suspension bridge, its traffic and their reflection on the Blue hour waterfront. */
   bridge: boolean
   /** The top of a chat drifts toward night over a long session. */
@@ -50,6 +53,7 @@ export interface Extras {
 export const DEFAULT_EXTRAS: Extras = {
   sky: 'clock',
   horizon: 'grid',
+  themeScene: true,
   bridge: false,
   sessionSky: true,
   moonPhase: false,
@@ -77,7 +81,9 @@ const KEY = 'twilight.extras'
 type Saved = Partial<Extras> & { world?: Horizon }
 let extras: Extras = (() => {
   try {
-    const { world, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved
+    const { world: was, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved
+    // A scene taken out since (3.1.1) gives way to the one that took its place.
+    const world = (was && RETIRED[was]) || was
     const horizon = world && isWorld(world) && (saved.horizon ?? 'grid') === 'grid' ? world : saved.horizon
     return { ...DEFAULT_EXTRAS, ...saved, ...(horizon ? { horizon } : {}) }
   } catch {
@@ -121,4 +127,7 @@ export function setExtras(patch: Partial<Extras>): void {
 }
 
 export const useExtras = (): Extras => useSyncExternalStore(subscribe, () => extras)
+
+/** The scene in the sky: the painted theme's own while that switch is on, otherwise the one chosen under the sky. */
+export const sceneFor = (e: Extras, theme: string): Horizon => (e.themeScene && isWorld(theme) ? theme : e.horizon)
 export const readExtras = (): Extras => extras

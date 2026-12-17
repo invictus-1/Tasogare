@@ -875,7 +875,13 @@ export interface TwilightApi {
   sendCodeAgain(id: string, entryIndex: number, text?: string): Promise<CodeSessionView>
   /** Puts version `n` of a story's message on the page, with its files. */
   showCodeVersion(id: string, at: number, n: number): Promise<CodeSessionView>
+  /** Moves a session to the trash; restored or deleted for good from there. */
   deleteCodeSession(id: string): Promise<void>
+  listCodeTrash(): Promise<CodeSessionSummary[]>
+  restoreCodeSession(id: string): Promise<void>
+  deleteCodeSessionForever(id: string): Promise<void>
+  /** Empties the trash of Code (false) or Story mode (true). */
+  emptyCodeTrash(story: boolean): Promise<void>
   /** What a coding session on Claude Code or OpenCode can have besides its own tools, in its folder; off until you turn it on there. */
   codeExtras(id: string): Promise<ExtraView[]>
   showCodeExtra(id: string, extra: string): Promise<ExtraDetail>

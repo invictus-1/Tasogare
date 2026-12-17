@@ -18,15 +18,6 @@ export interface ThemeInfo {
 export const THEMES = [
   // ——— Painted (3.1) ———
   {
-    id: 'orbit',
-    name: 'Earthrise',
-    note: 'Shuttles skim the blue edge of Earth at sunrise.',
-    swatch: 'linear-gradient(150deg, #06101f, #afbaff)',
-    dots: ['#85ccff', '#afbaff', '#ffcc89'],
-    night: '#06101f',
-    symbol: '#c3cbe3'
-  },
-  {
     id: 'rings',
     name: 'Ring system',
     note: 'A copper giant, small moons and deep violet dust.',
@@ -78,15 +69,6 @@ export const THEMES = [
     swatch: 'linear-gradient(150deg, #071c20, #9cd8ff)',
     dots: ['#ffab8f', '#84e8c2', '#ffdc94'],
     night: '#071c20',
-    symbol: '#c3cbe3'
-  },
-  {
-    id: 'lanterns',
-    name: 'Lantern festival',
-    note: 'Riverside lanterns and warm light on the canal.',
-    swatch: 'linear-gradient(150deg, #1e1019, #f1a8cf)',
-    dots: ['#ffbc82', '#f1a8cf', '#ffe6a2'],
-    night: '#1e1019',
     symbol: '#c3cbe3'
   },
   {
@@ -260,6 +242,9 @@ export const THEMES = [
 ] as const satisfies readonly ThemeInfo[]
 
 export type Theme = (typeof THEMES)[number]['id']
+
+/** Painted themes taken out after 3.1.0, and the one that takes each one's place. */
+export const RETIRED: Record<string, Theme> = { orbit: 'rings', lanterns: 'shrine' }
 
 export const isTheme = (id: unknown): id is Theme => THEMES.some((t) => t.id === id)
 export const themeInfo = (id: string): ThemeInfo => THEMES.find((t) => t.id === id) ?? THEMES.find((t) => t.id === 'twilight')!

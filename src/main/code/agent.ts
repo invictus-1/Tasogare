@@ -239,9 +239,14 @@ function save(s: Stored): void {
   unsaved.delete(s.id)
   s.updatedAt = Date.now()
   kvSet(key(s.id), s)
+  // One in the trash stays there: what it still writes (a step that was under way) doesn't bring it back.
+  if (binned().some((b) => b.id === s.id)) return
   const list = kvGet<string[]>('code.sessions') ?? []
   if (list[0] !== s.id) kvSet('code.sessions', [s.id, ...list.filter((x) => x !== s.id)])
 }
+
+/** Deleted sessions, newest first: kept whole until restored or deleted for good, like deleted chats. */
+const binned = (): { id: string; deletedAt: number }[] => kvGet<{ id: string; deletedAt: number }[]>('code.trash') ?? []
 
 // While a session runs, a long one would be written whole at every step; it is written at most
 // once a second instead, and at once when it ends or Tasogare closes. What is in memory is used meanwhile.
@@ -738,7 +743,40 @@ export function agreeToRules(id: string, restart: boolean): CodeSessionView {
   return view(s)
 }
 
-export async function deleteSession(id: string): Promise<void> {
+/** Moves a session to the trash: it leaves the list, and everything in it stays until it is deleted for good. */
+export function deleteSession(id: string): void {
+  stop(id)
+  const s = sessions.get(id)
+  if (s && unsaved.has(id)) save(s)
+  unsaved.delete(id)
+  if (!s && !kvGet<Stored>(key(id))) return
+  kvSet('code.sessions', (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id))
+  kvSet('code.trash', [{ id, deletedAt: Date.now() }, ...binned().filter((b) => b.id !== id)])
+  emit({ kind: 'list' })
+}
+
+export function listTrash(): CodeSessionSummary[] {
+  return binned().flatMap(({ id, deletedAt }) => {
+    const s = sessions.get(id) ?? kvGet<Stored>(key(id))
+    return s ? [{ id, title: s.title, folder: s.folder, updatedAt: s.updatedAt, story: !!s.story, running: false, waiting: false, deletedAt }] : []
+  })
+}
+
+/** Puts a session from the trash back at the top of its list, as it was. */
+export function restoreSession(id: string): void {
+  if (!binned().some((b) => b.id === id)) return
+  kvSet('code.trash', binned().filter((b) => b.id !== id))
+  kvSet('code.sessions', [id, ...(kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id)])
+  emit({ kind: 'list' })
+}
+
+/** Deletes every session in the trash on one side (Code or Story mode) for good. */
+export async function emptyTrash(story: boolean): Promise<void> {
+  for (const s of listTrash()) if (s.story === story) await deleteSessionForever(s.id)
+}
+
+/** Deletes a session for good: its history, its undo snapshots and what its engine kept. Never the folder's files. */
+export async function deleteSessionForever(id: string): Promise<void> {
   stop(id)
   const forgotten = sessions.get(id) ?? kvGet<Stored>(key(id))
   if (forgotten?.story) {
@@ -750,6 +788,7 @@ export async function deleteSession(id: string): Promise<void> {
   kvDelete(key(id))
   sessions.delete(id)
   kvSet('code.sessions', (kvGet<string[]>('code.sessions') ?? []).filter((x) => x !== id))
+  kvSet('code.trash', binned().filter((b) => b.id !== id))
   // Its snapshots are Tasogare's own copies, not your files.
   await fs.rm(join(app.getPath('userData'), 'code-snapshots', id), { recursive: true, force: true })
   await forgetFiles(id)

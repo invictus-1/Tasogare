@@ -3208,10 +3208,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -6330,7 +6330,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       extrasUi.clock = await js<string>(`document.querySelector('.empty .empty-sky')?.dataset.sky ?? ''`)
       check(
         'Extras: the sky holds a time you pick or follows the clock, seasons show, and the warm light switches on and off',
-        extrasUi.switches === 15 && extrasUi.held === 'night' && /sky-halloween|sky-snow|sky-petals|sky-fireflies|sky-leaves|sky-newyear/.test(extrasUi.season ?? '') && extrasUi.clock === clockTime() && extrasUi.warm && extrasUi.warmOff,
+        extrasUi.switches === 16 && extrasUi.held === 'night' && /sky-halloween|sky-snow|sky-petals|sky-fireflies|sky-leaves|sky-newyear/.test(extrasUi.season ?? '') && extrasUi.clock === clockTime() && extrasUi.warm && extrasUi.warmOff,
         extrasUi
       )
       const glideUi = await js<{ shown: boolean; matches: boolean }>(`(async () => {
@@ -7213,7 +7213,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('the Code agent reads past lines in a stream that are not JSON, and asks a local server for several calls at once', !noise42.error && lastText42(noise42) === 'Read past the noise.' && oddBody?.parallel_tool_calls === true, { error: noise42.error, oddBody: !!oddBody })
       const broken42 = await oddRun('CODEBROKEN go on')
       check('a server that fails halfway through a reply says so in the session', /Mock stopped the reply: out of memory/.test(broken42.error ?? ''), broken42.error)
-      await code.deleteSession(odd42.id)
+      await code.deleteSessionForever(odd42.id)
       await js(`${TO_CODE}`)
       const opened42 = await untilUi(`document.querySelector('.code-view .code-folder')?.textContent === 'code-project'`)
       const listed42 = await js<string[]>(`[...document.querySelectorAll('.code-session-item .tw-conv-title')].map((e) => e.textContent)`)
@@ -7406,14 +7406,28 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const answered42 = new Set(afterStop.filter((m) => m.role === 'tool').map((m) => (m as { tool_call_id?: string }).tool_call_id))
       check('a stop leaves every call answered', !w42.v.error && callIds.length > 0 && callIds.every((id) => answered42.has(id)), { callIds, answered: [...answered42], error: w42.v.error })
 
-      // Deleting a session drops its snapshots, never the project's files.
-      await code.deleteSession(cs.id)
+      // Deleting a session moves it to the trash whole; restoring puts it back as it was.
+      const snaps42 = join(app.getPath('userData'), 'code-snapshots', cs.id)
+      const had42 = code.openSession(cs.id).entries.length
+      code.deleteSession(cs.id)
+      const binned42 = { listed: code.listSessions().some((x) => x.id === cs.id), trash: code.listTrash().find((x) => x.id === cs.id), snaps: existsSync(snaps42) }
+      check('a deleted session goes to the trash with its history and snapshots', !binned42.listed && !!binned42.trash?.deletedAt && binned42.snaps, binned42)
+      await untilUi(`!document.querySelector('.code-session-item') && !!document.querySelector('.code-trash')`)
+      await js(`(async () => { document.querySelector('.code-trash .folder-head')?.click(); await new Promise((r) => setTimeout(r, 200)) })()`)
+      check('the trash lists it with Restore and Delete forever', await js<boolean>(`[...document.querySelectorAll('.code-trash .trash-row button')].map((b) => b.textContent).join() === 'Restore,Delete forever'`))
+      await shot('e2e-code-trash.png')
+      code.restoreSession(cs.id)
+      check('a session restored from the trash is back at the top, whole', code.listSessions()[0]?.id === cs.id && !code.listTrash().some((x) => x.id === cs.id) && code.openSession(cs.id).entries.length === had42 && existsSync(snaps42))
+      // Deleting it for good drops its snapshots, never the project's files.
+      code.deleteSession(cs.id)
+      await code.deleteSessionForever(cs.id)
       check(
         "deleting a session removes its history and snapshots, not your files",
         !code.listSessions().some((x) => x.id === cs.id) && !existsSync(join(app.getPath('userData'), 'code-snapshots', cs.id)) && (await fileText('notes.txt')) === notes0,
         code.listSessions()
       )
-      await untilUi(`!document.querySelector('.code-session-item')`)
+      check('the trash is empty after deleting for good', !code.listTrash().some((x) => x.id === cs.id))
+      await untilUi(`!document.querySelector('.code-session-item') && !document.querySelector('.code-trash')`)
       await js(`${TO_CHAT}`)
 
       // 42b. More in Code: plan mode, the agent's task list, the project's instructions file, web
@@ -7489,7 +7503,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const prefix42 = log[before42d]!.messages.length - 1
       check('after a rewind, the next request starts from the same cached prefix', JSON.stringify(log.at(-1)!.messages.slice(0, prefix42)) === JSON.stringify(log[before42d]!.messages.slice(0, prefix42)))
       check('web tools are offered only with Claude', !v42.webAvailable && codeWebTools('claude-opus-5-5').map((t) => `${t.name}:${t.type}`).join() === 'web_search:web_search_20260209,web_fetch:web_fetch_20260209')
-      await code.deleteSession(cp42.id)
+      await code.deleteSessionForever(cp42.id)
       await rename(join(proj, 'AGENTS.md'), join(outDir, 'AGENTS-used.md'))
       await js(`${TO_CHAT}`)
 
@@ -10132,7 +10146,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           /whole drive/.test(refused.drive) && /whole user folder/.test(refused.home) && /belongs to Windows/.test(refused.windows) && /keeps its own data/.test(refused.data) && /^Choose a folder inside /.test(refused.desktop) && /settings and sign-ins/.test(refused.settings),
           Object.values(refused).map((r) => r.slice(0, 60))
         )
-        for (const id of opened) await code.deleteSession(id).catch(() => undefined)
+        for (const id of opened) await code.deleteSessionForever(id).catch(() => undefined)
 
         type View = ReturnType<typeof code.openSession>
         type Pending = NonNullable<View['pending']>

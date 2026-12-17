@@ -328,7 +328,7 @@ export async function reviewChecks({ check, js, shot, reload, widen, outDir, nod
     actors.asked = []
     model.close()
     claudeModel.stop()
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     providers.deleteProvider('lamp')
     useTestOpenCode(null)
     useTestReleases(null)

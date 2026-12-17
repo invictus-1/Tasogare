@@ -189,7 +189,7 @@ export async function readyChecks({ check, js, shot, reload, widen, outDir, node
     check('ready: an empty story is said to be one, without a fault', value(empty, 'Chapter') === 'None written yet' && value(empty, 'Writing guide') === 'None in the folder' && !empty.look.length, empty)
   } finally {
     await widen()
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     useTestClaudeCode(standInBefore)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
     if (choicesBefore) kvSet('story.choices', choicesBefore)

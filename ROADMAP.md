@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.1 · December 2026
+- [x] **The theme's own scene** · Look — a painted theme's picture in the sky over Chat, Code and Story mode, with a switch back to the scene you chose
+- [x] **Trash for Code and Story mode** · Code — a deleted session waits in the trash, like a deleted chat, until restored or deleted for good
+
 ### 3.1.0 · December 2026
 - [x] **Painted themes** · Look — eleven new ones, from Earthrise to Genkan, twenty-five in all, and a picture for every theme from before
 - [x] **Painted scenes** · Look — eleven more skies over your chats, for any theme, with a preview in Settings → Appearance and a new act for the pumpkin and the platypus

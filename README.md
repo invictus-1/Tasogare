@@ -138,9 +138,9 @@ Each December, your year in writing, a slide at a time over your theme's own sky
 
 ### Make it yours
 
-![Six of Tasogare's themes side by side: Earthrise, Fuji in spring, Lantern festival, Genkan, Twilight and the light Moonlit Paper](docs/screenshots/themes.png)
+![Six of Tasogare's themes side by side: Skyway, Fuji in spring, Floating gate, Genkan, Twilight and the light Moonlit Paper](docs/screenshots/themes.png)
 
-Twenty-five themes, each with a painted picture of its own: the default dusk, Earthrise, Fuji in spring, Lantern festival, Genkan, Pixel harbour, Synthwave, Aurora, Campfire, a high-contrast one and **Moonlit Paper**, a light theme of warm paper and dark ink, or **build your own** from a ground colour and three accents (every colour is kept readable). Put a picture of your own or one of six painted ones behind the whole window, framed how you like. Drag the sections on the left into your own order. Pages fade in, messages ease in, and the window opens on a moment of evening glow, or turn the motion down or off.
+Twenty-three themes, each with a painted picture of its own: the default dusk, Skyway, Fuji in spring, Floating gate, Genkan, Pixel harbour, Synthwave, Aurora, Campfire, a high-contrast one and **Moonlit Paper**, a light theme of warm paper and dark ink, or **build your own** from a ground colour and three accents (every colour is kept readable). Put a picture of your own or one of six painted ones behind the whole window, framed how you like. Drag the sections on the left into your own order. Pages fade in, messages ease in, and the window opens on a moment of evening glow, or turn the motion down or off.
 
 ![An empty chat: a retro evening with a striped sun, a drifting neon grid and twinkling stars](docs/screenshots/evening.gif)
 

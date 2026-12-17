@@ -37,6 +37,8 @@ export interface CodeSessionSummary {
   running: boolean
   /** Waiting on you: an approval or a question. */
   waiting: boolean
+  /** In the trash since then. */
+  deletedAt?: number
 }
 
 export interface DiffLine {

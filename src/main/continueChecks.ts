@@ -197,7 +197,7 @@ export async function continueChecks({ check, js, shot, reload, widen, outDir, n
     id = old
   } finally {
     await widen()
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     useTestClaudeCode(standInBefore)
     if (settingsBefore) kvSet('story.settings', settingsBefore)
   }

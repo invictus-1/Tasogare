@@ -2,6 +2,18 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.1
+
+The painted themes' pictures over every chat, and a trash for Code and Story mode.
+
+- **A painted theme now shows its own scene in the sky** over Chat, Code and Story mode, at the top of the page. Until now the sky kept the scene chosen under Settings → Extras, and the theme's picture only showed low in the side menu.
+- **To keep the scene you had**, your city for example, switch off **The theme's own scene** in Settings → Extras, or in Settings → Appearance beside Preview scenes. Picking another scene there switches it off too. The themes from before have no scene of their own and keep yours.
+- **Earthrise and Lantern festival are gone.** Anyone using one moves to Ring system or Floating gate, and their scenes give way the same way.
+- **Deleting a Code or Story session moves it to the trash**, at the bottom of the list, as deleted chats do. From there it can be restored whole, with its undo history, or deleted for good. Code and Story mode each have their own trash.
+- The line under the top bar now runs on under the window's buttons.
+
+**Going back:** 3.1.0 reads everything from this version. Sessions in the trash stay hidden there until you come back to this version.
+
 ## 3.1.0
 
 Eleven painted themes, a scene of its own for each, and two new pages for your writing.

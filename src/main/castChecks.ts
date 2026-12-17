@@ -356,7 +356,7 @@ export async function castChecks({ check, js, shot, reload, widen, outDir, node 
     actors.asked = []
     model.close()
     claudeModel.stop()
-    for (const x of mine) await code.deleteSession(x).catch(() => {})
+    for (const x of mine) await code.deleteSessionForever(x).catch(() => {})
     providers.deleteProvider('lamp')
     useTestOpenCode(null)
     useTestReleases(null)

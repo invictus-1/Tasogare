@@ -39,12 +39,12 @@ export function World({kind}: {kind: Horizon}) {
     </>}
     {flying && [0,1,2].map(i=><div key={i} className={`ag-route lane-${i}`}><Ship cargo={i===1}/></div>)}
     {kind==='marina' && bridge && <div className="ag-deck">{[0,1,2].map(i=><span key={i} className={`ag-route ag-traffic lane-${i}`}/>)}</div>}
-    {['shrine','port','fuji','lanterns'].includes(kind) && <span className="ag-skiff">
+    {['shrine','port','fuji'].includes(kind) && <span className="ag-skiff">
       <svg viewBox="0 0 105 55"><path d="M1 35Q45 39 104 30L86 45H14Z" fill="#121221"/>
         <path d="M32 34V20H68V34M81 35V5" stroke="#191427" strokeWidth="3" fill="#ffc677"/>
         <path d="M22 21L37 12H64L77 21Z" fill="#171326"/><circle cx="81" cy="10" r="5" fill="#fff5bc"/></svg>
     </span>}
-    {['lanterns','fuji','shrine','port'].includes(kind) && Array.from({length:18},(_,i)=>
+    {['fuji','shrine','port'].includes(kind) && Array.from({length:18},(_,i)=>
       <span key={i} className="ag-drift" style={{left:`${i*31%96}%`,animationDelay:`-${i*7%16}s`,animationDuration:`${12+i%7}s`}} />)}
   </>
 }

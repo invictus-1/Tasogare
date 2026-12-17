@@ -29,13 +29,13 @@ export function moonPhase(date = new Date()): { lit: number; waxing: boolean } {
   return { lit: (1 - Math.cos((2 * Math.PI * age) / month)) / 2, waxing: age < month / 2 }
 }
 
-/** The painted scenes added in 3.1, each also a theme of the same name. `extras.ts` keeps them apart from the first seven when it saves. */
-export const WORLDS = ['orbit', 'rings', 'starsea', 'marina', 'tomorrow', 'fuji', 'shrine', 'lanterns', 'genkan', 'port', 'arcade'] as const
+/** The painted scenes added in 3.1 (Earthrise and Lantern festival were taken out in 3.1.1), each also a theme of the same name. `extras.ts` keeps them apart from the first seven when it saves. */
+export const WORLDS = ['rings', 'starsea', 'marina', 'tomorrow', 'fuji', 'shrine', 'genkan', 'port', 'arcade'] as const
 export type World = (typeof WORLDS)[number]
 export const isWorld = (id: string): id is World => (WORLDS as readonly string[]).includes(id)
 
 /** Scenes among the stars: no weather, no seasons, and ships that cross. */
-const SPACE = ['space', 'orbit', 'rings', 'starsea', 'arcade']
+const SPACE = ['space', 'rings', 'starsea', 'arcade']
 export const isSpace = (id: string): boolean => SPACE.includes(id)
 
 export type Weather = 'clear' | 'rain' | 'snow'
