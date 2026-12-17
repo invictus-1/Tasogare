@@ -23,6 +23,15 @@ export function secondStart(windowOpen: boolean, closedByHand: boolean, argv: st
   return { act: windowOpen ? 'show' : 'later', args: [] }
 }
 
+/**
+ * A window closed within a moment of a start asking for it: on a busy PC both wait in line, and the
+ * start, though it came after the click on the cross, is dealt with first. Nobody opens Tasogare and
+ * closes it that fast, so it starts again instead of the click being lost.
+ */
+export function startCrossed(startAt: number, closedAt: number): boolean {
+  return closedAt >= startAt && closedAt - startAt < 300
+}
+
 /** Primary work area first. Keep a complete window within a single available display. */
 export function placement(saved: WindowState | null, workAreas: Rectangle[], min = { width: 720, height: 480 }): Partial<Rectangle> & { maximized: boolean; minimized?: boolean } {
   const areas = workAreas.filter(a => a.width > 0 && a.height > 0)

@@ -24,6 +24,11 @@ Eleven painted themes, a scene of its own for each, and two new pages for your w
 - **The Heatmap** says which month and weekday a year leaned on.
 - **Writing milestones** are celebrated with shapes from your theme, for the day's words and for all of them. Each comes once, never for words written while Tasogare was closed, and without the shapes when motion is turned down. Extras → Writing milestones turns them off.
 
+**Opening and updating**
+
+- **Updating while Tasogare is open** asks it to close first, so your last words are saved and the next start has no notice that it ended badly.
+- **A start in the very moment the window closes** isn't lost any more on a busy PC.
+
 **Going back:** 3.0.2 opens everything from this version. It shows Twilight in place of a new theme and the grid in place of a new scene.
 
 ## 3.0.2

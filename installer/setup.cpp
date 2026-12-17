@@ -286,6 +286,45 @@ DWORD addonRefusal() {
   return 0;
 }
 
+/** The running programs from one folder, Tasogare first of all. */
+std::vector<DWORD> runningFrom(const std::wstring& dir) {
+  std::vector<DWORD> found;
+  HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (all == INVALID_HANDLE_VALUE) return found;
+  const std::wstring start = dir + L"\\";
+  PROCESSENTRY32W e{sizeof e};
+  for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
+    if (!p) continue;
+    wchar_t path[1024];
+    DWORD len = 1024;
+    if (QueryFullProcessImageNameW(p, 0, path, &len) && _wcsnicmp(path, start.c_str(), start.size()) == 0) found.push_back(e.th32ProcessID);
+    CloseHandle(p);
+  }
+  CloseHandle(all);
+  return found;
+}
+
+/**
+ * Asks Tasogare's windows to close, so it saves what's open, and waits a few seconds for it. NSIS
+ * would end it on the spot: its last words unsaved, and a notice at the next start that it ended badly.
+ */
+void closeTasogare(const std::wstring& dir) {
+  if (dir.empty()) return;
+  std::vector<DWORD> ids = runningFrom(dir);
+  if (ids.empty()) return;
+  EnumWindows(
+      [](HWND w, LPARAM l) -> BOOL {
+        DWORD owner = 0;
+        GetWindowThreadProcessId(w, &owner);
+        for (DWORD id : *reinterpret_cast<std::vector<DWORD>*>(l))
+          if (id == owner && IsWindowVisible(w)) PostMessageW(w, WM_CLOSE, 0, 0);
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&ids));
+  for (int i = 0; i < 20 && !runningFrom(dir).empty(); ++i) Sleep(200);
+}
+
 /** The add-on's NSIS program is told which folder: /D= is its $INSTDIR, and comes last, unquoted. */
 std::wstring addonArgs() { return L"/S /D=" + findInstalled().location; }
 
@@ -324,6 +363,7 @@ void installWorker() {
   std::wstring location = findInstalled().location;
   if (location.empty()) location = defaultLocation();
   const double expected = g_installedBytes ? static_cast<double>(g_installedBytes) : 300.0 * 1024 * 1024;
+  if (!g_addon) closeTasogare(findInstalled().location);
   HANDLE process = startInstaller(inner, g_addon ? addonArgs() : L"/S /currentuser");
   if (!process) {
     DeleteFileW(inner.c_str());
@@ -360,41 +400,6 @@ void installWorker() {
   g_installing = false;
 }
 
-/** The running programs from the folder being removed, Tasogare first of all. */
-std::vector<DWORD> runningFrom(const std::wstring& dir) {
-  std::vector<DWORD> found;
-  HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (all == INVALID_HANDLE_VALUE) return found;
-  const std::wstring start = dir + L"\\";
-  PROCESSENTRY32W e{sizeof e};
-  for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
-    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
-    if (!p) continue;
-    wchar_t path[1024];
-    DWORD len = 1024;
-    if (QueryFullProcessImageNameW(p, 0, path, &len) && _wcsnicmp(path, start.c_str(), start.size()) == 0) found.push_back(e.th32ProcessID);
-    CloseHandle(p);
-  }
-  CloseHandle(all);
-  return found;
-}
-
-/** Asks Tasogare's windows to close, so it saves what's open, and waits a few seconds for it. */
-void closeTasogare() {
-  std::vector<DWORD> ids = runningFrom(g_removing);
-  if (ids.empty()) return;
-  EnumWindows(
-      [](HWND w, LPARAM l) -> BOOL {
-        DWORD owner = 0;
-        GetWindowThreadProcessId(w, &owner);
-        for (DWORD id : *reinterpret_cast<std::vector<DWORD>*>(l))
-          if (id == owner && IsWindowVisible(w)) PostMessageW(w, WM_CLOSE, 0, 0);
-        return TRUE;
-      },
-      reinterpret_cast<LPARAM>(&ids));
-  for (int i = 0; i < 20 && !runningFrom(g_removing).empty(); ++i) Sleep(200);
-}
-
 std::wstring ownFolder() {
   wchar_t path[MAX_PATH];
   GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -417,7 +422,7 @@ void uninstallWorker() {
     return;
   }
   postProgress(0.03, L"close");
-  closeTasogare();
+  closeTasogare(g_removing);
   postProgress(0.1, L"remove");
   const std::wstring copy = ownFolder() + L"\\remove.exe";
   HANDLE process = nullptr;
@@ -654,6 +659,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     if (const DWORD refused = g_addon ? addonRefusal() : 0) return static_cast<int>(refused);
     const std::wstring inner = tempInstallerPath(g_version);
     if (!extractPayload(g_payload, inner, [](double) {})) return 1;
+    if (!g_addon) closeTasogare(findInstalled().location);
     const DWORD code = runInstaller(inner, g_addon ? addonArgs() : args);
     DeleteFileW(inner.c_str());
     return static_cast<int>(code);

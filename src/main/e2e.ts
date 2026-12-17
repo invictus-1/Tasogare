@@ -82,7 +82,7 @@ import { blake2b } from './signature'
 import { existsSync, linkSync, readFileSync, renameSync } from 'node:fs'
 import { TO_CHAT, TO_CODE } from './testNav'
 import { homedir } from 'node:os'
-import { placement, secondStart } from './windowState'
+import { placement, secondStart, startCrossed } from './windowState'
 import { shouldSignal } from './doneNotice'
 import { sinceCompaction } from './providers/compactionBlocks'
 import { locatePassage } from '@shared/passage'
@@ -1028,6 +1028,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const closingPlain = secondStart(false, true, ['Tasogare.exe', '--some-chromium-switch'])
       check('a second start brings the window forward, or does once it is made, and right after you closed it starts Tasogare again with only Settings passed on',
         toFront.act === 'show' && starting.act === 'later' && closing.act === 'again' && closing.args.join() === '--settings' && closingPlain.act === 'again' && closingPlain.args.length === 0, { toFront, starting, closing, closingPlain })
+      check('a start that arrives in the same moment the window closes is kept, and one from before is not', startCrossed(1000, 1000) && startCrossed(1000, 1120) && !startCrossed(1000, 1600) && !startCrossed(-Infinity, 1600), null)
 
       // Model settings opens before any chat exists: it starts the chat the first message would.
       const early = await win.webContents.executeJavaScript(`(async () => {

@@ -1,5 +1,5 @@
 import { app, clipboard, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron'
-import { placement, secondStart, trackWindow, type WindowState } from './windowState'
+import { placement, secondStart, startCrossed, trackWindow, type WindowState } from './windowState'
 import { modelKey, pickModelDefaults, type ModelDefaults } from '@shared/modelDefaults'
 import { join } from 'node:path'
 import { appendFileSync } from 'node:fs'
@@ -120,6 +120,13 @@ let closedByHand = false
 /** A start came while the window was still being made: it is brought forward once it is. */
 let bringForward = false
 let startingAgain = false
+/** When a start last brought the window forward, and whether the window was closing as it did (startCrossed). */
+let broughtForwardAt = -Infinity
+let crossed = false
+let crossedArgs: string[] = []
+app.on('browser-window-created', (_e, win) => {
+  win.on('close', () => (crossed = startCrossed(broughtForwardAt, performance.now())))
+})
 if (!alone) app.quit()
 else
   app.on('second-instance', (_e, argv) => {
@@ -139,6 +146,8 @@ else
       bringForward = true
       return
     }
+    broughtForwardAt = performance.now()
+    crossedArgs = secondStart(false, true, argv).args
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
@@ -922,6 +931,10 @@ app.whenReady().then(() => {
 // Only closing the last window comes here; app.quit() from an update doesn't (secondStart).
 app.on('window-all-closed', () => {
   closedByHand = true
+  if (crossed && !startingAgain) {
+    startingAgain = true
+    app.relaunch({ args: crossedArgs })
+  }
   if (process.platform !== 'darwin') app.quit()
 })
 
