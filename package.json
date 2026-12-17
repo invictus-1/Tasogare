@@ -51,7 +51,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "zod": "file:scripts/stand-ins/zod",
     "zustand": "5.0.15"
   },
@@ -123,6 +123,11 @@
   },
   "overrides": {
     "@anthropic-ai/claude-agent-sdk-win32-x64": "file:scripts/stand-ins/claude-code",
-    "@anthropic-ai/claude-agent-sdk-win32-arm64": "file:scripts/stand-ins/claude-code"
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": "file:scripts/stand-ins/claude-code",
+    "tar": "8.0.2",
+    "@electron/asar": "4.3.4",
+    "minimatch@^9.0.3": "11.0.13",
+    "minimatch@^10.2.5": "11.0.13",
+    "semver@~7.7.3": "7.8.6"
   }
 }
