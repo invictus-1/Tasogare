@@ -1,4 +1,4 @@
-import { THEMES } from '@shared/themes'
+import { THEMES, type ThemeInfo } from '@shared/themes'
 import { loadCustom } from '../customTheme'
 import type { Theme } from '../theme'
 import type { CSSProperties } from 'react'
@@ -7,22 +7,24 @@ import type { CSSProperties } from 'react'
 const scene = (sky: string, ground: string, dots: readonly string[]): CSSProperties =>
   ({ background: sky, '--sw-ground': ground, '--sw-a': dots[0], '--sw-b': dots[1], '--sw-c': dots[2] }) as CSSProperties
 
-/** Every theme as a swatch card, and (in Settings) your own; used in Settings and in the welcome. */
+/** Every theme as a swatch card, the painted ones first, then (in Settings) your own, then the ones from before 3.1; used in Settings and in the welcome. */
 export function ThemePicker({ value, onPick, className = '', custom = false }: { value: Theme; onPick: (theme: Theme) => void; className?: string; custom?: boolean }) {
   const mine = loadCustom()
+  const card = (t: ThemeInfo & { id: Theme }): React.JSX.Element => (
+    <button key={t.id} className="theme-option" data-theme-id={t.id} aria-pressed={value === t.id} onClick={() => onPick(t.id)}>
+      <span className="theme-swatch" style={scene(t.swatch, t.night, t.dots)}>
+        {t.dots.map((d) => (
+          <span key={d} style={{ background: d }} />
+        ))}
+      </span>
+      <b>{t.name}</b>
+      <small>{t.note}</small>
+    </button>
+  )
+  const all: readonly (ThemeInfo & { id: Theme })[] = THEMES
   return (
     <div className={`theme-picker ${className}`} role="group" aria-label="Theme">
-      {THEMES.map((t) => (
-        <button key={t.id} className="theme-option" data-theme-id={t.id} aria-pressed={value === t.id} onClick={() => onPick(t.id)}>
-          <span className="theme-swatch" style={scene(t.swatch, t.night, t.dots)}>
-            {t.dots.map((d) => (
-              <span key={d} style={{ background: d }} />
-            ))}
-          </span>
-          <b>{t.name}</b>
-          <small>{t.note}</small>
-        </button>
-      ))}
+      {all.filter((t) => !t.legacy).map(card)}
       {custom && (
         <button className="theme-option" data-theme-id="custom" aria-pressed={value === 'custom'} onClick={() => onPick('custom')}>
           <span className="theme-swatch" style={scene(mine.ground, mine.ground, [mine.actions, mine.tools, mine.writing])}>
@@ -34,6 +36,8 @@ export function ThemePicker({ value, onPick, className = '', custom = false }: {
           <small>Pick a ground and three accents.</small>
         </button>
       )}
+      <h4 className="theme-legacy">Legacy themes</h4>
+      {all.filter((t) => t.legacy).map(card)}
     </div>
   )
 }

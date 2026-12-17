@@ -83,7 +83,7 @@ const STYLES: Record<ScrollFxStyle, Style> = {
     draw(ctx, p, alpha, sprite) {
       const twinkle = 0.55 + 0.45 * Math.sin(p.phase + p.age / 90)
       ctx.globalAlpha = alpha * twinkle
-      const s = p.size * 4
+      const s = p.size * 5.5
       ctx.drawImage(sprite, p.x - s / 2, p.y - s / 2, s, s)
     }
   },
@@ -111,7 +111,8 @@ const STYLES: Record<ScrollFxStyle, Style> = {
       ctx.lineWidth = p.size
       ctx.beginPath()
       ctx.moveTo(p.x, p.y)
-      ctx.lineTo(p.x - p.vx * 20, p.y - p.vy * 20)
+      ctx.quadraticCurveTo(p.x-p.vx*14,p.y-p.vy*14,p.x-p.vx*32,p.y-p.vy*32+2)
+      ctx.lineCap = 'round'
       ctx.stroke()
     }
   },
@@ -133,13 +134,13 @@ const STYLES: Record<ScrollFxStyle, Style> = {
     },
     draw(ctx, p, alpha, sprite) {
       ctx.globalAlpha = alpha * (0.5 + 0.5 * Math.sin(p.phase + p.age / 240))
-      const s = p.size * 5
+      const s = p.size * 6
       ctx.drawImage(sprite, p.x - s / 2, p.y - s / 2, s, s)
     }
   },
   // Blue stars that drift slowly; those near each other join up into constellations.
   constellations: {
-    colors: ['#8cc8ff', '#5d9dff', '#c4e2ff'],
+    colors: ['--iris', '--horizon', '--ink'],
     density: 0.016,
     max: 160,
     links: { distance: 120, color: '#6fb2ff' },
@@ -163,7 +164,7 @@ const STYLES: Record<ScrollFxStyle, Style> = {
   },
   // Dark bats outlined in green that flap up from the bottom and swoop from side to side.
   bats: {
-    colors: ['#5fe08a', '#7af0a0'],
+    colors: ['--success', '--horizon'],
     density: 0.01,
     max: 60,
     blend: 'source-over',
@@ -199,6 +200,9 @@ const STYLES: Record<ScrollFxStyle, Style> = {
       }
       ctx.fill(BAT_BODY)
       ctx.stroke(BAT_BODY)
+      ctx.fillStyle = '#ffe498'
+      ctx.fillRect(-.08,-.18,.05,.06)
+      ctx.fillRect(.03,-.18,.05,.06)
       ctx.restore()
     }
   },
@@ -222,7 +226,7 @@ const STYLES: Record<ScrollFxStyle, Style> = {
     },
     draw(ctx, p, alpha, sprite) {
       ctx.globalAlpha = alpha * 0.85
-      const s = p.size * 3
+      const s = p.size * 3.8
       ctx.drawImage(sprite, p.x - s / 2, p.y - s / 2, s, s)
     }
   }
@@ -240,10 +244,12 @@ function glow(color: string): HTMLCanvasElement {
   const g = c.getContext('2d')!
   const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
   grad.addColorStop(0, color)
-  grad.addColorStop(0.35, color)
+  grad.addColorStop(0.19, color)
   grad.addColorStop(1, 'transparent')
   g.fillStyle = grad
   g.fillRect(0, 0, 32, 32)
+  g.fillStyle = color
+  g.fill(new Path2D('M16 0L18 14L32 16L18 18L16 32L14 18L0 16L14 14Z'))
   return c
 }
 
@@ -316,7 +322,7 @@ export function attachScrollFx(scroller: HTMLElement, canvas: HTMLCanvasElement 
       // Each pair once; the line is as faint as its fainter end, and fades with distance.
       const { distance, color } = style.links
       const far = distance * distance
-      ctx.strokeStyle = color
+      ctx.strokeStyle = colors[0] || color
       ctx.lineWidth = 0.8
       let links = 0
       for (let i = 0; i < keep; i++) {

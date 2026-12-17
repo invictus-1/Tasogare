@@ -200,7 +200,6 @@ export interface DayCount {
   words: number
 }
 
-/** A big jump in one file between two scans (a paste or an import), held until you say whether it was your writing. */
 /** A large addition: over ADDITION_LOGGED words in one file between two scans, counted as writing and listed so it can be taken back. */
 export interface WordAddition {
   id: string
@@ -209,14 +208,31 @@ export interface WordAddition {
   /** The day and moment it appeared, which it is counted to. */
   day: string
   at: number
+  /** Its weekday and hour then (as in WeekHours), so taking it back finds the same ones in another time zone; missing before 3.1. */
+  hourSlot?: number
 }
 
 /** Additions bigger than this are listed with their date and time, to be removed if they were not writing. */
 export const ADDITION_LOGGED = 5_000
 
+/** Words by weekday and hour, since 3.1: `weekday * 24 + hour`, Sunday first, by this PC's clock at the scan. */
+export interface WeekHours {
+  since: string
+  cells: number[]
+}
+
+/** Adds to (or takes from) one hour of one weekday. */
+export function adjustWeekHours(previous: WeekHours | null | undefined, day: string, slot: number, delta: number): WeekHours {
+  const cells = previous?.cells.slice() ?? Array<number>(168).fill(0)
+  cells[slot] = Math.max(0, cells[slot] + delta)
+  return { since: previous?.since ?? day, cells }
+}
+
 export interface InsightsSummary {
   scannedAt: number | null
   scanning: boolean
+  /** The folder has been read once since Tasogare opened, so what is found from now on is new. */
+  caughtUp?: boolean
   folder: string
   trackingSince: string | null
   files: number
@@ -233,6 +249,8 @@ export interface InsightsSummary {
   last14: DayCount[]
   /** Words written by hour of day, 0–23. */
   hours: number[]
+  /** Missing until the first words counted by 3.1 or later: what was kept before has no weekday beside its hour. */
+  weekHours?: WeekHours
   /** Every day with words written, for the heatmap. */
   days: DayCount[]
   style: {

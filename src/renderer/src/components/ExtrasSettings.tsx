@@ -16,6 +16,17 @@ const HORIZONS: { id: Horizon; label: string; note: string }[] = [
   { id: 'city', label: 'City', note: 'A skyline at dusk, with windows lighting up here and there.' },
   { id: 'dunes', label: 'Dunes', note: 'Desert dunes catching the last light on their crests.' },
   { id: 'cyberpunk', label: 'Cyberpunk', note: 'A pixel-art city of neon and billboards, flying cars weaving through it, all mirrored in the wet street.' },
+  { id: 'orbit', label: 'Earthrise', note: 'Shuttles skim the blue edge of Earth at sunrise.' },
+  { id: 'rings', label: 'Ring system', note: 'A copper giant, small moons and deep violet dust.' },
+  { id: 'starsea', label: 'Sea of stars', note: 'Blue starlight and a trail of constellations.' },
+  { id: 'marina', label: 'Blue hour', note: 'Glass towers at sunset with an optional bridge.' },
+  { id: 'tomorrow', label: 'Skyway', note: 'Air traffic above the electric blue waterfront.' },
+  { id: 'fuji', label: 'Fuji in spring', note: 'Cherry blossoms over the lakeside at dawn.' },
+  { id: 'shrine', label: 'Floating gate', note: 'A vermilion torii at high tide.' },
+  { id: 'lanterns', label: 'Lantern festival', note: 'Riverside lanterns and warm light on the canal.' },
+  { id: 'genkan', label: 'Genkan', note: 'An open doorway, a green garden and mist over the lake.' },
+  { id: 'port', label: 'Pixel harbour', note: 'A coastal town in the last light of summer.' },
+  { id: 'arcade', label: 'Pixel frontier', note: 'A ringed planet over a pixel city.' },
   { id: 'space', label: 'Space', note: 'A colony on a cratered moon under a ringed giant: ships coming and going, a station overhead, a nebula behind it all.' }
 ]
 
@@ -66,6 +77,7 @@ export function ExtrasSettings() {
           ))}
         </div>
         <p className="field-note">{HORIZONS.find((h) => h.id === horizon)?.note}</p>
+        <Switch name="bridge" label="Blue hour bridge" note="Show the suspension bridge, traffic and reflections on the Blue hour waterfront." />
         <Switch name="sessionSky" label="Night falls on a long session" note="The sky at the top of a chat slowly darkens over a few hours of writing. You'd only notice if you scroll up." />
         <Switch name="moonPhase" label="The moon keeps its phase" note="At night the moon shows tonight's real phase, from a thin crescent to full, instead of always being full." />
         <Switch name="seasons" label="Seasons" note="Snow in winter, petals in spring, fireflies in summer, leaves in autumn, and a few special nights of the year." />
@@ -93,7 +105,7 @@ export function ExtrasSettings() {
       <div className="settings-card">
         <h3 className="t-heading">Celebrations</h3>
         <Switch name="constellations" label="Constellations for achievements" note="An achievement's notice draws its own small constellation." />
-        <Switch name="writingGlow" label="A glow for a good day's writing" note="A warm light rises from the bottom of the window when the day's words pass 250, 500, 1,000 and on." />
+        <Switch name="writingGlow" label="Writing milestones" note="Celebrate daily and lifetime word counts. Full motion adds themed particles." />
       </div>
       <div className="settings-card">
         <h3 className="t-heading">Comfort</h3>

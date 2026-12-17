@@ -2,6 +2,30 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.0
+
+Eleven painted themes, a scene of its own for each, and two new pages for your writing.
+
+**The look**
+
+- **Eleven new themes:** Earthrise, Ring system, Sea of stars, Blue hour, Skyway, Fuji in spring, Floating gate, Lantern festival, Genkan, Pixel harbour and Pixel frontier. Twenty-five in all.
+- **A painted picture for every theme**, the fourteen from before included: behind the page, on its card in the picker, and across the top of Writer insights. Their colours are the ones you know. High contrast stays plain.
+- **Settings → Appearance** shows the new themes first, with the fourteen from before together under Legacy themes. Yours stays as it is.
+- **Eleven new scenes for the sky over your chats**, named like the themes, to use with any of them. Ships cross the ones in space, petals and lanterns drift over the others, and Blue hour has a bridge you can switch on.
+- **Preview scenes** in Settings → Appearance shows any scene with the theme you are on and calls up its visitors at once. Nothing changes until you choose Use this scene.
+- **The pumpkin and the platypus have a new act together** on the painted scenes, by rocket, doughnut, hoverboard, flying toast, ramen bowl or umbrella. Their old acts are all still there.
+- The pixel city has one more row of towers and a longer reflection, the six backgrounds are painted too, and the particles that follow your scrolling are finer.
+
+**Writer insights**
+
+- **Trends:** your words over 7, 30, 90 or 365 days as a growing line, set against the same stretch before; the hours you write; every hour of every weekday; this year against the last up to the same date; and a month at a time, day by day. The weekday grid starts with the next words you write, since what was counted before has no weekday kept beside its hour.
+- **Records:** your best day, week, month, quarter and year, your longest streak, and how far the next milestone is.
+- **The Dashboard** shows 14, 30 or 90 days, with the middle day and the longest run in them. After a quiet stretch it can show the last one you wrote in.
+- **The Heatmap** says which month and weekday a year leaned on.
+- **Writing milestones** are celebrated with shapes from your theme, for the day's words and for all of them. Each comes once, never for words written while Tasogare was closed, and without the shapes when motion is turned down. Extras → Writing milestones turns them off.
+
+**Going back:** 3.0.2 opens everything from this version. It shows Twilight in place of a new theme and the grid in place of a new scene.
+
 ## 3.0.2
 
 Opening Tasogare again right after closing it.

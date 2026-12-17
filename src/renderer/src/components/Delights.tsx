@@ -1,32 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
+import { crossed } from '@shared/trends'
+import { Celebration } from '../afterglow/Celebration'
 import { useExtras } from '../extras'
 import { useInsights } from '../insightsStore'
 
-/** Words in a day worth a moment's glow. */
-const MILESTONES = [250, 500, 1000, 2000, 3000, 5000, 10000]
-
 /**
- * A warm glow rising from the bottom of the window when the day's writing (Writer insights' count)
- * passes a milestone. Never on opening: only when the count climbs past one while you write.
+ * A notice when the day's words, or all of them, pass a milestone. Only for words that come in while
+ * Tasogare is open: what the first scan after opening finds was written before, so it is counted
+ * quietly. The highest counts seen are kept, so taking a large addition off and putting it back
+ * doesn't celebrate the same one twice.
  */
 export function WritingGlow() {
   const on = useExtras().writingGlow
-  const today = useInsights((s) => s.summary?.today ?? null)
-  const seen = useRef<number | null>(null)
-  const [glow, setGlow] = useState(0)
+  const summary = useInsights((s) => s.summary)
+  const seen = useRef<{ day: string; daily: number; total: number; ready: boolean } | null>(null)
+  const [glow, setGlow] = useState<{ message: string } | null>(null)
   useEffect(() => {
-    if (today === null) return
+    if (!summary) {
+      seen.current = null
+      return
+    }
+    const day = summary.last14.at(-1)?.day ?? ''
     const before = seen.current
-    seen.current = today
-    if (!on || before === null) return
-    if (MILESTONES.some((m) => before < m && today >= m)) setGlow((n) => n + 1)
-  }, [today, on])
+    const daily = before?.day === day ? before.daily : 0
+    seen.current = { day, daily: Math.max(daily, summary.today), total: Math.max(before?.total ?? 0, summary.written), ready: before?.ready || !!summary.caughtUp }
+    if (!on || !before?.ready) return
+    const message = crossed(daily, summary.today, before.total, summary.written)
+    if (message) setGlow({ message })
+  }, [summary, on])
   useEffect(() => {
     if (!glow) return
-    const done = setTimeout(() => setGlow(0), 2700)
+    const done = setTimeout(() => setGlow(null), 3300)
     return () => clearTimeout(done)
   }, [glow])
-  return glow ? <div key={glow} className="writing-glow" aria-hidden="true" /> : null
+  return on && glow ? <Celebration key={glow.message} message={glow.message} /> : null
 }
 
 /** A small constellation of its own for each achievement: stars placed from its name, drawn line by line. */

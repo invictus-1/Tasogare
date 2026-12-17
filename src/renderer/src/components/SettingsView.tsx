@@ -1,3 +1,4 @@
+import { Studio } from '../afterglow/Studio'
 import { saveCompactionSettings, useCompactionSettings } from './Compaction'
 import { ExtrasSettings } from './ExtrasSettings'
 import { ThemePicker } from './ThemePicker'
@@ -644,11 +645,13 @@ function AppearanceSection() {
   return (
     <div className="look-layout">
       <div className="settings-card">
+        <Studio theme={theme} />
         <h3 className="t-heading">Theme</h3>
         <ThemePicker value={theme} onPick={pick} custom />
         {theme === 'custom' && <ThemeBuilder />}
         <BackgroundPicker />
         <MotionPicker />
+        <ScrollFxPicker />
         <ChatTextPicker />
       </div>
       <LookPreview />

@@ -12,6 +12,8 @@ import {
   BookIcon,
   BulbIcon,
   CalendarIcon,
+  TrendIcon,
+  BoltIcon,
   ChevronDown,
   ChevronRight,
   ExportIcon,
@@ -37,6 +39,8 @@ const DOC_MIME = 'application/x-twilight-doc'
 const INSIGHT_PAGES: { id: InsightsPage; label: string; icon: React.ReactElement; ai?: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <GridIcon /> },
   { id: 'heatmap', label: 'Heatmap', icon: <CalendarIcon /> },
+  { id: 'trends', label: 'Trends', icon: <TrendIcon /> },
+  { id: 'records', label: 'Records', icon: <BoltIcon /> },
   { id: 'words', label: 'Word analysis', icon: <BookIcon /> },
   { id: 'characters', label: 'Characters', icon: <PeopleIcon /> },
   { id: 'story', label: 'Story analysis', icon: <SparkIcon />, ai: true },

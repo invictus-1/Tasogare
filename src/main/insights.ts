@@ -22,6 +22,8 @@ import {
   type DocAnalysis,
   type InsightsSummary,
   type TrackedCharacter,
+  adjustWeekHours,
+  type WeekHours,
   type WordAddition
 } from '@shared/insights'
 import type { InsightsEvent } from '@shared/types'
@@ -123,6 +125,9 @@ interface Row {
   analysis: string
 }
 
+/** Whether a scan has finished since the app opened. */
+let caughtUp = false
+
 /**
  * Scans the writing folder. Asked for mid-scan, it resolves after a scan that starts later, so a
  * change made just now (a new character list, a saved file) is always in the result.
@@ -136,6 +141,9 @@ export function scan(): Promise<void> {
     return queued
   }
   scanning = runScan()
+    .then(() => {
+      caughtUp = true
+    })
     .catch((err) => {
       note(__HERE__, Problem.Insights, because(err))
       console.error('insights scan failed', err)
@@ -207,8 +215,10 @@ async function runScan(): Promise<void> {
   }
   for (const path of known.keys()) if (!present.has(path)) h.prepare('DELETE FROM doc_stats WHERE path = ?').run(path)
 
+  const now = new Date()
+  const hourSlot = now.getDay() * 24 + now.getHours()
   if (written || removed) {
-    const now = new Date()
+    if (written) updateWeekHours(dayOf(now), hourSlot, written)
     h.prepare(
       'INSERT INTO writing_days (day, written, removed) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET written = written + excluded.written, removed = removed + excluded.removed'
     ).run(dayOf(now), written, removed)
@@ -226,8 +236,8 @@ async function runScan(): Promise<void> {
     if (!db.kvGet<string>('insights.since')) db.kvSet('insights.since', dayOf())
   }
   if (large.length) {
-    const at = Date.now()
-    keepAdditions([...large.map((j, i) => ({ id: `${at}-${i}`, path: j.path, words: j.words, day: dayOf(new Date(at)), at })), ...additionsList()])
+    const at = now.getTime()
+    keepAdditions([...large.map((j, i) => ({ id: `${at}-${i}`, path: j.path, words: j.words, day: dayOf(now), at, hourSlot })), ...additionsList()])
   }
   db.kvSet('insights.scannedAt', Date.now())
   // The summary is worked out again only when something changed: with a long manuscript it takes a
@@ -248,6 +258,10 @@ async function runScan(): Promise<void> {
 
 // ——— Large additions ———
 
+const WEEK_HOURS = 'insights.weekHours.v1'
+const updateWeekHours = (day: string, slot: number, delta: number): void =>
+  db.kvSet(WEEK_HOURS, adjustWeekHours(db.kvGet<WeekHours>(WEEK_HOURS), day, slot, delta))
+
 const additionsList = (): WordAddition[] => db.kvGet<WordAddition[]>('insights.additions') ?? []
 
 function keepAdditions(list: WordAddition[]): void {
@@ -260,11 +274,13 @@ function book(a: WordAddition, sign: 1 | -1): void {
     .prepare('INSERT INTO writing_days (day, written, removed) VALUES (?, ?, 0) ON CONFLICT(day) DO UPDATE SET written = MAX(0, written + ?)')
     .run(a.day, Math.max(0, sign * a.words), sign * a.words)
   const hours = db.kvGet<number[]>('insights.hours') ?? Array(24).fill(0)
-  const hour = new Date(a.at).getHours()
+  // One from before 3.1 has no weekday hour kept, and was never in those counts.
+  if (a.hourSlot !== undefined) updateWeekHours(a.day, a.hourSlot, sign * a.words)
+  const hour = a.hourSlot === undefined ? new Date(a.at).getHours() : a.hourSlot % 24
   hours[hour] = Math.max(0, hours[hour] + sign * a.words)
   db.kvSet('insights.hours', hours)
   // The year's own hours too, where Wrapped reads them.
-  const yearKey = `insights.hours.${new Date(a.at).getFullYear()}`
+  const yearKey = `insights.hours.${a.hourSlot === undefined ? new Date(a.at).getFullYear() : a.day.slice(0, 4)}`
   const yearHours = db.kvGet<number[]>(yearKey)
   if (yearHours) {
     yearHours[hour] = Math.max(0, yearHours[hour] + sign * a.words)
@@ -450,6 +466,7 @@ export function summary(): InsightsSummary {
       return { day, words: byDay.get(day) ?? 0 }
     }),
     hours,
+    weekHours: db.kvGet<WeekHours>(WEEK_HOURS) ?? undefined,
     days,
     style,
     perFile,
@@ -474,7 +491,7 @@ export function summary(): InsightsSummary {
 
 export function subscribe(wc: WebContents): InsightsSummary {
   listeners.add(wc)
-  return { ...summary(), scanning: !!scanning }
+  return { ...summary(), scanning: !!scanning, caughtUp }
 }
 
 // ——— Watching the folder ———

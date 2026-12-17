@@ -1,0 +1,104 @@
+/* Keep the existing horizons and their measured actor positions. Extra light stays behind them. */
+:root:not([data-theme=contrast]) .empty-sky:not(:has(.ag-world)) .empty-galaxy {
+  /* The stars' light, in the theme's own colours. */
+  background: linear-gradient(100deg,var(--dusk),color-mix(in oklab,var(--horizon) 40%,var(--iris)) 45%,var(--iris)), url("./prints/stars.webp") center / cover;
+  background-blend-mode:color,normal;
+  mask-image:radial-gradient(ellipse 69% 53%,black,transparent);
+  height:60%;top:-5%;rotate:-4deg;opacity:.52;mix-blend-mode:screen
+}
+:root:not([data-theme=contrast]) .empty-sky[data-sky=day] .empty-galaxy {opacity:.1}
+/* On paper the dark of the night sky would sit behind the greeting. */
+:root[data-theme=moonlit] .empty-sky .empty-galaxy {opacity:.2!important}
+.empty-sky[data-horizon=cyberpunk] .empty-field {filter:drop-shadow(0 0 2px var(--iris))}
+.empty-sky[data-horizon=cyberpunk] .hz-cyber::after {content:"";position:absolute;inset:var(--horizon-at) 0 0;opacity:.16;
+  background:radial-gradient(ellipse 24% 68% at 86% 2%,var(--dusk),transparent),radial-gradient(ellipse 35% 59% at 20% 0%,var(--iris),transparent);
+  mix-blend-mode:screen;mask-image:repeating-linear-gradient(175deg,black 0 2px,transparent 3px 5px)}
+.empty-sky .hz-car {filter:drop-shadow(0 0 3px var(--horizon))}
+.empty-sky .hz-car::before {width:320%;opacity:.8}
+.empty-sky .hz-path {filter:drop-shadow(0 0 4px var(--horizon))}
+.empty-sky .hz-cabin-lamp,.empty-sky .hz-window.is-warm,.empty-sky .hz-sail-light {fill:color-mix(in srgb,var(--horizon) 50%,white)}
+.empty-sky .hz-sandblow {opacity:.68}
+.empty-sky .empty-grid {filter:drop-shadow(0 0 2px var(--iris))}
+.empty-sky .hz-space-beacon {box-shadow:0 0 7px var(--horizon)}
+.empty-sky:has(.ag-world) {mask-image:none;background:var(--night)}
+.empty-sky:has(.ag-world) :is(.empty-galaxy,.empty-sun,.empty-horizon,.empty-field) {display:none}
+.ag-world {position:absolute;inset:0;background:var(--ag-print) 60% center / cover}
+.ag-world[data-world=genkan] {background-position:center;background-size:100% 100%}
+.ag-chime {position:absolute;top:6%;left:24%;height:30%;transform-origin:top center;animation:ag-wind 7s ease-in-out infinite}
+.ag-leaf {position:absolute;top:23%;width:11px;height:5px;border-radius:100% 0;background:#91c850;animation:ag-leaves 21s linear infinite}
+@keyframes ag-wind {0%,52%,100%{rotate:-2deg}14%{rotate:7deg}29%{rotate:-5deg}42%{rotate:3deg}78%{rotate:1deg}}
+@keyframes ag-leaves {0%,48%,100%{opacity:0}8%,36%{opacity:.85}24%{transform:translate(-2cqw,26cqh) rotate(140deg)}48%,100%{transform:translate(5cqw,56cqh) rotate(350deg)}}
+:root[data-motion] .ag-chime {animation:none}
+:root[data-motion] .ag-leaf {display:none}
+[data-horizon=genkan] :is(.empty-star,.meteor,.sky-season) {display:none}
+@media(prefers-reduced-motion:reduce){.ag-leaf{display:none}}
+.ag-world:is([data-world=arcade],[data-world=port]) {image-rendering:pixelated}
+.ag-world::after {content:"";position:absolute;inset:0;background:linear-gradient(transparent 63%,color-mix(in srgb,var(--night) 42%,transparent))}
+[data-sky=night] .ag-world::after {background:linear-gradient(#0b0c354a,#0713361a,#02082262)}
+[data-sky=dawn] .ag-world::after {background:linear-gradient(transparent,#ffac7724,transparent)}
+[data-sky=day] .ag-world::after {background:linear-gradient(#aadfff20,transparent)}
+.ag-route {position:absolute;top:15%;left:-20%;width:clamp(72px,11%,208px);animation:ag-pass 24s -11s linear infinite}
+.ag-route.lane-1 {top:26%;opacity:.86;animation-duration:37s;animation-delay:-10s}
+.ag-route.lane-2 {top:31%;opacity:.77;animation-duration:52s;animation-delay:-39s}
+.ag-route.lane-1 .ag-ship {transform:scaleX(-1)}
+.ag-route.lane-1 {animation-direction:reverse}
+.ag-ship {display:block;width:100%;filter:drop-shadow(0 1px 4px #081d5480)}
+@keyframes ag-pass {from{transform:translateX(0) translateY(35px)}to{transform:translateX(150cqw) translateY(-48px)}}
+.empty-sky:has(.ag-world),.ag-stage {container-type:size}
+.ag-deck {position:absolute;left:60%;top:50%;width:max(100cqw,200cqh);aspect-ratio:2;translate:-60% -50%;container-type:size}
+.app:not(.has-backdrop) .chat:has(> .empty > .empty-sky) {background:linear-gradient(180deg,var(--night),var(--surface))}
+:root:not([data-theme=contrast]) .empty-sky[data-horizon=cyberpunk][data-sky=night] .empty-sun {
+  box-shadow:inset -12px -10px 40px #28338342,inset 12px 6px 12px #f5fbff96,0 0 44px 5px #ddebff69,0 0 145px 44px #8aa2f535
+}
+ .ag-route.lane-1,.ag-route.lane-2 {width:6%}
+.ag-route.lane-2 {width:4%}
+.ag-route.ag-traffic {top:60.3%;width:16px;height:3px;background:#fffbc3;box-shadow:0 0 7px #ff956d;animation-name:ag-road}
+.ag-traffic.lane-1 {background:#ff6655;top:61%}
+.ag-skiff {position:absolute;top:76%;left:-12%;width:9%;animation:ag-road 78s -50s linear infinite}
+.ag-skiff svg {width:100%;-webkit-box-reflect:below -8px linear-gradient(transparent 25%,#0006)}
+@keyframes ag-road {to{transform:translateX(132cqw)}}
+.ag-drift {position:absolute;top:-12%;background:#ffd7d3;width:9px;height:5px;border-radius:90% 10%;animation:ag-petal 16s linear infinite}
+[data-horizon=lanterns] .ag-drift {top:85%;width:9px;height:14px;border-radius:42%;background:#ffe6a2;box-shadow:0 0 16px 4px #ff925f;animation-name:ag-lantern}
+[data-horizon=shrine] .ag-drift {background:#c1ff8f;box-shadow:0 0 12px #ccff95}
+[data-horizon=port] .ag-drift {border-radius:0;background:#fff8b9;width:4px;height:4px}
+@keyframes ag-petal {0%{opacity:0}10%,72%{opacity:.89}to{transform:translate(9cqw,105cqh) rotate(530deg);opacity:0}}
+@keyframes ag-lantern {0%{opacity:0}12%,70%{opacity:.85}to{transform:translate(-9cqw,-88cqh);opacity:0}}
+.ag-act {container-type:size}
+.ag-rider,.ag-chaser {position:absolute;left:-26%;top:24%;width:clamp(80px,11%,160px);animation:ag-stunt var(--d) linear both}
+.ag-rider>svg {display:block;width:100%;overflow:visible;position:relative}
+.ag-passenger {position:absolute;bottom:65%;width:52%;left:25%;animation:ag-hop 1.3s ease-in-out infinite}
+.ag-chaser {top:32%;width:clamp(46px,6%,92px);animation:ag-chase var(--d) ease-in-out both}
+.ag-bowl :is(.ag-rider,.ag-chaser) {top:74%}
+.ag-bowl .ag-rider {animation-name:ag-soup}
+.ag-umbrella .ag-rider {animation-name:ag-float;top:51%}
+.ag-donut .ag-rider,.ag-toast .ag-rider {animation-name:ag-roll;top:33%}
+.ag-board .ag-rider {top:37%}
+.ag-board .ag-passenger {animation:ag-flip 4s ease-in-out infinite}
+@keyframes ag-hop {50%{transform:translateY(-9%) rotate(-9deg)}}
+@keyframes ag-flip {40%,100%{transform:translateY(0) rotate(360deg)}20%{transform:translateY(-85%) rotate(168deg)}}
+@keyframes ag-stunt {0%{transform:translate(0,20cqh)}38%{transform:translate(64cqw,0) rotate(-14deg)}50%{transform:translate(72cqw,8cqh) rotate(14deg)}70%{transform:translate(93cqw,-2cqh) rotate(-16deg)}100%{transform:translate(150cqw,0)}}
+@keyframes ag-chase {0%{transform:translateX(0)}35%{transform:translate(55cqw,3cqh) rotate(45deg)}55%{transform:translate(72cqw,-6cqh) rotate(350deg)}72%{transform:translate(87cqw,8cqh) rotate(430deg)}100%{transform:translate(153cqw,0) rotate(680deg)}}
+@keyframes ag-soup {0%{transform:translateX(0)}36%{transform:translate(60cqw,2cqh) rotate(11deg)}62%{transform:translate(89cqw,-3cqh) rotate(-16deg)}100%{transform:translateX(145cqw)}}
+@keyframes ag-float {0%{transform:translate(44cqw,62cqh)}40%{transform:translate(72cqw,-7cqh) rotate(15deg)}70%{transform:translate(97cqw,4cqh) rotate(-12deg)}100%{transform:translate(133cqw,-78cqh)}}
+@keyframes ag-roll {0%{transform:translateX(0)}39%{transform:translate(60cqw,4cqh) rotate(15deg)}66%{transform:translate(91cqw,-5cqh) rotate(350deg)}100%{transform:translateX(146cqw) rotate(360deg)}}
+.sky-egg-ufo,.sky-egg-whale,.sky-egg-balloon,.sky-egg-platypus-trot {scale:1.23}
+.sky-egg-ufo::after {width:74px;left:17px;top:41px;height:160px;clip-path:polygon(44% 0,56% 0,100% 100%,0 100%)}
+.sky-egg .ag-trail {position:absolute;width:4px;height:4px;border-radius:50%;top:60%;left:12%;background:var(--horizon);box-shadow:0 0 8px var(--horizon);animation:ag-fume 2s ease-out infinite}
+.sky-egg-platypus-trot .ag-trail {top:90%}
+.sky-egg-balloon .ag-trail,.sky-egg-lantern .ag-trail {left:45%;top:92%;animation-name:ag-tail}
+.sky-egg-comet .ag-trail {left:98%;animation-duration:1s}
+.sky-egg-lighthouse .ag-trail {left:50%;top:19%}
+@keyframes ag-fume {from{opacity:0}20%{opacity:1}to{transform:translate(-92px,var(--lift)) scale(.2);opacity:0}}
+@keyframes ag-tail {to{transform:translate(var(--lift),68px) scale(.4);opacity:0}}
+:root .sky-egg-lantern {scale:1.6}
+.sky-egg-satellite {scale:1.7}
+.act .cast:not(.pumpkin) {filter:drop-shadow(0 1px 2px #03072499) drop-shadow(0 0 4px color-mix(in srgb,var(--iris) 38%,transparent))}
+.act .pk-stitch {opacity:.94}
+.act .pk-rib {stroke-width:2;opacity:.65}
+:root[data-motion] :is(.ag-route,.ag-skiff,.ag-drift,.ag-trail) {animation-play-state:paused}
+:root[data-motion] .ag-drift {display:none}
+@media(prefers-reduced-motion:reduce){.ag-drift,.ag-trail,.ag-route,.ag-skiff{display:none}}
+/* The greeting over a painted scene: light words on a soft shade of night, whatever the theme. */
+.empty:has(> .empty-sky .ag-world) .empty-copy::before {content:"";position:absolute;inset:-84px -210px -80px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,#060818a6,#06081880 40%,#06081830 72%,transparent)}
+.empty:has(> .empty-sky .ag-world) .empty-title {color:#fff;text-shadow:0 1px 14px #060818b3}
+.empty:has(> .empty-sky .ag-world) .empty-sub {color:#e9ecff;text-shadow:0 1px 6px #060818}

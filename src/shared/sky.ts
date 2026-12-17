@@ -29,6 +29,15 @@ export function moonPhase(date = new Date()): { lit: number; waxing: boolean } {
   return { lit: (1 - Math.cos((2 * Math.PI * age) / month)) / 2, waxing: age < month / 2 }
 }
 
+/** The painted scenes added in 3.1, each also a theme of the same name. `extras.ts` keeps them apart from the first seven when it saves. */
+export const WORLDS = ['orbit', 'rings', 'starsea', 'marina', 'tomorrow', 'fuji', 'shrine', 'lanterns', 'genkan', 'port', 'arcade'] as const
+export type World = (typeof WORLDS)[number]
+export const isWorld = (id: string): id is World => (WORLDS as readonly string[]).includes(id)
+
+/** Scenes among the stars: no weather, no seasons, and ships that cross. */
+const SPACE = ['space', 'orbit', 'rings', 'starsea', 'arcade']
+export const isSpace = (id: string): boolean => SPACE.includes(id)
+
 export type Weather = 'clear' | 'rain' | 'snow'
 
 /** How long one spell of weather lasts: the roll is the same all through it, so switching chats
@@ -41,7 +50,7 @@ export const WEATHER_SPELL_MS = 20 * 60 * 1000
  * or in space.
  */
 export function weatherFor(date: Date, horizon: string, snow: 'winter' | 'always'): Weather {
-  if (horizon === 'dunes' || horizon === 'space') return 'clear'
+  if (horizon === 'dunes' || isSpace(horizon)) return 'clear'
   // A small hash of the spell's number, so every spell has its own roll and the same one each visit.
   let t = Math.floor(date.getTime() / WEATHER_SPELL_MS) * 2654435761
   t = Math.imul(t ^ (t >>> 15), 0x2c1b3c6d)

@@ -1,0 +1,337 @@
+/* The eleven painted themes of 3.1 (styles/themes.css has the rest, and what all of them share). */
+:root[data-theme='orbit'] {
+  --night: #06101f;
+  --surface: #0a1727;
+  --surface-raised: #101f30;
+  --surface-overlay: #152639;
+  --line: #1f364c;
+  --line-strong: #507da1;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #85ccff;
+  --iris-soft: #1c3045;
+  --dusk: #afbaff;
+  --dusk-soft: #212b43;
+  --horizon: #ffcc89;
+  --horizon-soft: #2e2e30;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #85ccff44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='rings'] {
+  --night: #160f1e;
+  --surface: #1e1522;
+  --surface-raised: #281c28;
+  --surface-overlay: #31222c;
+  --line: #453037;
+  --line-strong: #9d7065;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #ffb699;
+  --iris-soft: #3e2b33;
+  --dusk: #d1a5ff;
+  --dusk-soft: #342742;
+  --horizon: #ffd98e;
+  --horizon-soft: #3b2f30;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #ffb69944;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='starsea'] {
+  --night: #070d22;
+  --surface: #0c132a;
+  --surface-raised: #121a33;
+  --surface-overlay: #18213b;
+  --line: #24304e;
+  --line-strong: #5c71a2;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #99baff;
+  --iris-soft: #202a48;
+  --dusk: #d5b7ff;
+  --dusk-soft: #282845;
+  --horizon: #78e6ff;
+  --horizon-soft: #193045;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #99baff44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='marina'] {
+  --night: #0e1926;
+  --surface: #121f2e;
+  --surface-raised: #172637;
+  --surface-overlay: #1c2d3f;
+  --line: #263b51;
+  --line-strong: #547ca4;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #87c4ff;
+  --iris-soft: #23364b;
+  --dusk: #adbaff;
+  --dusk-soft: #273349;
+  --horizon: #ffbe92;
+  --horizon-soft: #353337;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #87c4ff44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='tomorrow'] {
+  --night: #10122c;
+  --surface: #131933;
+  --surface-raised: #17223c;
+  --surface-overlay: #1b2a44;
+  --line: #233c56;
+  --line-strong: #468ba5;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #6de3fc;
+  --iris-soft: #20364f;
+  --dusk: #abacff;
+  --dusk-soft: #292b4e;
+  --horizon: #ffc4e5;
+  --horizon-soft: #362e4a;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #6de3fc44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='fuji'] {
+  --night: #1f1524;
+  --surface: #271b2a;
+  --surface-raised: #302131;
+  --surface-overlay: #392737;
+  --line: #4c3544;
+  --line-strong: #a17182;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #ffb4c6;
+  --iris-soft: #453040;
+  --dusk: #cebaff;
+  --dusk-soft: #3b2f47;
+  --horizon: #ffcf9d;
+  --horizon-soft: #433337;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #ffb4c644;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='shrine'] {
+  --night: #071c20;
+  --surface: #0b2326;
+  --surface-raised: #112c2d;
+  --surface-overlay: #153333;
+  --line: #204540;
+  --line-strong: #4f927e;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #ffab8f;
+  --iris-soft: #35332f;
+  --dusk: #84e8c2;
+  --dusk-soft: #1c3f3c;
+  --horizon: #ffdc94;
+  --horizon-soft: #313a2f;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #ffab8f44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='lanterns'] {
+  --night: #1e1019;
+  --surface: #26161d;
+  --surface-raised: #301d21;
+  --surface-overlay: #382425;
+  --line: #4b322e;
+  --line-strong: #a07456;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #ffbc82;
+  --iris-soft: #442d2b;
+  --dusk: #f1a8cf;
+  --dusk-soft: #402836;
+  --horizon: #ffe6a2;
+  --horizon-soft: #42322f;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #ffbc8244;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='genkan'] {
+  --night: #071c22;
+  --surface: #0b2329;
+  --surface-raised: #112c32;
+  --surface-overlay: #153339;
+  --line: #20444a;
+  --line-strong: #4f8f97;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #83e3eb;
+  --iris-soft: #1c3e44;
+  --dusk: #9fc5ff;
+  --dusk-soft: #1f3745;
+  --horizon: #a5ecac;
+  --horizon-soft: #203d38;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #83e3eb44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='port'] {
+  --night: #1b1332;
+  --surface: #211839;
+  --surface-raised: #291f42;
+  --surface-overlay: #30254a;
+  --line: #3f325b;
+  --line-strong: #846ca9;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #d0adff;
+  --iris-soft: #3a2d55;
+  --dusk: #ffa8c3;
+  --dusk-soft: #3f2b49;
+  --horizon: #ffd389;
+  --horizon-soft: #3f3240;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #d0adff44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+:root[data-theme='arcade'] {
+  --night: #100d28;
+  --surface: #141530;
+  --surface-raised: #191f39;
+  --surface-overlay: #1e2841;
+  --line: #283c53;
+  --line-strong: #5694a5;
+  --ink: #f5f6ff;
+  --ink-muted: #c3cbe3;
+  --ink-faint: #a3aecb;
+  --iris: #88f6ff;
+  --iris-soft: #24354d;
+  --dusk: #c69cff;
+  --dusk-soft: #2d244a;
+  --horizon: #ffb6d4;
+  --horizon-soft: #362844;
+  --on-iris: var(--night);
+  --on-horizon: var(--night);
+  --selection: #88f6ff44;
+  --shadow-lg: 0 12px 32px -4px #000b, 0 0 0 1px var(--line);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --primary-fill: linear-gradient(110deg, var(--iris), var(--dusk));
+  --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
+  --welcome-sky: var(--hero-sky);
+}
+/* Each theme's picture: the whole one behind the page, a small one on its card in the picker (25 whole
+   ones would be decoded at once there). A painted scene is the same picture under any theme. */
+:root:not([data-theme]) { --ag-print: url('./prints/twilight.webp'); }
+.theme-option[data-theme-id='twilight'] { --ag-print: url('./prints/small/twilight.webp'); }
+:root[data-theme='ultraviolet'] { --ag-print: url('./prints/ultraviolet.webp'); }
+.theme-option[data-theme-id='ultraviolet'] { --ag-print: url('./prints/small/ultraviolet.webp'); }
+:root[data-theme='phosphor'] { --ag-print: url('./prints/phosphor.webp'); }
+.theme-option[data-theme-id='phosphor'] { --ag-print: url('./prints/small/phosphor.webp'); }
+:root[data-theme='nightshade'] { --ag-print: url('./prints/nightshade.webp'); }
+.theme-option[data-theme-id='nightshade'] { --ag-print: url('./prints/small/nightshade.webp'); }
+:root[data-theme='ember'] { --ag-print: url('./prints/ember.webp'); }
+.theme-option[data-theme-id='ember'] { --ag-print: url('./prints/small/ember.webp'); }
+:root[data-theme='midnight'] { --ag-print: url('./prints/midnight.webp'); }
+.theme-option[data-theme-id='midnight'] { --ag-print: url('./prints/small/midnight.webp'); }
+:root[data-theme='synthwave'] { --ag-print: url('./prints/synthwave.webp'); }
+.theme-option[data-theme-id='synthwave'] { --ag-print: url('./prints/small/synthwave.webp'); }
+:root[data-theme='aurora'] { --ag-print: url('./prints/aurora.webp'); }
+.theme-option[data-theme-id='aurora'] { --ag-print: url('./prints/small/aurora.webp'); }
+:root[data-theme='campfire'] { --ag-print: url('./prints/campfire.webp'); }
+.theme-option[data-theme-id='campfire'] { --ag-print: url('./prints/small/campfire.webp'); }
+:root[data-theme='moonlit'] { --ag-print: url('./prints/moonlit.webp'); }
+.theme-option[data-theme-id='moonlit'] { --ag-print: url('./prints/small/moonlit.webp'); }
+:root[data-theme='snow'] { --ag-print: url('./prints/snow.webp'); }
+.theme-option[data-theme-id='snow'] { --ag-print: url('./prints/small/snow.webp'); }
+:root[data-theme='wisteria'] { --ag-print: url('./prints/wisteria.webp'); }
+.theme-option[data-theme-id='wisteria'] { --ag-print: url('./prints/small/wisteria.webp'); }
+:root[data-theme='rain'] { --ag-print: url('./prints/rain.webp'); }
+.theme-option[data-theme-id='rain'] { --ag-print: url('./prints/small/rain.webp'); }
+:root[data-theme='orbit'],
+.ag-world[data-world='orbit'] { --ag-print: url('./prints/orbit.webp'); }
+.theme-option[data-theme-id='orbit'] { --ag-print: url('./prints/small/orbit.webp'); }
+:root[data-theme='rings'],
+.ag-world[data-world='rings'] { --ag-print: url('./prints/rings.webp'); }
+.theme-option[data-theme-id='rings'] { --ag-print: url('./prints/small/rings.webp'); }
+:root[data-theme='starsea'],
+.ag-world[data-world='starsea'] { --ag-print: url('./prints/starsea.webp'); }
+.theme-option[data-theme-id='starsea'] { --ag-print: url('./prints/small/starsea.webp'); }
+:root[data-theme='marina'],
+.ag-world[data-world='marina'] { --ag-print: url('./prints/marina.webp'); }
+.theme-option[data-theme-id='marina'] { --ag-print: url('./prints/small/marina.webp'); }
+:root[data-theme='tomorrow'],
+.ag-world[data-world='tomorrow'] { --ag-print: url('./prints/tomorrow.webp'); }
+.theme-option[data-theme-id='tomorrow'] { --ag-print: url('./prints/small/tomorrow.webp'); }
+:root[data-theme='fuji'],
+.ag-world[data-world='fuji'] { --ag-print: url('./prints/fuji.webp'); }
+.theme-option[data-theme-id='fuji'] { --ag-print: url('./prints/small/fuji.webp'); }
+:root[data-theme='shrine'],
+.ag-world[data-world='shrine'] { --ag-print: url('./prints/shrine.webp'); }
+.theme-option[data-theme-id='shrine'] { --ag-print: url('./prints/small/shrine.webp'); }
+:root[data-theme='lanterns'],
+.ag-world[data-world='lanterns'] { --ag-print: url('./prints/lanterns.webp'); }
+.theme-option[data-theme-id='lanterns'] { --ag-print: url('./prints/small/lanterns.webp'); }
+:root[data-theme='genkan'],
+.ag-world[data-world='genkan'] { --ag-print: url('./prints/genkan.webp'); }
+.theme-option[data-theme-id='genkan'] { --ag-print: url('./prints/small/genkan.webp'); }
+:root[data-theme='port'],
+.ag-world[data-world='port'] { --ag-print: url('./prints/port.webp'); }
+.theme-option[data-theme-id='port'] { --ag-print: url('./prints/small/port.webp'); }
+:root[data-theme='arcade'],
+.ag-world[data-world='arcade'] { --ag-print: url('./prints/arcade.webp'); }
+.theme-option[data-theme-id='arcade'] { --ag-print: url('./prints/small/arcade.webp'); }

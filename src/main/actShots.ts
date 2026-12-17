@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { app } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { WORLDS } from '@shared/sky'
 
 // TWILIGHT_ACTS=<dir>: plays every visitor's act on an empty chat and saves frames of each at a few
 // moments, for looking at them (the acts are drawn and timed in SkyActs and acts.css). A throwaway
@@ -33,7 +34,9 @@ const ACTS: [string, string, number][] = [
   ['platypus', 'dunes', 4_200],
   ['platypus', 'grid', 4_200],
   ['platypus', 'cyberpunk', 4_200],
-  ['comet', 'grid', 6_000]
+  ['comet', 'grid', 6_000],
+  // On the painted scenes the two of them have one act together, with one of two props a visit.
+  ...WORLDS.flatMap((w): [string, string, number][] => [['pumpkin', w, 16_000], ['platypus-trot', w, 18_000]])
 ]
 // When each act is caught: early, the middle, late (or the fractions in TWILIGHT_ACTS_AT).
 const MOMENTS = process.env.TWILIGHT_ACTS_AT ? process.env.TWILIGHT_ACTS_AT.split(",").map(Number) : [0.3, 0.5, 0.72]
@@ -55,7 +58,7 @@ export function runActShots(win: BrowserWindow, outDir: string): void {
     // which may list several here; TWILIGHT_ACTS_EXTRAS is more Extras as JSON, like {"moonPhase":true}).
     const scenes = process.env.TWILIGHT_ACTS_SCENES
     if (scenes) {
-      const which = scenes === '1' ? ['grid', 'ocean', 'mountains', 'city', 'dunes', 'cyberpunk', 'space'] : scenes.split(',')
+      const which = scenes === '1' ? ['grid', 'ocean', 'mountains', 'city', 'dunes', 'cyberpunk', 'space', ...WORLDS] : scenes.split(',')
       for (const horizon of which) {
         for (const sky of (process.env.TWILIGHT_ACTS_SKY ?? 'dawn,day,dusk,night').split(',')) {
           await js(`localStorage.setItem('twilight.extras', JSON.stringify({ ...JSON.parse(localStorage.getItem('twilight.extras') || '{}'), horizon: '${horizon}', easterEggs: false, sky: '${sky}', ...${process.env.TWILIGHT_ACTS_EXTRAS ?? '{}'} })); ${process.env.TWILIGHT_ACTS_THEME ? `localStorage.setItem('twilight.theme', '${process.env.TWILIGHT_ACTS_THEME}'); ` : ''}localStorage.removeItem('twilight.e2eEgg'); localStorage.setItem('twilight.e2eWeather', '${process.env.TWILIGHT_ACTS_WEATHER ?? ''}')`)

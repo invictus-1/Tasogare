@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { clockTime, moonPhase, seasonFor, weatherFor, type Weather } from '@shared/sky'
+import { clockTime, isSpace, isWorld, moonPhase, seasonFor, weatherFor, type Weather } from '@shared/sky'
+import { World, Shenanigans } from '../afterglow/World'
 import { useExtras, type Horizon, type SkyTime } from '../extras'
 import { useMotion } from '../look'
 import { actFor, PeekingPlatypus, peeksBehind } from './SkyActs'
@@ -32,7 +33,7 @@ function useSkyTime(): Exclude<SkyTime, 'clock'> {
 // platypus are low-poly renders from Blender, loops that load only when one appears; on the other
 // scenes, and for the pumpkin everywhere, they act out a scene of their own (SkyActs).
 const EGGS = ['ufo', 'whale', 'platypus-trot', 'pumpkin', 'comet', 'balloon', 'lighthouse', 'satellite', 'lantern'] as const
-type Egg = (typeof EGGS)[number] | 'platypus'
+export type Egg = (typeof EGGS)[number] | 'platypus'
 const ART: Partial<Record<Egg, string>> = { ufo, whale, balloon, lighthouse, platypus, 'platypus-trot': platypusTrot }
 const STAYS: Record<Egg, number> = { ufo: 14_000, whale: 20_000, comet: 6_000, balloon: 16_000, lighthouse: 15_000, satellite: 14_000, lantern: 14_000, platypus: 4_200, 'platypus-trot': 18_000, pumpkin: 16_000 }
 // Test runs can call up one visitor straight away (to look at an act).
@@ -86,7 +87,7 @@ function useEasterEgg(watching: boolean, horizon: Horizon): { name: Egg; ducking
     }
     const stir = (): void => {
       // Phosphor's own platypus ducks or bolts when spotted; an act just ends, like the others.
-      if (current === 'platypus' || (current === 'platypus-trot' && !actFor(current, horizon))) {
+      if (current === 'platypus' || (current === 'platypus-trot' && !isWorld(horizon) && !actFor(current, horizon))) {
         // Spotted: down it goes, quick, or off at a sprint; then it's gone.
         clearTimeout(quiet)
         show(current, true)
@@ -137,7 +138,7 @@ function SkyWeather({ kind }: { kind: Exclude<Weather, 'clear'> }) {
 }
 
 /** One visitor in the sky. The strolling platypus, when spotted, bolts: its walk sped up ninefold from wherever it is. */
-function SkyEgg({ name, spotted, horizon }: { name: Egg; spotted: boolean; horizon: Horizon }) {
+function SkyEgg({ name, spotted, horizon, take }: { name: Egg; spotted: boolean; horizon: Horizon; take?: number }) {
   const el = useRef<HTMLSpanElement>(null)
   const act = actFor(name, horizon)
   const bolting = spotted && name === 'platypus-trot'
@@ -145,11 +146,16 @@ function SkyEgg({ name, spotted, horizon }: { name: Egg; spotted: boolean; horiz
     if (bolting) el.current?.getAnimations().forEach((a) => (a.playbackRate = 9))
   }, [bolting])
   const art = bolting ? platypusRun : ART[name]
+  // On a painted scene the pumpkin and the platypus have an act together, with one of two props.
+  if (isWorld(horizon) && (name === 'pumpkin' || name === 'platypus-trot')) return <Shenanigans kind={horizon} squash={name === 'pumpkin'} take={take} />
   if (act) return <act.Scene />
   if (name === 'platypus') return <PeekingPlatypus spotted={spotted} horizon={horizon} />
   return (
     <span ref={el} className={`sky-egg sky-egg-${name} ${spotted ? 'is-ducking' : ''}`}>
       {name === 'lighthouse' && <span className="sky-sweep" />}
+      {Array.from({ length: 7 }, (_, i) => (
+        <i key={i} className="ag-trail" style={{ animationDelay: `${-0.28 * i}s`, '--lift': `${((i * 37) % 70) - 35}px` } as React.CSSProperties} />
+      ))}
       {art && <img src={art} alt="" draggable={false} />}
     </span>
   )
@@ -173,20 +179,24 @@ function moonShade(): string | null {
  * the clock (dawn, day, dusk, night) unless held at one time in Extras. The field is one static
  * SVG, so it costs a single paint; the few things that move are transforms and stop under Gentle
  * and Off motion. `watch` is the empty chat, where surprises may cross if you sit and look;
- * `session` is the top of a chat, which darkens toward night over a long session.
+ * `session` is the top of a chat, which darkens toward night over a long session; `preview` is the
+ * scene preview in Settings, with a visitor called up at once.
  */
-export function EmptySky({ watch = false, session = false }: { watch?: boolean; session?: boolean }) {
-  const extras = useExtras()
+export function EmptySky({ watch = false, session = false, preview }: { watch?: boolean; session?: boolean; preview?: { scene: Horizon; guest: Egg; take?: number } }) {
+  const saved = useExtras()
+  const extras = preview ? { ...saved, horizon: preview.scene } : saved
   const time = useSkyTime()
   // Visitors and their acts are movement: none under Gentle or Off.
   const motion = useMotion()
-  const egg = useEasterEgg(watch && extras.easterEggs && motion === 'full', extras.horizon)
+  const moving = motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const idle = useEasterEgg(!preview && watch && extras.easterEggs && moving, extras.horizon)
+  const egg = preview && moving ? { name: preview.guest, ducking: false } : idle
   const eggKey = egg?.name
   // Acts, and the peeking platypus, play in front of the scene; the rest cross the sky behind it.
   const peekBehind = egg?.name === 'platypus' && peeksBehind(extras.horizon)
-  const onStage = !!egg && (!!actFor(egg.name, extras.horizon) || (egg.name === 'platypus' && !peekBehind))
+  const onStage = !!egg && (isWorld(extras.horizon) || !!actFor(egg.name, extras.horizon) || (egg.name === 'platypus' && !peekBehind))
   const weather = useWeather(extras.weather, extras.horizon, extras.snow)
-  const season = extras.seasons ? seasonFor() : null
+  const season = extras.seasons && !isSpace(extras.horizon) ? seasonFor() : null
   // Up to most of the way to night over three hours.
   const late = session && extras.sessionSky ? Math.min(0.75, (Date.now() - sessionStart) / (3 * 60 * 60 * 1000)) : 0
   // Tonight's phase, when the moon keeps it: the shape of its dark side.
@@ -194,6 +204,7 @@ export function EmptySky({ watch = false, session = false }: { watch?: boolean; 
   const style = { ...(late ? { '--session-night': late.toFixed(2) } : {}), ...(shade ? { '--moon-shade': shade } : {}) } as React.CSSProperties
   return (
     <div className="empty-sky is-retro" data-sky={time} data-horizon={extras.horizon} data-moon={shade ? 'phase' : undefined} aria-hidden="true" style={style}>
+      {isWorld(extras.horizon) && <span className="ag-world" data-world={extras.horizon} />}
       <span className="empty-galaxy" />
       <svg className="empty-field" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
         {/* The galaxy's own dust of stars, thick along its band. */}
@@ -220,13 +231,13 @@ export function EmptySky({ watch = false, session = false }: { watch?: boolean; 
         </div>
       )}
       {/* A visitor crossing the sky goes behind the sun and the scene; an act plays in front of them. */}
-      {egg && !onStage && !peekBehind && <SkyEgg key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
+      {egg && !onStage && !peekBehind && <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
       <span className="empty-sun" />
       <span className="empty-horizon" />
       {/* Peeking from behind a peak or a dune: in front of the sun, behind the scene. */}
-      {egg && peekBehind && <SkyEgg key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
-      <HorizonScene kind={extras.horizon} time={time} />
-      {egg && onStage && <SkyEgg key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
+      {egg && peekBehind && <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
+      {isWorld(extras.horizon) ? <World kind={extras.horizon} /> : <HorizonScene kind={extras.horizon} time={time} />}
+      {egg && onStage && <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
       {weather !== 'clear' && <SkyWeather kind={weather} />}
       {late > 0 && <span className="sky-late" />}
     </div>

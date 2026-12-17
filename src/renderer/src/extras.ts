@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isWorld, type World } from '@shared/sky'
 
 // Settings → Extras: small things that don't change how anything works. Each is a switch, kept in
 // this browser's storage like the theme, and shown to CSS as data-fx-* on <html> so the styles can
@@ -7,11 +8,13 @@ import { useSyncExternalStore } from 'react'
 /** Where the sky's sun is: following the clock, or held at one time of day. */
 export type SkyTime = 'clock' | 'dawn' | 'day' | 'dusk' | 'night'
 /** What stands under the sky: the neon grid, or a scene of its own. */
-export type Horizon = 'grid' | 'ocean' | 'mountains' | 'city' | 'dunes' | 'cyberpunk' | 'space'
+export type Horizon = 'grid' | 'ocean' | 'mountains' | 'city' | 'dunes' | 'cyberpunk' | 'space' | World
 
 export interface Extras {
   sky: SkyTime
   horizon: Horizon
+  /** The suspension bridge, its traffic and their reflection on the Blue hour waterfront. */
+  bridge: boolean
   /** The top of a chat drifts toward night over a long session. */
   sessionSky: boolean
   /** The moon shows tonight's real phase instead of always being full. */
@@ -47,6 +50,7 @@ export interface Extras {
 export const DEFAULT_EXTRAS: Extras = {
   sky: 'clock',
   horizon: 'grid',
+  bridge: false,
   sessionSky: true,
   moonPhase: false,
   easterEggs: false,
@@ -65,9 +69,17 @@ export const DEFAULT_EXTRAS: Extras = {
 }
 
 const KEY = 'twilight.extras'
+/**
+ * Versions before 3.1 don't know the painted scenes, and one of their visitors breaks the page on a
+ * scene it doesn't know. So a painted scene is saved as `world` beside the plain grid, which is what
+ * an older version then shows. A scene chosen there since (anything but the grid) counts for more.
+ */
+type Saved = Partial<Extras> & { world?: Horizon }
 let extras: Extras = (() => {
   try {
-    return { ...DEFAULT_EXTRAS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Extras>) }
+    const { world, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved
+    const horizon = world && isWorld(world) && (saved.horizon ?? 'grid') === 'grid' ? world : saved.horizon
+    return { ...DEFAULT_EXTRAS, ...saved, ...(horizon ? { horizon } : {}) }
   } catch {
     return DEFAULT_EXTRAS
   }
@@ -99,7 +111,8 @@ setInterval(lateHours, 60_000)
 export function setExtras(patch: Partial<Extras>): void {
   extras = { ...extras, ...patch }
   try {
-    localStorage.setItem(KEY, JSON.stringify(extras))
+    const saved: Saved = isWorld(extras.horizon) ? { ...extras, horizon: 'grid', world: extras.horizon } : extras
+    localStorage.setItem(KEY, JSON.stringify(saved))
   } catch {
     // Storage unavailable: the setting holds for this session.
   }

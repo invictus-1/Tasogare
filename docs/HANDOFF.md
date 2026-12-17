@@ -95,6 +95,9 @@ A release goes: update CHANGELOG and ROADMAP (mark the version's date) → `npm 
 - **1.7–1.9:** Story analysis of chosen files with reads kept per model, fresh battles in the Judge, the Space scene, taking a file out of a chat, Claude's fallback marked, chunk sizes, faster downloads, story order for Chinese and Japanese numerals.
 - **2.0:** llama.cpp's settings for speed with suggestions for this PC, and Story analysis's tags in three levels; through 2.0.3, tags combined, sorted and put into sections, tag styles and instructions, and a speed pass.
 - **2.1:** Wrapped, a year in writing each December, kept per year in Settings → Wrapped.
+- **2.1.4–2.5:** signed updates, Story mode and coding with Claude Code and OpenCode, the problem log, characters that act for themselves, arcs, the editorial reviewer, and Chat and Code in one tab.
+- **3.0:** a softer look with three more themes, custom agents, and arcs drafted from an idea.
+- **3.1:** eleven painted themes and scenes, a picture for every theme, Trends and Records in Writer insights, and milestones celebrated in the theme's shapes. Another AI, Astra, prepared it; Claude checked and built it in.
 
 ## What 2.0 was planned to be
 

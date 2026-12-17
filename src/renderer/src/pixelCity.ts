@@ -113,6 +113,7 @@ export function paintCity(canvas: HTMLCanvasElement, w: number, h: number, hy: n
     return kept.layout
   }
   scenePaints.fresh++
+  const details = seeded(4552) // Independent from the skyline seed. Keep the old rooftops.
   const rand = seeded(2077)
   const pick = <T,>(list: T[]): T => list[Math.floor(rand() * list.length)]
   const neon: RGB[] = [mix(p.iris, MAGENTA, 0.45), mix(p.ink, CYAN, 0.65), mix(p.horizon, MAGENTA, 0.2), mix(p.iris, CYAN, 0.35)]
@@ -173,6 +174,16 @@ export function paintCity(canvas: HTMLCanvasElement, w: number, h: number, hy: n
         rect(roofX, roofTop, tw, th, o.body)
         rect(roofX, roofTop, 1, th, mix(o.body, p.horizon, o.rim))
         rect(roofX + 1, roofTop, tw - 1, 1, edge)
+      }
+      // Recessed facades, service decks and vertical signs. Draw before windows for reflections.
+      const inset = Math.max(1,Math.floor(bw*.33))
+      rect(x+bw-inset,top+1,inset,bh-1,dark,.4)
+      for (let y=top+4;y<hy;y+=5) rect(x+1,y,bw-1,1,p.dusk,day?.05:.1)
+      if (bw>=8 && details()<.38) {
+        const tint = neon[Math.floor(details()*neon.length)]
+        const count = Math.floor(bh*.35)
+        for(let j=1;j<count;j++) if(j%5!==0) glow(x+bw-2,top+j,1,1,tint,day?.3:.8)
+        rect(x+bw-3,top+1,3,count,tint,.13)
       }
       // Windows, in one of three habits: scattered, whole floors, or lit shafts.
       const habit = rand()
@@ -293,7 +304,13 @@ export function paintCity(canvas: HTMLCanvasElement, w: number, h: number, hy: n
     for (let y = from; y < to; y++) rect(0, y, w, 1, c, a * ((y - from) / Math.max(1, to - from)))
   }
 
-  layer({ min: 4, max: 12, lo: 0.4, hi: 0.95, body: mix(p.night, p.dusk, paper ? 0.2 : day ? 0.6 : 0.42), rim: 0.12, lit: 0.05, windows: [mix(p.horizon, p.ink, 0.5)], blades: 0.04, boards: 0, screens: 0, shops: 0, aerials: 0.35, clutter: 0 })
+  // A distant fourth layer, with cooled glass and a low glow behind the city.
+  for(let x=0;x<w;x+=6){
+    const y = Math.round(hy * details()*.42)
+    rect(x,y,5,hy-y,p.iris,.12)
+    for(let j=y+2;j<hy;j+=3) if(details()<.45) rect(x+1,j,3,1,p.horizon,.25)
+  }
+  layer({ min: 4, max: 12, lo: 0.4, hi: 0.95, body: mix(p.night, p.dusk, paper ? 0.2 : day ? 0.6 : 0.32), rim: 0.12, lit: 0.05, windows: [mix(p.horizon, p.ink, 0.5)], blades: 0.04, boards: 0, screens: 0, shops: 0, aerials: 0.35, clutter: 0 })
   haze(Math.round(hy * 0.3), hy, p.dusk, 0.35)
   layer({ min: 6, max: 15, lo: 0.25, hi: 0.68, body: paper ? mix(p.night, p.dusk, 0.42) : mix(p.night, p.surface, 0.3), rim: 0.18, lit: 0.16, windows: paper ? [p.surface, mix(p.surface, p.horizon, 0.3), mix(p.surface, CYAN, 0.4)] : [mix(p.horizon, p.ink, 0.35), mix(p.ink, CYAN, 0.3), p.ink], blades: 0.3, boards: 0.14, screens: 0.16, shops: 0, aerials: 0.25, clutter: 0.2 })
   haze(Math.round(hy * 0.6), hy, p.night, 0.3)
@@ -318,14 +335,14 @@ export function paintCity(canvas: HTMLCanvasElement, w: number, h: number, hy: n
       const depth = Math.min(1, t * 2.4) ** 0.8
       const base = [0, 1, 2].map((i) => sky[i] + (ground[i] - sky[i]) * depth)
       const sway = Math.round(Math.sin(d * 0.61 + Math.sin(d * 0.17) * 1.8) * Math.min(2.2, d * 0.045))
-      const fade = Math.max(0, 1 - t * 1.25)
+      const fade = Math.max(0, 1 - t * 1.09)
       // Every few rows a ripple turns away and gives back a little less.
       const ripple = d > 2 && d % 3 === 2 ? 0.8 : 1
       const wallK = 0.8 * fade ** 1.1 * ripple
       const lightK = 0.95 * fade ** 0.7 * ripple
       for (let x = 0; x < w; x++) {
         let [r, g, b] = base
-        const sx = Math.max(0, Math.min(w - 1, x + sway))
+        const sx = Math.max(0, Math.min(w - 1, x + sway + Math.round(Math.sin(x*.14 + d*.9)*t*3)))
         if (sy >= 0) {
           const i = (sy * w + sx) * 4
           const a = src[i + 3] / 255

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { useStore } from './store'
 import type { AiState, InsightsSummary, TrackedCharacter } from '@shared/insights'
 
-export type InsightsPage = 'dashboard' | 'heatmap' | 'words' | 'characters' | 'story' | 'focus' | 'insights' | 'achievements' | 'reports'
+export type InsightsPage = 'dashboard' | 'heatmap' | 'trends' | 'records' | 'words' | 'characters' | 'story' | 'focus' | 'insights' | 'achievements' | 'reports'
 
 interface InsightsState {
   summary: InsightsSummary | null

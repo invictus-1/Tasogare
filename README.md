@@ -122,7 +122,9 @@ Markdown documents in any folder you choose (an Obsidian vault works as is). A 1
 
 ![Writer insights: words written today, this week, month and year, streak, best day, and the last 14 days](docs/screenshots/insights.png)
 
-Your writing folder, seen as numbers: words written today, this week and this year; a heatmap of the days you write; streaks and your best day; sentence length, dialogue share and vocabulary; which characters get the most page time. With a model you choose, **Focus** suggests what to work on, and **Reports** turn a week, month or year into a recap.
+![Trends: a month of words as a growing line, the hours they were written, and every hour of every weekday](docs/screenshots/trends.png)
+
+Your writing folder, seen as numbers: words written today, this week and this year; a heatmap of the days you write; trends over a week, a month or a year; the hours and weekdays you write; your records, streaks and next milestone; sentence length, dialogue share and vocabulary; which characters get the most page time. With a model you choose, **Focus** suggests what to work on, and **Reports** turn a week, month or year into a recap.
 
 ![Story analysis: the tags of a deep scan in sections side by side, one opened onto its categories and one category onto its kinds](docs/screenshots/story.png)
 
@@ -136,13 +138,13 @@ Each December, your year in writing, a slide at a time over your theme's own sky
 
 ### Make it yours
 
-![Six of Tasogare's themes side by side: Tasogare, Ultraviolet, Synthwave, Aurora, Campfire and the light Moonlit Paper](docs/screenshots/themes.png)
+![Six of Tasogare's themes side by side: Earthrise, Fuji in spring, Lantern festival, Genkan, Twilight and the light Moonlit Paper](docs/screenshots/themes.png)
 
-Fourteen themes, from the default dusk to Snow Country, Neon Rain, Wisteria, Synthwave, Aurora, Campfire, a high-contrast one and **Moonlit Paper**, a light theme of warm paper and dark ink, or **build your own** from a ground colour and three accents (every colour is kept readable). Put a picture of your own or a gradient behind the whole window, framed how you like. Drag the sections on the left into your own order. Pages fade in, messages ease in, and the window opens on a moment of evening glow, or turn the motion down or off.
+Twenty-five themes, each with a painted picture of its own: the default dusk, Earthrise, Fuji in spring, Lantern festival, Genkan, Pixel harbour, Synthwave, Aurora, Campfire, a high-contrast one and **Moonlit Paper**, a light theme of warm paper and dark ink, or **build your own** from a ground colour and three accents (every colour is kept readable). Put a picture of your own or one of six painted ones behind the whole window, framed how you like. Drag the sections on the left into your own order. Pages fade in, messages ease in, and the window opens on a moment of evening glow, or turn the motion down or off.
 
 ![An empty chat: a retro evening with a striped sun, a drifting neon grid and twinkling stars](docs/screenshots/evening.gif)
 
-**Extras** are just for fun, each with its own switch. The sky over your chats follows the clock, from dawn through day and dusk to a moonlit night (or holds the time you like), with seasons and the odd surprise if you sit and watch. The rail's highlight glides, messages lift into place, achievements draw their own constellations, a warm light can soften the screen after midnight, and particles can follow your scrolling: stardust, sparks, fireflies, snow, constellations or bats.
+**Extras** are just for fun, each with its own switch. The sky over your chats follows the clock, from dawn through day and dusk to a moonlit night (or holds the time you like), over eighteen scenes, with seasons and the odd surprise if you sit and watch. The rail's highlight glides, messages lift into place, achievements draw their own constellations, a warm light can soften the screen after midnight, and particles can follow your scrolling: stardust, sparks, fireflies, snow, constellations or bats.
 
 ![The same empty chat at dawn, during the day, at dusk and at night under a moon](docs/screenshots/sky.gif)
 

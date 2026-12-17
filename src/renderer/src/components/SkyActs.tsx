@@ -760,6 +760,17 @@ const PEEK_SPOTS: Record<Horizon, [number, number][]> = {
   dunes: [[0.06, 0.92]],
   cyberpunk: [[0.06, 0.92]],
   // Clear of the colony on the right.
+  orbit: [[0.09, 0.87]],
+  rings: [[0.09, 0.87]],
+  starsea: [[0.09, 0.87]],
+  marina: [[0.09, 0.87]],
+  tomorrow: [[0.09, 0.87]],
+  fuji: [[0.09, 0.87]],
+  shrine: [[0.09, 0.87]],
+  lanterns: [[0.09, 0.87]],
+  genkan: [[0.09, 0.87]],
+  port: [[0.09, 0.87]],
+  arcade: [[0.09, 0.87]],
   space: [[0.06, 0.56]]
 }
 

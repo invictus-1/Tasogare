@@ -29,7 +29,7 @@ export function BackgroundPicker() {
         </button>
         {GRADIENTS.map((g) => (
           <button key={g.id} className="bg-option" data-gradient={g.id} aria-pressed={b.kind === 'gradient' && b.gradient === g.id} onClick={() => setBackdrop({ kind: 'gradient', gradient: g.id })}>
-            <span className="bg-swatch" style={{ backgroundImage: g.css }} />
+            <span className="bg-swatch" style={{ backgroundImage: g.small }} />
             <small>{g.name}</small>
           </button>
         ))}

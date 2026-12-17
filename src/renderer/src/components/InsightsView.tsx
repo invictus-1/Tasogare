@@ -1,3 +1,6 @@
+import { Trends, Records } from '../afterglow/Chronicle'
+import { Recent, Annual, Patterns } from '../afterglow/RhythmPanel'
+import { useMotion } from '../look'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ADDITION_LOGGED, type AchievementDef, type InsightsSummary, type TrackedCharacter, type WordAddition } from '@shared/insights'
@@ -53,10 +56,11 @@ const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMe
 
 /** A number that counts up to its value when it first shows (and glides when it changes). */
 function useCountUp(target: number, ms = 750): number {
-  const [value, setValue] = useState(() => (reducedMotion() ? target : 0))
+  const motion = useMotion()
+  const [value, setValue] = useState(() => (motion !== 'full' || reducedMotion() ? target : 0))
   const shown = useRef(value)
   useEffect(() => {
-    if (reducedMotion()) {
+    if (motion !== 'full' || reducedMotion()) {
       shown.current = target
       setValue(target)
       return
@@ -72,7 +76,7 @@ function useCountUp(target: number, ms = 750): number {
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [target, ms])
+  }, [target, ms, motion])
   return value
 }
 
@@ -318,7 +322,6 @@ function WrappedBanner() {
 }
 
 function Dashboard({ s }: { s: InsightsSummary }) {
-  const today = s.last14.at(-1)?.day
   const avg = s.activeDays ? s.written / s.activeDays : 0
   return (
     <>
@@ -348,19 +351,7 @@ function Dashboard({ s }: { s: InsightsSummary }) {
           tone="var(--warning)"
         />
       </div>
-      <section className="ins-card">
-        <h3 className="ins-card-title">Last 14 days</h3>
-        <Bars
-          label="Words written each of the last 14 days"
-          highlight={today}
-          data={s.last14.map((d) => ({
-            key: d.day,
-            label: dayLabel(d.day, { weekday: 'short' }),
-            value: d.words,
-            title: `${dayLabel(d.day, { weekday: 'long', month: 'short', day: 'numeric' })}|${n(d.words)} word${d.words === 1 ? '' : 's'}`
-          }))}
-        />
-      </section>
+      <Recent s={s} />
       {s.written === 0 && (
         <p className="ins-note">
           Your folder's existing {n(s.storyTotal)} words are the starting point, not today's work. From here on, words you add (in Tasogare, Obsidian or anywhere
@@ -372,6 +363,12 @@ function Dashboard({ s }: { s: InsightsSummary }) {
 }
 
 // ——— Heatmap ———
+
+/** A year too wide for the window opens at its latest writing, not at an empty January. */
+function atLatest(el: HTMLElement | null): void {
+  const last = el && [...el.querySelectorAll('.heatmap-cell:is(.l1, .l2, .l3, .l4)')].at(-1)
+  if (last) el.scrollLeft += last.getBoundingClientRect().right + 12 - el.getBoundingClientRect().right
+}
 
 function Heatmap({ s }: { s: InsightsSummary }) {
   const [tipOn, tip] = useChartTip()
@@ -415,8 +412,9 @@ function Heatmap({ s }: { s: InsightsSummary }) {
           ))}
         </select>
       </PageHead>
+      <Annual days={inYear} />
       <section className="ins-card">
-        <div className="heatmap" style={{ '--weeks': weeks.length } as React.CSSProperties}>
+        <div className="heatmap" key={year} ref={atLatest} style={{ '--weeks': weeks.length } as React.CSSProperties}>
           <div className="heatmap-months">
             {months.map((m) => (
               <span key={m.label} style={{ gridColumn: m.col + 1 }}>
@@ -456,18 +454,7 @@ function Heatmap({ s }: { s: InsightsSummary }) {
         </div>
         {tip}
       </section>
-      <section className="ins-card">
-        <h3 className="ins-card-title">When you write</h3>
-        <Bars
-          label="Words written by hour of the day"
-          data={s.hours.map((v, h) => ({
-            key: String(h),
-            label: h % 3 === 0 ? `${h}:00` : '',
-            value: v,
-            title: `${h}:00–${h + 1}:00|${n(v)} word${v === 1 ? '' : 's'}`
-          }))}
-        />
-      </section>
+      <Patterns s={s} year={year} />
     </>
   )
 }
@@ -794,6 +781,10 @@ function PageBody({ page, s }: { page: InsightsPage; s: InsightsSummary }) {
   switch (page) {
     case 'dashboard':
       return <Dashboard s={s} />
+    case 'trends':
+      return <Trends s={s} />
+    case 'records':
+      return <Records s={s} />
     case 'heatmap':
       return <Heatmap s={s} />
     case 'words':

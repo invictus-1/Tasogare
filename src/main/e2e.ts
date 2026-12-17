@@ -37,7 +37,7 @@ import { writeText as writeWorkspaceText } from './code/workspace'
 import * as codeFiles from './code/workspace'
 import { POWERSHELL } from './winTools'
 import { editGate } from './code/gate'
-import { SPILL } from './showcase'
+import { LOW_CONTRAST, SPILL } from './showcase'
 import * as db from './db'
 import * as docs from './docs'
 import { extractChoices } from '@shared/choices'
@@ -107,6 +107,7 @@ import { permitChecks } from './permitChecks'
 import { threadChecks } from './threadChecks'
 import { storyChecks } from './storyChecks'
 import { problemChecks } from './problemChecks'
+import { trendsChecks } from './trendsChecks'
 
 // Dev-only end-to-end check, run with TWILIGHT_E2E=<output folder> (and a throwaway profile, see
 // selftest.ts). Starts a fake OpenAI-compatible model server in-process, then drives a chat,
@@ -967,6 +968,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           await new Promise((r) => setTimeout(r, 250))
         }
         await llamaChecks({ check, js: (code) => win.webContents.executeJavaScript(code), shot, key: press, outDir, node: NODE, hw: HW49, restore: () => {} })
+        check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
+        return
+      }
+      // =trends runs Trends, Records, celebrations and the painted scenes (section 70).
+      if (only === 'trends') {
+        await new Promise((r) => setTimeout(r, 2500))
+        await story(trendsChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -3199,10 +3207,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -3287,7 +3295,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         document.querySelector('[data-mode="insights"]').click()
         await wait(500)
         const page = (label) => [...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith(label))?.click()
-        const out = { hero: !!document.querySelector('.ins-hero .ins-hero-n'), tabs: document.querySelectorAll('.insights-nav-item').length, stats: [...document.querySelectorAll('.ins-stat-label')].map((e) => e.textContent), bars: document.querySelectorAll('.ins-bar').length }
+        const out = { hero: !!document.querySelector('.ins-hero .ins-hero-n'), tabs: document.querySelectorAll('.insights-nav-item').length, stats: [...document.querySelectorAll('.ins-stat-label')].map((e) => e.textContent), bars: document.querySelectorAll('.ag-column').length }
         // Large additions are listed on the dashboard, folded away: the import is taken off, put back with Undo, and taken off again.
         const today = async () => (await window.twilight.getInsights()).today
         out.todayBefore = await today()
@@ -3314,14 +3322,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         row('Imported novel')?.querySelector('.ins-addition-confirm')?.click()
         await wait(400)
         out.todayFinal = await today()
-        // Pointing at a bar, or a day on the heatmap, shows its label at once, drawn by Tasogare rather than the browser.
+        // Pointing at a bar says its day on the line under the chart; a day on the heatmap has its label at once, drawn by Tasogare rather than the browser.
         const hover = async (el) => (el?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), await wait(50))
         const leave = async (el) => (el?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })), await wait(50))
-        const tipText = () => [...document.querySelectorAll('.chart-tip span')].map((e) => e.textContent)
-        await hover(document.querySelectorAll('.ins-bar-col')[13])
-        out.barTip = tipText()
-        out.barTitle = document.querySelector('.ins-bar-col')?.getAttribute('title')
-        await leave(document.querySelectorAll('.ins-bar-col')[13])
+        await hover(document.querySelectorAll('.ag-column')[13])
+        out.barTip = document.querySelector('.ag-readout')?.textContent ?? ''
+        out.barTitle = document.querySelector('.ag-column')?.getAttribute('title')
+        await leave(document.querySelectorAll('.ag-column')[13])
         out.tipGone = !document.querySelector('.chart-tip')
         page('Heatmap'); await wait(300)
         out.heatCells = document.querySelectorAll('.heatmap-cell.l4, .heatmap-cell.l3, .heatmap-cell.l2, .heatmap-cell.l1').length - 4
@@ -3340,7 +3347,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         page('Dashboard'); await wait(500)
         return out
       })()`)
-      check('insights pages listed', insUi.tabs === 9, insUi.tabs)
+      check('insights pages listed', insUi.tabs === 11, insUi.tabs)
       check('dashboard shows today, the stat cards and 14 bars', insUi.hero === true && insUi.stats.includes('Best day') && insUi.bars === 14, insUi)
       check('heatmap marks today', insUi.heatCells >= 1, insUi.heatCells)
       const counted32 = insights.summary()
@@ -3358,7 +3365,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check(
         'pointing at a bar or a heatmap day shows its date and words at once, in the theme, not the browser\'s slow label',
-        insUi.barTip.length === 2 && /words?$/.test(insUi.barTip[1]) && !insUi.barTitle && insUi.tipGone && insUi.heatTip.length === 2 && /words?$/.test(insUi.heatTip[1]),
+        / words?$/.test(insUi.barTip) && !insUi.barTitle && insUi.tipGone && insUi.heatTip.length === 2 && /words?$/.test(insUi.heatTip[1]),
         { bar: insUi.barTip, heat: insUi.heatTip, title: insUi.barTitle, gone: insUi.tipGone }
       )
       check('word analysis lists words', insUi.topWords > 0, insUi.topWords)
@@ -4975,7 +4982,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
       // 33. Every theme in the picker applies its own colours and frame.
       await key(',', ['control'])
-      const themesUi = await js<{ options: string[]; nights: Record<string, string> }>(`(async () => {
+      const themesUi = await js<{ options: string[]; legacy: string; nights: Record<string, string> }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         ;[...document.querySelectorAll('.settings-nav button')].find((b) => /Appearance/.test(b.textContent))?.click()
         await wait(200)
@@ -4986,49 +4993,22 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           await wait(120)
           nights[id] = getComputedStyle(document.documentElement).getPropertyValue('--night').trim()
         }
-        return { options, nights }
+        return { options, legacy: document.querySelector('.theme-legacy')?.textContent ?? '', nights }
       })()`)
       const frameTheme = db.kvGet<string>('theme')
       // A look at each new theme on a chat, for the record.
       await key('1', ['control'])
       await new Promise((r) => setTimeout(r, 300))
-      for (const id of ['phosphor', 'nightshade', 'ember', 'midnight', 'synthwave', 'aurora', 'campfire', 'moonlit', 'snow', 'wisteria', 'rain', 'contrast']) {
+      for (const id of ['orbit', 'lanterns', 'genkan', 'phosphor', 'nightshade', 'ember', 'midnight', 'synthwave', 'aurora', 'campfire', 'moonlit', 'snow', 'wisteria', 'rain', 'contrast']) {
         await js(`(() => { document.documentElement.dataset.theme = '${id}' })()`)
         await new Promise((r) => setTimeout(r, 250))
         await shot(`e2e-theme-${id}.png`)
       }
       // The light theme: every piece of visible text on the main screens is measured against the
       // background actually behind it, so anything still coloured for a dark theme shows up.
-      const audit33 = `(() => {
-        // Mixed colours come back as color(srgb r g b / a), with channels from 0 to 1.
-        const rgb = (s) => { const m = (s.match(/[\\d.]+/g) ?? ['0', '0', '0', '0']).map(Number); return s.startsWith('color(') ? [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1] : m }
-        const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
-        const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-        const ground = (el) => {
-          for (let e = el; e; e = e.parentElement) {
-            const c = rgb(getComputedStyle(e).backgroundColor)
-            if ((c[3] ?? 1) > 0.5) return c
-          }
-          return rgb(getComputedStyle(document.body).backgroundColor)
-        }
-        const bad = []
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          const el = n.parentElement
-          if (!n.textContent.trim() || !el || el.closest('.backdrop, [aria-hidden="true"], .rm-hero, .ins-hero, .welcome')) continue
-          const r = el.getBoundingClientRect()
-          if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) continue
-          const s = getComputedStyle(el)
-          if (s.visibility === 'hidden' || Number(s.opacity) === 0) continue
-          const [a, b] = [lum(rgb(s.color)), lum(ground(el))].sort((x, y) => y - x)
-          const ratio = (a + 0.05) / (b + 0.05)
-          if (ratio < 4.5) bad.push(el.className.toString().slice(0, 40) + ' "' + n.textContent.trim().slice(0, 24) + '" ' + ratio.toFixed(2))
-        }
-        return bad
-      })()`
       await js(`(() => { document.documentElement.dataset.theme = 'moonlit' })()`)
       await new Promise((r) => setTimeout(r, 300))
-      const lowChat33 = await js<string[]>(audit33)
+      const lowChat33 = await js<string[]>(LOW_CONTRAST)
       await key(',', ['control'])
       const lowSettings33: string[] = []
       for (const page of ['General', 'Appearance', 'Data', 'Tools', 'Roadmap']) {
@@ -5036,7 +5016,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           ...(await js<string[]>(`(async () => {
             ;[...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === ${JSON.stringify(page)})?.click()
             await new Promise((r) => setTimeout(r, 500))
-            return ${audit33}.map((x) => ${JSON.stringify(page)} + ': ' + x)
+            return ${LOW_CONTRAST}.map((x) => ${JSON.stringify(page)} + ': ' + x)
           })()`))
         )
       }
@@ -5049,7 +5029,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await new Promise((r) => setTimeout(r, 200))
         document.querySelector('.theme-option[data-theme-id="twilight"]')?.click()
       })()`)
-      check('the picker lists every theme, and your own', themesUi.options.join() === [...THEMES.map((t) => t.id), 'custom'].join(), themesUi.options)
+      check('the picker lists the painted themes, your own, and the legacy ones under their own heading', themesUi.options.join() === [...THEMES.filter((t) => !('legacy' in t)).map((t) => t.id), 'custom', ...THEMES.filter((t) => 'legacy' in t).map((t) => t.id)].join() && themesUi.legacy === 'Legacy themes' && THEMES.filter((t) => 'legacy' in t).length === 14, themesUi)
       // Minified CSS may write #000000 as #000; the colour is what counts.
       const long33 = (c: string): string => (/^#[0-9a-f]{3}$/i.test(c) ? `#${[...c.slice(1)].map((x) => x + x).join('')}` : c).toLowerCase()
       check('every theme applies its own colours', THEMES.filter((t) => t.id !== 'twilight').every((t) => long33(themesUi.nights[t.id] ?? '') === t.night.toLowerCase()), themesUi.nights)
@@ -6174,7 +6154,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       check('the window loads your picture from the data folder', lookUi.served === 1, lookUi.served)
       check('Settings offers the theme, six gradients and your picture', lookUi.options === 8, lookUi.options)
-      check('a gradient goes behind the whole window', lookUi.aurora && /radial-gradient/.test(lookUi.layer), lookUi)
+      check('a painted background goes behind the whole window', lookUi.aurora && /^url\(/.test(lookUi.layer), lookUi)
       check('motion can be turned off and back on', lookUi.motionOff === 'off' && lookUi.motionBack === null, lookUi)
 
       // On a wide window Settings sits in a centred column, and Appearance shows a preview beside it
@@ -6229,7 +6209,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           b.click()
           await wait(60)
           const img = getComputedStyle(document.querySelector('.backdrop')).backgroundImage
-          drawn[b.dataset.gradient] = img !== 'none' && /gradient/.test(img)
+          // A picture that is really there, not only named.
+          const pic = new Image()
+          pic.src = img.slice(5, -2)
+          drawn[b.dataset.gradient] = await pic.decode().then(() => pic.naturalWidth > 1000, () => false)
         }
         document.querySelector('.bg-option.bg-image').click()
         for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.bg-frame'); ) await wait(50)
@@ -6346,7 +6329,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       extrasUi.clock = await js<string>(`document.querySelector('.empty .empty-sky')?.dataset.sky ?? ''`)
       check(
         'Extras: the sky holds a time you pick or follows the clock, seasons show, and the warm light switches on and off',
-        extrasUi.switches === 14 && extrasUi.held === 'night' && /sky-halloween|sky-snow|sky-petals|sky-fireflies|sky-leaves|sky-newyear/.test(extrasUi.season ?? '') && extrasUi.clock === clockTime() && extrasUi.warm && extrasUi.warmOff,
+        extrasUi.switches === 15 && extrasUi.held === 'night' && /sky-halloween|sky-snow|sky-petals|sky-fireflies|sky-leaves|sky-newyear/.test(extrasUi.season ?? '') && extrasUi.clock === clockTime() && extrasUi.warm && extrasUi.warmOff,
         extrasUi
       )
       const glideUi = await js<{ shown: boolean; matches: boolean }>(`(async () => {
@@ -10931,6 +10914,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await story(editionChecks)
       // Story mode's own checks use a plan, which only your own copy has; its suite runs them.
       if (LOCAL) await story()
+
+      // 70. Trends, Records, celebrations and the painted scenes.
+      await story(trendsChecks)
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
 

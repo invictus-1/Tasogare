@@ -4,6 +4,12 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.0 · December 2026
+- [x] **Painted themes** · Look — eleven new ones, from Earthrise to Genkan, twenty-five in all, and a picture for every theme from before
+- [x] **Painted scenes** · Look — eleven more skies over your chats, for any theme, with a preview in Settings → Appearance and a new act for the pumpkin and the platypus
+- [x] **Trends** · Insights — your words over a week, a month or a year, the hours and weekdays you write, and this year against the last
+- [x] **Records** · Insights — your best day, week, month, quarter and year, your longest streak, and the next milestone, celebrated in your theme's own shapes
+
 ### 3.0.0 · December 2026
 - [x] **A fresh look** · Look — softer controls and a thin rail selection that wraps, fades and moves between buttons in every theme, more life in the skies, still painted once
 - [x] **Three new themes** · Look — Snow Country, Wisteria and Neon Rain, fourteen in all, with the gold in each

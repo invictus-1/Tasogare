@@ -1,4 +1,16 @@
 import { useSyncExternalStore } from 'react'
+import duskPrint from './afterglow/prints/twilight.webp'
+import duskSmall from './afterglow/prints/small/twilight.webp'
+import auroraPrint from './afterglow/prints/aurora.webp'
+import auroraSmall from './afterglow/prints/small/aurora.webp'
+import nebulaPrint from './afterglow/prints/cosmos.webp'
+import nebulaSmall from './afterglow/prints/small/cosmos.webp'
+import embersPrint from './afterglow/prints/ember.webp'
+import embersSmall from './afterglow/prints/small/ember.webp'
+import deepSeaPrint from './afterglow/prints/abyss.webp'
+import deepSeaSmall from './afterglow/prints/small/abyss.webp'
+import starfieldPrint from './afterglow/prints/stars.webp'
+import starfieldSmall from './afterglow/prints/small/stars.webp'
 
 // Background and motion: how the window looks around your work. Both are per install (like the
 // theme), kept in local storage; the background picture itself lives in Tasogare's data folder.
@@ -20,54 +32,14 @@ export interface Backdrop {
 
 export type Motion = 'full' | 'reduced' | 'off'
 
-/** A repeatable scatter (the same stars every time), from a small seeded generator. */
-function scatter(seed: number, count: number, make: (r: () => number) => string): string {
-  let s = seed
-  const r = (): number => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296)
-  return Array.from({ length: count }, () => make(r)).join('')
-}
-
-const svg = (body: string): string =>
-  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'>${body}</svg>`)}")`
-
-/** Nearly three hundred stars of every size and warmth, a few with a halo, and a faint band of sky light. */
-const STARS = svg(
-  `<defs><filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='70'/></filter><filter id='h'><feGaussianBlur stdDeviation='2.2'/></filter></defs>` +
-    `<ellipse cx='800' cy='470' rx='900' ry='120' fill='#9aa2ee' opacity='.3' transform='rotate(-18 800 470)' filter='url(#b)'/>` +
-    scatter(7, 280, (r) => {
-      const big = r() > 0.93
-      const tint = ['#ffffff', '#dfe6ff', '#fff1d6', '#e6dcff'][Math.floor(r() * 4)]
-      return `<circle cx='${(r() * 1600).toFixed(1)}' cy='${(r() * 1000).toFixed(1)}' r='${(big ? 2.4 + r() * 1.6 : 0.9 + r() * 1.5).toFixed(2)}' fill='${tint}' opacity='${(0.5 + r() * 0.5).toFixed(2)}'${big ? " filter='url(#h)'" : ''}/>`
-    })
-)
-
-/** Sparks drifting up from a fire below the window. */
-const SPARKS = svg(
-  `<defs><filter id='g'><feGaussianBlur stdDeviation='1.6'/></filter></defs>` +
-    scatter(13, 120, (r) => {
-      const y = 380 + r() * 620
-      const c = ['#ffb347', '#ff7a2f', '#ffd27a', '#ff5a1f'][Math.floor(r() * 4)]
-      return `<circle cx='${(r() * 1600).toFixed(1)}' cy='${y.toFixed(1)}' r='${(1.4 + r() * 3).toFixed(2)}' fill='${c}' opacity='${(0.35 + (y / 1000) * 0.65 * r()).toFixed(2)}' filter='url(#g)'/>`
-    })
-)
-
-// Each is a background-image list, so a flat colour has to be written as a gradient too (a bare
-// colour makes the browser drop the whole list).
-export const GRADIENTS: { id: string; name: string; css: string }[] = [
-  { id: 'dusk', name: 'Dusk', css: 'linear-gradient(180deg, #0b0d1c 0%, #1c1f4a 45%, #4a2550 78%, #8a3f5a 100%)' },
-  { id: 'aurora', name: 'Aurora', css: 'radial-gradient(90% 60% at 20% 10%, #1f6f5c 0%, transparent 60%), radial-gradient(70% 50% at 80% 30%, #3a2a7a 0%, transparent 60%), linear-gradient(180deg, #050a12, #0b1424)' },
-  {
-    id: 'nebula',
-    name: 'Nebula',
-    css: `${STARS}, radial-gradient(42% 38% at 68% 32%, #d24bb8 0%, #8a2a9acc 30%, transparent 70%), radial-gradient(38% 34% at 28% 66%, #5a5af0 0%, #2e2e9acc 35%, transparent 72%), radial-gradient(26% 22% at 50% 48%, #ff8ad8aa 0%, transparent 70%), linear-gradient(#07050f, #07050f)`
-  },
-  {
-    id: 'embers',
-    name: 'Embers',
-    css: `${SPARKS}, radial-gradient(95% 60% at 50% 112%, #ff6a24 0%, #c8401a 22%, #6a1a0c 45%, transparent 70%), radial-gradient(45% 32% at 85% 12%, #5a1a12 0%, transparent 70%), linear-gradient(#0a0505, #0a0505)`
-  },
-  { id: 'deep-sea', name: 'Deep sea', css: 'radial-gradient(90% 70% at 50% 0%, #10405a 0%, transparent 65%), linear-gradient(180deg, #04121c, #020609)' },
-  { id: 'starfield', name: 'Starfield', css: `${STARS}, radial-gradient(120% 70% at 50% 115%, #2a3070 0%, #10143a 40%, #05060f 75%)` }
+/** The built-in backgrounds, by the names they were saved under when they were drawn as gradients. */
+export const GRADIENTS: { id: string; name: string; css: string; small: string }[] = [
+  { id: 'dusk', name: 'Dusk', css: `url("${duskPrint}")`, small: `url("${duskSmall}")` },
+  { id: 'aurora', name: 'Aurora', css: `url("${auroraPrint}")`, small: `url("${auroraSmall}")` },
+  { id: 'nebula', name: 'Nebula', css: `url("${nebulaPrint}")`, small: `url("${nebulaSmall}")` },
+  { id: 'embers', name: 'Embers', css: `url("${embersPrint}")`, small: `url("${embersSmall}")` },
+  { id: 'deep-sea', name: 'Deep sea', css: `url("${deepSeaPrint}")`, small: `url("${deepSeaSmall}")` },
+  { id: 'starfield', name: 'Starfield', css: `url("${starfieldPrint}")`, small: `url("${starfieldSmall}")` }
 ]
 
 const DEFAULT: Backdrop = { kind: 'none', gradient: 'dusk', image: null, dim: 55, blur: 0, posX: 50, posY: 50, zoom: 100 }

@@ -383,7 +383,9 @@ async function demoSessions(): Promise<void> {
   })
 }
 
-/** Every theme on the chat, the Code tab, Story mode, the sky by itself, an empty chat, Appearance, Insights and Writing: <theme>-<surface>.png. */
+const INSIGHTS_PAGE = (name: string): string => `[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.trim() === '${name}')?.click(); await wait(600)`
+
+/** Every theme on the chat, the Code tab, Story mode, the sky by itself, an empty chat, Appearance, Insights (its Dashboard, Heatmap, Trends and Records) and Writing: <theme>-<surface>.png. */
 async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string): Promise<void> {
   const only = process.env.TWILIGHT_SHOWCASE_THEMES === '1' ? null : (process.env.TWILIGHT_SHOWCASE_THEMES ?? '').split(',')
   const surfaces: [string, string][] = [
@@ -399,7 +401,10 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['storytop', `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = 0; await wait(300)`],
     ['settings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
       [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.includes('Appearance'))?.click(); await wait(400)`],
-    ['insights', `document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(700)`],
+    ['insights', `document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(500); ${INSIGHTS_PAGE('Dashboard')}`],
+    ['heatmap', INSIGHTS_PAGE('Heatmap')],
+    ['trends', INSIGHTS_PAGE('Trends')],
+    ['records', `${INSIGHTS_PAGE('Records')}; await wait(200)`],
     ['writing', `document.querySelector('[data-mode="write"]').click(); await wait(400);
       document.querySelector('.doc-item[data-path=' + JSON.stringify(${JSON.stringify(docPath)}) + ']')?.click(); await wait(700)`]
   ]
@@ -447,6 +452,38 @@ export const SPILL = `(() => {
     }
   }
   return out
+})()`
+
+/**
+ * Visible text that reads at less than 4.5:1 against the background actually behind it, so anything
+ * still coloured for another theme shows up.
+ */
+export const LOW_CONTRAST = `(() => {
+  // Mixed colours come back as color(srgb r g b / a), with channels from 0 to 1.
+  const rgb = (s) => { const m = (s.match(/[\\d.]+/g) ?? ['0', '0', '0', '0']).map(Number); return s.startsWith('color(') ? [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1] : m }
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  const ground = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const c = rgb(getComputedStyle(e).backgroundColor)
+      if ((c[3] ?? 1) > 0.5) return c
+    }
+    return rgb(getComputedStyle(document.body).backgroundColor)
+  }
+  const bad = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement
+    if (!n.textContent.trim() || !el || el.closest('.backdrop, [aria-hidden="true"], .rm-hero, .ins-hero, .welcome')) continue
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) continue
+    const s = getComputedStyle(el)
+    if (s.visibility === 'hidden' || Number(s.opacity) === 0) continue
+    const [a, b] = [lum(rgb(s.color)), lum(ground(el))].sort((x, y) => y - x)
+    const ratio = (a + 0.05) / (b + 0.05)
+    if (ratio < 4.5) bad.push(el.className.toString().slice(0, 40) + ' "' + n.textContent.trim().slice(0, 24) + '" ' + ratio.toFixed(2))
+  }
+  return bad
 })()`
 
 export function runShowcase(win: BrowserWindow, outDir: string): void {
@@ -557,7 +594,10 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         h.prepare('INSERT OR REPLACE INTO writing_days (day, written, removed) VALUES (?, ?, 0)').run(insights.dayOf(d), words)
       }
       db.kvSet('insights.since', insights.dayOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 34)))
-      db.kvSet('insights.hours', [120, 40, 0, 0, 0, 0, 0, 80, 300, 420, 380, 260, 180, 220, 310, 290, 340, 520, 760, 1480, 2210, 2650, 1890, 640])
+      // The weekday grid agrees with the hours: evenings, a little more at the weekend.
+      const hours = [120, 40, 0, 0, 0, 0, 0, 80, 300, 420, 380, 260, 180, 220, 310, 290, 340, 520, 760, 1480, 2210, 2650, 1890, 640]
+      db.kvSet('insights.hours', hours)
+      db.kvSet('insights.weekHours.v1', { since: insights.dayOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 34)), cells: Array.from({ length: 168 }, (_, i) => Math.round((hours[i % 24] * [1.7, 0.7, 0.9, 0.6, 0.8, 0.9, 1.4][Math.floor(i / 24)]) / 7)) })
       // The days were written straight into the database, so the summary is told to count again.
       await insights.setCharacters(insights.getCharacters())
       await insights.scan()
@@ -587,7 +627,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         const style = document.createElement('style')
         style.textContent = '.folder-btn, .updates-dev-note { display: none !important; }'
         document.head.appendChild(style)`)
-      // TWILIGHT_SHOWCASE_THEMES=1 photographs every theme instead, on nine surfaces, to check them by eye.
+      // TWILIGHT_SHOWCASE_THEMES=1 photographs every theme instead, on thirteen surfaces, to check them by eye.
       if (process.env.TWILIGHT_SHOWCASE_THEMES) {
         await demoSessions()
         await themeTour(win, js, shot, ch1.path)
@@ -647,6 +687,9 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       // Insights pages, with the achievements notice from the invented month dismissed.
       await js(`document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(600)`)
       await shot('insights')
+      await js(INSIGHTS_PAGE('Trends'))
+      await shot('trends')
+      await js(INSIGHTS_PAGE('Dashboard'))
       await js(`[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.startsWith('Story analysis'))?.click(); await wait(700)
         // The tags, in their sections, with one opened onto its categories and one category onto its kinds.
         document.querySelector('.tag-section .tag-head')?.click(); await wait(150)
@@ -710,11 +753,10 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await shot('moonlit')
       await js(`delete document.documentElement.dataset.theme; await wait(200)`)
 
-      // The themes: the lighthouse chat in six of them, set side by side as one picture.
-      await js(`${TO_CHAT}; await wait(300);
-        [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(500)`)
+      // The themes: the Dashboard in six of them, where each one's picture shows best, set side by side.
+      await js(`document.querySelector('[data-mode="insights"]').click(); await wait(500); ${INSIGHTS_PAGE('Dashboard')}`)
       const tiles: { name: string; src: string }[] = []
-      for (const [theme, name] of [['twilight', 'Twilight'], ['ultraviolet', 'Ultraviolet'], ['synthwave', 'Synthwave'], ['aurora', 'Aurora'], ['campfire', 'Campfire'], ['moonlit', 'Moonlit Paper']]) {
+      for (const [theme, name] of [['orbit', 'Earthrise'], ['fuji', 'Fuji in spring'], ['lanterns', 'Lantern festival'], ['genkan', 'Genkan'], ['twilight', 'Twilight'], ['moonlit', 'Moonlit Paper']]) {
         await js(`${theme === 'twilight' ? 'delete document.documentElement.dataset.theme' : `document.documentElement.dataset.theme = '${theme}'`}; await wait(350)`)
         tiles.push({ name, src: (await win.webContents.capturePage()).resize({ width: 960 }).toDataURL() })
       }
@@ -723,7 +765,7 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       await js(`const page = document.createElement('div'); page.id = 'showcase-grid';
         page.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;justify-content:center;gap:28px;padding:0 44px;background:radial-gradient(120% 80% at 50% 120%, #3a2245, #05060f 70%)';
         const head = document.createElement('div');
-        head.textContent = 'Fourteen themes, light and dark, or your own';
+        head.textContent = 'Twenty-five themes, light and dark, or your own';
         head.style.cssText = 'text-align:center;font-family:var(--font-serif);font-size:40px;font-weight:600;color:#eceefe;letter-spacing:-.02em';
         page.appendChild(head);
         const grid = document.createElement('div');
