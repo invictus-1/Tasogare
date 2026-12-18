@@ -2,6 +2,16 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.5
+
+Custom agents that can say something.
+
+- **A custom agent now answers with notes for the writer as well as its tracker.** The notes are for that turn only and aren't kept; the tracker is kept as before.
+- **"Nothing to add" is said outright**, so an agent with nothing to say no longer looks like one that didn't run. Run now in Custom agents shows its notes too.
+- **When asked, an agent reads the draft as it stands**, not only what was saved, and **the files you choose for it under Also reads**, up to four, a status chart for example. Secret notes can't be chosen.
+
+**Going back:** 3.1.4 shows no custom agents in a story where one reads a file. Clear Also reads first.
+
 ## 3.1.4
 
 The memory check goes by line.

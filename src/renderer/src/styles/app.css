@@ -2383,6 +2383,8 @@ button.code-chip.story-paid:disabled { opacity: 1; }
 .cast-acting .story-account-row { margin: var(--space-1) 0; }
 .story-agents { overflow-wrap: anywhere; }
 .story-agents .agent-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.story-agents .agent-reads { display: flex; flex-direction: column; gap: 6px; }
+.story-agents .agent-read { display: flex; gap: 8px; align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
 .story-agents .field { display: flex; flex-direction: column; gap: 4px; }
 .story-agents textarea { resize: vertical; min-height: 60px; }
 .story-agents summary { cursor: pointer; color: var(--iris); }

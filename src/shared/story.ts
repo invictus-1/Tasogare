@@ -157,12 +157,20 @@ export interface StoryAgent {
   tracker: string
   previous?: string
   updated?: number
+  /** Files of the story it reads too when it runs, a status chart say (3.1.5). The draft always goes with them. */
+  reads?: string[]
 }
+
+/** The most files an agent reads, and how much of each. */
+export const AGENT_READS = 4
+export const AGENT_READ_CHARS = 12_000
 
 export interface AgentBook {
   agents: StoryAgent[]
   scope: string
   storyKey: string
+  /** After Run now: what the agent had to say this time; empty when it had nothing to add. Never saved. */
+  notes?: string
 }
 
 export type AgentAction =

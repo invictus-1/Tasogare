@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { AGENT_TIMES, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
+import { useEffect, useState } from 'react'
+import { AGENT_READS, AGENT_TIMES, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
 
 const modes: [StoryAgent['when'], string, string][] = [
   ['off', 'Off', 'Keep the tracker here without making requests.'],
@@ -41,6 +41,11 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
   const [problem, warn] = useState('')
   const [preview, propose] = useState<DesignedAgent | null>(null)
   const [seen, setSeen] = useState(current)
+  // The story's text files, to choose what an agent reads too: a status chart, say.
+  const [files, setFiles] = useState<string[]>([])
+  useEffect(() => {
+    void window.twilight.storyPlaces(id).then((all) => setFiles(all.filter((x) => !x.folder && !x.rule).map((x) => x.path)), () => {})
+  }, [id])
   if (current && JSON.stringify(current) !== JSON.stringify(seen)) {
     setSeen(current)
     setBook(current)
@@ -94,8 +99,9 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
       setBook(next)
       const saved = next.agents.find(b => a.id ? a.id === b.id : a.name.trim() === b.name)
       if (saved) select(saved)
+      const changed = saved?.tracker === a.tracker ? 'Its tracker is unchanged.' : 'Its tracker was updated: compare it with the previous version below.'
       tell(type === 'save' ? 'Saved for this story.' : type === 'undo' ? 'Previous tracker restored.' :
-        saved?.tracker === a.tracker ? 'No changes this turn.' : 'Tracker updated. Compare it with the previous version below.')
+        next.notes ? `Its notes: ${next.notes} · ${changed}` : `It ran and has nothing to add. ${changed}`)
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Could not finish. Your edits are still here.')
       tell('')
@@ -183,13 +189,28 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         <input type="checkbox" checked={a.share} disabled={working} onChange={e => edit({ share: e.target.checked })}/>
         Also share this tracker with the writer at the start of every turn
       </label>}
+      <div className="field agent-reads">
+        <span>Also reads <span className="field-note">· the draft always goes with these, up to {AGENT_READS} files</span></span>
+        {(a.reads ?? []).map((p) => (
+          <span key={p} className="agent-read">
+            {p}
+            <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} aria-label={`Stop reading ${p}`} onClick={() => edit({ reads: (a.reads ?? []).filter((x) => x !== p) })}>Remove</button>
+          </span>
+        ))}
+        {(a.reads?.length ?? 0) < AGENT_READS && (
+          <select id="agent-reads" className="code-model" disabled={working} value="" onChange={(e) => e.target.value && edit({ reads: [...(a.reads ?? []), e.target.value] })}>
+            <option value="">Add a file, like a status chart…</option>
+            {files.filter((p) => !a.reads?.includes(p)).map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        )}
+      </div>
       <label className="field">Tracker · only for this agent
         <textarea id="agent-tracker" rows={4} maxLength={6000} disabled={working} value={a.tracker} placeholder="Start empty or add what you already know." onChange={e => edit({ tracker: e.target.value })}/>
       </label>
       {a.previous !== undefined && <details>
         <summary>Previous tracker</summary><pre className="agent-preview">{a.previous || 'Empty'}</pre>
       </details>}
-      <p className="field-note">Each run sends the job, tracker and latest message with available reply text and saved scenes to the selected model. Extra requests can cost money. No file access. Undo restores one tracker update. It cannot recall shared text.</p>
+      <p className="field-note">Each run sends the job, tracker, latest message with available reply text and saved scenes, the draft and the files it reads to the selected model. It answers with notes for the writer, which aren't kept, and its tracker. Extra requests can cost money. No other file access. Undo restores one tracker update. It cannot recall shared text.</p>
       <div className="agent-row">
         <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!dirty || blocked || stale || !a.name.trim() || !a.job.trim()} onClick={() => void act('save')}>Save agent</button>
         {a.id && <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={blocked || stale || dirty || expired || !canWrite || a.when === 'off'} onClick={() => void act('run')}>Run now</button>}

@@ -41,7 +41,7 @@ const text = (description: string): { type: string; description: string } => ({ 
 export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
   {
     name: 'consult_story_agent',
-    description: 'Consult a custom agent the author set to When needed, by exact name, once per turn. It receives only this exchange and its own tracker. No other input.',
+    description: 'Consult a custom agent the author set to When needed, by exact name, once per turn. It receives this exchange, the draft as it stands, the files the author chose for it and its own tracker, and answers with notes for you, or that it has nothing to add, and its tracker.',
     input_schema: { type: 'object', properties: { name: text('The exact name supplied by the author') }, required: ['name'], additionalProperties: false }
   },
   {
