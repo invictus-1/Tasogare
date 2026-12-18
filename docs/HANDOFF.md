@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.10, built Local only, not pushed (`7b53820`, 2026-12-18):** `.story-arc-question` (the end-of-arc and add-agent questions) is a card as wide as the box, like `.code-plan-bar`; its words grew to fill a wide window and pushed the buttons to the far edge. arcChecks measures it and shoots `e2e-arc-question.png`.
+
 > **3.1.9, built Local only, not pushed (`fb55f54`, 2026-12-17):** `read_files` in storyTools.ts reads up to `READ_MANY` (6) files in one call, each through read_file with its own line on the page; `readMany: false` in the story settings (switch in the story's start panel) makes it refuse. The tool stays in STORY_TOOLS either way so the cache holds. Chris wants to test whether it costs less.
 
 > **3.1.8, built Local only, not pushed (`0f671a6`, 2026-12-17):** headings in story sections (`.story-scene-body h1-h6`) and bold/italic in documents beside the story (`.story-panel-body .md`) take the bold colour. Chris saw a section's "# Elsewhere" stay white; real bold and italic in sections were already coloured (checked with a picture).
