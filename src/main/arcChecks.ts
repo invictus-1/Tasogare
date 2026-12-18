@@ -195,6 +195,18 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const freely = await say('Change her now.', [['edit_file', { path: 'characters/Wren.md', old_text: 'Breathes under water.', new_text: 'Breathes under water, still.' }]])
     check('arcs: and what you opened is open again', freely.asked.length === 0 && (await at('characters/Wren.md'))!.includes('still'), freely)
 
+    // ——— Bold words in a scene look as they do in a chat (3.1.7) ———
+    await say('Ring it.', [['write_draft', { text: 'The **BOLD-MARK** bell and the *ITALIC-MARK* tide.\n\n# Elsewhere\n\nThe light went out.' }]])
+    await ui(`!!document.querySelector('.story-scene-body strong')`)
+    const boldLook = await js<Record<string, string>>(`(() => { const b = document.querySelector('.story-scene-body strong'), i = document.querySelector('.story-scene-body em'), body = b && b.closest('.story-scene-body'); const st = (x) => x ? getComputedStyle(x) : null; return { bold: st(b)?.color, weight: st(b)?.fontWeight, italic: st(i)?.color, heading: st(document.querySelector('.story-scene-body h1'))?.color, body: st(body)?.color, family: st(b)?.fontFamily, setting: document.documentElement.dataset.boldColor ?? '' } })()`)
+    await writeFile(join(home, 'bold-look.json'), JSON.stringify(boldLook))
+    await js(`document.querySelector('.story-scene-body strong')?.scrollIntoView({ block: 'center' })`)
+    await shot('e2e-story-bold.png')
+    // The documents opened beside the story take them too (the panel is outside the thread).
+    const panelLook = await js<Record<string, string>>(`(() => { const host = document.createElement('div'); host.className = 'story-panel-body'; host.innerHTML = '<div class="md story-doc"><p>a <strong>b</strong> <em>c</em></p></div>'; document.body.append(host); const st = (s) => getComputedStyle(host.querySelector(s)).color; const r = { bold: st('strong'), italic: st('em'), body: st('p') }; host.remove(); return r })()`)
+    check('story: bold and italic words in a document beside the story take the theme colours too', panelLook.bold !== panelLook.body && panelLook.italic !== panelLook.body, panelLook)
+    check('story: bold words and headings in a scene take the theme colour for bold, as in a chat', !!boldLook.bold && boldLook.bold !== boldLook.body && Number(boldLook.weight) >= 600 && boldLook.italic !== boldLook.body && boldLook.heading === boldLook.bold, boldLook)
+
     // ——— A click outside closes it (3.1.2) ———
     const press = (sel: string): Promise<unknown> => js(`document.querySelector('${sel}').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`)
     if (!(await js<boolean>(`!!document.querySelector('.story-arcs')`))) await js(`document.querySelector('.story-arc-button').click()`)

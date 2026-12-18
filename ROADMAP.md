@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.8 · December 2026
+- [x] **Story text takes the bold colour** · Story — headings in sections, and documents beside the story
+
 ### 3.1.7 · December 2026
 - [x] **Agents say why they can't run** · Story — each refusal and failure names its reason
 

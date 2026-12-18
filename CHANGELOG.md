@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.8
+
+- **Headings in a story take the colour for bold words**, so a section's "# Elsewhere" no longer stands out plain white among coloured bold words.
+- **Documents opened beside the story** now colour bold and italic words as the chat does.
+
 ## 3.1.7
 
 - **When a custom agent can't run, it says why.** The writer used to get only "unavailable or already consulted". Now it hears whether no agent has that name, whether the agent is set to Manual, Off or Every turn (an Every turn agent runs by itself after the reply, so it can't be consulted), whether it's paused for another arc, or whether it was already asked this turn. Names match in any case or spacing, and with "and" for "&".
