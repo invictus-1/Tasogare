@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.9, built Local only, not pushed (`fb55f54`, 2026-12-17):** `read_files` in storyTools.ts reads up to `READ_MANY` (6) files in one call, each through read_file with its own line on the page; `readMany: false` in the story settings (switch in the story's start panel) makes it refuse. The tool stays in STORY_TOOLS either way so the cache holds. Chris wants to test whether it costs less.
+
 > **3.1.8, built Local only, not pushed (`0f671a6`, 2026-12-17):** headings in story sections (`.story-scene-body h1-h6`) and bold/italic in documents beside the story (`.story-panel-body .md`) take the bold colour. Chris saw a section's "# Elsewhere" stay white; real bold and italic in sections were already coloured (checked with a picture).
 
 > **3.1.7, built Local only, not pushed (`bf69610`, 2026-12-17):** `whyNot` in storyAgents.ts says why the writer can't consult an agent (no such name, Manual/Off/Every turn, paused for another arc, already asked) and matches names loosely; failures name their reason (`reason`, and the time limit in `consult`). Chris's Heat & Detail showed "unavailable" and "could not update"; the second only comes from an Every turn agent, so it is likely set to Every turn and its run failed for a reason 3.1.7 will show. Its time limit is No limit.
