@@ -7,7 +7,7 @@ import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { roomOf } from './code/openCode'
-import { agentAnswer, onlyWritten } from './code/storyAgents'
+import { agentAnswer, onlyWritten, whyNot } from './code/storyAgents'
 import { arcText, makeArc, templates } from './code/storyArcs'
 import { HOUSE } from './code/storyFolder'
 import { kvDelete, kvGet, kvSet } from './db'
@@ -292,7 +292,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const clerk = (await tracked()).filter((x) => x.name === 'Tracker').at(-1)
     const twice = await say('Ask it twice.', [['consult_story_agent', { name: 'Tide clerk' }], ['consult_story_agent', { name: 'Tide clerk' }]])
     const changedTold = await sent()
-    check('agents: the writer can ask one by name, once a message', /TRACK-TWO/.test(asked.said[0] ?? '') && /TRACK-TWO/.test(twice.said[0] ?? '') && /unavailable|already/.test(twice.said[1] ?? ''), { asked: asked.said, twice: twice.said })
+    check('agents: the writer can ask one by name, once a message', /TRACK-TWO/.test(asked.said[0] ?? '') && /TRACK-TWO/.test(twice.said[0] ?? '') && /already consulted this turn/.test(twice.said[1] ?? ''), { asked: asked.said, twice: twice.said })
     check('agents: it sees its tracker and the message, and nothing of the folder or a tool', !!clerk && clerk.text.includes('TRACK-ONE') && clerk.text.includes('Ask the clerk.') && !/SECRET-MARK|PLOT-MARK|MEMORY-MARK|CHAPTER-MARK/.test(clerk.text) && clerk.tools === 0, clerk && { text: clerk.text.slice(0, 400), tools: clerk.tools })
     const clerkNow = book()!.agents[0]
     check('agents: what it found is clerkNow once the reply is done, and you are told', /TRACK-TWO/.test(clerkNow.tracker) && clerkNow.previous === 'TRACK-ONE' && view().entries.some((e) => e.kind === 'note' && /Tide clerk updated its tracker/.test(e.text)), clerkNow)
@@ -319,6 +319,14 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const nothing = agentAnswer('NOTES:\nNOTHING_TO_ADD\r\nTRACKER:\nHEAT: 2', 'OLD')
     const oldForm = agentAnswer('HEAT: 3', 'OLD')
     check('agents: an answer gives notes and its tracker; "nothing to add" and "no change" are said outright; the tracker alone still counts', two.notes === 'Too tidy for day three.' && two.tracker === 'OLD' && nothing.notes === '' && nothing.tracker === 'HEAT: 2' && oldForm.tracker === 'HEAT: 3' && oldForm.notes === '', { two, nothing, oldForm })
+    {
+      const at = (over: Partial<StoryAgent>): StoryAgent => agent({ id: 'w-' + (over.name ?? ''), version: 'v', ...over })
+      const shelf = { storyKey: 'k', scope: 'arc-now', agents: [at({ name: 'Heat & Detail' }), at({ name: 'Bell ringer', when: 'manual' }), at({ name: 'Old arc', scope: 'arc-then', arcName: 'The flood' }), at({ name: 'Ledger', when: 'every' })] }
+      const found = whyNot(shelf, '  heat and detail ', new Set())
+      const twiceAsked = whyNot(shelf, 'Heat & Detail', new Set(['w-Heat & Detail']))
+      const reasons = ['Nobody', 'Bell ringer', 'Old arc', 'Ledger'].map((n) => whyNot(shelf, n, new Set()).why ?? '')
+      check('agents: a name is found in any case, spacing or with "and", and each refusal says why', found.agent?.name === 'Heat & Detail' && /already consulted/.test(twiceAsked.why ?? '') && /No custom agent is called "Nobody"\. Agents you can consult now: "Heat & Detail"/.test(reasons[0]) && /set to Manual/.test(reasons[1]) && /paused.*"The flood"/.test(reasons[2]) && /Every turn/.test(reasons[3]), { found: found.agent?.name, twiceAsked, reasons })
+    }
     const guessed = { tracker: 'STATE: broken west pane, six slaps', notes: 'Keep the heat low.' }
     const ahead = onlyWritten(guessed, 'STATE: at the gate', '', '  ')
     const written = onlyWritten(guessed, 'STATE: at the gate', '', 'The west pane broke.')
@@ -336,6 +344,13 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const quietRun = book()!.agents.at(-1)!
     const quietAfter = await code.updateStoryAgent(id, { type: 'run', id: quietRun.id, version: quietRun.version, storyKey: book()!.storyKey })
     check('agents: with nothing to add, it says so and keeps its tracker', quietAfter.notes === '' && quietAfter.agents.at(-1)!.tracker === quietRun.tracker)
+    await mode({ cast: { Tracker: { says: 'NOTES:\nNOTHING_TO_ADD\nTRACKER:\nNO_CHANGE', wait: 40_000 } } })
+    const slow = book()!.agents.at(-1)!
+    await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: { ...slow, seconds: 30 } })
+    const slowNow = book()!.agents.at(-1)!
+    const tooLong = await code.updateStoryAgent(id, { type: 'run', id: slowNow.id, version: slowNow.version, storyKey: book()!.storyKey }).then(() => '', (err: Error) => err.message)
+    check('agents: one that runs over its time limit says so, and how long the limit is', /took longer than its time limit of 30 seconds/.test(tooLong), tooLong)
+    await mode({ cast: { Tracker: { says: 'NOTES:\nNOTHING_TO_ADD\nTRACKER:\nNO_CHANGE' } } })
     await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: { ...book()!.agents.at(-1)!, when: 'off', reads: [] } })
     await say('All off.')
     const offTold = await sent()

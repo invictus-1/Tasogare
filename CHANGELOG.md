@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.7
+
+- **When a custom agent can't run, it says why.** The writer used to get only "unavailable or already consulted". Now it hears whether no agent has that name, whether the agent is set to Manual, Off or Every turn (an Every turn agent runs by itself after the reply, so it can't be consulted), whether it's paused for another arc, or whether it was already asked this turn. Names match in any case or spacing, and with "and" for "&".
+- **"Could not update" gives the reason too:** the time limit it ran past, a change made in Custom agents meanwhile, or the model's own error.
+
 ## 3.1.6
 
 - **A custom agent no longer writes down a scene before it exists.** Asked before anything is written, it had only your request to go on and filled its tracker in from that. Now its tracker keeps to what the draft, the reply and its files actually say. Your request is what you asked for, not what happened. Its notes still come through.

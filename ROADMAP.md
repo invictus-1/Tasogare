@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.7 · December 2026
+- [x] **Agents say why they can't run** · Story — each refusal and failure names its reason
+
 ### 3.1.6 · December 2026
 - [x] **Agents track only what is written** · Story — asked before anything is written, an agent's tracker stays as it was
 
