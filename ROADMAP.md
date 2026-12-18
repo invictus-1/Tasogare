@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.3 · December 2026
+- [x] **An archive folder** · Story — the writer picks the archive's file for the story date, or makes the next one, when the archive is a folder
+
 ### 3.1.2 · December 2026
 - [x] **The whole scene** · Look — a painted theme's picture shows whole in the sky, as in the theme picker, not a close crop
 - [x] **Menus close on a click outside** · Story — Custom agents, Arcs, Characters, Review and the other windows above the message box

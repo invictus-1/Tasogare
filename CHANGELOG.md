@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.3
+
+An archive that is a folder.
+
+- **The archive with the full details can be a folder** (Story mode → Complete session). Folders now come first in that list. With one chosen, the writer puts what leaves the memory file into the folder's file for that story date, such as one a month, and makes the next file, named like the others, when there is none yet. You still see and agree to every change.
+
+**Going back:** 3.1.2 reads everything from this version.
+
 ## 3.1.2
 
 The whole painted scene, and more time for Story mode's helpers.
