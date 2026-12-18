@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.3, released 2026-12-17** (`a124218`): an archive that is a folder: the complete-session note tells the writer to use the folder's file for the story date and make the next one (`completeNote` in storyMemory.ts); folders first in the archive list (StoryComplete.tsx).
+
 > **3.1.2, released 2026-12-17** (`61bfe3b`): painted scenes show whole (`.ag-world` in afterglow/sky.css: the picture full width at the bottom in `::after`, its top row stretched and blurred in `::before`), Story's windows above the message box close on a click outside (`anyOpen` in StoryView), time limits up to 30 min and 0 = none (`AGENT_TIMES`, `HELPER_TIMES`, `timeName` in shared/story.ts; `asked()` in storyCast). Packaged 1,070/0, test PCs good.
 
 > **3.1.1, released 2026-12-17** (`4df534c`): a painted theme's own scene in the sky (`themeScene` in extras.ts, `sceneFor`), a trash for Code and Story sessions (`code.trash` in the store, `deleteSession` bins, `deleteSessionForever` deletes), Earthrise and Lantern festival taken out (`RETIRED` in shared/themes.ts), the window buttons' strip 39 px so the bar's line shows under it. Packaged app 1,070/0, test PCs all good. Local and the add-on built, not checked.
