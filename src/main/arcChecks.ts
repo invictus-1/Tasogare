@@ -283,6 +283,10 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     // The question waits while the Arcs sheet is open, so close it as you would.
     if (await js<boolean>(`!!document.querySelector('.story-arcs')`)) await js(`document.querySelector('.story-arc-button').click()`)
     check('arcs: and the page asks you', await ui(`!!document.querySelector('.story-arc-question') && document.querySelector('.story-arc-question').textContent.includes('The tide gate')`), await js(`({ sheet: !!document.querySelector('.story-arcs'), title: document.querySelector('.story-view .chat-title, .code-title')?.textContent, finish: [...document.querySelectorAll('.story-finish')].map((b) => b.textContent), dialogs: [...document.querySelectorAll('[role=dialog]')].map((d) => d.className) })`))
+    // In a wide window the question stays a card as wide as the box under it, its buttons beside its words.
+    const arcCard = await js<{ card: number; box: number; gap: number; wide: number }>(`(() => { const q = document.querySelector('.story-arc-question'), box = document.querySelector('.story-view .tw-composer'), words = q.firstElementChild.getBoundingClientRect(), row = q.querySelector('.story-account-row').getBoundingClientRect(), c = q.getBoundingClientRect(); return { card: Math.round(c.width), box: Math.round(box.getBoundingClientRect().width), gap: Math.round(row.left - words.right), wide: innerWidth } })()`)
+    check('arcs: the question is a card as wide as the box, with its buttons beside its words', arcCard.card <= arcCard.box + 2 && arcCard.gap < 40 && arcCard.card < arcCard.wide - 100, arcCard)
+    await shot('e2e-arc-question.png')
     const wrongKey = await refused(() => code.finishArc(id, `${endKey}x`, false))
     await code.finishArc(id, endKey, true)
     check('arcs: "Keep going" keeps it, and an answer to another arc is refused', /changed/.test(wrongKey) && view().story!.arc?.name === 'The tide gate' && !view().story!.suggestedEnd && (await ui(`!document.querySelector('.story-arc-question')`)), wrongKey)

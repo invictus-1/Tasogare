@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.10 · December 2026
+- [x] **The end-of-arc question as a card** · Story — as wide as the box, its buttons beside its words
+
 ### 3.1.9 · December 2026
 - [x] **Several files in one call** · Story — the writer reads up to six files at once, with a switch to turn it off
 

@@ -2490,7 +2490,8 @@ label > input[type='radio']:disabled { opacity: .55; }
 .story-arc-read > .tw-btn { align-self: flex-start; }
 .story-arcs .story-rule-text { max-height: min(30vh, 320px); margin: 0; }
 .story-arc-where { overflow-wrap: anywhere; }
-.story-arc-question { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 4px; font-size: 13px; max-height: 28vh; overflow: auto; }
+/* A card as wide as the column above the box, like the plan bar, so its buttons sit beside its words and not at the window's far edge. */
+.story-arc-question { flex: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; box-sizing: border-box; max-width: var(--thread); width: calc(100% - 2 * var(--space-6)); margin: 0 auto var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); font-size: 13px; max-height: 28vh; overflow: auto; }
 .story-arc-question > :first-child { flex: 1 1 250px; min-width: 0; overflow-wrap: anywhere; }
 .story-arc-question .story-account-row { margin: 0; }
 .story-arc-new summary { cursor: pointer; }

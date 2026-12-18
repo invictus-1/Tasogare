@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.10
+
+- **"Should I end this arc?" sits as a card above the box**, as wide as the box, with Keep going and End arc beside its words. In a wide window its buttons used to stand at the far edge of the window. "Add this agent?" is drawn the same way.
+
 ## 3.1.9
 
 - **The writer can read several files in one call**, up to six, or parts of them. Each read makes the model go over the whole conversation again, so reading what it knows it needs at once costs less. Each file still shows as its own line.
