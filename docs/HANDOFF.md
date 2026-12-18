@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.6, built Local only, not pushed or released (`64a0376`, 2026-12-17):** `onlyWritten` in storyAgents.ts keeps an agent's tracker as it was when there is no reply and no draft yet, and the agent prompt says the request hasn't happened. Chris's writing agent saw Heat & Detail record a scene before it was written. Chris: stay Local for now while agent issues turn up; the public 3.1.6 build is in release/ but unsigned and unreleased.
+
 > **3.1.5, released 2026-12-17** (`fd4da31`): custom agents answer `NOTES:` / `TRACKER:` (`agentAnswer` in storyAgents.ts; NOTHING_TO_ADD and NO_CHANGE said outright; the old tracker-only form still counts), read the draft and up to 4 chosen files (`reads` on StoryAgent, `readable` refuses secret notes), and Run now returns `notes` on the AgentBook. No test PC run for this one.
 
 > **3.1.4, released 2026-12-17** (`fdbca99`): the memory check goes by line (`unarchived` and `goneLines` in storyMemory.ts): old lines must stay, as often as they were, anywhere in the file; a missing entry (a line with its indented lines) must be in one archive file whole; refusals list every missing line by number (`goneFrom` in storyTools.ts).
