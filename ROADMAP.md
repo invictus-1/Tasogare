@@ -4,6 +4,11 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.2 · December 2026
+- [x] **The whole scene** · Look — a painted theme's picture shows whole in the sky, as in the theme picker, not a close crop
+- [x] **Menus close on a click outside** · Story — Custom agents, Arcs, Characters, Review and the other windows above the message box
+- [x] **No time limit** · Story — custom agents may take up to 30 minutes, and agents, review and characters may take as long as they need
+
 ### 3.1.1 · December 2026
 - [x] **The theme's own scene** · Look — a painted theme's picture in the sky over Chat, Code and Story mode, with a switch back to the scene you chose
 - [x] **Trash for Code and Story mode** · Code — a deleted session waits in the trash, like a deleted chat, until restored or deleted for good

@@ -254,7 +254,7 @@ export function reviewWith(now: Partial<StoryReview> | undefined, patch: Partial
   const out: Partial<StoryReview> = { ...now }
   if (patch.when && ['off', 'needed', 'every'].includes(patch.when)) out.when = patch.when
   if (typeof patch.hold === 'boolean') out.hold = patch.hold
-  if (typeof patch.seconds === 'number' && Number.isFinite(patch.seconds)) out.seconds = Math.min(1800, Math.max(30, Math.round(patch.seconds)))
+  if (typeof patch.seconds === 'number' && Number.isFinite(patch.seconds)) out.seconds = patch.seconds === 0 ? 0 : Math.min(1800, Math.max(30, Math.round(patch.seconds)))
   if (typeof patch.model === 'string' && /^[\w.[\]-]{0,80}$/.test(patch.model)) out.model = patch.model
   return out
 }

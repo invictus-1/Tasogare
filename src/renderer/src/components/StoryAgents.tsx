@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AgentBook, DesignedAgent, StoryAgent, StoryModel, StoryView } from '@shared/story'
+import { AGENT_TIMES, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
 
 const modes: [StoryAgent['when'], string, string][] = [
   ['off', 'Off', 'Keep the tracker here without making requests.'],
@@ -168,7 +168,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         </label>
         <label>Time limit
           <select className="code-model" disabled={working} value={a.seconds} onChange={e => edit({ seconds: Number(e.target.value) })}>
-            {[30, 60, 120, 300].map(t => <option key={t} value={t}>{t} s</option>)}
+            {timesWith(AGENT_TIMES, a.seconds).map(t => <option key={t} value={t}>{timeName(t)}</option>)}
           </select>
         </label>
         {story.runner === 'claude' && <label>Model

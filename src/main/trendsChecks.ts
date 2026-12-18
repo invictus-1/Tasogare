@@ -240,7 +240,9 @@ export async function trendsChecks({ check, js, shot, reload, widen }: StoryChec
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true }))
       for (let end = Date.now() + 5000; Date.now() < end && !document.querySelector('.empty .ag-world'); ) await wait(50)
       const sky = document.querySelector('.empty .empty-sky')
-      const art = getComputedStyle(sky?.querySelector('.ag-world') ?? document.body).backgroundImage.includes('${world === 'marina' ? 'marina-open' : world}')
+      const whole = getComputedStyle(sky?.querySelector('.ag-world') ?? document.body, '::after')
+      // The picture's full width, not a close crop (3.1.2), with its own top edge filling the rest.
+      const art = whole.backgroundImage.includes('${world === 'marina' ? 'marina-open' : world}') && whole.backgroundSize.split(',').pop().trim() === '100% auto' && getComputedStyle(sky.querySelector('.ag-world'), '::before').backgroundImage.includes('${world === 'marina' ? 'marina-open' : world}')
       for (let end = Date.now() + 6000; Date.now() < end && !document.querySelector('.empty :is(.ag-act, .act-peek[data-placed])'); ) await wait(30)
       const act = document.querySelector('.empty :is(.ag-act, .act-peek)')
       return { ok: sky?.dataset.horizon === '${world}' && sky.querySelectorAll('.ag-ship').length === ${isSpace(world) || world === 'tomorrow' ? 3 : 0}, act: act ? act.className + ' ' + act.querySelectorAll('.cast').length : 'none', art }

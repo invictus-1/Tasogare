@@ -194,6 +194,19 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const freely = await say('Change her now.', [['edit_file', { path: 'characters/Wren.md', old_text: 'Breathes under water.', new_text: 'Breathes under water, still.' }]])
     check('arcs: and what you opened is open again', freely.asked.length === 0 && (await at('characters/Wren.md'))!.includes('still'), freely)
 
+    // ——— A click outside closes it (3.1.2) ———
+    const press = (sel: string): Promise<unknown> => js(`document.querySelector('${sel}').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`)
+    if (!(await js<boolean>(`!!document.querySelector('.story-arcs')`))) await js(`document.querySelector('.story-arc-button').click()`)
+    await ui(`!!document.querySelector('.story-arcs')`)
+    await press('.story-arcs .story-accounts-head')
+    const stays = await js<boolean>(`!!document.querySelector('.story-arcs')`)
+    await press('body')
+    check('arcs: a click inside the Arcs window keeps it open; a click outside closes it, as a menu does', stays && (await ui(`!document.querySelector('.story-arcs')`)))
+    await js(`document.querySelector('.story-agents-button').click()`)
+    await ui(`!!document.querySelector('.story-agents')`)
+    await press('body')
+    check('agents: the Custom agents window closes on a click outside it too', await ui(`!document.querySelector('.story-agents')`))
+
     // ——— Templates ———
     code.keepArcTemplate(id, REEF)
     const own = templates().find((t) => t.own)
@@ -292,6 +305,14 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     })
     check('agents: a change to an agent that changed since is refused, and only four run by themselves', /changed/.test(stale) && /four automatic/.test(many) && book()!.agents.length === 4, { stale, many, n: book()!.agents.length })
     for (const a of book()!.agents) await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: { ...a, when: 'off' } })
+    // Longer limits and none at all (3.1.2): each is kept as chosen, and one the page doesn't offer is refused.
+    const timed = async (seconds: number): Promise<number | string> => {
+      const a = book()!.agents.at(-1)!
+      return code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: { ...a, seconds } }).then(() => book()!.agents.at(-1)!.seconds, (err: Error) => err.message)
+    }
+    const times = [await timed(1800), await timed(0), await timed(45)]
+    await timed(60)
+    check('agents: a time limit of up to 30 minutes, or none at all, is kept; one not offered is refused', times[0] === 1800 && times[1] === 0 && typeof times[2] === 'string', times)
     await say('All off.')
     const offTold = await sent()
     const offCall = await say('Ask anyway.', [['consult_story_agent', { name: 'Tide clerk' }]])

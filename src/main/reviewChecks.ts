@@ -8,6 +8,7 @@ import { storyStatus } from './code/engine'
 import { useTestOpenCode } from './code/openCode'
 import { useTestReleases } from './code/openCodeSetup'
 import { found, holding, mustReview, remarks, review, reviewWith, type ReviewHost } from './code/storyReview'
+import { asked, castWith } from './code/storyCast'
 import { madeUpClaude } from './coderChecks'
 import { kvDelete, kvGet, kvSet } from './db'
 import { actors, FAKE_OPENCODE, madeUpModel, type Actor, type ActorAsked } from './openCodeChecks'
@@ -40,6 +41,13 @@ export async function reviewChecks({ check, js, shot, reload, widen, outDir, nod
   check('review: at most eight', holding(Array.from({ length: 20 }, (_, i) => ({ ...of('likely', 'the lamp went out'), why: `Reason ${i}` })), 'the lamp went out', [], '').length === 8)
   const set = reviewWith({ when: 'every' }, { when: 'always' as never, hold: 'yes' as never, seconds: 5, model: 'x; rm' })
   check('review: settings that make no sense are brought into range or left out', set.when === 'every' && set.hold === undefined && set.seconds === 30 && set.model === undefined, set)
+  check('review: no time limit (0) is kept, and so is 30 minutes', reviewWith({}, { seconds: 0 }).seconds === 0 && reviewWith({}, { seconds: 1800 }).seconds === 1800 && castWith(undefined, { seconds: 0 }).seconds === 0)
+  {
+    // With no time limit a slow answer is waited for; with one it is left out.
+    const slow = { signal: new AbortController().signal, aside: () => new Promise<string>((r) => setTimeout(() => r('SLOW-MARK'), 1500)) }
+    const [none, one] = await Promise.all([asked(slow, 0, { system: '', text: '', model: '' }), asked(slow, 1, { system: '', text: '', model: '' })])
+    check('review and characters: with no time limit a slow answer is waited for', none.answer === 'SLOW-MARK' && one.answer === '' && /longer than 1 seconds/.test(one.why), { none, one })
+  }
 
   const home = join(outDir, 'review-home')
   await mkdir(home, { recursive: true })

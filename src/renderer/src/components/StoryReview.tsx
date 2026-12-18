@@ -1,4 +1,4 @@
-import { reviewOf, type ReviewWhen, type StoryModel, type StoryReview as Review, type StoryView } from '@shared/story'
+import { HELPER_TIMES, reviewOf, timeName, timesWith, type ReviewWhen, type StoryModel, type StoryReview as Review, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 
 // The editorial reviewer: when a section is read over before it is saved, and whether you see it
@@ -10,7 +10,6 @@ const WHEN: [ReviewWhen, string, string][] = [
   ['every', 'Every section', 'Each one is reviewed before it is saved.']
 ]
 export const whenName = (when: ReviewWhen): string => WHEN.find(([w]) => w === when)![1]
-const TIMES = [60, 120, 180, 300, 600, 1200, 1800]
 
 export function StoryReview({ story, models, onClose }: { story: StoryView; models: StoryModel[]; onClose: () => void }) {
   const review = reviewOf(story.settings)
@@ -56,9 +55,9 @@ export function StoryReview({ story, models, onClose }: { story: StoryView; mode
             <label>
               Go on without it after
               <select className="code-model" value={review.seconds} onChange={(e) => set({ seconds: Number(e.target.value) })}>
-                {[...new Set([...TIMES, review.seconds])].sort((a, b) => a - b).map((s) => (
+                {timesWith(HELPER_TIMES, review.seconds).map((s) => (
                   <option key={s} value={s}>
-                    {s % 60 ? `${s} seconds` : `${s / 60} min`}
+                    {timeName(s)}
                   </option>
                 ))}
               </select>

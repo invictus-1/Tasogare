@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CAST_ACTING, castOf, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
+import { CAST_ACTING, castOf, HELPER_TIMES, timeName, timesWith, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 
 // Characters that act for themselves: who, how many at once, and on which model.
@@ -12,7 +12,6 @@ const MODES: [CastMode, string, string][] = [
 ]
 export const modeName = (mode: CastMode): string => MODES.find(([m]) => m === mode)![1]
 const SIZES: Record<SceneSize, string> = { ordinary: 'Ordinary scene', involved: 'Involved scene', major: 'Major scene' }
-const TIMES = [60, 120, 180, 300, 600, 1200, 1800]
 
 function Member({ member, files, taken, onSave, onClose }: { member: CastMember | null; files: string[]; taken: string[]; onSave: (m: CastMember) => void; onClose: () => void }) {
   const [name, setName] = useState(member?.name ?? '')
@@ -183,9 +182,9 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
             <label>
               Go on without one after
               <select className="code-model" value={cast.seconds} onChange={(e) => set({ seconds: Number(e.target.value) })}>
-                {[...new Set([...TIMES, cast.seconds])].sort((a, b) => a - b).map((s) => (
+                {timesWith(HELPER_TIMES, cast.seconds).map((s) => (
                   <option key={s} value={s}>
-                    {s % 60 ? `${s} seconds` : `${s / 60} min`}
+                    {timeName(s)}
                   </option>
                 ))}
               </select>

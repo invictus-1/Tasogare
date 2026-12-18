@@ -2,6 +2,17 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.2
+
+The whole painted scene, and more time for Story mode's helpers.
+
+- **A painted theme's picture now shows whole** in the sky over Chat, Code and Story mode, as its card in the theme picker shows it, instead of a close crop. Where the window is taller, the picture's own sky runs on above it. A very wide window trims a little sky off the top.
+- **In Story mode, a click outside Custom agents, Arcs, Characters, Review, Prepare and the other windows above the message box closes them**, as a menu does.
+- **Custom agents may now take up to 30 minutes**, and drafting one from your idea up to 10.
+- **No time limit** is a new choice for custom agents, review and characters: they take as long as they need, and Stop still ends them.
+
+**Going back:** before going back to 3.1.1, set custom agents, review and characters back to a time it offers (agents 5 minutes at most). 3.1.1 shows no custom agents in a story where one is set longer, and gives up at once on review or characters set to no time limit.
+
 ## 3.1.1
 
 The painted themes' pictures over every chat, and a trash for Code and Story mode.

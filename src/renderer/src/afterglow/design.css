@@ -14,7 +14,7 @@
 .ag-studio .ag-row select {max-width:100%}
 /* The centre of the page stays quiet. A chosen picture takes precedence via .app.has-backdrop. */
 :root:not([data-theme=contrast],[data-theme=custom]) {
-  --ground-art: linear-gradient(90deg,color-mix(in srgb,var(--surface) 86%,transparent),var(--surface) 35% 65%,color-mix(in srgb,var(--surface) 86%,transparent)), var(--ag-print) center / cover no-repeat;
+  --ground-art: linear-gradient(90deg,color-mix(in srgb,var(--surface) 86%,transparent),var(--surface) 35% 65%,color-mix(in srgb,var(--surface) 86%,transparent)), var(--ag-print) center bottom / 100% auto no-repeat;
   --side-art: linear-gradient(180deg, var(--night), color-mix(in srgb,var(--night) 91%,transparent)),var(--ag-print) 64% bottom / auto 100% no-repeat;
   --user-fill: linear-gradient(123deg,transparent 18%, color-mix(in srgb,var(--dusk) 10%,transparent));
   --accent-run: linear-gradient(var(--horizon),var(--iris) 65%);

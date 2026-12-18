@@ -22,8 +22,13 @@
 .empty-sky .hz-space-beacon {box-shadow:0 0 7px var(--horizon)}
 .empty-sky:has(.ag-world) {mask-image:none;background:var(--night)}
 .empty-sky:has(.ag-world) :is(.empty-galaxy,.empty-sun,.empty-horizon,.empty-field) {display:none}
-.ag-world {position:absolute;inset:0;background:var(--ag-print) 60% center / cover}
-.ag-world[data-world=genkan] {background-position:center;background-size:100% 100%}
+/* The whole picture, as the theme picker shows it: its full width, sat on the horizon (3.1.2). Where the space
+   is taller than 2:1, the picture's own top edge, stretched and softened, fills the sky above it with no seam;
+   only a very wide window trims some sky off the top. */
+.ag-world {position:absolute;inset:0;overflow:hidden;isolation:isolate;--ag-whole:var(--ag-print) center bottom / 100% auto no-repeat;container-type:size}
+/* The picture's top edge fades into the sky above it (where it starts: the box's height less half its width). */
+.ag-world::after {--ag-top:max(0px,100cqh - 50cqw);mask-image:linear-gradient(transparent var(--ag-top),black calc(var(--ag-top) + min(5cqw,var(--ag-top))))}
+.ag-world::before {content:"";position:absolute;inset:-48px;z-index:-1;background:var(--ag-print) center top / 100% 4000% no-repeat;filter:blur(24px)}
 .ag-chime {position:absolute;top:6%;left:24%;height:30%;transform-origin:top center;animation:ag-wind 7s ease-in-out infinite}
 .ag-leaf {position:absolute;top:23%;width:11px;height:5px;border-radius:100% 0;background:#91c850;animation:ag-leaves 21s linear infinite}
 @keyframes ag-wind {0%,52%,100%{rotate:-2deg}14%{rotate:7deg}29%{rotate:-5deg}42%{rotate:3deg}78%{rotate:1deg}}
@@ -32,11 +37,11 @@
 :root[data-motion] .ag-leaf {display:none}
 [data-horizon=genkan] :is(.empty-star,.meteor,.sky-season) {display:none}
 @media(prefers-reduced-motion:reduce){.ag-leaf{display:none}}
-.ag-world:is([data-world=arcade],[data-world=port]) {image-rendering:pixelated}
-.ag-world::after {content:"";position:absolute;inset:0;background:linear-gradient(transparent 63%,color-mix(in srgb,var(--night) 42%,transparent))}
-[data-sky=night] .ag-world::after {background:linear-gradient(#0b0c354a,#0713361a,#02082262)}
-[data-sky=dawn] .ag-world::after {background:linear-gradient(transparent,#ffac7724,transparent)}
-[data-sky=day] .ag-world::after {background:linear-gradient(#aadfff20,transparent)}
+.ag-world:is([data-world=arcade],[data-world=port])::after {image-rendering:pixelated}
+.ag-world::after {content:"";position:absolute;inset:0;background:linear-gradient(transparent 63%,color-mix(in srgb,var(--night) 42%,transparent)),var(--ag-whole)}
+[data-sky=night] .ag-world::after {background:linear-gradient(#0b0c354a,#0713361a,#02082262),var(--ag-whole)}
+[data-sky=dawn] .ag-world::after {background:linear-gradient(transparent,#ffac7724,transparent),var(--ag-whole)}
+[data-sky=day] .ag-world::after {background:linear-gradient(#aadfff20,transparent),var(--ag-whole)}
 .ag-route {position:absolute;top:15%;left:-20%;width:clamp(72px,11%,208px);animation:ag-pass 24s -11s linear infinite}
 .ag-route.lane-1 {top:26%;opacity:.86;animation-duration:37s;animation-delay:-10s}
 .ag-route.lane-2 {top:31%;opacity:.77;animation-duration:52s;animation-delay:-39s}

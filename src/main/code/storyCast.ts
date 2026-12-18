@@ -123,7 +123,8 @@ const written = (name: string, k: Kept): string =>
  * counts as none; `why` says then what became of it.
  */
 export async function asked(host: Pick<CastHost, 'signal' | 'aside'>, seconds: number, job: { system: string; text: string; model: string }): Promise<{ answer: string; why: string }> {
-  const late = AbortSignal.timeout(seconds * 1000)
+  // 0 is no time limit: it may take as long as it needs, and only Stop ends it.
+  const late = seconds > 0 ? AbortSignal.timeout(seconds * 1000) : new AbortController().signal
   let answer = ''
   let why = 'gave no answer.'
   try {
@@ -329,7 +330,7 @@ export function castWith(now: Partial<StoryCast> | undefined, patch: Partial<Sto
     }
     out.limits = limits
   }
-  if (typeof patch.seconds === 'number' && Number.isFinite(patch.seconds)) out.seconds = Math.min(1800, Math.max(30, Math.round(patch.seconds)))
+  if (typeof patch.seconds === 'number' && Number.isFinite(patch.seconds)) out.seconds = patch.seconds === 0 ? 0 : Math.min(1800, Math.max(30, Math.round(patch.seconds)))
   if (typeof patch.model === 'string' && /^[\w.[\]-]{0,80}$/.test(patch.model)) out.model = patch.model
   if (Array.isArray(patch.members)) {
     const seen = new Set<string>()

@@ -410,6 +410,22 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [answeringAgent, setAnsweringAgent] = useState(false)
   const [agentProblem, setAgentProblem] = useState('')
   const [agentStart, setAgentStart] = useState<StoryAgent | undefined>()
+  // A click outside the open window above the message box closes it, as a menu does. Its own button, a
+  // pop-up it opened (a dialog, a list) and the window itself don't count.
+  const anyOpen = places || completing || !!sheet || panel || accounts
+  useEffect(() => {
+    if (!anyOpen) return
+    const down = (e: PointerEvent): void => {
+      const at = e.target instanceof Element ? e.target : null
+      if (!at?.isConnected || at.closest('.story-accounts, [aria-expanded], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]')) return
+      setAgentStart(undefined)
+      show(null)
+      setPanel(false)
+      setAccounts(false)
+    }
+    document.addEventListener('pointerdown', down, true)
+    return () => document.removeEventListener('pointerdown', down, true)
+  }, [anyOpen])
   const answerAgent = async (how: 'add' | 'edit' | 'no'): Promise<void> => {
     const proposed = story.proposedAgent
     if (answeringAgent || !proposed) return

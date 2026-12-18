@@ -277,6 +277,13 @@ export interface StoryCast {
 }
 
 export const MOST_AT_ONCE = 12
+/** The time limits on offer, in seconds; 0 is no time limit (3.1.2). */
+export const AGENT_TIMES = [30, 60, 120, 300, 600, 1200, 1800, 0]
+export const HELPER_TIMES = [60, 120, 180, 300, 600, 1200, 1800, 0]
+/** A time limit in words, and the list of them in order with "No time limit" last. */
+export const timeName = (s: number): string => (s === 0 ? 'No time limit' : s % 60 ? `${s} seconds` : `${s / 60} min`)
+export const timesWith = (times: number[], now: number): number[] =>
+  [...new Set([...times, now])].sort((a, b) => (a || Infinity) - (b || Infinity))
 export const CAST: StoryCast = { mode: 'standard', limits: { ordinary: 2, involved: 4, major: 6 }, seconds: 180, model: '', members: [] }
 export const castOf = ({ cast }: StorySettings): StoryCast => ({ ...CAST, ...cast, limits: { ...CAST.limits, ...cast?.limits } })
 
