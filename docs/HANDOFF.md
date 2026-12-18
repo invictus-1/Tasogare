@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.4, released 2026-12-17** (`fdbca99`): the memory check goes by line (`unarchived` and `goneLines` in storyMemory.ts): old lines must stay, as often as they were, anywhere in the file; a missing entry (a line with its indented lines) must be in one archive file whole; refusals list every missing line by number (`goneFrom` in storyTools.ts).
+
 > **3.1.3, released 2026-12-17** (`a124218`): an archive that is a folder: the complete-session note tells the writer to use the folder's file for the story date and make the next one (`completeNote` in storyMemory.ts); folders first in the archive list (StoryComplete.tsx).
 
 > **3.1.2, released 2026-12-17** (`61bfe3b`): painted scenes show whole (`.ag-world` in afterglow/sky.css: the picture full width at the bottom in `::after`, its top row stretched and blurred in `::before`), Story's windows above the message box close on a click outside (`anyOpen` in StoryView), time limits up to 30 min and 0 = none (`AGENT_TIMES`, `HELPER_TIMES`, `timeName` in shared/story.ts; `asked()` in storyCast). Packaged 1,070/0, test PCs good.
