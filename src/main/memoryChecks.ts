@@ -175,6 +175,7 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     const note = await sent()
     check('memory: the button agrees to the workflow and starts it, with your workflow and what is to go over', (await code.memoryOf(id)).workflow === 'same' && /\/session-complete$/.test(note) && note.includes('WORKFLOW-MARK') && /up to date through section 2\. To go over now: sections 3 and 4, 6/.test(note) && /three times/.test(note) && /full\//.test(note), note.slice(0, 1500))
     check('memory: the page says that it is under way', await ui(`!!document.querySelector('.story-completing')`))
+    check('memory: with a folder for an archive, the writer is told to use the file there for the story date, and to make one named like the others when there is none', /That is a folder: put each paragraph in the file there for its story date/.test(note) && /make one, named and laid out like the others/.test(note), note.slice(-1500))
 
     // ——— The archive ———
     const direct = await say([['edit_file', { path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.' }], ...propose([{ kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] }], 3), ...propose([{ kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] }, { kind: 'write', path: 'full/lamp.md', content: `${ONE} More or less.\n` }], 3)])

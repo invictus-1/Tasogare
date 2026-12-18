@@ -101,14 +101,24 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
             <label htmlFor="story-archive">Archive with the full details</label>
             <select id="story-archive" className="code-model" value={archive ?? ''} onChange={(e) => set({ archive: e.target.value })}>
               <option value="">None</option>
-              {all(stores, archive).map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
+              {/* A folder first: the writer then picks the file in it for the story date, or makes the next one. */}
+              <optgroup label="A folder: it picks the file for the date">
+                {all(stores, archive).filter((p) => p.endsWith('/')).map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="One file">
+                {all(stores, archive).filter((p) => !p.endsWith('/')).map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
-          {file && <p className="field-note">{archive ? 'Nothing leaves the memory file unless the same words are in the archive. Tasogare compares them itself.' : 'Without an archive, the memory file can only be added to.'}</p>}
+          {file && <p className="field-note">{archive ? `Nothing leaves the memory file unless the same words are in the archive. Tasogare compares them itself.${archive.endsWith('/') ? ' In the folder it uses the file for the story date, and makes the next one, named like the others.' : ''}` : 'Without an archive, the memory file can only be added to. A folder can be one: the writer then picks the file in it for the date.'}</p>}
           {memory.text && (
             <details key={memory.workflow} open={memory.workflow !== 'same'}>
               <summary>{memory.workflow === 'same' ? `${COMPLETE_FILE}, as you agreed to it` : memory.workflow === 'changed' ? `${COMPLETE_FILE} changed since you agreed to it` : `${COMPLETE_FILE} is new. Read it first.`}</summary>
