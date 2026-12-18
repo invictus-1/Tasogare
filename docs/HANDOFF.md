@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.7, built Local only, not pushed (`bf69610`, 2026-12-17):** `whyNot` in storyAgents.ts says why the writer can't consult an agent (no such name, Manual/Off/Every turn, paused for another arc, already asked) and matches names loosely; failures name their reason (`reason`, and the time limit in `consult`). Chris's Heat & Detail showed "unavailable" and "could not update"; the second only comes from an Every turn agent, so it is likely set to Every turn and its run failed for a reason 3.1.7 will show. Its time limit is No limit.
+
 > **3.1.6, built Local only, not pushed or released (`64a0376`, 2026-12-17):** `onlyWritten` in storyAgents.ts keeps an agent's tracker as it was when there is no reply and no draft yet, and the agent prompt says the request hasn't happened. Chris's writing agent saw Heat & Detail record a scene before it was written. Chris: stay Local for now while agent issues turn up; the public 3.1.6 build is in release/ but unsigned and unreleased.
 
 > **3.1.5, released 2026-12-17** (`fd4da31`): custom agents answer `NOTES:` / `TRACKER:` (`agentAnswer` in storyAgents.ts; NOTHING_TO_ADD and NO_CHANGE said outright; the old tracker-only form still counts), read the draft and up to 4 chosen files (`reads` on StoryAgent, `readable` refuses secret notes), and Run now returns `notes` on the AgentBook. No test PC run for this one.
