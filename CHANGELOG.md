@@ -2,6 +2,17 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.4
+
+The memory check goes by line.
+
+- **What leaves the memory file is now checked line by line**, not by blank-line blocks, so a tight list under a heading works. Every line that was there has to stay, as often as it was there, or be in the archive word for word.
+- **Lines moved within the file, from RECENT to PAST for example, need no archive copy.** New lines, also inside a list, never count, and neither do line endings, spaces at the ends of lines or blank lines.
+- **An entry of several lines is kept together**: its lines have to be in one archive file, one after another. Separate entries can go to different files, a month each.
+- **When something is missing, the message names every missing line with its number**, all at once, instead of the start of one block.
+
+**Going back:** 3.1.3 reads everything from this version.
+
 ## 3.1.3
 
 An archive that is a folder.

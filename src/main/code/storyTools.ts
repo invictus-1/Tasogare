@@ -5,7 +5,7 @@ import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, s
 import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { permissionsText, storySettings, storyWords } from './storyFolder'
-import { archiveTexts, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
+import { archiveTexts, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
 import { act } from './storyCast'
 import { mustReview, review, type ReviewHost } from './storyReview'
@@ -278,7 +278,9 @@ const ONLY_ADD = 'can only be added to: every line that is there has to stay as 
 const AT_END = 'is changed only while the author completes a session, which they start themselves. Leave it as it is for now.'
 const SHOWN = 'is changed through propose_changes, so the author sees it with the rest of the session.'
 const short = (s: string): string => `"${s.replace(/\s+/g, ' ').slice(0, 200)}${s.length > 200 ? '…' : ''}"`
-const KEEP_FIRST = "is taken out of the memory file, or changed in it, and isn't in the archive word for word. Put the old paragraph in the archive in the same proposal, exactly as it stands"
+/** Every line that left the memory file and isn't kept, named by its number in the file (3.1.4). */
+const goneFrom = (rel: string, before: string, gone: string[], archived: boolean): string =>
+  `These lines of ${rel} are taken out, or changed, ${archived ? "and aren't in the archive word for word" : 'and the author has chosen no archive to keep them in'}:\n${goneLines(before, gone)}\n${archived ? 'Put each in the archive in the same proposal, exactly as it stands; lines that go together stay together there. Lines moved elsewhere in the file, added lines and blank lines are fine.' : 'Only add to the memory file, or move lines within it.'}`
 const closed = (rel: string): string => `${rel} is locked. The author can open it under "What it may change". Give them the new text in your reply instead, or say what you would change.`
 const IN_ARC = 'An arc is on. Its rules hold only while it lasts, so look whether this is to outlast it.'
 const RULES = "The model works by this file as if you had said it yourself. You will be asked to agree to it again."
@@ -626,7 +628,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         if (level === 'add' && !onlyAdds(lf(before ?? ''), lf(after))) return end(`${rel} ${ONLY_ADD}`, 'error')
         const memory = isMemory(host.folder, rel)
         const gone = memory && before !== null ? unarchived(before, after, [...archiveTexts(host.folder).values()]) : []
-        if (gone.length) return end(`Nothing was changed: ${short(gone[0])} ${KEEP_FIRST}.`, 'error')
+        if (gone.length) return end(`Nothing was changed. ${goneFrom(rel, before!, gone, !!storySettings(host.folder).archive)}`, 'error')
         const diff = sealed ? undefined : lineDiff(lf(before ?? ''), lf(after))
         const unseen = area === 'draft' && !!lastScene()?.held
         if (!unseen) entry.diff = diff
@@ -1055,12 +1057,17 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
     if (again.length) throw new Error(`${item.to} already has ${short(again[0])}. Leave out what is there, so nothing is in it twice. Nothing was put to the author.`)
     if (!isMemory(host.folder, item.to) || item.before === null) continue
     const untouched = [...archive].flatMap(([rel, x]) => (items.some((y) => same(y.from, rel)) ? [] : [x]))
+    const homeless: string[] = []
     for (const p of unarchived(item.before, item.after, untouched)) {
       const holds = (x: string): boolean => !unarchived(p, '', [x]).length
       const into = items.find((x) => x !== item && !x.folder && inArchive(host.folder, x.to) && holds(x.after))
-      if (!into) throw new Error(`${short(p)} ${storySettings(host.folder).archive ? KEEP_FIRST : "is taken out of the memory file, or changed in it, and the author has chosen no archive to keep it in. Only add to the memory file"}. Nothing was put to the author.`)
+      if (!into) {
+        homeless.push(p)
+        continue
+      }
       if (!(into.before !== null && inArchive(host.folder, into.from) && holds(into.before)) && !item.needs.includes(into.id)) item.needs.push(into.id)
     }
+    if (homeless.length) throw new Error(`${goneFrom(item.to, item.before, homeless, !!storySettings(host.folder).archive)} Nothing was put to the author.`)
   }
   // What goes into a new folder goes with it.
   for (const folder of items.filter((x) => x.folder)) for (const x of items) if (x !== folder && x.to.toLowerCase().startsWith(`${folder.to.toLowerCase()}/`) && !x.needs.includes(folder.id)) x.needs.push(folder.id)
@@ -1108,7 +1115,7 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
   const kept = [...archive.values(), ...files.filter((x) => inArchive(host.folder, x.to)).map((x) => x.after)]
   for (const x of files) {
     const gone = isMemory(host.folder, x.to) && x.before !== null ? unarchived(x.before, x.after, kept) : []
-    if (gone.length) throw new Error(`Nothing was changed: ${short(gone[0])} ${KEEP_FIRST}.`)
+    if (gone.length) throw new Error(`Nothing was changed. ${goneFrom(x.to, x.before!, gone, true)}`)
   }
   const paths = files.flatMap((x) => (x.from === x.to ? [x.to] : [x.to, x.from]))
   for (const x of files) if (x.before !== null && ['chapters', 'locked'].includes(storyArea(x.from))) await copyTo(host.folder, at(host.folder, x.from).full, 'backups')

@@ -156,14 +156,72 @@ const paragraphs = (text: string): string[] =>
     .map((p) => p.replace(/^\n+|\n+$/g, ''))
     .filter((p) => p.trim() && !/^\s*(---|\*\*\*)\s*$/.test(p))
 
+/** A text's lines that hold something: line endings, spaces at their ends and blank lines don't count (3.1.4). */
+const lines = (text: string): string[] => lf(text).split('\n').map((l) => l.trimEnd()).filter((l) => l.trim() && !/^\s*(---|\*\*\*)\s*$/.test(l))
+
 /**
- * What a change takes out of the memory file and is in none of the archive's texts. A paragraph
- * counts as a whole: changing a word in one takes the old one out.
+ * What a change takes out of the memory file and is in none of the archive's texts, line by line
+ * (3.1.4): every line that held something has to be in the new text as it was, as often as it was,
+ * anywhere (so a line that moves from one heading to another is kept). Added lines never count.
+ * What is gone is given in runs of lines that stood together, and a run is kept when the archive
+ * has it word for word, its lines together in one text. A run the archive has only in parts is
+ * looked for entry by entry, the most entries first, so entries kept in different files (a month
+ * each, say) still count; an entry is a line with the indented lines under it, and stays whole.
  */
 export function unarchived(before: string, after: string, archive: string[]): string[] {
-  const still = new Set(paragraphs(after))
-  const kept = archive.map((x) => `\n${paragraphs(x).join('\n\n')}\n`)
-  return paragraphs(before).filter((p) => !still.has(p) && !kept.some((x) => x.includes(`\n${p}\n`)))
+  const left = new Map<string, number>()
+  for (const l of lines(after)) left.set(l, (left.get(l) ?? 0) + 1)
+  const runs: string[][] = []
+  let open = false
+  for (const l of lines(before)) {
+    const n = left.get(l) ?? 0
+    if (n > 0) {
+      left.set(l, n - 1)
+      open = false
+    } else if (open) runs[runs.length - 1].push(l)
+    else {
+      runs.push([l])
+      open = true
+    }
+  }
+  const kept = archive.map((x) => `\n${lines(x).join('\n')}\n`)
+  const has = (part: string[]): boolean => kept.some((x) => x.includes(`\n${part.join('\n')}\n`))
+  const out: string[] = []
+  for (const run of runs) {
+    // Entries: a line that isn't indented, or is a list item, begins one.
+    const entries: string[][] = []
+    for (const l of run) {
+      if (!entries.length || !/^\s/.test(l) || /^\s*([-*+]|\d+[.)])\s/.test(l)) entries.push([l])
+      else entries[entries.length - 1].push(l)
+    }
+    let i = 0
+    let lost: string[] = []
+    while (i < entries.length) {
+      let j = entries.length
+      while (j > i && !has(entries.slice(i, j).flat())) j--
+      if (j > i) {
+        if (lost.length) out.push(lost.join('\n'))
+        lost = []
+        i = j
+      } else lost.push(...entries[i++])
+    }
+    if (lost.length) out.push(lost.join('\n'))
+  }
+  return out
+}
+
+/** The lines that went, by their number in the old text, every one of them, for the model to find (3.1.4). */
+export function goneLines(before: string, gone: string[]): string {
+  const all = lf(before).split('\n').map((l) => l.trimEnd())
+  const used = new Set<number>()
+  const where = (l: string): number => {
+    const n = all.findIndex((x, k) => x === l && !used.has(k))
+    used.add(n)
+    return n + 1
+  }
+  const say = (l: string): string => `"${l.trim().length > 160 ? `${l.trim().slice(0, 160)}…` : l.trim()}"`
+  const told = gone.flatMap((run) => run.split('\n')).map((l) => `line ${where(l)}: ${say(l)}`)
+  return told.length > 60 ? `${told.slice(0, 60).join('\n')}\nand ${told.length - 60} lines more` : told.join('\n')
 }
 
 /** Long paragraphs a change adds that the file already had: the same update made twice. */
@@ -266,7 +324,7 @@ export async function completeNote(folder: string): Promise<{ text: string; some
       '- Go over your updates three times before you show them: that nothing that matters is missing, that each is true to the text, and that nothing is there twice or said in more words than it needs.',
       '- Then put them all to the author with propose_changes. Give each change "sections": the numbers of the sections it is about. Give the whole "checkpoint": the last section you have gone over.',
       '- The checkpoint moves only with their yes, after everything was saved, and never past a section whose update they left out.',
-      ...(memory ? [`- The memory file is ${name(memory)}.${archive ? ` Its full-detail archive is ${name(archive)}.${archive.endsWith('/') ? ` That is a folder: put each paragraph in the file there for its story date, as its files are named and laid out (one a month, for example). When none is for that date yet, make one, named and laid out like the others. list_files shows what is there.` : ''} A paragraph can leave the memory file, or be made shorter, only when the old one is in the archive word for word: put that in the same proposal, as a change to the archive. Tasogare compares them.` : ' No archive is set, so nothing can be taken out of it, only added.'}`] : []),
+      ...(memory ? [`- The memory file is ${name(memory)}.${archive ? ` Its full-detail archive is ${name(archive)}.${archive.endsWith('/') ? ` That is a folder: put each paragraph in the file there for its story date, as its files are named and laid out (one a month, for example). When none is for that date yet, make one, named and laid out like the others. list_files shows what is there.` : ''} A line can leave the memory file, or be changed, only when the old line is in the archive word for word, with the lines of its entry together: put that in the same proposal, as a change to the archive. Lines moved within the memory file, new lines and blank lines need nothing. Tasogare compares them line by line.` : ' No archive is set, so nothing can be taken out of it, only added.'}`] : []),
       '- Files the author keeps for the end of a session can be changed now, always through propose_changes.',
       'When they have answered, say in a few lines what was saved and what was left out.'
     ].join('\n')

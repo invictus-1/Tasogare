@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.4 · December 2026
+- [x] **The memory check goes by line** · Story — lines moved within the memory file pass, an entry stays whole in the archive, and a refusal names every missing line
+
 ### 3.1.3 · December 2026
 - [x] **An archive folder** · Story — the writer picks the archive's file for the story date, or makes the next one, when the archive is a folder
 

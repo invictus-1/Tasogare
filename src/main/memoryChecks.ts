@@ -5,7 +5,7 @@ import { COMPLETE_FILE, isComplete, levelOf, permissionsOf } from '@shared/story
 import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
-import { LEDGER, numbered, runs, sectionsOf, twice, unarchived } from './code/storyMemory'
+import { goneLines, LEDGER, numbered, runs, sectionsOf, twice, unarchived } from './code/storyMemory'
 import { kvGet, kvSet } from './db'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
@@ -27,6 +27,17 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
   const bank = `# Bank\n\n${ONE}\n\n${TWO}\n`
   check('memory: what leaves the memory file is found paragraph by paragraph', unarchived(bank, `# Bank\n\n${ONE}\n`, []).join() === TWO && unarchived(bank, `# Bank\n\nWren has the lamp.\n\n${TWO}\n`, []).join() === ONE)
   check('memory: it counts as kept only word for word', unarchived(bank, '# Bank\n', [`Old\n\n${ONE}\r\n\r\n${TWO}  \n`]).length === 0 && unarchived(bank, '# Bank\n', [`${ONE} And more.\n\n${TWO}`]).join() === ONE && unarchived(bank, `# Bank\n\n${TWO}\n\n${ONE}\n`, []).length === 0)
+  // Line by line (3.1.4): a tight list under a heading, lines that move, line endings and blank lines.
+  const tight = '# Bank\r\n## RECENT\r\n- Wren lit the lamp.\r\n- Rowan sold the boat.\r\n  He lied about it.\r\n## PAST\r\n- The storm came.\r\n'
+  check('memory: an added line, even inside a list, never counts as taken out', unarchived(tight, '# Bank\n## RECENT\n- Wren lit the lamp.\n- NEW: the tide turned.\n- Rowan sold the boat.\n  He lied about it.\n\n## PAST\n- The storm came.\n', []).length === 0)
+  check('memory: a line moved from RECENT to PAST is kept, and line endings, end spaces and blank lines make no difference', unarchived(tight, '# Bank\n## RECENT\n- Rowan sold the boat.  \n  He lied about it.\n\n\n## PAST\n- Wren lit the lamp.\n- The storm came.\n', []).length === 0)
+  check('memory: a line there twice has to stay twice', unarchived('- Ash.\n- Ash.\n', '- Ash.\n', []).join() === '- Ash.' && unarchived('- Ash.\n- Ash.\n', '- Ash.\n- Ash.\n', []).length === 0)
+  const shortened = '# Bank\n## RECENT\n- Wren lit the lamp.\n## PAST\n- The storm came.\n'
+  check('memory: an entry of several lines taken out needs all its lines together in one archive file', unarchived(tight, shortened, []).join('|') === '- Rowan sold the boat.\n  He lied about it.' && unarchived(tight, shortened, ['## May\n- Rowan sold the boat.\r\n  He lied about it.\n']).length === 0 && unarchived(tight, shortened, ['- Rowan sold the boat.\n- Other.\n  He lied about it.']).length === 1 && unarchived(tight, shortened, ['- Rowan sold the boat.', '  He lied about it.']).length === 1)
+  const twoGone = '# Bank\n## RECENT\n## PAST\n- The storm came.\n'
+  check('memory: entries that went together may be kept in different files, one a month', unarchived(tight, twoGone, ['# April\n- Wren lit the lamp.\n', '# May\n- Rowan sold the boat.\n  He lied about it.\n']).length === 0 && unarchived(tight, twoGone, ['# April\n- Wren lit the lamp.\n']).join('|') === '- Rowan sold the boat.\n  He lied about it.')
+  const told = goneLines(tight, unarchived(tight, '# Bank\n## PAST\n', []))
+  check('memory: what is missing is named line by line, every one, by its number in the file', told === 'line 2: "## RECENT"\nline 3: "- Wren lit the lamp."\nline 4: "- Rowan sold the boat."\nline 5: "He lied about it."\nline 7: "- The storm came."', told)
   check('memory: an update made twice is noticed, a new one is not', twice(bank, `${bank}\n${ONE}\n`).join() === ONE && twice(bank, `${bank}\nWren leaves.\n`).length === 0 && twice(bank, bank).length === 0)
   const three = [{ id: 'a', sections: [4] }, { id: 'b', sections: [5, 6] }, { id: 'c' }]
   check('memory: the checkpoint stops before the first section left out, and stays when that is unknown', checkpointLeft(three, new Set(['a', 'b', 'c']), 3, 7) === 7 && checkpointLeft(three, new Set(['a', 'c']), 3, 7) === 4 && checkpointLeft(three, new Set(['b', 'c']), 3, 7) === 3 && checkpointLeft(three, new Set(['a', 'b']), 3, 7) === 3)
@@ -179,7 +190,7 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
 
     // ——— The archive ———
     const direct = await say([['edit_file', { path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.' }], ...propose([{ kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] }], 3), ...propose([{ kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] }, { kind: 'write', path: 'full/lamp.md', content: `${ONE} More or less.\n` }], 3)])
-    check('memory: nothing is made shorter there without the old words in the archive', direct.asked.length === 0 && /propose_changes/.test(direct.said[0]) && /isn't in the archive word for word/.test(direct.said[1]) && /isn't in the archive word for word/.test(direct.said[2]) && (await at('bank.md')) === bank, direct.said)
+    check('memory: nothing is made shorter there without the old words in the archive', direct.asked.length === 0 && /propose_changes/.test(direct.said[0]) && /aren't in the archive word for word/.test(direct.said[1]) && /aren't in the archive word for word/.test(direct.said[2]) && /line \d+: /.test(direct.said[1]) && (await at('bank.md')) === bank, direct.said)
     const condense = propose([
       { kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] },
       { kind: 'write', path: 'full/lamp.md', content: `# Section 3\n\n${ONE}\n`, sections: [3] },
