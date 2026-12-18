@@ -7,7 +7,7 @@ import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
 import { roomOf } from './code/openCode'
-import { agentAnswer } from './code/storyAgents'
+import { agentAnswer, onlyWritten } from './code/storyAgents'
 import { arcText, makeArc, templates } from './code/storyArcs'
 import { HOUSE } from './code/storyFolder'
 import { kvDelete, kvGet, kvSet } from './db'
@@ -319,6 +319,10 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const nothing = agentAnswer('NOTES:\nNOTHING_TO_ADD\r\nTRACKER:\nHEAT: 2', 'OLD')
     const oldForm = agentAnswer('HEAT: 3', 'OLD')
     check('agents: an answer gives notes and its tracker; "nothing to add" and "no change" are said outright; the tracker alone still counts', two.notes === 'Too tidy for day three.' && two.tracker === 'OLD' && nothing.notes === '' && nothing.tracker === 'HEAT: 2' && oldForm.tracker === 'HEAT: 3' && oldForm.notes === '', { two, nothing, oldForm })
+    const guessed = { tracker: 'STATE: broken west pane, six slaps', notes: 'Keep the heat low.' }
+    const ahead = onlyWritten(guessed, 'STATE: at the gate', '', '  ')
+    const written = onlyWritten(guessed, 'STATE: at the gate', '', 'The west pane broke.')
+    check('agents: asked before anything is written, its notes come through but its tracker stays as it was', ahead.tracker === 'STATE: at the gate' && ahead.notes === 'Keep the heat low.' && written.tracker === guessed.tracker, { ahead, written })
     await put({ 'notes/status.md': '# Status\nLAYERS: two STATUS-MARK\nHEAT: 3\n' })
     const reader = book()!.agents.at(-1)!
     const sealedRead = await code.updateStoryAgent(id, { type: 'save', storyKey: book()!.storyKey, agent: { ...reader, reads: ['state/day-card.md'] } }).then(() => '', (err: Error) => err.message)
@@ -327,7 +331,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const ran = book()!.agents.at(-1)!
     const ranBook = await code.updateStoryAgent(id, { type: 'run', id: ran.id, version: ran.version, storyKey: book()!.storyKey })
     const readerCall = (await tracked()).filter((x) => x.name === 'Tracker').at(-1)
-    check('agents: it reads the files you chose and the draft, never a secret note, and Run now shows its notes', /secret notes/i.test(sealedRead) && ranBook.notes === 'The mess is too tidy for HEAT 3.' && !!readerCall && readerCall.text.includes('STATUS-MARK') && readerCall.text.includes('"draft"') && /NOTHING_TO_ADD/.test(readerCall.system), { sealedRead, notes: ranBook.notes, text: readerCall?.text.slice(-300) })
+    check('agents: it reads the files you chose and the draft, never a secret note, and Run now shows its notes', /secret notes/i.test(sealedRead) && ranBook.notes === 'The mess is too tidy for HEAT 3.' && !!readerCall && readerCall.text.includes('STATUS-MARK') && readerCall.text.includes('"draft"') && /NOTHING_TO_ADD/.test(readerCall.system) && /not something that has happened/.test(readerCall.system), { sealedRead, notes: ranBook.notes, text: readerCall?.text.slice(-300) })
     await mode({ cast: { Tracker: { says: 'NOTES:\nNOTHING_TO_ADD\nTRACKER:\nNO_CHANGE' } } })
     const quietRun = book()!.agents.at(-1)!
     const quietAfter = await code.updateStoryAgent(id, { type: 'run', id: quietRun.id, version: quietRun.version, storyKey: book()!.storyKey })

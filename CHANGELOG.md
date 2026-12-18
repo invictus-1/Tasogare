@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.6
+
+- **A custom agent no longer writes down a scene before it exists.** Asked before anything is written, it had only your request to go on and filled its tracker in from that. Now its tracker keeps to what the draft, the reply and its files actually say. Your request is what you asked for, not what happened. Its notes still come through.
+
 ## 3.1.5
 
 Custom agents that can say something.

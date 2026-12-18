@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.6 · December 2026
+- [x] **Agents track only what is written** · Story — asked before anything is written, an agent's tracker stays as it was
+
 ### 3.1.5 · December 2026
 - [x] **Custom agents with notes** · Story — an agent answers with notes for the writer, says when it has nothing to add, and reads the draft and the files you choose for it
 
