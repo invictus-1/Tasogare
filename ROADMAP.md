@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.9 · December 2026
+- [x] **Several files in one call** · Story — the writer reads up to six files at once, with a switch to turn it off
+
 ### 3.1.8 · December 2026
 - [x] **Story text takes the bold colour** · Story — headings in sections, and documents beside the story
 

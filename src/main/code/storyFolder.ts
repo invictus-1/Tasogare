@@ -132,6 +132,7 @@ export function setStorySettings(folder: string, patch: Partial<StorySettings>):
     now.tabs = patch.tabs.slice(0, 20).map((t) => ({ name: said(t?.name, 40), path: said(t?.path, 400), ...(t?.section ? { section: said(t.section, 400) } : {}) }))
   }
   if (typeof patch.summarizeAt === 'number' && Number.isFinite(patch.summarizeAt)) now.summarizeAt = patch.summarizeAt <= 0 ? 0 : Math.round(Math.min(2_000_000, Math.max(SUMMARIZE_AT[1], patch.summarizeAt)))
+  if (typeof patch.readMany === 'boolean') now.readMany = patch.readMany
   if (patch.cast && typeof patch.cast === 'object') now.cast = castWith(now.cast, patch.cast)
   if (patch.review && typeof patch.review === 'object') now.review = reviewWith(now.review, patch.review)
   kvSet('story.settings', { ...kvGet<Settings>('story.settings'), [place(folder)]: now })

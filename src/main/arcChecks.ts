@@ -207,6 +207,16 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     check('story: bold and italic words in a document beside the story take the theme colours too', panelLook.bold !== panelLook.body && panelLook.italic !== panelLook.body, panelLook)
     check('story: bold words and headings in a scene take the theme colour for bold, as in a chat', !!boldLook.bold && boldLook.bold !== boldLook.body && Number(boldLook.weight) >= 600 && boldLook.italic !== boldLook.body && boldLook.heading === boldLook.bold, boldLook)
 
+    // ——— Several files in one call (3.1.9) ———
+    const severalRead = await say('Read up.', [['read_files', { files: [{ path: 'characters/Wren.md' }, { path: 'memory.md' }, { path: 'nowhere.md' }] }]])
+    const readLines = view().entries.filter((e) => e.kind === 'tool' && /^Read (Wren|memory)$/.test(e.title)).length
+    check('story: the writer can read several files in one call, each under its own line, one missing said so', /=== characters\/Wren\.md ===\n# Wren/.test(severalRead.said[0] ?? '') && /=== memory\.md ===[\s\S]*MEMORY-MARK/.test(severalRead.said[0] ?? '') && /=== nowhere\.md \(could not be read\) ===/.test(severalRead.said[0] ?? '') && readLines >= 2, { said: severalRead.said[0]?.slice(0, 600), readLines })
+    await code.setSettings(id, { readMany: false })
+    const one = await say('One at a time.', [['read_files', { files: [{ path: 'memory.md' }] }]])
+    const stillOffered = (await last()).text.includes('read_files')
+    await code.setSettings(id, { readMany: true })
+    check('story: turned off, it is told to read one at a time, and the tool stays offered so the cache holds', /one at a time with read_file/.test(one.said[0] ?? '') && stillOffered, one.said)
+
     // ——— A click outside closes it (3.1.2) ———
     const press = (sel: string): Promise<unknown> => js(`document.querySelector('${sel}').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`)
     if (!(await js<boolean>(`!!document.querySelector('.story-arcs')`))) await js(`document.querySelector('.story-arc-button').click()`)

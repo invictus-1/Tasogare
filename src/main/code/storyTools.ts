@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
-import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
+import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { permissionsText, storySettings, storyWords } from './storyFolder'
 import { archiveTexts, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
@@ -76,6 +76,23 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
     description:
       'Read a document. With "section", only the part under that heading comes back (every part with that heading, when there are several, such as one per character), which is what you usually want from a long file. To mean one of several, give its path: "Wren › PAST". Without it, a short file comes back whole and a long one as a list of its headings.',
     input_schema: { type: 'object', properties: { path: text('The file, relative to the story folder.'), section: text('A heading in the file, without the # signs, or its path: the headings above it and then its own, with › between them.'), page: PAGE }, required: ['path'] },
+    readOnly: true
+  },
+  {
+    name: 'read_files',
+    description:
+      `Read several documents, or parts of them, in one call: up to ${READ_MANY}, each as read_file would give it. Use it when you already know what you need, rather than one read_file after another. Each comes under its own "=== path ===" line.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          maxItems: READ_MANY,
+          items: { type: 'object', properties: { path: text('The file, relative to the story folder.'), section: text('A heading in it, as for read_file. Leave out for the whole file.') }, required: ['path'] }
+        }
+      },
+      required: ['files']
+    },
     readOnly: true
   },
   {
@@ -555,6 +572,29 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         if (!found.length) return end(`"${want}" isn't in ${path || 'the folder'}.`)
         const part = paged(found, '\n\n', MAX_FOUND, i.page)
         return end(`${clean(part.text)}${part.more}${more ? `\n[${count(more, 'more passage')} beyond these pages. Look in one file, or for more exact words.]` : ''}`)
+      }
+
+      case 'read_files': {
+        // Each is read as read_file would, with its own line on the page; one call instead of several,
+        // so the conversation is gone over once rather than once a file (3.1.9).
+        if (storySettings(host.folder).readMany === false) throw new Error('The author has turned off reading several files at once. Read them one at a time with read_file.')
+        const list = Array.isArray(i.files) ? i.files.slice(0, READ_MANY + 1) : []
+        if (!list.length || list.length > READ_MANY) throw new Error(`Give between 1 and ${READ_MANY} files in "files".`)
+        const parts: string[] = []
+        let size = 0
+        for (const [k, f] of list.entries()) {
+          const one = f && typeof f === 'object' ? (f as Record<string, unknown>) : {}
+          const name = `${str(one.path).trim()}${str(one.section).trim() ? ` › ${str(one.section).trim()}` : ''}`
+          if (size > 2 * MAX_WHOLE) {
+            parts.push(`=== ${name} (not read: that is as much as fits at once; read it on its own) ===`)
+            continue
+          }
+          const got = await run(host, { id: `${call.id}:${k}`, name: 'read_file', input: { path: str(one.path), ...(str(one.section).trim() ? { section: str(one.section) } : {}) } })
+          size += got.content.length
+          parts.push(`=== ${name}${got.error ? ' (could not be read)' : ''} ===
+${got.content}`)
+        }
+        return end(parts.join('\n\n'))
       }
 
       case 'read_sections': {

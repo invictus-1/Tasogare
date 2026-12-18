@@ -248,7 +248,12 @@ export interface StorySettings {
   review?: Partial<StoryReview>
   /** The arc that is on. It is started and ended with calls of its own, never set from here. */
   arc?: StoryArc
+  /** Whether the writer may read several files in one call (3.1.9). Not set: it may. */
+  readMany?: boolean
 }
+
+/** The most files the writer reads in one call. */
+export const READ_MANY = 6
 
 // ——— Characters that act for themselves ———
 

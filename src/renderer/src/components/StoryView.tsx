@@ -284,6 +284,10 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
       ) : (
         <p className="field-note">OpenCode decides by itself when a long conversation is summarized here.</p>
       )}
+      <label className="check field-note" title="Reading several files in one call goes over the conversation once rather than once a file, which costs less. Turned off, it reads them one at a time.">
+        <input type="checkbox" checked={story.settings.readMany !== false} onChange={(e) => void useCode.getState().setStorySettings({ readMany: e.target.checked })} />
+        Let the writer read several files in one call
+      </label>
     </div>
   )
 }

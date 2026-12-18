@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.9
+
+- **The writer can read several files in one call**, up to six, or parts of them. Each read makes the model go over the whole conversation again, so reading what it knows it needs at once costs less. Each file still shows as its own line.
+- **A switch beside the story's other settings** turns it off, to compare: "Let the writer read several files in one call". The tool stays offered either way, so changing it doesn't empty the cache; turned off, the writer is told to read one file at a time.
+
 ## 3.1.8
 
 - **Headings in a story take the colour for bold words**, so a section's "# Elsewhere" no longer stands out plain white among coloured bold words.
