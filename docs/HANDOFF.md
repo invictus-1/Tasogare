@@ -1,5 +1,7 @@
 # Start here
 
+> **3.1.5, released 2026-12-17** (`fd4da31`): custom agents answer `NOTES:` / `TRACKER:` (`agentAnswer` in storyAgents.ts; NOTHING_TO_ADD and NO_CHANGE said outright; the old tracker-only form still counts), read the draft and up to 4 chosen files (`reads` on StoryAgent, `readable` refuses secret notes), and Run now returns `notes` on the AgentBook. No test PC run for this one.
+
 > **3.1.4, released 2026-12-17** (`fdbca99`): the memory check goes by line (`unarchived` and `goneLines` in storyMemory.ts): old lines must stay, as often as they were, anywhere in the file; a missing entry (a line with its indented lines) must be in one archive file whole; refusals list every missing line by number (`goneFrom` in storyTools.ts).
 
 > **3.1.3, released 2026-12-17** (`a124218`): an archive that is a folder: the complete-session note tells the writer to use the folder's file for the story date and make the next one (`completeNote` in storyMemory.ts); folders first in the archive list (StoryComplete.tsx).
