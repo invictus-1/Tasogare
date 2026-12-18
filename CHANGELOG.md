@@ -10,7 +10,7 @@ Custom agents that can say something.
 - **"Nothing to add" is said outright**, so an agent with nothing to say no longer looks like one that didn't run. Run now in Custom agents shows its notes too.
 - **When asked, an agent reads the draft as it stands**, not only what was saved, and **the files you choose for it under Also reads**, up to four, a status chart for example. Secret notes can't be chosen.
 
-**Going back:** 3.1.4 shows no custom agents in a story where one reads a file. Clear Also reads first.
+**Going back:** 3.1.4 reads everything from this version. Its agents just don't read the draft or the files you chose, and give no notes.
 
 ## 3.1.4
 
