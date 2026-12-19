@@ -1,6 +1,8 @@
 # Start here
 
-> **3.1.10, built Local only, not pushed (`7b53820`, 2026-12-18):** `.story-arc-question` (the end-of-arc and add-agent questions) is a card as wide as the box, like `.code-plan-bar`; its words grew to fill a wide window and pushed the buttons to the far edge. arcChecks measures it and shoots `e2e-arc-question.png`.
+> **3.1.11, built Local only, not pushed (`522f6ab`, 2026-12-19):** `chapterPerSession` in the story settings (off unless set). `chapterDone` in storyMemory.ts reads from the numbers alone whether the newest chapter is done (the checkpoint covers its last section), so Undo and versions take it along; the page note after a completed session and a note with the next message (`toldChapter`) name the next chapter, and save_section refuses an existing chapter while one is due. memoryChecks has six checks for it.
+
+> **3.1.10, released 2026-12-18; built Local only before that, not pushed (`7b53820`, 2026-12-18):** `.story-arc-question` (the end-of-arc and add-agent questions) is a card as wide as the box, like `.code-plan-bar`; its words grew to fill a wide window and pushed the buttons to the far edge. arcChecks measures it and shoots `e2e-arc-question.png`.
 
 > **3.1.9, built Local only, not pushed (`fb55f54`, 2026-12-17):** `read_files` in storyTools.ts reads up to `READ_MANY` (6) files in one call, each through read_file with its own line on the page; `readMany: false` in the story settings (switch in the story's start panel) makes it refuse. The tool stays in STORY_TOOLS either way so the cache holds. Chris wants to test whether it costs less.
 
