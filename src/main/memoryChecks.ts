@@ -235,6 +235,25 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     await code.rewind(id, turn)
     check('memory: going back takes the memory and the checkpoint back together', (await ledger()).checkpoint === 6 && (await at('bank.md')) === before.bank && (await numbers()).endsWith('7:SEVENTH-MARK'), await ledger())
 
+    // ——— A new chapter after each completed session (3.1.11) ———
+    const plain = await say([])
+    check('memory: without the switch nothing is said of a new chapter', !/new chapter/.test(await sent()) && !view().story!.settings.chapterPerSession, plain.said)
+    code.setSettings(id, { chapterPerSession: true })
+    await say([['read_sections', {}]])
+    check('memory: with it on, nothing is said while the chapter has sections not gone over', !/new chapter/.test(await sent()))
+    await say(propose([{ kind: 'edit', path: 'bank.md', old_text: 'Wren has the lamp.', new_text: 'Wren has the lamp.\n\nRowan knows.', sections: [7] }], 7), yes, finish)
+    check('memory: a completed session says on the page that the next section begins a new chapter', (await ledger()).checkpoint === 7 && view().entries.some((e) => e.kind === 'note' && /The session is complete\..*The next section begins Chapter 03\./.test(e.text)), view().entries.filter((e) => e.kind === 'note').map((e) => (e as { text: string }).text).slice(-2))
+    await say([])
+    const toldNew = await sent()
+    await say([])
+    check('memory: the writer is told with the next message to save to the new chapter, once', /begin a new chapter after each one\. Save your next section to a new chapter: "Chapter 03"/.test(toldNew) && !/new chapter/.test(await sent()), toldNew.slice(-400))
+    const intoOld = await say(write('NINTH-MARK'))
+    check('memory: a section saved to the finished chapter is refused, and the chapter stays as it was', /Not saved\..*"Chapter 03"/.test(intoOld.said[1]) && !(await at('chapters/Chapter 02.md'))!.includes('NINTH-MARK') && (await at('chapters/Chapter 03.md')) === null, intoOld.said)
+    const intoNew = await say(write('NINTH-MARK', 'Chapter 03'))
+    await say([])
+    check('memory: saved to the new chapter it goes there, and nothing more is said of it', (await at('chapters/Chapter 03.md'))!.includes('NINTH-MARK') && /as section 8\./.test(intoNew.said[1]) && !/new chapter/.test(await sent()), intoNew.said)
+    code.setSettings(id, { chapterPerSession: false })
+
     // ——— Ending it, and a list that is broken ———
     await say([], undefined, finish)
     await js(`[...document.querySelectorAll('.story-completing button')][0]?.click()`)

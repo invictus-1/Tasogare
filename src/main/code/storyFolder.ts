@@ -133,6 +133,7 @@ export function setStorySettings(folder: string, patch: Partial<StorySettings>):
   }
   if (typeof patch.summarizeAt === 'number' && Number.isFinite(patch.summarizeAt)) now.summarizeAt = patch.summarizeAt <= 0 ? 0 : Math.round(Math.min(2_000_000, Math.max(SUMMARIZE_AT[1], patch.summarizeAt)))
   if (typeof patch.readMany === 'boolean') now.readMany = patch.readMany
+  if (typeof patch.chapterPerSession === 'boolean') now.chapterPerSession = patch.chapterPerSession
   if (patch.cast && typeof patch.cast === 'object') now.cast = castWith(now.cast, patch.cast)
   if (patch.review && typeof patch.review === 'object') now.review = reviewWith(now.review, patch.review)
   kvSet('story.settings', { ...kvGet<Settings>('story.settings'), [place(folder)]: now })

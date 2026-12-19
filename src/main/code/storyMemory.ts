@@ -114,6 +114,44 @@ export const ledgerAt = (folder: string, checkpoint: number, chapters: Record<st
   return written({ ...ledger, checkpoint: Math.min(ledger.next - 1, Math.max(ledger.checkpoint, checkpoint)) })
 }
 
+/** The name after `last` that no chapter has yet: "Chapter 01" gives "Chapter 02". */
+function nextChapter(names: string[], last: string): string {
+  const bare = (n: string): string => n.replace(/\.(md|txt)$/i, '')
+  const taken = new Set(names.map((n) => bare(n).toLowerCase()))
+  const m = /^(.*?)(\d+)(\D*)$/.exec(bare(last))
+  const [head, tail, width] = m ? [m[1], m[3], m[2].length] : ['Chapter ', '', 2]
+  let n = m ? Number(m[2]) : names.length
+  let name = ''
+  do name = `${head}${String(++n).padStart(width, '0')}${tail}`
+  while (taken.has(name.toLowerCase()))
+  return name
+}
+
+/**
+ * When the author has each completed session end the chapter: the chapter that is done, and the
+ * name for the next. It is read from the numbers alone: once the memory is up to date through the
+ * newest chapter's last section, a session was completed over all of it. So Undo, going back and
+ * versions take it along with the numbers, and nothing else is kept for it.
+ */
+export function chapterDone(folder: string): { last: string; next: string } | null {
+  if (storySettings(folder).chapterPerSession !== true) return null
+  let now: ReturnType<typeof settle>
+  try {
+    now = settle(folder)
+  } catch {
+    return null
+  }
+  const names = chaptersOf(folder)
+  const last = names.at(-1)
+  const its = now.sections.filter((s) => s.chapter === last).map((s) => s.n)
+  if (!last || !its.length || now.ledger.checkpoint < Math.max(...its)) return null
+  return { last: last.replace(/\.(md|txt)$/i, ''), next: nextChapter(names, last) }
+}
+
+/** What the writer is told while a new chapter is due. */
+export const chapterNote = (x: { last: string; next: string }): string =>
+  `The author completed a session over ${x.last}, and they begin a new chapter after each one. Save your next section to a new chapter: "${x.next}". ${x.last} is finished.`
+
 /** The sections with their numbers, only looked at: nothing is written for it. */
 export const sectionsNow = (folder: string): Section[] => settle(folder).sections
 

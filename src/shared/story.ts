@@ -250,6 +250,8 @@ export interface StorySettings {
   arc?: StoryArc
   /** Whether the writer may read several files in one call (3.1.9). Not set: it may. */
   readMany?: boolean
+  /** Whether each completed session ends the chapter, so the next section begins a new one (3.1.11). Not set: it doesn't. */
+  chapterPerSession?: boolean
 }
 
 /** The most files the writer reads in one call. */

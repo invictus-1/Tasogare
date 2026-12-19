@@ -4,8 +4,8 @@ import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
 import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
-import { permissionsText, storySettings, storyWords } from './storyFolder'
-import { archiveTexts, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
+import { chaptersOf, permissionsText, storySettings, storyWords } from './storyFolder'
+import { archiveTexts, chapterDone, chapterNote, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
 import { act } from './storyCast'
 import { mustReview, review, type ReviewHost } from './storyReview'
@@ -803,6 +803,9 @@ ${got.content}`)
         const stood = await now(full, rel)
         const before = (stood ?? '').replace(/\r\n/g, '\n').trimEnd()
         if (before === draft || before.endsWith(BREAK + draft)) return end(`Already saved: this section is the end of ${name}.`)
+        // The author has a completed session end the chapter, so one that is done takes no more.
+        const done = chapterDone(host.folder)
+        if (done && chaptersOf(host.folder).some((n) => n.replace(/\.(md|txt)$/i, '').toLowerCase() === name.toLowerCase())) throw new Error(`Not saved. ${chapterNote(done)}`)
         // Not left to the writer's memory. One that is fine is saved in the same step.
         let unread = ''
         if (!host.section.reviewed && mustReview(host.folder, !!host.section.acted)) {

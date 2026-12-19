@@ -8,7 +8,7 @@ import { ARC_OVER, arcIdentity, arcNote, arcView } from './storyArcs'
 import { agentBook, agentTurn, proposal } from './storyAgents'
 import { CAST_OFF, castNote } from './storyCast'
 import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
-import { cannotComplete, completeNote } from './storyMemory'
+import { cannotComplete, chapterDone, chapterNote, completeNote } from './storyMemory'
 import { continueNote, openChanged, openNote, openOf } from './storyOpen'
 import { REVIEW_OFF, reviewNote } from './storyReview'
 import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './storyTools'
@@ -46,6 +46,8 @@ export interface StoryState extends EngineState {
   toldLevels?: string
   /** The list of what is still to be written as the conversation last knew it (shortened); not set when nothing was on it. */
   toldOpen?: string
+  /** The new chapter this conversation was last told to begin. */
+  toldChapter?: string
   /** The same for Tasogare's instructions, where they are newer than the ones the conversation began with; for the characters; and for the arc. */
   told?: Told
   /** You are completing a session: the changes you left out on the way, and whether it is done. */
@@ -209,6 +211,9 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   // So is the list of what is still to be written, when it isn't what the conversation knows.
   let known = markOf(openOf(s.folder))
   const goOn = isContinue(text) ? continueNote(s.folder) : ''
+  // A new chapter that is due, told once in a conversation, and not while a session is being completed.
+  const due = asked || completing ? null : chapterDone(s.folder)
+  const chapter = due && (!st.engine || st.stale || st.toldChapter !== due.next) ? chapterNote(due) : ''
   const open = goOn || (st.engine && !st.stale && st.toldOpen !== known ? openChanged(s.folder) : '')
   // A conversation from before an update is told how Tasogare works now, once, so it needn't be begun again to use what is new.
   const system = storyPrompt(s) ?? buildPrompt(s.folder).system
@@ -301,7 +306,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : [])],
+      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : []), ...(chapter ? [chapter] : [])],
       signal,
       host,
       system: () => system,
@@ -344,12 +349,14 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known
+      st.toldChapter = due?.next ?? st.toldChapter
       st.told = knows
       st.stale = stale
     }
     if (sent && st.completing?.done) {
       st.completing = undefined
-      s.entries.push({ kind: 'note', text: 'The session is complete. What is kept for that is closed again.' })
+      const next = chapterDone(s.folder)
+      s.entries.push({ kind: 'note', text: `The session is complete. What is kept for that is closed again.${next ? ` The next section begins ${next.next}.` : ''}` })
     }
     return sent
   } finally {

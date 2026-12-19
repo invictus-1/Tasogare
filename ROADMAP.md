@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.1.11 · December 2026
+- [x] **A new chapter after each completed session** · Story — a switch; the writer is told, and the finished chapter takes no more
+
 ### 3.1.10 · December 2026
 - [x] **The end-of-arc question as a card** · Story — as wide as the box, its buttons beside its words
 

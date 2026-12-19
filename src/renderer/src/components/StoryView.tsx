@@ -288,6 +288,10 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
         <input type="checkbox" checked={story.settings.readMany !== false} onChange={(e) => void useCode.getState().setStorySettings({ readMany: e.target.checked })} />
         Let the writer read several files in one call
       </label>
+      <label className="check field-note" title="Once a session is completed, the writer is told to save the next section to a new chapter, and the one before takes no more.">
+        <input type="checkbox" checked={story.settings.chapterPerSession === true} onChange={(e) => void useCode.getState().setStorySettings({ chapterPerSession: e.target.checked })} />
+        Start a new chapter after each completed session
+      </label>
     </div>
   )
 }

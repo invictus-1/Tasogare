@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.1.11
+
+- **A new chapter after each completed session**, for those who want it: a switch beside the story's other settings, "Start a new chapter after each completed session", off until you turn it on. Once a session is completed, the page says which chapter the next section begins, the writer is told with your next message, and the chapter before takes no more sections. Chapters are named on from the last one, so "Chapter 01" is followed by "Chapter 02".
+
 ## 3.1.10
 
 - **"Should I end this arc?" sits as a card above the box**, as wide as the box, with Keep going and End arc beside its words. In a wide window its buttons used to stand at the far edge of the window. "Add this agent?" is drawn the same way.
