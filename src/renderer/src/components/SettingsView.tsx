@@ -16,6 +16,7 @@ import { useWriting } from '../writingStore'
 import { savedTheme, setTheme, type Theme } from '../theme'
 import { readHidden, writeHidden } from './ChatSettingsPanel'
 import { readChatsOpenLast, writeChatsOpenLast } from '../commands'
+import { readStartWith, writeStartWith, type StartWith } from '../startPage'
 import { ProblemsSection } from './ProblemsSection'
 import { RoadmapSection } from './RoadmapSection'
 import { UpdatesSection } from './UpdatesSection'
@@ -35,7 +36,7 @@ type Section = 'providers' | 'local' | 'tools' | 'voice' | 'prices' | 'usage' | 
 // Grouped by what people come looking for: how the app behaves and looks, what you write with,
 // the models, and Tasogare itself. Each page holds one kind of thing, named the way you'd ask for it.
 const SECTIONS: { id: Section; group: string; label: string; description: string }[] = [
-  { id: 'general', group: 'App', label: 'General', description: "How chats behave: what the Chat button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game." },
+  { id: 'general', group: 'App', label: 'General', description: "What Tasogare opens with and how chats behave: what the Chat button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game." },
   { id: 'appearance', group: 'App', label: 'Appearance', description: 'How Tasogare looks: the theme, a background, motion, the size of chat text and the colours of bold and italic words.' },
   { id: 'data', group: 'App', label: 'Data', description: 'Where Tasogare keeps your chats and settings, backups you can go back to, moving it all, and request logs.' },
   { id: 'voice', group: 'App', label: 'Voice', description: 'Replies read aloud in a voice Windows already has, and dictation into the message box, transcribed on this PC by whisper.cpp. Nothing is sent anywhere.' },
@@ -576,6 +577,39 @@ function ProvidersSection() {
 
 // ——— Other sections ———
 
+const STARTS: { id: StartWith; label: string; note: string }[] = [
+  { id: 'page', label: 'Start page', note: 'Your background with the places to go. Nothing is opened until you choose.' },
+  { id: 'chat', label: 'Last chat', note: 'The chat you used last.' },
+  { id: 'code', label: 'Code or Story', note: 'The Code tab, in the session you used last, coding or story.' }
+]
+
+/** What Tasogare shows first. */
+function StartWithPicker() {
+  const [start, setStart] = useState(readStartWith)
+  return (
+    <div className="settings-card">
+      <h3 className="t-heading">When Tasogare opens</h3>
+      <div className="tw-seg motion-seg" role="radiogroup" aria-label="When Tasogare opens">
+        {STARTS.map((s) => (
+          <button
+            key={s.id}
+            role="radio"
+            aria-checked={start === s.id}
+            aria-pressed={start === s.id}
+            onClick={() => {
+              writeStartWith(s.id)
+              setStart(s.id)
+            }}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <p className="field-note">{STARTS.find((s) => s.id === start)?.note} The sign at the top left always brings the start page back.</p>
+    </div>
+  )
+}
+
 function GeneralSection() {
   const [options, setOptions] = useState(readGameFormat)
   const [cacheBar, setCacheBar] = useState(() => !readHidden())
@@ -587,6 +621,7 @@ function GeneralSection() {
   }
   return (
     <>
+      <StartWithPicker />
       <div className="settings-card">
         <h3 className="t-heading">Chat</h3>
         <label className="check">

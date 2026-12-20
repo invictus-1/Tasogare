@@ -41,7 +41,8 @@ import { useDragResize, usePersistentNumber } from '../resize'
 import { Sidebar } from './Sidebar'
 import { Rail } from './Rail'
 import { backdropImage, framing, useBackdrop } from '../look'
-import { commandFor } from '../commands'
+import { commandFor, openMode } from '../commands'
+import { readStartWith } from '../startPage'
 import { recordingKeys } from './ShortcutsSection'
 import { CommandMenu, ShortcutSheet } from './CommandMenu'
 import { SearchPanel } from './SearchPanel'
@@ -148,7 +149,10 @@ export function App() {
   useEffect(() => {
     const store = useStore.getState()
     // Marks the page once the first load is done; the end-to-end tests wait for it.
-    void store.init().finally(() => {
+    const startWith = readStartWith()
+    void store.init(startWith === 'chat' ? 'chat' : 'page').then(() => {
+      if (startWith === 'code') openMode('code')
+    }).finally(() => {
       document.body.dataset.ready = '1'
       // Once the window is up, the other screens load in the background, one after another.
       for (const s of screens) void s.preload().catch(() => undefined)

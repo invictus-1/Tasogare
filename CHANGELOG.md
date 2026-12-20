@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.3.0
+
+- **A start page.** Tasogare now opens on your background with a greeting and four places to go: Chat, Story, Code and Writing. Story and Code name the session you used last, and one click takes you back into it. No chat is opened or made until you choose.
+- **The sign at the top left** brings the start page back from anywhere, and so does "Start page" in the command menu (Ctrl+K).
+- **What Tasogare opens with is yours to choose:** Settings → General → When Tasogare opens has Start page, Last chat (as it was until now), and Code or Story.
+
 ## 3.2.0
 
 - **Three new themes, each with a scene that moves:** Firefly falls (twin waterfalls in a moonlit cedar forest), Fuji veranda (summer rice fields, and a sleepy cat) and Last train (a lit train over a noodle shop at night). Twenty-six in all.

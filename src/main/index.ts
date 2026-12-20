@@ -276,7 +276,8 @@ function createWindow(): BrowserWindow {
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   // "#e2e" lets the end-to-end test (and the showcase) reach the editor; it does nothing otherwise.
-  const hash = e2eDir || showcaseDir || actsDir ? 'e2e' : undefined
+  // Any "#" also begins in the last chat instead of on the start page (startPage.ts).
+  const hash = e2eDir || showcaseDir || actsDir ? 'e2e' : selfTestDir ? 'selftest' : undefined
   // Window settings a restore brought back (theme, motion, shortcuts) go in once, then a reload.
   const restoredSettings = takeRestoredWindowSettings(app.getPath('userData'))
   if (restoredSettings) {

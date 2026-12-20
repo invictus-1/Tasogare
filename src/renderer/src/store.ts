@@ -88,12 +88,17 @@ interface State {
   offerUndo(label: string, run: () => Promise<void>, scope?: Undo['scope']): void
   runUndo(): Promise<void>
 
-  init(): Promise<void>
+  /** Loads what the window lists, then opens the last chat, or the start page with no chat open. */
+  init(open: 'chat' | 'page'): Promise<void>
   refreshList(): Promise<void>
   refreshModels(refresh?: boolean): Promise<void>
   open(id: string): Promise<void>
   /** The Chats button: the chat view shows its sky and nothing of a chat, and no chat is open. */
   sky: boolean
+  /** The bare sky as the start page: a greeting and the places to go, until you choose one. */
+  start: boolean
+  /** The start page: the bare sky with a greeting and the places to go. */
+  showStart(): void
   showSky(): void
   /** A chat has just come in under the bare sky, so its parts ease in rather than appear. */
   arriving: boolean
@@ -178,6 +183,7 @@ export const useStore = create<State>((set, get) => {
     trash: [],
     current: null,
     sky: false,
+    start: false,
     arriving: false,
     models: [],
     providers: [],
@@ -201,7 +207,7 @@ export const useStore = create<State>((set, get) => {
     deletions: [],
     undo: null,
 
-    async init() {
+    async init(open) {
       const [conversations, folders, providers, defaults] = await Promise.all([
         api.listConversations(),
         api.listFolders(),
@@ -219,7 +225,8 @@ export const useStore = create<State>((set, get) => {
       void window.twilight.listMcpServers().then((mcpServers) => set({ mcpServers }))
       void api.getUpdateState().then((updates) => set({ updates }))
       void get().refreshTrash()
-      if (conversations[0]) await get().open(conversations[0].id)
+      if (open === 'page') get().showStart()
+      else if (conversations[0]) await get().open(conversations[0].id)
       void get().refreshModels()
     },
 
@@ -251,7 +258,13 @@ export const useStore = create<State>((set, get) => {
       const current = get().current
       // An untouched chat left behind is the one the next New chat sets up, so empty chats do not pile up.
       if (current && current.path.length === 0 && !current.split) spare = current.id
-      set({ current: null, sky: true, arriving: false, deletions: [], undo: appUndo(), arenaReveal: null })
+      set({ current: null, sky: true, start: false, arriving: false, deletions: [], undo: appUndo(), arenaReveal: null })
+    },
+
+    showStart() {
+      set({ mode: 'chat', settingsOpen: false })
+      get().showSky()
+      set({ start: true })
     },
 
     async newChat(folderId = null) {
@@ -520,7 +533,9 @@ useStore.subscribe((s, before) => {
 // However a chat comes to be open under the bare sky (New chat, the list, search, a persona), the
 // sky stops being bare and the chat is marked as arriving, in one step with the chat itself.
 useStore.subscribe((s) => {
-  if (s.sky && s.current) useStore.setState({ sky: false, arriving: true })
+  if (s.sky && s.current) useStore.setState({ sky: false, start: false, arriving: true })
+  // Going to another section is a choice too: the Chat tab then shows the sky by itself.
+  else if (s.start && s.mode !== 'chat') useStore.setState({ start: false })
 })
 
 export function modelName(models: ModelInfo[], id: string | undefined): string {

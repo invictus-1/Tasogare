@@ -39,6 +39,12 @@ export function openMode(mode: Mode): void {
 }
 const go = openMode
 
+/** The Code tab's side for stories or for code, at the one you were in last. */
+export async function openCodeSide(story: boolean): Promise<void> {
+  await useCode.getState().setStory(story)
+  openMode('code')
+}
+
 // Coming to Chats from another section shows the sky by itself, with no chat open or made, unless
 // you'd rather carry on with the last one (Settings → General). Kept per install like the theme.
 const CHATS_KEY = 'twilight.chatsOpenLast'
@@ -146,6 +152,7 @@ export const COMMANDS: Command[] = [
     when: () => !!s().current?.path.some((n) => n.role === 'assistant'),
     run: () => void window.twilight.copyText(chatInGameFormat())
   },
+  { id: 'go-start', title: 'Start page', group: 'Go to', hint: 'home welcome begin', run: () => s().showStart() },
   { id: 'go-chat', title: 'Chats', group: 'Go to', keys: 'Ctrl+1', run: openChats },
   { id: 'go-write', title: 'Writing', group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
   { id: 'go-judge', title: 'Judge', group: 'Go to', keys: 'Ctrl+3', run: () => go('judge') },

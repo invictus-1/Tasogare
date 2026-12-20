@@ -154,7 +154,9 @@ export function Rail() {
   return (
     <nav className="rail" aria-label="Sections">
       <div className="rail-head drag">
-        <AppIcon small className="rail-mark" />
+        <button className="rail-home no-drag" title="Start page" aria-label="Start page" onClick={() => useStore.getState().showStart()}>
+          <AppIcon small className="rail-mark" />
+        </button>
       </div>
       <div className={`rail-items ${drag ? 'rail-dragging' : ''}`} role="tablist" aria-orientation="vertical" ref={list}>
         <span className="rail-glide" ref={glide} aria-hidden="true" />

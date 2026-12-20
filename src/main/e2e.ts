@@ -108,6 +108,7 @@ import { threadChecks } from './threadChecks'
 import { storyChecks } from './storyChecks'
 import { problemChecks } from './problemChecks'
 import { trendsChecks } from './trendsChecks'
+import { startChecks } from './startChecks'
 
 // Dev-only end-to-end check, run with TWILIGHT_E2E=<output folder> (and a throwaway profile, see
 // selftest.ts). Starts a fake OpenAI-compatible model server in-process, then drives a chat,
@@ -968,6 +969,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           await new Promise((r) => setTimeout(r, 250))
         }
         await llamaChecks({ check, js: (code) => win.webContents.executeJavaScript(code), shot, key: press, outDir, node: NODE, hw: HW49, restore: () => {} })
+        check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
+        return
+      }
+      // =start runs the start page's (section 71).
+      if (only === 'start') {
+        await new Promise((r) => setTimeout(r, 2500))
+        await story(startChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -3208,10 +3216,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -10932,6 +10940,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
       // 70. Trends, Records, celebrations and the painted scenes.
       await story(trendsChecks)
+
+      // 71. The start page.
+      await story(startChecks)
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
 

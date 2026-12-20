@@ -33,7 +33,7 @@ Testing (each runs the real app against a throwaway profile; nothing touches rea
 ```bash
 npx electron-vite build
 TWILIGHT_E2E=<dir> npx electron .         # end-to-end suite → <dir>/e2e.json + screenshots
-TWILIGHT_E2E_ONLY=story TWILIGHT_E2E=<dir> npx electron .    # only Story mode's checks, while working on it (=editions for what the two builds may use, =extras, =added, =signin, =versions, =look, =thread, =permit, =memory, =continue, =cast, =arcs, =review, =ready or =panel for one of its parts alone; =trends for Trends, Records, milestones and the painted scenes; =llama for llama.cpp's updates; =problems for the problem log)
+TWILIGHT_E2E_ONLY=story TWILIGHT_E2E=<dir> npx electron .    # only Story mode's checks, while working on it (=editions for what the two builds may use, =extras, =added, =signin, =versions, =look, =thread, =permit, =memory, =continue, =cast, =arcs, =review, =ready or =panel for one of its parts alone; =trends for Trends, Records, milestones and the painted scenes; =start for the start page; =llama for llama.cpp's updates; =problems for the problem log)
 TWILIGHT_OPENCODE=<opencode.exe> TWILIGHT_E2E=<dir> npx electron .    # adds the same checks on a real OpenCode, with a made-up model
 TWILIGHT_CLAUDE=<claude.exe> TWILIGHT_E2E=<dir> npx electron .    # the same for coding on a real Claude Code, with a made-up model and sign-in folder
 TWILIGHT_SELFTEST=<dir> npx electron .    # scroll performance on a 450-turn chat

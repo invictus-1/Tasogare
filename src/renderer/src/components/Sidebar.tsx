@@ -90,7 +90,7 @@ function InsightsNav() {
   )
 }
 
-function relativeTime(ts: number): string {
+export function relativeTime(ts: number): string {
   const diff = Date.now() - ts
   const min = Math.round(diff / 60_000)
   if (min < 1) return 'just now'

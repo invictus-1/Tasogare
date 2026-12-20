@@ -12,6 +12,7 @@ import { nextBookmark, useBookmarks } from '../bookmarks'
 import { DiffSummary, DiffToggle } from './SplitDiff'
 import { ArenaBar, BlindToggle } from './Arena'
 import { SplitView } from './SplitView'
+import { StartPlaces } from './StartPage'
 import { SystemPromptCard } from './ChatTop'
 import { EmptySky } from './Sky'
 import { Thread } from './Thread'
@@ -153,6 +154,7 @@ export function ChatView() {
   // The Chats button shows the sky by itself: nothing of a chat is drawn until one is opened or
   // begun, and then its parts ease in (app.css: .chat-bare, .chat-arriving).
   const bare = useStore((s) => s.sky && !s.current)
+  const start = useStore((s) => s.start && s.sky && !s.current)
   const arriving = useStore((s) => s.arriving)
   const sidebarOpen = useStore((s) => s.sidebarOpen)
   useEffect(() => {
@@ -192,6 +194,11 @@ export function ChatView() {
       ) : empty ? (
         <div className="empty">
           <EmptySky watch />
+          {start && (
+            <div className="empty-copy">
+              <h2 className="t-display empty-title">{greeting()}</h2>
+            </div>
+          )}
           {!bare && (
           <div className="empty-copy">
             <h2 className="t-display empty-title">{greeting()}</h2>
@@ -213,6 +220,7 @@ export function ChatView() {
       {!split && current && <CompactBar />}
       {!split && current && <CacheBar />}
       <Composer />
+      {start && <StartPlaces />}
     </main>
   )
 }

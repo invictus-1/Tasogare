@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.3.0 · December 2026
+- [x] **A start page** · Look — a greeting and four places to go over your background, with a choice of what Tasogare opens with
+
 ### 3.2.0 · December 2026
 - [x] **Three moving themes** · Look — Firefly falls, Fuji veranda and Last train, twenty-six in all
 - [x] **Pixel art** · Look — a switch that draws every theme and scene as moving pixel art
