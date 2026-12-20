@@ -1,8 +1,4 @@
 /* The painted themes' art, and the refreshed Writer insights, theme picker and scene preview. */
-/* Blue hour without its bridge, until you ask for it. */
-:root:not([data-fx-bridge])[data-theme=marina],
-:root:not([data-fx-bridge]) .ag-world[data-world=marina] { --ag-print:url("./prints/marina-open.webp") }
-:root:not([data-fx-bridge]) .theme-option[data-theme-id=marina] { --ag-print:url("./prints/small/marina-open.webp") }
 .ag-studio .check {white-space:nowrap}
 .insights-page .ins-hero .rm-eyebrow {color:var(--dusk)}
 .ag-studio .ag-stage .empty-sky {--sun:min(13vw,160px)}

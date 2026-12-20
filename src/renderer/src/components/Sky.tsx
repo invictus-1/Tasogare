@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { clockTime, isSpace, isWorld, moonPhase, seasonFor, weatherFor, type Weather } from '@shared/sky'
 import { World, Shenanigans } from '../afterglow/World'
-import { sceneFor, useExtras, type Horizon, type SkyTime } from '../extras'
+import { sceneChoice, useExtras, type SceneChoice, type Horizon, type SkyTime } from '../extras'
 import { useShownTheme } from '../theme'
-import { useMotion } from '../look'
+import { Backdrop, useSkyMotion } from '../pixel/Backdrop'
+import { isScenic } from '../pixel/scenes'
 import { actFor, PeekingPlatypus, peeksBehind } from './SkyActs'
 import { HorizonScene, Meteors } from './Horizons'
 import balloon from '../assets/sky/balloon.webp'
@@ -183,16 +184,27 @@ function moonShade(): string | null {
  * `session` is the top of a chat, which darkens toward night over a long session; `preview` is the
  * scene preview in Settings, with a visitor called up at once.
  */
-export function EmptySky({ watch = false, session = false, preview }: { watch?: boolean; session?: boolean; preview?: { scene: Horizon; guest: Egg; take?: number } }) {
+export function EmptySky({
+  watch = false,
+  session = false,
+  preview
+}: {
+  watch?: boolean
+  session?: boolean
+  preview?: { scene: SceneChoice; guest?: Egg; take?: number }
+}) {
   const saved = useExtras()
   const theme = useShownTheme()
-  const extras = { ...saved, horizon: preview ? preview.scene : sceneFor(saved, theme) }
+  const choice = preview?.scene ?? sceneChoice(saved, theme)
+  const horizon = choice === 'palette' ? (saved.pixelArt ? 'grid' : saved.horizon) : choice
+  const art = choice === 'palette' && saved.pixelArt ? theme : horizon
+  const full = saved.pixelArt || isScenic(art)
+  const extras = { ...saved, horizon }
   const time = useSkyTime()
   // Visitors and their acts are movement: none under Gentle or Off.
-  const motion = useMotion()
-  const moving = motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const moving = useSkyMotion()
   const idle = useEasterEgg(!preview && watch && extras.easterEggs && moving, extras.horizon)
-  const egg = preview && moving ? { name: preview.guest, ducking: false } : idle
+  const egg = preview?.guest && moving ? { name: preview.guest, ducking: false } : idle
   const eggKey = egg?.name
   // Acts, and the peeking platypus, play in front of the scene; the rest cross the sky behind it.
   const peekBehind = egg?.name === 'platypus' && peeksBehind(extras.horizon)
@@ -203,28 +215,47 @@ export function EmptySky({ watch = false, session = false, preview }: { watch?: 
   const late = session && extras.sessionSky ? Math.min(0.75, (Date.now() - sessionStart) / (3 * 60 * 60 * 1000)) : 0
   // Tonight's phase, when the moon keeps it: the shape of its dark side.
   const shade = extras.moonPhase && time === 'night' ? moonShade() : null
-  const style = { ...(late ? { '--session-night': late.toFixed(2) } : {}), ...(shade ? { '--moon-shade': shade } : {}) } as React.CSSProperties
+  const style = {
+    ...(late ? { '--session-night': late.toFixed(2) } : {}),
+    ...(shade ? { '--moon-shade': shade } : {})
+  } as React.CSSProperties
   return (
-    <div className="empty-sky is-retro" data-sky={time} data-horizon={extras.horizon} data-moon={shade ? 'phase' : undefined} aria-hidden="true" style={style}>
-      {isWorld(extras.horizon) && <span className="ag-world" data-world={extras.horizon} />}
-      <span className="empty-galaxy" />
-      <svg className="empty-field" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
-        {/* The galaxy's own dust of stars, thick along its band. */}
-        {DUST.map((s, i) => (
-          <circle key={`d${i}`} cx={s.x} cy={s.y} r={s.r} className="empty-dot empty-dot-ink" opacity={s.o} />
-        ))}
-        {FIELD.map((s, i) => (
-          <g key={i}>
-            {/* The brightest have a soft halo, as a bright star does through air. */}
-            {s.r > 1.5 && <circle cx={s.x} cy={s.y} r={s.r * 3.2} className={`empty-dot empty-dot-${s.tone}`} opacity={s.o * 0.16} />}
-            <circle cx={s.x} cy={s.y} r={s.r} className={`empty-dot empty-dot-${s.tone}`} opacity={s.o} />
-          </g>
-        ))}
-      </svg>
-      {STARS.map((s, i) => (
-        <span key={i} className={`empty-star ${s.big ? 'is-big' : ''} ${s.flare ? 'is-flare' : ''} ${s.tint}`} style={{ left: `${s.x}%`, top: `${s.y}%`, animationDelay: `${s.d}s`, animationDuration: `${s.t}s` }} />
-      ))}
-      <Meteors />
+    <div
+      className="empty-sky is-retro"
+      data-sky={time}
+      data-horizon={extras.horizon}
+      data-moon={shade ? 'phase' : undefined}
+      aria-hidden="true"
+      style={style}
+    >
+      {(isWorld(horizon) || full) && <span className="ag-world" data-world={art} />}
+      {!full && (
+        <>
+          <span className="empty-galaxy" />
+          <svg className="empty-field" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
+            {/* The galaxy's own dust of stars, thick along its band. */}
+            {DUST.map((s, i) => (
+              <circle key={`d${i}`} cx={s.x} cy={s.y} r={s.r} className="empty-dot empty-dot-ink" opacity={s.o} />
+            ))}
+            {FIELD.map((s, i) => (
+              <g key={i}>
+                {/* The brightest have a soft halo, as a bright star does through air. */}
+                {s.r > 1.5 && <circle cx={s.x} cy={s.y} r={s.r * 3.2} className={`empty-dot empty-dot-${s.tone}`} opacity={s.o * 0.16} />}
+                <circle cx={s.x} cy={s.y} r={s.r} className={`empty-dot empty-dot-${s.tone}`} opacity={s.o} />
+              </g>
+            ))}
+          </svg>
+          {STARS.map((s, i) => (
+            <span
+              key={i}
+              className={`empty-star ${s.big ? 'is-big' : ''} ${s.flare ? 'is-flare' : ''} ${s.tint}`}
+              style={{ left: `${s.x}%`, top: `${s.y}%`, animationDelay: `${s.d}s`, animationDuration: `${s.t}s` }}
+            />
+          ))}
+          {moving && <Meteors />}
+        </>
+      )}
+      {full && <Backdrop art={art} scene={horizon} theme={theme} moving={moving} />}
       {season && (
         <div className={`sky-season sky-${season}`}>
           {SEASON.map((p, i) => (
@@ -233,12 +264,23 @@ export function EmptySky({ watch = false, session = false, preview }: { watch?: 
         </div>
       )}
       {/* A visitor crossing the sky goes behind the sun and the scene; an act plays in front of them. */}
-      {egg && !onStage && !peekBehind && <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
-      <span className="empty-sun" />
-      <span className="empty-horizon" />
+      {egg && !onStage && !peekBehind && (
+        <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />
+      )}
+      {!full && (
+        <>
+          <span className="empty-sun" />
+          <span className="empty-horizon" />
+        </>
+      )}
       {/* Peeking from behind a peak or a dune: in front of the sun, behind the scene. */}
       {egg && peekBehind && <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
-      {isWorld(extras.horizon) ? <World kind={extras.horizon} /> : <HorizonScene kind={extras.horizon} time={time} />}
+      {!full && (
+        <>
+          {isWorld(horizon) ? <World kind={horizon} /> : <HorizonScene kind={horizon} time={time} />}
+          <Backdrop art={art} scene={horizon} theme={theme} moving={moving} />
+        </>
+      )}
       {egg && onStage && <SkyEgg take={preview?.take} key={eggKey} name={egg.name} spotted={egg.ducking} horizon={extras.horizon} />}
       {weather !== 'clear' && <SkyWeather kind={weather} />}
       {late > 0 && <span className="sky-late" />}

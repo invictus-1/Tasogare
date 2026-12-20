@@ -16,8 +16,14 @@ export interface Extras {
   horizon: Horizon
   /** On a painted theme, the sky shows the theme's own scene instead of `horizon`. */
   themeScene: boolean
-  /** The suspension bridge, its traffic and their reflection on the Blue hour waterfront. */
-  bridge: boolean
+  /** A scene was chosen by hand: pixel art then draws that one on a theme from before 3.1, which has a picture of its own only there. */
+  picked: boolean
+  /** The sky drawn as pixel art, on every theme and scene. */
+  pixelArt: boolean
+  /** The sky stands still: its drawing and its moving parts. */
+  skyPaused: boolean
+  /** The flight deck in front of Ring system and Pixel frontier. */
+  cabin: boolean
   /** The top of a chat drifts toward night over a long session. */
   sessionSky: boolean
   /** The moon shows tonight's real phase instead of always being full. */
@@ -54,7 +60,10 @@ export const DEFAULT_EXTRAS: Extras = {
   sky: 'clock',
   horizon: 'grid',
   themeScene: true,
-  bridge: false,
+  picked: false,
+  pixelArt: false,
+  skyPaused: false,
+  cabin: true,
   sessionSky: true,
   moonPhase: false,
   easterEggs: false,
@@ -78,14 +87,16 @@ const KEY = 'twilight.extras'
  * scene it doesn't know. So a painted scene is saved as `world` beside the plain grid, which is what
  * an older version then shows. A scene chosen there since (anything but the grid) counts for more.
  */
-type Saved = Partial<Extras> & { world?: Horizon }
+type Saved = Partial<Extras> & { world?: Horizon; bridge?: boolean }
 let extras: Extras = (() => {
   try {
-    const { world: was, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved
+    const { world: was, bridge: _retired, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved
     // A scene taken out since (3.1.1) gives way to the one that took its place.
     const world = (was && RETIRED[was]) || was
     const horizon = world && isWorld(world) && (saved.horizon ?? 'grid') === 'grid' ? world : saved.horizon
-    return { ...DEFAULT_EXTRAS, ...saved, ...(horizon ? { horizon } : {}) }
+    // Versions before 3.2 didn't note that a scene was chosen: anything but the plain grid was.
+    const picked = saved.picked ?? ((horizon ?? 'grid') !== 'grid' || saved.themeScene === false)
+    return { ...DEFAULT_EXTRAS, ...saved, picked, ...(horizon ? { horizon } : {}) }
   } catch {
     return DEFAULT_EXTRAS
   }
@@ -130,4 +141,16 @@ export const useExtras = (): Extras => useSyncExternalStore(subscribe, () => ext
 
 /** The scene in the sky: the painted theme's own while that switch is on, otherwise the one chosen under the sky. */
 export const sceneFor = (e: Extras, theme: string): Horizon => (e.themeScene && isWorld(theme) ? theme : e.horizon)
+/** 'palette' is the picture a theme from before 3.1 has in pixel art only. The chosen scene is kept beside it, for going back. */
+export type SceneChoice = Horizon | 'palette'
+export const sceneChoice = (e: Extras, theme: string): SceneChoice => (e.pixelArt && !isWorld(theme) && !e.picked ? 'palette' : sceneFor(e, theme))
+/** Whether the sky follows the theme here, and what to save when that is switched. */
+export const follows = (e: Extras, theme: string): boolean => (e.pixelArt && !isWorld(theme) ? !e.picked : e.themeScene)
+export const followTheme = (e: Extras, theme: string, on: boolean): Partial<Extras> => (e.pixelArt && !isWorld(theme) ? { picked: !on } : { themeScene: on })
+/** What to save when a scene is chosen. */
+export function pickScene(theme: string, scene: SceneChoice): Partial<Extras> {
+  if (scene === 'palette') return { picked: false }
+  return { horizon: scene, picked: true, ...(isWorld(theme) ? { themeScene: scene === theme } : {}) }
+}
+
 export const readExtras = (): Extras => extras

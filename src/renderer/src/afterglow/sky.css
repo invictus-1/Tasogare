@@ -50,15 +50,12 @@
 .ag-ship {display:block;width:100%;filter:drop-shadow(0 1px 4px #081d5480)}
 @keyframes ag-pass {from{transform:translateX(0) translateY(35px)}to{transform:translateX(150cqw) translateY(-48px)}}
 .empty-sky:has(.ag-world),.ag-stage {container-type:size}
-.ag-deck {position:absolute;left:60%;top:50%;width:max(100cqw,200cqh);aspect-ratio:2;translate:-60% -50%;container-type:size}
 .app:not(.has-backdrop) .chat:has(> .empty > .empty-sky) {background:linear-gradient(180deg,var(--night),var(--surface))}
 :root:not([data-theme=contrast]) .empty-sky[data-horizon=cyberpunk][data-sky=night] .empty-sun {
   box-shadow:inset -12px -10px 40px #28338342,inset 12px 6px 12px #f5fbff96,0 0 44px 5px #ddebff69,0 0 145px 44px #8aa2f535
 }
  .ag-route.lane-1,.ag-route.lane-2 {width:6%}
 .ag-route.lane-2 {width:4%}
-.ag-route.ag-traffic {top:60.3%;width:16px;height:3px;background:#fffbc3;box-shadow:0 0 7px #ff956d;animation-name:ag-road}
-.ag-traffic.lane-1 {background:#ff6655;top:61%}
 .ag-skiff {position:absolute;top:76%;left:-12%;width:9%;animation:ag-road 78s -50s linear infinite}
 .ag-skiff svg {width:100%;-webkit-box-reflect:below -8px linear-gradient(transparent 25%,#0006)}
 @keyframes ag-road {to{transform:translateX(132cqw)}}

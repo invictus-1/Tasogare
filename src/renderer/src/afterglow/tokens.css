@@ -49,7 +49,7 @@
   --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
   --welcome-sky: var(--hero-sky);
 }
-:root[data-theme='marina'] {
+:root:is([data-theme='marina'],[data-theme='veranda']) {
   --night: #0e1926;
   --surface: #121f2e;
   --surface-raised: #172637;
@@ -74,7 +74,7 @@
   --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
   --welcome-sky: var(--hero-sky);
 }
-:root[data-theme='tomorrow'] {
+:root:is([data-theme='tomorrow'],[data-theme='railway']) {
   --night: #10122c;
   --surface: #131933;
   --surface-raised: #17223c;
@@ -149,7 +149,7 @@
   --hero-sky: linear-gradient(150deg,var(--surface),var(--dusk-soft));
   --welcome-sky: var(--hero-sky);
 }
-:root[data-theme='genkan'] {
+:root:is([data-theme='genkan'],[data-theme='ravine']) {
   --night: #071c22;
   --surface: #0b2329;
   --surface-raised: #112c32;
@@ -259,8 +259,8 @@
 .ag-world[data-world='starsea'] { --ag-print: url('./prints/starsea.webp'); }
 .theme-option[data-theme-id='starsea'] { --ag-print: url('./prints/small/starsea.webp'); }
 :root[data-theme='marina'],
-.ag-world[data-world='marina'] { --ag-print: url('./prints/marina.webp'); }
-.theme-option[data-theme-id='marina'] { --ag-print: url('./prints/small/marina.webp'); }
+.ag-world[data-world='marina'] { --ag-print: url('./prints/marina-open.webp'); }
+.theme-option[data-theme-id='marina'] { --ag-print: url('./prints/small/marina-open.webp'); }
 :root[data-theme='tomorrow'],
 .ag-world[data-world='tomorrow'] { --ag-print: url('./prints/tomorrow.webp'); }
 .theme-option[data-theme-id='tomorrow'] { --ag-print: url('./prints/small/tomorrow.webp'); }

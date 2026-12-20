@@ -274,6 +274,32 @@ export async function trendsChecks({ check, js, shot, reload, widen }: StoryChec
     out.shut = !box.querySelector('dialog').open && !box.querySelector('.empty-sky')
     return out
   })()`)
+  // The two style switches apply immediately even if the preview itself isn't saved.
+  const styles = await js<boolean>(`(async () => {
+    ${WAIT}
+    const box = document.querySelector('.ag-studio')
+    const press = name => [...box.querySelectorAll('button')].find(b => b.textContent === name).click()
+    press('Preview scenes')
+    await wait(100)
+    const toggle = box.querySelector('dialog .astra-controls input')
+    toggle.click()
+    await wait(120)
+    const canvas = box.querySelector('.ag-stage canvas[data-pixel][data-cabin]')
+    if (!canvas) return false
+    press('Pause background')
+    await wait(80)
+    const frame = canvas.toDataURL()
+    await wait(200)
+    const paused = frame === canvas.toDataURL() && JSON.parse(localStorage.getItem('twilight.extras')).skyPaused && box.querySelector('.ag-stage .empty-sky').dataset.horizon === 'rings'
+    press('Resume background')
+    await wait(80)
+    toggle.click()
+    press('Close')
+    await wait(100)
+    const kept = JSON.parse(localStorage.getItem('twilight.extras'))
+    return paused && !kept.pixelArt && !kept.skyPaused && kept.world === 'rings' && !box.querySelector('.empty-sky')
+  })()`)
+  check('Pixel art and background pause keep the chosen scene', styles, styles)
   await shot('e2e-scene-preview.png')
   const saved = JSON.parse(studio.saved) as { horizon: string; world: string }
   check('a scene is previewed with its visitors and kept only when chosen', studio.theme === 'rings' && studio.acts && studio.before === 'ocean' && studio.shut, studio)
@@ -285,6 +311,16 @@ export async function trendsChecks({ check, js, shot, reload, widen }: StoryChec
   await store({ ...saved, horizon: 'dunes' })
   const since302 = await horizonNow()
   check('an older version reads a painted scene as the grid, it is still there after, and one chosen in the older version counts', saved.horizon === 'grid' && saved.world === 'rings' && kept31 === 'rings' && since302 === 'dunes', { saved, kept31, since302 })
+  // In pixel art a theme from before 3.1 has a picture of its own, until a scene is chosen by hand.
+  const pixelSky = async (extras: object): Promise<string> => {
+    await store({ pixelArt: true, ...extras })
+    await horizonNow()
+    return js<string>(`(() => { const s = document.querySelector('.empty .empty-sky'); return (s?.querySelector('.ag-world')?.dataset.world ?? '') + ' ' + !!s?.querySelector('canvas[data-pixel]') })()`)
+  }
+  const palette = await pixelSky({})
+  const chosen = await pixelSky({ horizon: 'grid', world: 'railway' })
+  const plain = await pixelSky({ horizon: 'grid', picked: true })
+  check('pixel art shows a theme from before 3.1 its own picture, and a scene chosen by hand stays', /^(twilight) true$/.test(palette) && chosen === 'railway true' && plain === 'grid true', { palette, chosen, plain })
   // 3.1.1: a painted theme shows its own scene in the sky, unless that switch is off; the two themes taken out give way.
   const themeWas = await js<string | null>(`localStorage.getItem('twilight.theme')`)
   await js(`localStorage.setItem('twilight.theme', 'tomorrow')`)

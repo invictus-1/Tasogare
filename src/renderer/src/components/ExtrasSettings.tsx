@@ -1,5 +1,7 @@
-import { isWorld } from '@shared/sky'
-import { sceneFor, setExtras, useExtras, type Extras, type Horizon, type SkyTime } from '../extras'
+import { isWorld, WORLDS } from '@shared/sky'
+import { themeInfo } from '@shared/themes'
+import { ArtControls } from '../pixel/Backdrop'
+import { followTheme, follows, pickScene, sceneChoice, setExtras, useExtras, type Extras, type Horizon, type SkyTime } from '../extras'
 import { useShownTheme } from '../theme'
 import { ScrollFxPicker } from './LookSettings'
 
@@ -18,15 +20,7 @@ const HORIZONS: { id: Horizon; label: string; note: string }[] = [
   { id: 'city', label: 'City', note: 'A skyline at dusk, with windows lighting up here and there.' },
   { id: 'dunes', label: 'Dunes', note: 'Desert dunes catching the last light on their crests.' },
   { id: 'cyberpunk', label: 'Cyberpunk', note: 'A pixel-art city of neon and billboards, flying cars weaving through it, all mirrored in the wet street.' },
-  { id: 'rings', label: 'Ring system', note: 'A copper giant, small moons and deep violet dust.' },
-  { id: 'starsea', label: 'Sea of stars', note: 'Blue starlight and a trail of constellations.' },
-  { id: 'marina', label: 'Blue hour', note: 'Glass towers at sunset with an optional bridge.' },
-  { id: 'tomorrow', label: 'Skyway', note: 'Air traffic above the electric blue waterfront.' },
-  { id: 'fuji', label: 'Fuji in spring', note: 'Cherry blossoms over the lakeside at dawn.' },
-  { id: 'shrine', label: 'Floating gate', note: 'A vermilion torii at high tide.' },
-  { id: 'genkan', label: 'Genkan', note: 'An open doorway, a green garden and mist over the lake.' },
-  { id: 'port', label: 'Pixel harbour', note: 'A coastal town in the last light of summer.' },
-  { id: 'arcade', label: 'Pixel frontier', note: 'A ringed planet over a pixel city.' },
+  ...WORLDS.map(id => ({ id, label: themeInfo(id).name, note: themeInfo(id).note })),
   { id: 'space', label: 'Space', note: 'A colony on a cratered moon under a ringed giant: ships coming and going, a station overhead, a nebula behind it all.' }
 ]
 
@@ -36,12 +30,12 @@ const SNOW: { id: Extras['snow']; label: string }[] = [
 ]
 
 /** One switch with a line on exactly what it does. */
-function Switch({ name, label, note }: { name: keyof Extras; label: string; note: string }) {
+function Switch({ name, label, note, on, set }: { name: keyof Extras; label: string; note: string; on?: boolean; set?: (on: boolean) => void }) {
   const extras = useExtras()
   return (
     <div className="extras-switch">
       <label className="check">
-        <input type="checkbox" checked={extras[name] as boolean} onChange={(e) => setExtras({ [name]: e.target.checked })} />
+        <input type="checkbox" checked={on ?? (extras[name] as boolean)} onChange={(e) => (set ? set(e.target.checked) : setExtras({ [name]: e.target.checked }))} />
         {label}
       </label>
       <p className="field-note">{note}</p>
@@ -55,13 +49,14 @@ export function ExtrasSettings() {
   const { sky } = extras
   const theme = useShownTheme()
   // What the sky shows now: on a painted theme with its own scene switched on, that scene.
-  const horizon = sceneFor(extras, theme)
-  const painted = isWorld(theme)
+  const horizon = sceneChoice(extras, theme)
+  const painted = isWorld(theme) || extras.pixelArt
   return (
     <>
       <div className="settings-card">
         <h3 className="t-heading">The sky</h3>
         <p className="field-note">The sky behind an empty chat and above every chat.</p>
+        <ArtControls scene={horizon} />
         <div className="tw-seg" role="radiogroup" aria-label="Time of day in the sky">
           {SKY_TIMES.map((t) => (
             <button key={t.id} role="radio" aria-checked={sky === t.id} aria-pressed={sky === t.id} onClick={() => setExtras({ sky: t.id })}>
@@ -75,22 +70,23 @@ export function ExtrasSettings() {
         <Switch
           name="themeScene"
           label="The theme's own scene"
+          on={follows(extras, theme)}
+          set={(on) => setExtras(followTheme(extras, theme, on))}
           note={
             painted
-              ? "On a painted theme, the sky over your chats, code and stories shows that theme's picture. Switch it off, or pick another scene below, to keep the one you choose on every theme."
+              ? "Follow the theme in chats, code and stories. Pick a different scene below to keep it across themes."
               : "On a painted theme, the sky shows that theme's picture. This theme has none, so the sky shows the scene below."
           }
         />
         <span className="field-label extras-horizon-label">Under the sky</span>
         <div className="tw-seg extras-horizon" role="radiogroup" aria-label="What stands under the sky">
           {HORIZONS.map((h) => (
-            <button key={h.id} role="radio" data-horizon={h.id} aria-checked={horizon === h.id} aria-pressed={horizon === h.id} onClick={() => setExtras(painted && extras.themeScene && h.id !== theme ? { horizon: h.id, themeScene: false } : { horizon: h.id })}>
+            <button key={h.id} role="radio" data-horizon={h.id} aria-checked={horizon === h.id} aria-pressed={horizon === h.id} onClick={() => setExtras(pickScene(theme, h.id))}>
               {h.label}
             </button>
           ))}
         </div>
-        <p className="field-note">{HORIZONS.find((h) => h.id === horizon)?.note}</p>
-        <Switch name="bridge" label="Blue hour bridge" note="Show the suspension bridge, traffic and reflections on the Blue hour waterfront." />
+        <p className="field-note">{horizon === 'palette' ? 'Using this theme’s pixel artwork.' : HORIZONS.find((h) => h.id === horizon)?.note}</p>
         <Switch name="sessionSky" label="Night falls on a long session" note="The sky at the top of a chat slowly darkens over a few hours of writing. You'd only notice if you scroll up." />
         <Switch name="moonPhase" label="The moon keeps its phase" note="At night the moon shows tonight's real phase, from a thin crescent to full, instead of always being full." />
         <Switch name="seasons" label="Seasons" note="Snow in winter, petals in spring, fireflies in summer, leaves in autumn, and a few special nights of the year." />

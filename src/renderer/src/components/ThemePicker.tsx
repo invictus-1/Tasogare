@@ -1,7 +1,21 @@
 import { THEMES, type ThemeInfo } from '@shared/themes'
-import { loadCustom } from '../customTheme'
+import { customTokens, loadCustom, type CustomTheme } from '../customTheme'
 import type { Theme } from '../theme'
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useExtras } from '../extras'
+import { Stage } from '../pixel/stage'
+import { compose } from '../pixel/scenes'
+
+function CustomSwatch({ palette }: { palette: CustomTheme }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const tokens = customTokens(palette)
+    const p = new Stage(ref.current!, true)
+    compose(p, 'custom', false, ['--night', '--iris', '--dusk', '--horizon'].map(key => tokens[key]))
+    p.frame(0)
+  }, [palette.ground, palette.actions, palette.tools, palette.writing])
+  return <canvas className="astra-custom" ref={ref} aria-hidden="true" />
+}
 
 /** A swatch's colours, for the scene the stylesheet draws on it. */
 const scene = (sky: string, ground: string, dots: readonly string[]): CSSProperties =>
@@ -10,6 +24,7 @@ const scene = (sky: string, ground: string, dots: readonly string[]): CSSPropert
 /** Every theme as a swatch card, the painted ones first, then (in Settings) your own, then the ones from before 3.1; used in Settings and in the welcome. */
 export function ThemePicker({ value, onPick, className = '', custom = false }: { value: Theme; onPick: (theme: Theme) => void; className?: string; custom?: boolean }) {
   const mine = loadCustom()
+  const { pixelArt } = useExtras()
   const card = (t: ThemeInfo & { id: Theme }): React.JSX.Element => (
     <button key={t.id} className="theme-option" data-theme-id={t.id} aria-pressed={value === t.id} onClick={() => onPick(t.id)}>
       <span className="theme-swatch" style={scene(t.swatch, t.night, t.dots)}>
@@ -28,6 +43,7 @@ export function ThemePicker({ value, onPick, className = '', custom = false }: {
       {custom && (
         <button className="theme-option" data-theme-id="custom" aria-pressed={value === 'custom'} onClick={() => onPick('custom')}>
           <span className="theme-swatch" style={scene(mine.ground, mine.ground, [mine.actions, mine.tools, mine.writing])}>
+            {pixelArt && <CustomSwatch palette={mine} />}
             {[mine.actions, mine.tools, mine.writing].map((d, i) => (
               <span key={i} style={{ background: d }} />
             ))}

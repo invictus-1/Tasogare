@@ -20,7 +20,7 @@ export const THEMES = [
   {
     id: 'rings',
     name: 'Ring system',
-    note: 'A copper giant, small moons and deep violet dust.',
+    note: 'A copper giant beyond a brass flight deck.',
     swatch: 'linear-gradient(150deg, #160f1e, #d1a5ff)',
     dots: ['#ffb699', '#d1a5ff', '#ffd98e'],
     night: '#160f1e',
@@ -38,7 +38,7 @@ export const THEMES = [
   {
     id: 'marina',
     name: 'Blue hour',
-    note: 'Glass towers at sunset, with a bridge if you like.',
+    note: 'Sunset on the open water below the glass towers.',
     swatch: 'linear-gradient(150deg, #0e1926, #adbaff)',
     dots: ['#87c4ff', '#adbaff', '#ffbe92'],
     night: '#0e1926',
@@ -92,10 +92,37 @@ export const THEMES = [
   {
     id: 'arcade',
     name: 'Pixel frontier',
-    note: 'A ringed planet over a pixel city.',
+    note: 'A neon cockpit above a city on the frontier.',
     swatch: 'linear-gradient(150deg, #100d28, #c69cff)',
     dots: ['#88f6ff', '#c69cff', '#ffb6d4'],
     night: '#100d28',
+    symbol: '#c3cbe3'
+  },
+  {
+    id: 'ravine',
+    name: 'Firefly falls',
+    note: 'Moonlight, moss and twin falls in a cedar forest.',
+    swatch: 'linear-gradient(150deg, #071c22, #73dec2)',
+    dots: ['#87f2ce', '#9fc5ff', '#d7f594'],
+    night: '#071c22',
+    symbol: '#c3cbe3'
+  },
+  {
+    id: 'veranda',
+    name: 'Fuji veranda',
+    note: 'A summer breeze over rice fields and a sleepy cat.',
+    swatch: 'linear-gradient(150deg, #0e1926, #ffdc91)',
+    dots: ['#ffdc91', '#9ad6ff', '#bde799'],
+    night: '#0e1926',
+    symbol: '#c3cbe3'
+  },
+  {
+    id: 'railway',
+    name: 'Last train',
+    note: 'A moonlit railway above a lantern-lit noodle shop.',
+    swatch: 'linear-gradient(150deg, #10122c, #ff90ab)',
+    dots: ['#ff90ab', '#abacff', '#78efff'],
+    night: '#10122c',
     symbol: '#c3cbe3'
   },
   // ——— Legacy: the ones from before 3.1, Twilight (the default) among them ———

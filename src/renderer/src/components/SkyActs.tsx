@@ -769,6 +769,9 @@ const PEEK_SPOTS: Record<Horizon, [number, number][]> = {
   genkan: [[0.09, 0.87]],
   port: [[0.09, 0.87]],
   arcade: [[0.09, 0.87]],
+  ravine: [[0.44, 0.56]],
+  veranda: [[0.2, 0.6]],
+  railway: [[0.18, 0.78]],
   space: [[0.06, 0.56]]
 }
 

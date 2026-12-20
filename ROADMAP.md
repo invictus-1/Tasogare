@@ -4,6 +4,11 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.2.0 · December 2026
+- [x] **Three moving themes** · Look — Firefly falls, Fuji veranda and Last train, twenty-six in all
+- [x] **Pixel art** · Look — a switch that draws every theme and scene as moving pixel art
+- [x] **Livelier scenes** · Look — glinting water, birds, weather and a ship's flight deck, with a button that pauses it all
+
 ### 3.1.11 · December 2026
 - [x] **A new chapter after each completed session** · Story — a switch; the writer is told, and the finished chapter takes no more
 

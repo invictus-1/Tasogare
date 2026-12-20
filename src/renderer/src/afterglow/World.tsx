@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isSpace } from '@shared/sky'
-import { useExtras, type Horizon } from '../extras'
+import type { Horizon } from '../extras'
 import { Pumpkin, Platypus } from '../components/SkyCast'
 
 // The painted scenes: a still picture (`.ag-world`, in tokens.css and sky.css) with a few moving parts
@@ -21,7 +21,6 @@ function Ship({cargo}: {cargo:boolean}) {
 }
 
 export function World({kind}: {kind: Horizon}) {
-  const {bridge}=useExtras()
   const flying=isSpace(kind)||kind==='tomorrow'
   return <>
     {kind==='genkan' && <>
@@ -38,7 +37,6 @@ export function World({kind}: {kind: Horizon}) {
       {Array.from({length:7},(_,i)=><i className="ag-leaf" key={i} style={{left:(16+i*11)+'%',animationDelay:(-i*3.6)+'s'}}/>)}
     </>}
     {flying && [0,1,2].map(i=><div key={i} className={`ag-route lane-${i}`}><Ship cargo={i===1}/></div>)}
-    {kind==='marina' && bridge && <div className="ag-deck">{[0,1,2].map(i=><span key={i} className={`ag-route ag-traffic lane-${i}`}/>)}</div>}
     {['shrine','port','fuji'].includes(kind) && <span className="ag-skiff">
       <svg viewBox="0 0 105 55"><path d="M1 35Q45 39 104 30L86 45H14Z" fill="#121221"/>
         <path d="M32 34V20H68V34M81 35V5" stroke="#191427" strokeWidth="3" fill="#ffc677"/>

@@ -1,0 +1,68 @@
+/* First frames for the picker, Insights and other static surfaces. */
+:root[data-fx-pixel-art] .theme-swatch { image-rendering:pixelated }
+:root[data-fx-pixel-art] .theme-option[data-theme-id=contrast] .theme-swatch { background:var(--ag-print) center / cover !important }
+:root[data-fx-pixel-art] .theme-option[data-theme-id=contrast] .theme-swatch::after { display:none }
+:root[data-fx-cabin]:not([data-fx-pixel-art]) .theme-option:is([data-theme-id=rings],[data-theme-id=arcade]) .theme-swatch::before {
+  display:block;inset:0;width:auto;height:auto;border-radius:0;background:var(--cabin) center / 100% 100%;box-shadow:none
+}
+:root[data-theme=ravine],.ag-world[data-world=ravine],.theme-option[data-theme-id=ravine] { --ag-print:url('./prints/ravine.webp') }
+:root[data-theme=veranda],.ag-world[data-world=veranda],.theme-option[data-theme-id=veranda] { --ag-print:url('./prints/veranda.webp') }
+:root[data-theme=railway],.ag-world[data-world=railway],.theme-option[data-theme-id=railway] { --ag-print:url('./prints/railway.webp') }
+:root[data-fx-pixel-art][data-theme=rings],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=rings] { --ag-print:url('./prints/rings.png') }
+:root[data-fx-pixel-art][data-theme=starsea],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=starsea] { --ag-print:url('./prints/starsea.png') }
+:root[data-fx-pixel-art][data-theme=marina],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=marina] { --ag-print:url('./prints/marina.png') }
+:root[data-fx-pixel-art][data-theme=tomorrow],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=tomorrow] { --ag-print:url('./prints/tomorrow.png') }
+:root[data-fx-pixel-art][data-theme=fuji],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=fuji] { --ag-print:url('./prints/fuji.png') }
+:root[data-fx-pixel-art][data-theme=shrine],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=shrine] { --ag-print:url('./prints/shrine.png') }
+:root[data-fx-pixel-art][data-theme=genkan],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=genkan] { --ag-print:url('./prints/genkan.png') }
+:root[data-fx-pixel-art][data-theme=port],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=port] { --ag-print:url('./prints/port.png') }
+:root[data-fx-pixel-art][data-theme=arcade],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=arcade] { --ag-print:url('./prints/arcade.png') }
+:root[data-fx-pixel-art][data-theme=ravine],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=ravine] { --ag-print:url('./prints/ravine.png') }
+:root[data-fx-pixel-art][data-theme=veranda],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=veranda] { --ag-print:url('./prints/veranda.png') }
+:root[data-fx-pixel-art][data-theme=railway],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=railway] { --ag-print:url('./prints/railway.png') }
+:root[data-fx-pixel-art]:not([data-theme]),
+:root[data-fx-pixel-art] .theme-option[data-theme-id=twilight] { --ag-print:url('./prints/twilight.png') }
+:root[data-fx-pixel-art][data-theme=ultraviolet],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=ultraviolet] { --ag-print:url('./prints/ultraviolet.png') }
+:root[data-fx-pixel-art][data-theme=phosphor],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=phosphor] { --ag-print:url('./prints/phosphor.png') }
+:root[data-fx-pixel-art][data-theme=nightshade],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=nightshade] { --ag-print:url('./prints/nightshade.png') }
+:root[data-fx-pixel-art][data-theme=ember],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=ember] { --ag-print:url('./prints/ember.png') }
+:root[data-fx-pixel-art][data-theme=midnight],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=midnight] { --ag-print:url('./prints/midnight.png') }
+:root[data-fx-pixel-art][data-theme=synthwave],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=synthwave] { --ag-print:url('./prints/synthwave.png') }
+:root[data-fx-pixel-art][data-theme=aurora],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=aurora] { --ag-print:url('./prints/aurora.png') }
+:root[data-fx-pixel-art][data-theme=campfire],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=campfire] { --ag-print:url('./prints/campfire.png') }
+:root[data-fx-pixel-art][data-theme=moonlit],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=moonlit] { --ag-print:url('./prints/moonlit.png') }
+:root[data-fx-pixel-art][data-theme=snow],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=snow] { --ag-print:url('./prints/snow.png') }
+:root[data-fx-pixel-art][data-theme=wisteria],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=wisteria] { --ag-print:url('./prints/wisteria.png') }
+:root[data-fx-pixel-art][data-theme=rain],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=rain] { --ag-print:url('./prints/rain.png') }
+:root[data-fx-pixel-art][data-theme=contrast],
+:root[data-fx-pixel-art] .theme-option[data-theme-id=contrast] { --ag-print:url('./prints/contrast.png') }
+.theme-option[data-theme-id=rings] { --cabin:url('./prints/rings.webp') }
+:root[data-fx-pixel-art]:not([data-fx-cabin])[data-theme=rings],
+:root[data-fx-pixel-art]:not([data-fx-cabin]) .theme-option[data-theme-id=rings] { --ag-print:url('./prints/rings-outer.png') }
+.theme-option[data-theme-id=arcade] { --cabin:url('./prints/arcade.webp') }
+:root[data-fx-pixel-art]:not([data-fx-cabin])[data-theme=arcade],
+:root[data-fx-pixel-art]:not([data-fx-cabin]) .theme-option[data-theme-id=arcade] { --ag-print:url('./prints/arcade-outer.png') }

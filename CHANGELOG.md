@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.2.0
+
+- **Three new themes, each with a scene that moves:** Firefly falls (twin waterfalls in a moonlit cedar forest), Fuji veranda (summer rice fields, and a sleepy cat) and Last train (a lit train over a noodle shop at night). Twenty-six in all.
+- **Pixel art**, a switch in Settings → Appearance and Settings → Extras: every theme and every scene drawn as moving pixel art, the older themes with pictures of their own. It's off until you turn it on, and a scene you chose yourself stays the one you see.
+- **More life in the scenes you know.** Water glints, birds and clouds cross, snow, rain, petals and sparks fall where they belong. Ring system and Pixel frontier are now seen from a ship's flight deck, with a switch, "Ship interior", to look out without it.
+- **Pause background** stops all of it, and Resume carries on from the same moment. Gentle and Off under Motion keep the scenes still, as before, and nothing is drawn while the window is out of sight.
+- **No visitor** can be chosen in Preview scenes, to look at a scene by itself.
+- **Blue hour is open water now.** Its bridge and the switch for it are gone.
+
 ## 3.1.11
 
 - **A new chapter after each completed session**, for those who want it: a switch beside the story's other settings, "Start a new chapter after each completed session", off until you turn it on. Once a session is completed, the page says which chapter the next section begins, the writer is told with your next message, and the chapter before takes no more sections. Chapters are named on from the last one, so "Chapter 01" is followed by "Chapter 02".
