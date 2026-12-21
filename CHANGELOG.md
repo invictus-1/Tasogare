@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.4.2
+
+- **The answer being written stays beside you.** When you try a message with another model, the shorter answer now stays in view while you scroll through the longer one. At the end of a long answer the other side was empty, with the new one being written far above.
+- **Steps fold into one line there.** A long list of steps is one line, such as "14 steps", that opens when you click it. While the model works, it also names the step it is on.
+
 ## 3.4.1
 
 - **"Try with another model" works with an API key in every story.** In some stories it said "This version of Tasogare doesn't use Claude plans or other sign-ins", although an API key was chosen. That came from the model OpenCode was left on in the same story. Only the model you choose counts now, whichever way it is reached. Nothing was lost or sent when it happened.

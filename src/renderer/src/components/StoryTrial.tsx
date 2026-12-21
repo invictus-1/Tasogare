@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { CodeEntry, CodeSessionView, StoryTrial } from '@shared/code'
 import { costOf, formatCost } from '@shared/pricing'
 import { claudeModelOf, SIGN_IN, type EngineView, type StoryEngineStatus, type StoryView } from '@shared/story'
@@ -6,10 +6,14 @@ import { useCode } from '../codeStore'
 import { useStore } from '../store'
 import { CLAUDE_AGENT, EFFORTS, engineProblem, openModelOf, OpenModelSelect, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { CopyIconButton } from './Message'
+import { UsedLine } from './SessionThread'
 
 // One of your messages, answered by another model: choosing which, and then both answers side by
 // side. The other model works in a copy of the story with a session of its own (code/trial.ts),
 // which is why its page is this one, with your story's answer beside its own.
+
+/** Between an answer that stays in view and the edge of the page. */
+const EDGE = 12
 
 const WAYS = { plan: 'Claude plan', api: 'API key', opencode: 'OpenCode' } as const
 type Way = keyof typeof WAYS
@@ -129,6 +133,59 @@ function turnsOf(entries: CodeEntry[], from: number): Turn[] {
   return turns
 }
 
+/** An answer in pieces: steps that follow each other are one, everything else stands for itself. */
+function inRuns(entries: CodeEntry[], t: Pick<Turn, 'from' | 'to'>): { from: number; to: number }[] {
+  const runs: { from: number; to: number }[] = []
+  let open = false
+  for (let i = t.from; i < t.to; i++) {
+    const step = entries[i].kind === 'tool'
+    if (step && open) runs.at(-1)!.to = i + 1
+    else runs.push({ from: i, to: i + 1 })
+    open = step
+  }
+  return runs
+}
+
+/** Steps in a row, folded: beside each other it is the two texts that count. The one going on is named. */
+function Steps({ steps, children }: { steps: Extract<CodeEntry, { kind: 'tool' }>[]; children: ReactNode }) {
+  const now = steps.find((e) => e.status === 'running')
+  const failed = steps.filter((e) => e.status === 'error').length
+  const declined = steps.filter((e) => e.status === 'declined').length
+  return (
+    <details className="story-trial-steps">
+      <summary>
+        {[`${steps.length} steps`, failed && `${failed} failed`, declined && `${declined} declined`].filter(Boolean).join(', ')}
+        {now && <span> · {now.title}</span>}
+      </summary>
+      {children}
+    </details>
+  )
+}
+
+/**
+ * Two answers are rarely as long as each other. The shorter one stays in view beside the longer
+ * one: by its top while it fits the window, and by its end once it doesn't, which is where it is
+ * being written.
+ */
+function useInView(turns: number): RefObject<HTMLDivElement | null> {
+  const page = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const scroller = page.current?.closest<HTMLElement>('.code-scroll')
+    if (!page.current || !scroller) return
+    const sides = [...page.current.querySelectorAll<HTMLElement>('.story-trial-side')]
+    const place = (): void => {
+      const room = scroller.clientHeight
+      const tall = sides.map((side) => side.offsetHeight)
+      sides.forEach((side, i) => side.style.setProperty('--stays-at', `${Math.min(EDGE, room - tall[i] - EDGE)}px`))
+    }
+    place()
+    const sizes = new ResizeObserver(place)
+    for (const el of [scroller, ...sides]) sizes.observe(el)
+    return () => sizes.disconnect()
+  }, [turns])
+  return page
+}
+
 /** All of an answer's words, as they'd be handed to a judge: the sections and what was said, without the steps. */
 export const wordsOf = (entries: CodeEntry[], turn: Pick<Turn, 'from' | 'to'>): string =>
   entries
@@ -155,9 +212,20 @@ export function TrialPage({ current, trial, modelName, drawn }: { current: CodeS
   const was = useMemo(() => turnsOf(trial.was, 0), [trial])
   const own = turnsOf(current.entries, trial.at)
   const step = inStep(was, own)
-  const all = (entries: CodeEntry[], t: Turn, theirs: boolean): ReactNode => Array.from({ length: t.to - t.from }, (_, n) => drawn(entries, t.from + n, theirs))
+  const page = useInView(own.length)
+  const all = (entries: CodeEntry[], t: Turn, theirs: boolean): ReactNode =>
+    inRuns(entries, t).map(({ from, to }) =>
+      to - from < 2 ? (
+        drawn(entries, from, theirs)
+      ) : (
+        <Fragment key={`steps ${from}`}>
+          <Steps steps={entries.slice(from, to).filter((e) => e.kind === 'tool')}>{Array.from({ length: to - from }, (_, n) => drawn(entries, from + n, theirs))}</Steps>
+          <UsedLine entries={entries} at={to - 1} />
+        </Fragment>
+      )
+    )
   return (
-    <div className="story-trial">
+    <div className="story-trial" ref={page}>
       {trial.at > 0 && (
         <details className="story-trial-before" onToggle={(e) => setBefore(e.currentTarget.open)}>
           <summary>What came before, the same for both</summary>

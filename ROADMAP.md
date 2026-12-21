@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.4.2 · December 2026
+- [x] **Both answers stay in view** · Story — the shorter one keeps beside you while you scroll through the longer one, and steps fold into one line
+
 ### 3.4.1 · December 2026
 - [x] **Another model by API key, in every story** · Story — the model OpenCode was left on no longer stands in its way
 

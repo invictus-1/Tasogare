@@ -267,6 +267,50 @@ export async function trialChecks({ check, js, shot, reload, widen, outDir, node
     await shot('e2e-trial-away.png')
     await press('Throw it away')
     check('another model: thrown away only once you say so, and you are back in your story', sure && (await ui(`!document.querySelector('.story-trial') && /1 \\/ 2/.test(document.querySelector('.story-user-row .tw-branch')?.textContent ?? '')`)) && !code.listSessions().some((x) => x.id === testId))
+
+    // ——— A long answer beside one that is still being written ———
+    const watch = await begin('Lamp burning long', { runner: 'claude', billing: 'plan', model: 'opus' })
+    const long = (n: number): string => Array.from({ length: 24 }, (_, i) => `Hour ${n}.${i}, and the oil went down by the width of a finger while the wind leaned on the glass.`).join(' ')
+    const steps: Call[] = [...Array.from({ length: 6 }, (): Call => ['list_files', {}]), ...[1, 2, 3].flatMap((n): Call[] => [['write_draft', { text: long(n) }], ['save_section', { chapter: 'Chapter 01' }], ['list_files', {}], ['list_files', {}]])]
+    code.send(watch.id, `The long watch. CALLS ${JSON.stringify(steps)}`)
+    await idle(watch.id)
+    await writeFile(join(home, 'mode.json'), JSON.stringify({ slow: true }))
+    await ui(`[...document.querySelectorAll('.code-session-item')].some((b) => /The long watch/.test(b.textContent))`)
+    await js(`[...document.querySelectorAll('.code-session-item')].find((b) => /The long watch/.test(b.textContent))?.click()`)
+    await ui(`/The long watch/.test(document.querySelector('.story-user-row')?.textContent ?? '')`)
+    await js(`document.querySelector('.story-user-row button[aria-label="Try with another model"]').click()`)
+    await ui(`document.querySelectorAll('.story-try select[aria-label="Model"] option').length > 1`)
+    await js(`(() => { const m = document.querySelector('.story-try select[aria-label="Model"]'); m.value = [...m.options].find((o) => o.value !== m.value).value; m.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    await pause(200)
+    await js(`[...document.querySelectorAll('.story-try button')].find((b) => b.textContent.trim() === 'Try it').click()`)
+    /** Where both answers stand in the part of the page that is on screen, whose top is 0. */
+    type Seen = { room: number; left: number; story: [number, number]; test: [number, number] }
+    const seen = (): Promise<Seen> => js(`(() => { const t = document.querySelector('.story-view .code-scroll'), at = t.getBoundingClientRect().top, side = (s) => { const r = document.querySelector('.story-trial-side[data-side="' + s + '"]').getBoundingClientRect(); return [Math.round(r.top - at), Math.round(r.bottom - at)] }; return { room: t.clientHeight, left: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), story: side('story'), test: side('test') } })()`)
+    const writing = await ui(`/Hour 1\.2/.test(document.querySelector('.story-trial-side[data-side="test"]')?.textContent ?? '')`)
+    const newest = code.listSessions().find((x) => x.title.startsWith('Test, '))?.id
+    if (newest) mine.push(newest)
+    // All the way down, where the longer answer ends.
+    await js(`(() => { const t = document.querySelector('.story-view .code-scroll'); t.scrollTop = t.scrollHeight })()`)
+    await pause(300)
+    const early = await seen()
+    await shot('e2e-trial-writing.png')
+    check('another model: all the way down a long answer, the one being written is beside it', writing && early.left < 80 && early.story[0] < 0 && early.test[0] >= 0 && early.test[1] <= early.room, early)
+    await js(`(() => { const t = document.querySelector('.story-view .code-scroll'); t.scrollTop -= 900; t.dispatchEvent(new Event('scroll')) })()`)
+    await pause(300)
+    const midway = await seen()
+    check('another model: and halfway up too', midway.left > 800 && midway.test[0] >= 0 && midway.test[1] <= midway.room, midway)
+    await js(`(() => { const t = document.querySelector('.story-view .code-scroll'); t.scrollTop = t.scrollHeight })()`)
+    const tall = await ui(`document.querySelector('.story-trial-side[data-side="test"]').offsetHeight > document.querySelector('.story-view .code-scroll').clientHeight + 150`)
+    await pause(300)
+    const later = await seen()
+    await shot('e2e-trial-writing-long.png')
+    check('another model: once it is taller than the window, its end is what you see', tall && later.left < 80 && later.test[0] < 0 && later.test[1] <= later.room && later.test[1] > later.room - 120 && later.story[1] - later.story[0] > later.test[1] - later.test[0], later)
+    const folds = await js<{ story: string[]; open: number; shown: number }>(`(() => { const s = document.querySelector('.story-trial-side[data-side="story"]'), f = [...s.querySelectorAll('.story-trial-steps')]; return { story: f.map((x) => x.querySelector('summary').textContent.trim()), open: f.filter((x) => x.open).length, shown: [...s.querySelectorAll('.code-tool')].filter((x) => x.checkVisibility()).length } })()`)
+    check('another model: steps in a row are one line', folds.story.join() === '6 steps,3 steps,3 steps,3 steps' && folds.open === 0 && folds.shown === 0, folds)
+    await js(`document.querySelector('.story-trial-side[data-side="story"] .story-trial-steps summary').click()`)
+    check('another model: which opens to show them', await ui(`[...document.querySelectorAll('.story-trial-side[data-side="story"] .code-tool')].filter((x) => x.checkVisibility()).length === 6`))
+    if (newest) code.stop(newest)
+    await writeFile(join(home, 'mode.json'), '{}')
   } finally {
     for (const id of mine) {
       if (!kvGet(`code.session.${id}`)) continue
