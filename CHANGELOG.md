@@ -2,6 +2,16 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.3.1
+
+- **New Claude models show up in Code and Story by themselves.** The model menu there listed only what the Claude Code on your PC knows, so Opus 5.6 was missing until Claude Code was updated. Models Anthropic lists for your API key that are newer are now in it too, each above the one before it.
+- **Tasogare looks for new models while it's open,** at most once an hour, and notices when Claude Code has been updated. Neither needs a restart any more.
+- **Claude Opus 5.6 and Sonnet 5.6** are counted at their own prices, show their usual effort (medium), and can have a declined message answered by another model, as in Settings → General. Fable 5 and 5.2 can have that too.
+- **You can see that Opus 5.6 is thinking.** It sends its summary only once it's done, and until then Tasogare said "Waiting for the first token". It now says that it's thinking, and about how much so far.
+- **Titles while Claude thinks:** Model settings → Thinking display has Titles, short lines that say what it's working on, in place of the summary.
+- **A declined message says so for research on encryption too,** which Opus 5.6 and Sonnet 5.6 can decline.
+- **Tasogare's own agent in Code, with Claude:** when Claude declines a step, nothing in it is run any more, the session says what was flagged, and the message is taken out so that the next one isn't declined over it. Stopping it in the middle of a web search beside another tool no longer leaves the session stuck. It also has twice the room for long steps.
+
 ## 3.3.0
 
 - **A start page.** Tasogare now opens on your background with a greeting and four places to go: Chat, Story, Code and Writing. Story and Code name the session you used last, and one click takes you back into it. No chat is opened or made until you choose.

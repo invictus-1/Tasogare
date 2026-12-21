@@ -299,12 +299,20 @@ async function fetchProvider(p: ProviderConfig): Promise<ModelInfo[]> {
   }
 }
 
+/** A provider's models as last listed. */
+export const lastListed = (providerId: string): ModelInfo[] => (modelCache ?? kvGet<ModelInfo[]>(`models:${providerId}`) ?? []).filter((m) => m.providerId === providerId)
+
+// Tasogare can stay open for days, and a new model shouldn't wait for it to be started again.
+const LIST_FOR = 60 * 60_000
+let listedAt = 0
+
 /** Every enabled provider's models. A provider that can't be reached falls back to its last known list. */
 export async function listModels(refresh = false): Promise<ModelInfo[]> {
-  if (modelCache && !refresh) return modelCache
+  if (modelCache && !refresh && Date.now() - listedAt < LIST_FOR) return modelCache
   const providers = getProviders().filter((p) => p.enabled)
   const results = await Promise.all(providers.map(async (p) => personalize(p, await fetchProvider(p))))
   modelCache = results.flat()
+  listedAt = Date.now()
   return modelCache
 }
 

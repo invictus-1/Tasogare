@@ -73,6 +73,7 @@ The test modes run the real app in a throwaway profile and never touch real data
 ```bash
 TWILIGHT_E2E=<folder> node_modules/electron/dist/electron.exe .         # ~900 checks → <folder>/e2e.json + screenshots
 TWILIGHT_E2E=<folder> TWILIGHT_NODE=<path to node.exe> release/win-unpacked/Tasogare.exe   # the same against the packaged app, which can't act as Node itself
+node scripts/check.mjs                  # the whole suite on the finished build in release/, in parts side by side; `local` for release-local/
 TWILIGHT_SELFTEST=<folder> node_modules/electron/dist/electron.exe .    # scroll timings on a 450-turn chat
 TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # README screenshots from demo data
 TWILIGHT_SHOWCASE_THEMES=1 TWILIGHT_SHOWCASE=<folder> node_modules/electron/dist/electron.exe .    # the theme tour: seven surfaces in every theme

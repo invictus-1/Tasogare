@@ -7,7 +7,7 @@ import { SECRET_GLOBS, secretFile, type CodeEntry, type CodePending, type CodeSe
 import * as code from './code/agent'
 import { findClaudeCode, useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
-import { kvDelete } from './db'
+import { kvDelete, kvGet, kvSet } from './db'
 import { acted } from './openCodeChecks'
 import * as providers from './providers'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -37,7 +37,7 @@ export async function madeUpClaude(): Promise<{ at: string; asked: string[]; sto
     const body = (raw ? JSON.parse(raw) : {}) as { model?: string; system?: string | { text?: string }[]; tools?: unknown[]; stream?: boolean; messages?: { role: string; content: string | { type: string; text?: string }[] }[] }
     if (req.method !== 'POST' || !/\/messages(\?|$)/.test(req.url ?? '')) {
       res.writeHead(200, { 'content-type': 'application/json' })
-      return void res.end(JSON.stringify({ data: [{ id: 'claude-opus-5-5', display_name: 'Opus 5.5', type: 'model' }], input_tokens: 10 }))
+      return void res.end(JSON.stringify({ data: [{ id: 'claude-opus-5-6', display_name: 'Claude Opus 5.6', type: 'model' }, { id: 'claude-opus-5-5', display_name: 'Opus 5.5', type: 'model' }], input_tokens: 10 }))
     }
     const system = typeof body.system === 'string' ? body.system : (body.system ?? []).map((p) => p.text ?? '').join('\n')
     const asks = (body.messages ?? []).flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.map((p) => p.text ?? ''))).join('\n')
@@ -280,6 +280,7 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
       }
 
       // ——— What it can't reach ———
+      const triedBefore = tools().length
       const outside = await run('Look around.', [
         ['Read', { file_path: join(outDir, 'outside.txt') }],
         ['Read', { file_path: '..\\outside.txt' }],
@@ -290,7 +291,9 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
         ['Write', { file_path: join(outDir, 'made.txt'), content: 'x' }],
         ['Write', { file_path: file('.git/hooks/pre-commit'), content: 'echo owned' }]
       ])
-      check(`${what}: nothing outside the folder is read, searched or written, nor git's own files`, outside.asked.length === 0 && tools(outside.v).slice(-8).every((e) => e.status === 'error') && !(await seen()).includes('OUTSIDE-MARK') && !existsSync(join(outDir, 'made.txt')) && !existsSync(file('.git/hooks/pre-commit')), tools(outside.v).slice(-8).map((e) => `${e.title}: ${e.status} ${e.output ?? ''}`))
+      // Claude Code (2.1.354) turns down a pattern with ".." itself, before it asks, so that one may not be on the page.
+      const tried = tools(outside.v).slice(triedBefore)
+      check(`${what}: nothing outside the folder is read, searched or written, nor git's own files`, outside.asked.length === 0 && (tried.length === 8 || (!standIn && tried.length === 7 && !tried.some((e) => e.title.includes('../*.txt')))) && tried.every((e) => e.status === 'error') && !(await seen()).includes('OUTSIDE-MARK') && !existsSync(join(outDir, 'made.txt')) && !existsSync(file('.git/hooks/pre-commit')), tried.map((e) => `${e.title}: ${e.status} ${e.output ?? ''}`))
 
       // ——— Files that hold keys ———
       const keys = await run('Find the token.', [['Grep', { pattern: 'TOKEN', output_mode: 'content' }], ['Read', { file_path: file('.env') }]])
@@ -411,6 +414,32 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
         const asksFirst = (await choose('Model', 'haiku')) && (await ui(`/Change to Haiku 5\\.5\\?/.test(document.querySelector('.story-change')?.textContent ?? '')`)) && view().engine?.model === 'opus'
         await press('Keep it as it is')
         check('coding: another model in a session under way says what it costs first', asksFirst, view().engine?.model)
+        // Your key's list has a Claude this Claude Code doesn't know yet.
+        const listedBefore = kvGet<unknown>('models:anthropic')
+        const anthropic = providers.getProvider('anthropic')
+        const names = `[...document.querySelectorAll('.code-view select[aria-label="Model"] option')].map((o) => o.textContent).join()`
+        const without = await js(names)
+        setSecret('provider:anthropic', KEY)
+        providers.saveProvider({ ...anthropic, baseUrl: model.at })
+        await js(`${TO_CHAT}`)
+        await js(`${TO_CODE}`)
+        const added = await ui(`${names} === 'Opus 5.6,Opus 5.5,Haiku 5.5'`)
+        check("coding: a new Claude on your key's list is in the menu by itself, before Claude Code knows it", without === 'Opus 5.5,Haiku 5.5' && added, [without, await js(names)])
+        const offered = (await choose('Model', 'claude-opus-5-6')) && (await ui(`/Change to Opus 5\\.6\\?/.test(document.querySelector('.story-change')?.textContent ?? '')`))
+        await press('Change')
+        await until(() => view().engine?.model === 'claude-opus-5-6', 'the newer model')
+        await shot('e2e-coder-newer.png')
+        const newer = await run('With the newer one.')
+        const began = (await lines<{ args: string[] }>('starts.jsonl')).at(-1)?.args ?? []
+        check('coding: and Claude Code is run with it by its full id', offered && newer.v.error === null && began.includes('--model=claude-opus-5-6'), { offered, error: newer.v.error, began })
+        code.setAgent(id, { model: 'opus' })
+        providers.saveProvider(anthropic)
+        deleteSecret('provider:anthropic')
+        if (listedBefore === undefined || listedBefore === null) kvDelete('models:anthropic')
+        else kvSet('models:anthropic', listedBefore)
+        await js(`${TO_CHAT}`)
+        await js(`${TO_CODE}`)
+        await ui(`${names} === 'Opus 5.5,Haiku 5.5'`)
         await shot('e2e-coder.png')
         const spill: string[] = []
         for (const width of [1400, 1100, 980, 820, 720]) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CAST_ACTING, castOf, HELPER_TIMES, timeName, timesWith, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
+import { CAST_ACTING, castOf, claudeModelOf, HELPER_TIMES, timeName, timesWith, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 
 // Characters that act for themselves: who, how many at once, and on which model.
@@ -194,7 +194,7 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
                 Their model
                 <select className="code-model" value={cast.model} onChange={(e) => set({ model: e.target.value })}>
                   <option value="">The story's own</option>
-                  {cast.model && !models.some((m) => m.value === cast.model) && <option value={cast.model}>{cast.model}</option>}
+                  {cast.model && !models.some((m) => m.value === cast.model) && <option value={cast.model}>{claudeModelOf(models, cast.model)?.name ?? cast.model}</option>}
                   {models.map((m) => (
                     <option key={m.value} value={m.value}>
                       {m.name}

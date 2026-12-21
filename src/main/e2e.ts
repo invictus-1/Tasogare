@@ -58,7 +58,7 @@ import * as workspaces from './workspaces'
 import { searchAll } from './search'
 import { backgroundVersion, setBackgroundFile } from './background'
 import { THEMES } from '@shared/themes'
-import { BUILT_IN_PRICES, cacheSaved, costOf, setCustomPrices } from '@shared/pricing'
+import { BUILT_IN_PRICES, cacheSaved, costOf, priceFor, setCustomPrices } from '@shared/pricing'
 import * as providers from './providers'
 import { anthropicClient, describeAnthropicError } from './providers/anthropic'
 import * as problems from './problems'
@@ -535,7 +535,7 @@ function codeAgentReply(messages: { role: string; content: string | null }[], re
 function mockClaude(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, log: LoggedRequest[]): void {
   let body = ''
   req.on('data', (c) => (body += c))
-  req.on('end', () => {
+  req.on('end', async () => {
     const parsed = JSON.parse(body) as { model: string; messages: { role: string; content: unknown }[]; fallbacks?: unknown }
     const flat = parsed.messages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }))
     log.push({ model: parsed.model, messages: flat, body: { ...parsed, beta: String(req.headers['anthropic-beta'] ?? '') }, startedAt: Date.now() })
@@ -545,6 +545,13 @@ function mockClaude(req: import('node:http').IncomingMessage, res: import('node:
       refusedOnce.add(last)
       res.writeHead(400, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'messages.1.content.0: Invalid `signature` in `thinking` block.' } }))
+      return
+    }
+    // A search asked for beside one of the app's tools runs only when that tool's result comes back alone, as at Claude.
+    const waits = parsed.messages.findIndex((m, i) => Array.isArray(m.content) && m.content.some((b) => b.type === 'server_tool_use') && !(i === parsed.messages.length - 2 && (parsed.messages[i + 1].content as { type: string }[]).every((b) => b.type === 'tool_result')) && !JSON.stringify(parsed.messages.slice(i)).includes('web_search_tool_result'))
+    if (waits >= 0) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `messages.${waits}: \`web_search\` tool use was found without a corresponding \`web_search_tool_result\` block` } }))
       return
     }
     const asked = parsed.model
@@ -573,18 +580,32 @@ function mockClaude(req: import('node:http').IncomingMessage, res: import('node:
       stop = 'refusal'
       details = { type: 'refusal', category: 'bio', explanation: 'This request was declined.' }
       iterations = [attempt(asked, 'message'), attempt(fallback, 'fallback_message')]
-    } else blocks.push({ type: 'text', text: 'A plain Claude reply.' })
+    } else if (last.includes('REFUSESTEP')) {
+      // Declined after a whole tool call, which is not to be run.
+      blocks.push({ type: 'text', text: 'Writing it.' }, { type: 'tool_use', id: 'toolu_refused', name: 'write_file', input: { path: 'refused.txt', content: 'no' } })
+      stop = 'refusal'
+      details = { type: 'refusal', category: 'cryptanalysis', explanation: 'This request was declined.' }
+    } else if (last.includes('THINKSLOW')) blocks.push({ type: 'thinking', wait: 1500, parts: [['', 1200], ['Counting the lamps.\n', null]] }, { type: 'text', text: 'Twelve of them.' })
+    else if (last.includes('THINKALOUD')) blocks.push({ type: 'thinking', parts: [['', 150], ['', 250], ['Counting the lamps.\n', null]] }, { type: 'text', text: 'Twelve lamps.' })
+    else blocks.push({ type: 'text', text: 'A plain Claude reply.' })
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     const send = (type: string, data: Record<string, unknown>): void => void res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
     const zero = { input_tokens: 100, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
     send('message_start', { message: { id: 'msg_mock', type: 'message', role: 'assistant', model: served, content: [], stop_reason: null, stop_sequence: null, usage: zero } })
-    blocks.forEach((b, index) => {
+    for (const [index, b] of blocks.entries()) {
       if (b.type === 'text') {
         send('content_block_start', { index, content_block: { type: 'text', text: '' } })
         send('content_block_delta', { index, delta: { type: 'text_delta', text: b.text } })
+      } else if (b.type === 'thinking') {
+        send('content_block_start', { index, content_block: { type: 'thinking', thinking: '', signature: '' } })
+        for (const [thinking, estimated_tokens] of b.parts as [string, number | null][]) {
+          send('content_block_delta', { index, delta: { type: 'thinking_delta', thinking, estimated_tokens } })
+          if (b.wait) await new Promise((r) => setTimeout(r, b.wait as number))
+        }
+        send('content_block_delta', { index, delta: { type: 'signature_delta', signature: 'sig' } })
       } else send('content_block_start', { index, content_block: b })
       send('content_block_stop', { index })
-    })
+    }
     send('message_delta', { delta: { stop_reason: stop, stop_sequence: null, stop_details: details }, usage: { ...zero, output_tokens: 10, iterations } })
     send('message_stop', {})
     res.end()
@@ -864,7 +885,8 @@ async function idle(id: string): Promise<void> {
 export function runE2E(win: BrowserWindow, outDir: string): void {
   // Wrapped opens in December only: the suite goes by June, and by December only where it checks Wrapped.
   wrappedMain.setWrappedClock(() => new Date(new Date().getFullYear(), 5, 15, 12))
-  const checks: { name: string; pass: boolean; detail?: unknown }[] = []
+  const checks: { name: string; pass: boolean; at: number; detail?: unknown }[] = []
+  const begun = Date.now()
   // Each check is also appended to progress.log as it happens, so a run that hangs shows where.
   const consoleErrors: string[] = []
   win.webContents.on('console-message', (event: unknown) => {
@@ -872,9 +894,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
     if (e.level === 'error' || e.level === 'warning' || (typeof e.level === 'number' && e.level >= 2)) consoleErrors.push(String(e.message).slice(0, 400))
   })
   const check = (name: string, pass: boolean, detail?: unknown): void => {
-    checks.push({ name, pass, detail })
-    appendFileSync(join(outDir, 'progress.log'), `${pass ? 'ok  ' : 'FAIL'} ${name}
-`)
+    // `at`: seconds into the run, to see where its time goes.
+    checks.push({ name, pass, at: Math.round((Date.now() - begun) / 100) / 10, detail })
+    // With what it saw, so nobody waits for the end of the run to learn why.
+    const why = pass || detail === undefined ? '' : `     ${(JSON.stringify(detail) ?? '').slice(0, 3000)}\n`
+    appendFileSync(join(outDir, 'progress.log'), `${pass ? 'ok  ' : 'FAIL'} ${name}\n${why}`)
   }
   const log: LoggedRequest[] = []
   // Screenshots are a record, not a check: Windows' compositor now and then refuses a capture
@@ -936,8 +960,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
       // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =editions its first part, and =extras, =added, =signin, =look, =thread, =permit, =memory, =panel or =versions one of its last.
-      // =llama runs the updates of llama.cpp from section 49.
+      // =llama runs the updates of llama.cpp from section 49. =main is everything but Story mode, Trends
+      // and the start page. An unknown one ends the run, so a typing mistake never passes for a full one.
       const only = process.env.TWILIGHT_E2E_ONLY
+      const PARTS = ['main', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions']
+      if (only && !PARTS.includes(only)) throw new Error(`There is no part called ${only}.`)
       if (!only || only === 'editions' || only === 'story' || only === 'versions') {
         // Exercise the actual rollback loop with in-memory files. The second failure must
         // not prevent the third restore, and the wording must agree with what came back.
@@ -1518,6 +1545,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check('effort levels read from capabilities', opts.efforts.join() === 'low,medium,high,xhigh,max' && opts.effortsFromProvider, opts)
       check('Opus 5.5 default effort is medium', opts.defaultEffort === 'medium')
+      const usual = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-opus-5'].map((id) => anthropicOptions(id, undefined).defaultEffort)
+      check('Opus 5.6 and Sonnet 5.6 default to medium effort, those before them as they did', usual.join() === 'medium,medium,high,high', usual)
+      const paid = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5', 'claude-sonnet-5'].map((id) => { const p = priceFor(id)!; return `${p.input}/${p.output}/${p.input * p.readMultiplier}` })
+      check("Opus 5.6 and Sonnet 5.6 are counted at their own prices, not Opus 5's or Sonnet 5's", paid.join() === '4/20/0.2,2/10/0.1,5/25/0.5,2/10/0.2', paid)
       const haiku45 = anthropicOptions('claude-haiku-4-5', { effort: { supported: false }, thinking: { supported: true, types: { adaptive: { supported: false } } } } as never)
       check('models without effort get none', haiku45.efforts.length === 0 && !haiku45.adaptiveThinking)
 
@@ -3216,10 +3247,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -5513,6 +5544,75 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           JSON.stringify(log[beforeStep].messages).includes('thinking') && !JSON.stringify(log[beforeStep + 1].messages).includes('"type":"thinking"'),
         { text: stepped.text, dropped: stepped.thinkingDropped, steps: steps.length }
       )
+      {
+      // Opus 5.6 often asks for a search and one of Tasogare's tools in one step. The search runs once
+      // the tool's result goes back alone; after a stop, with your next message beside it, it never does.
+      const codeAsk = (messages: Parameters<typeof codeStep>[0]['messages']): ReturnType<typeof codeStep> =>
+        codeStep({ config: claudeMock, apiKey: 'sk-ant-test-0000', modelId: 'claude-opus-5-6', system: 'You are a careful coding agent.', messages, tools: [], web: true, signal: new AbortController().signal, onText: () => undefined })
+      const both = { role: 'assistant' as const, content: [{ type: 'text', text: 'Both at once.' }, { type: 'server_tool_use', id: 'srvtoolu_b', name: 'web_search', input: { query: 'lamps' } }, { type: 'tool_use', id: 'toolu_b', name: 'list_files', input: {} }] }
+      const answer = { type: 'tool_result', tool_use_id: 'toolu_b', content: 'lamp.txt' }
+      const beforeBoth = log.length
+      const goesOn = await codeAsk([{ role: 'user', content: [{ type: 'text', text: 'Look.' }] }, both, { role: 'user', content: [answer] }])
+      const afterStop = await codeAsk([{ role: 'user', content: [{ type: 'text', text: 'Look.' }] }, both, { role: 'user', content: [answer, { type: 'text', text: 'Go on.' }] }]).catch((err: Error) => ({ text: err.message }))
+      const later = await codeAsk([
+        { role: 'user', content: [{ type: 'text', text: 'Look.' }] }, both, { role: 'user', content: [answer] },
+        { role: 'assistant', content: [{ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_b', content: [] }, { type: 'text', text: 'Found.' }] }, { role: 'user', content: [{ type: 'text', text: 'Thanks.' }] }
+      ])
+      const sentBoth = log.slice(beforeBoth).map((r) => JSON.stringify(r.body.messages).includes('srvtoolu_b'))
+      check(
+        "a search Claude asks for beside one of the agent's tools runs, and one left hanging by a stop doesn't block the session",
+        goesOn.text === 'A plain Claude reply.' && afterStop.text === 'A plain Claude reply.' && later.text === 'A plain Claude reply.' && sentBoth.join() === 'true,false,true',
+        { goesOn: goesOn.text, afterStop: afterStop.text, later: later.text, sentBoth }
+      )
+      // A declined step: nothing in it is run or kept, and the session says what was flagged and goes on.
+      const refusedDir = join(outDir, 'refused-step')
+      await mkdir(refusedDir, { recursive: true })
+      providers.saveProvider({ ...claudeMock, shownModels: ['claude-opus-5-6'] }, 'sk-ant-test-0000')
+      const refusedId = (await code.newSession(null, refusedDir))!.id
+      code.setOptions(refusedId, { providerId: 'claudemock', modelId: 'claude-opus-5-6', mode: 'edits' })
+      const settle = async (): Promise<void> => {
+        for (const end = Date.now() + 10_000; Date.now() < end && code.openSession(refusedId).running; ) await new Promise((r) => setTimeout(r, 30))
+      }
+      code.send(refusedId, 'REFUSESTEP write it')
+      await settle()
+      const declinedStep = code.openSession(refusedId)
+      const keptStep = JSON.stringify(db.kvGet<{ messages: unknown }>(`code.session.${refusedId}`)?.messages)
+      const wroteStep = existsSync(join(refusedDir, 'refused.txt'))
+      code.send(refusedId, 'Something else then')
+      await settle()
+      const wentOn = code.openSession(refusedId)
+      check(
+        'a step Claude declines runs none of its tools and leaves the conversation, and the reason is said',
+        !wroteStep && !declinedStep.running && /declined this request/.test(declinedStep.error ?? '') && /break the encryption/.test(declinedStep.error ?? '') && !keptStep.includes('toolu_refused') && !keptStep.includes('Writing it.') && !keptStep.includes('REFUSESTEP') &&
+          !declinedStep.entries.some((e) => e.kind === 'tool'),
+        { wroteStep, error: declinedStep.error, keptStep }
+      )
+      check('and the session goes on with your next message', !wentOn.error && !wentOn.running && JSON.stringify(wentOn.entries.at(-1)).includes('A plain Claude reply.'), { error: wentOn.error, last: wentOn.entries.at(-1) })
+      // For good, as the trash is looked at further on.
+      await code.deleteSessionForever(refusedId)
+      providers.deleteProvider('claudemock')
+      // Opus 5.6 shows nothing until it has finished thinking, so it's asked how far it is.
+      const thoughts: [string, number | undefined][] = []
+      const aloud = (modelId: string, thinkingDisplay: 'summarized' | 'titles'): ReturnType<typeof anthropicRequest> =>
+        anthropicRequest({ system: '', history: [], settings: { ...chat.getDefaults(), providerId: 'claudemock', modelId, thinkingDisplay } })
+      const thinker = await anthropicProvider.generate({
+        config: claudeMock,
+        apiKey: 'sk-ant-test-0000',
+        system: 'You are a test.',
+        history: [{ id: 'u1', conversation_id: 'fb', parent_id: null, role: 'user', text: 'THINKALOUD', content: JSON.stringify([{ type: 'text', text: 'THINKALOUD' }]), thinking: null, model: null, provider_id: null, usage: null, status: 'done', error: null, active_child_id: null, created_at: Date.now() }],
+        settings: { ...chat.getDefaults(), providerId: 'claudemock', modelId: 'claude-opus-5-6', thinkingDisplay: 'titles', systemPrompt: '', extraParams: '', webSearch: false, webFetch: false, choiceCards: false, mcpServers: [], imageGen: false, library: false },
+        signal: new AbortController().signal,
+        onText: () => undefined,
+        onThinking: (delta, tokens) => void thoughts.push([delta, tokens])
+      })
+      const askedOf = [aloud('claude-opus-5-6', 'summarized'), aloud('claude-sonnet-5-6', 'titles'), aloud('claude-opus-5-5', 'summarized'), aloud('claude-opus-5-5', 'titles')].map((r) => r.betas.filter((b) => b.startsWith('thinking-')).join('+'))
+      check(
+        'Opus 5.6 and Sonnet 5.6 say how far they have thought, and titles are asked for only when chosen',
+        thinker.text === 'Twelve lamps.' && thoughts.reduce((n, [, tokens]) => n + (tokens ?? 0), 0) === 400 && thoughts.map(([t]) => t).join('') === 'Counting the lamps.\n' && (log.at(-1)?.body.thinking as { display?: string })?.display === 'titles' &&
+          askedOf.join() === 'thinking-token-count-2026-05-13,thinking-display-titles-2026-12-01+thinking-token-count-2026-05-13,,thinking-display-titles-2026-12-01',
+        { text: thinker.text, thoughts, askedOf }
+      )
+      }
       // Claude through OpenRouter is told what to cache; other models there, and other servers, aren't.
       const marks = (base: string, model: string): Record<string, unknown>[] => {
         const list: Record<string, unknown>[] = [{ role: 'system', content: 'Rules.' }, { role: 'user', content: 'Hello.' }, { role: 'assistant', content: null, tool_calls: [] }, { role: 'tool', tool_call_id: 'a', content: 'Done.' }]
@@ -5585,6 +5685,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           offSent?.body.fallbacks === undefined && !String(offSent?.body.beta).includes('server-side-fallback') && offReply.modelId === 'claude-opus-5-5' && !offReply.usage.fallback && /cyber harm/.test(offReply.error ?? ''),
         { error: offReply.error, model: offReply.modelId, sent: offSent?.body.fallbacks }
       )
+      const fallsBack = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-opus-4-8', 'claude-haiku-5-5'].filter((modelId) => 'fallbacks' in anthropicRequest({ system: '', history: midway, settings: { ...chat.getDefaults(), providerId: 'anthropic', modelId } }).body)
+      check('only models that take a fallback are sent with one, Opus 5.6 and Sonnet 5.6 among them', fallsBack.join() === 'claude-opus-5-6,claude-sonnet-5-6,claude-opus-5-5,claude-sonnet-5-5,claude-fable-5-2', fallsBack)
       // In the chat: the reply is marked, and the mark says why.
       const fbChat = chat.create().id
       chat.send(contents, fbChat, 'Light the lamps')
@@ -5644,6 +5746,40 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       await shot('e2e-fallback.png')
       db.trashConversation(fbChat)
+      // While Opus 5.6 thinks, the chat says so and how far it is, and with titles what it's working on.
+      providers.saveProvider({ ...claudeMock, shownModels: ['claude-opus-5-6'] }, 'sk-ant-test-0000')
+      const thinkChat = chat.create().id
+      chat.updateSettings(thinkChat, { providerId: 'claudemock', modelId: 'claude-opus-5-6', thinkingDisplay: 'titles' })
+      chat.send(contents, thinkChat, 'Count the lamps')
+      await idle(thinkChat)
+      await reloadUi()
+      const seesNow = (cond: string): Promise<boolean> => win.webContents.executeJavaScript(`(async () => {
+        for (let end = Date.now() + 5000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 30)) }
+        return false
+      })()`)
+      await win.webContents.executeJavaScript(`(async () => { ${TO_CHAT}
+        await window.twilight.listConversations()
+        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Count the lamps')?.click() })()`)
+      const openedThink = await seesNow(`document.body.textContent.includes('A plain Claude reply.')`)
+      // From the message box, as only what the page sends itself is followed on it.
+      await win.webContents.executeJavaScript(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        const box = document.querySelector('.tw-composer textarea')
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'THINKSLOW and again')
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+        for (let end = Date.now() + 2000; Date.now() < end && document.querySelector('.tw-composer .tw-send')?.disabled; ) await wait(30)
+        document.querySelector('.tw-composer .tw-send')?.click()
+      })()`)
+      const countShown = await seesNow(`document.querySelector('.msg-pending')?.textContent.includes('Thinking, about 1,200 tokens so far')`)
+      await shot('e2e-thinking.png')
+      const titleShown = await seesNow(`document.querySelector('.thinking.is-live summary')?.textContent.includes('Counting the lamps.')`)
+      await idle(thinkChat)
+      const doneThinking = await seesNow(`document.body.textContent.includes('Twelve of them.') && !document.querySelector('.msg-pending')`)
+      check('while Opus 5.6 thinks, the chat says how far it is, and its titles say what it is working on', openedThink && countShown && titleShown && doneThinking, { openedThink, countShown, titleShown, doneThinking })
+      // For good, so its price isn't in the spending that is counted further on.
+      db.trashConversation(thinkChat)
+      db.deleteConversationForever(thinkChat)
+      providers.deleteProvider('claudemock')
 
       // 36. Prices: the provider's own figure first, then yours (with * patterns), then the built-in list.
       const u36 = { input: 1000, output: 500, cacheRead: 0, cacheWrite: 0, ms: 1 }
@@ -7422,7 +7558,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('a deleted session goes to the trash with its history and snapshots', !binned42.listed && !!binned42.trash?.deletedAt && binned42.snaps, binned42)
       await untilUi(`!document.querySelector('.code-session-item') && !!document.querySelector('.code-trash')`)
       await js(`(async () => { document.querySelector('.code-trash .folder-head')?.click(); await new Promise((r) => setTimeout(r, 200)) })()`)
-      check('the trash lists it with Restore and Delete forever', await js<boolean>(`[...document.querySelectorAll('.code-trash .trash-row button')].map((b) => b.textContent).join() === 'Restore,Delete forever'`))
+      const rows42 = await js<string[]>(`[...document.querySelectorAll('.code-trash .trash-row')].map((r) => r.textContent)`)
+      check('the trash lists it with Restore and Delete forever', rows42.length === 1 && (await js<boolean>(`[...document.querySelectorAll('.code-trash .trash-row button')].map((b) => b.textContent).join() === 'Restore,Delete forever'`)), rows42)
       await shot('e2e-code-trash.png')
       code.restoreSession(cs.id)
       check('a session restored from the trash is back at the top, whole', code.listSessions()[0]?.id === cs.id && !code.listTrash().some((x) => x.id === cs.id) && code.openSession(cs.id).entries.length === had42 && existsSync(snaps42))
@@ -10934,15 +11071,18 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       }
 
       // 68. Story mode, in a file of its own with its stand-in for Claude Code.
-      await story(editionChecks)
-      // Story mode's own checks use a plan, which only your own copy has; its suite runs them.
-      if (LOCAL) await story()
+      // =main leaves out these three, which stand on their own: scripts/check.mjs runs them beside it.
+      if (only !== 'main') {
+        await story(editionChecks)
+        // Story mode's own checks use a plan, which only your own copy has; its suite runs them.
+        if (LOCAL) await story()
 
-      // 70. Trends, Records, celebrations and the painted scenes.
-      await story(trendsChecks)
+        // 70. Trends, Records, celebrations and the painted scenes.
+        await story(trendsChecks)
 
-      // 71. The start page.
-      await story(startChecks)
+        // 71. The start page.
+        await story(startChecks)
+      }
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
 

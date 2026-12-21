@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { sizeLabel } from '@shared/localModels'
-import { needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type OpenCodeState, type OpenSignIn, type StoryEngineStatus, type StoryModel } from '@shared/story'
+import { claudeModelOf, needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, withNewer, type EngineView, type OpenChoice, type OpenCodeState, type OpenSignIn, type StoryEngineStatus, type StoryModel } from '@shared/story'
 import type { ModelInfo } from '@shared/types'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
@@ -12,6 +12,12 @@ export const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 100
 export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 
 export const CLAUDE_AGENT = 'claude-agent'
+
+/** The Claude models a session can use: Claude Code's own, and newer ones Anthropic lists that it doesn't know yet. */
+export function useClaudeModels(engine: StoryEngineStatus | null): StoryModel[] {
+  const listed = useStore((s) => s.models)
+  return useMemo(() => withNewer(engine?.models ?? [], listed), [engine, listed])
+}
 
 /** The service a session on OpenCode is signed in to, when it uses one. */
 export const signInOf = (st: EngineView, openCode: OpenCodeState | null): OpenSignIn | null =>
@@ -58,6 +64,8 @@ export function useOpenCode(wanted: boolean): OpenCodeState | null {
 export function openModelOf(engine: EngineView, listed: ModelInfo[], claude: StoryModel[], openCode: OpenCodeState | null): { name: string; efforts: string[]; local: boolean } | null {
   const { open } = engine
   const theirs = open?.provider === CLAUDE_AGENT ? claude : open?.provider.startsWith(SIGN_IN) ? (signInOf(engine, openCode)?.models ?? []) : null
+  const own = open?.provider === CLAUDE_AGENT ? claudeModelOf(claude, open.model) : undefined
+  if (own) return { name: own.name, efforts: own.efforts, local: false }
   if (theirs) return theirs.flatMap((m) => (m.value === open!.model ? [{ name: m.name, efforts: m.efforts, local: false }] : []))[0] ?? null
   return listed.flatMap((m) => (!m.hidden && m.providerId === open?.provider && m.id === open.model ? [{ name: m.name, efforts: m.options?.efforts ?? [], local: !!m.local }] : []))[0] ?? null
 }
@@ -71,7 +79,8 @@ export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine
   const listed = all.filter((m) => !m.hidden)
   const providers = useStore((s) => s.providers).filter((p) => p.enabled && listed.some((m) => m.providerId === p.id))
   const { open } = engine
-  const chosen = open ? `${open.provider}::${open.model}` : ''
+  // One chosen by its full id is shown as the entry Claude Code has for it since.
+  const chosen = open ? `${open.provider}::${(open.provider === CLAUDE_AGENT && found && claudeModelOf(models, open.model)?.value) || open.model}` : ''
   const choose = (value: string): void => {
     const at = value.indexOf('::')
     // Another model may not know this level of effort, so it starts on its own default.

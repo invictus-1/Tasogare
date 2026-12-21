@@ -4,7 +4,8 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { secretFile, type CodeEntry, type CodeSessionView } from '@shared/code'
-import { billingProblem, docSections, findSections, loadFirst, SceneStream, sealedFile, storyArea, storyModelName } from '@shared/story'
+import { billingProblem, claudeModelOf, docSections, findSections, loadFirst, SceneStream, sealedFile, storyArea, storyModelName, withNewer } from '@shared/story'
+import type { ModelInfo } from '@shared/types'
 import * as code from './code/agent'
 import { accountFolder, addAccount, listAccounts, removeAccount } from './code/claudeAccounts'
 import { engineEnv, useTestClaudeCode } from './code/claudeCode'
@@ -438,6 +439,25 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     ].map((m) => storyModelName(m).name)
     check('story: a model goes by its name, not its description, however Claude Code writes it', listed.join() === 'Fable 5.2,Fable 5.2,Haiku 4.5,Sonnet 5,Odd one', listed)
     check('story: the models it offers are listed by name', status.models.map((m) => `${m.name}/${m.efforts.length}`).join() === 'Opus 5.5/3,Haiku 5.5/0', status.models)
+    // A new Claude is on Anthropic's list before the Claude Code on a PC knows it.
+    const onList = (id: string, name: string, more: object = {}): ModelInfo => ({ id, name, providerId: 'anthropic', local: false, hidden: true, ...more }) as ModelInfo
+    const list = [
+      onList('claude-opus-5-6-20261221', 'Claude Opus 5.6'),
+      onList('claude-opus-5-6', 'My favourite', { originalName: 'Claude Opus 5.6', options: { efforts: ['low', 'high', 'max'] } }),
+      onList('claude-opus-6', 'Claude Opus 6'),
+      onList('claude-opus-5-5', 'Claude Opus 5.5'),
+      onList('claude-opus-4-8', 'Claude Opus 4.8'),
+      onList('claude-haiku-4-5-20251001', 'Claude Haiku 4.5'),
+      onList('claude-3-5-haiku-20241022', 'Claude Haiku 3.5'),
+      onList('claude-fable-4', 'Claude Fable 4'),
+      onList('claude-lantern-6', 'Claude Lantern 6'),
+      onList('claude-opus-7', 'Claude Opus 7', { providerId: 'lamp' })
+    ]
+    const both = withNewer(status.models, list)
+    check('story: newer Claude models Anthropic lists are added above their family, older ones and other services\' aren\'t', both.map((m) => m.name).join() === 'Opus 6,Opus 5.6,Opus 5.5,Haiku 5.5,Lantern 6' && both[1].value === 'claude-opus-5-6' && both[1].efforts.join() === 'low,high,max', both)
+    check('story: with nothing from Claude Code, or nothing newer, the list stays as it is', withNewer([], list).length === 0 && withNewer(status.models, list.slice(3, 8)).length === 2)
+    const updated = [{ value: 'opus', name: 'Opus 5.6', note: '', efforts: ['low'] }, { value: 'haiku', name: 'Haiku 5.5', note: '', efforts: [] }]
+    check('story: a model chosen by its full id is found again once Claude Code knows it, and listed once', withNewer(updated, list.slice(0, 2)).length === 2 && claudeModelOf(updated, 'claude-opus-5-6')?.value === 'opus' && claudeModelOf(updated, 'claude-opus-5-5') === undefined && claudeModelOf(updated, 'haiku')?.name === 'Haiku 5.5')
     await mode({ version: '2.1.200 (Claude Code)' })
     check('story: a Claude Code too old for it says so', /too old/.test((await storyStatus(true)).problem ?? ''))
     await mode({})

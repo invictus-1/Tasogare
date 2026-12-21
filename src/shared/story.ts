@@ -5,6 +5,7 @@
 // and whether a session is paid for the way you chose.
 
 import type { CodeFile } from './code'
+import type { ModelInfo } from './types'
 
 /** Who pays for a session: your Claude plan (Claude Code's own sign-in), or an API key. */
 export type StoryBilling = 'plan' | 'api'
@@ -73,6 +74,49 @@ export function storyModelName(m: { value: string; displayName: string; descript
   if (/\d/.test(m.displayName)) return { name: m.displayName, note: m.description }
   const id = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/.exec(m.resolvedModel ?? m.value)
   return { name: id ? `${id[1][0].toUpperCase()}${id[1].slice(1)} ${id[2]}${id[3] ? `.${id[3]}` : ''}` : m.displayName || m.value, note: m.description }
+}
+
+/** Which Claude a name ("Opus 5.6") or a full id ("claude-opus-5-6") stands for; null for an alias such as "opus". */
+function claudeOf(text: string): { family: string; version: number } | null {
+  const m = /^(?:claude[ -])?(?!claude)([a-z]+)[ -](\d{1,2})(?:[.-](\d{1,2}))?(?!\d)/i.exec(text)
+  return m && { family: m[1].toLowerCase(), version: Number(m[2]) * 100 + Number(m[3] ?? 0) }
+}
+
+/**
+ * What Claude Code offers, with the models Anthropic's API lists that it doesn't know yet. Its own
+ * list comes with the program, so a new Claude would otherwise be missing until Claude Code is
+ * updated. It takes any model by its full id. Only newer ones are added, each above its family.
+ */
+export function withNewer(models: StoryModel[], listed: ModelInfo[]): StoryModel[] {
+  const theirs = models.flatMap((m) => claudeOf(m.name) ?? claudeOf(m.value) ?? [])
+  if (!theirs.length) return models
+  const oldest = Math.min(...theirs.map((t) => t.version))
+  const newer = new Map<string, { id: string; family: string; version: number; model: StoryModel }>()
+  for (const m of listed) {
+    const is = m.providerId === 'anthropic' ? claudeOf(m.id) : null
+    if (!is) continue
+    const same = theirs.filter((t) => t.family === is.family).map((t) => t.version)
+    if (same.length ? is.version <= Math.max(...same) : is.version < oldest) continue
+    const key = `${is.family} ${is.version}`
+    // The same model can be listed by its date too; the plain id is the shorter one.
+    if ((newer.get(key)?.id.length ?? Infinity) <= m.id.length) continue
+    newer.set(key, { id: m.id, ...is, model: { value: m.id, name: (m.originalName ?? m.name).replace(/^Claude /, ''), note: "Newer than the Claude Code on this PC. If it doesn't answer, run \"claude update\" in a terminal.", efforts: m.options?.efforts ?? [] } })
+  }
+  const out = [...models]
+  for (const { family, model } of [...newer.values()].sort((a, b) => a.version - b.version)) {
+    const at = out.findIndex((m) => (claudeOf(m.name) ?? claudeOf(m.value))?.family === family)
+    out.splice(at < 0 ? out.length : at, 0, model)
+  }
+  return out
+}
+
+/** The model a session is on. One chosen by its full id is found again once Claude Code lists it under a name of its own. */
+export function claudeModelOf(models: StoryModel[], value: string): StoryModel | undefined {
+  const is = claudeOf(value)
+  return (
+    models.find((m) => m.value === value) ??
+    (is ? models.find((m) => { const its = claudeOf(m.name) ?? claudeOf(m.value); return its?.family === is.family && its.version === is.version }) : undefined)
+  )
 }
 
 /** A Claude account Claude Code can be run with. */

@@ -61,6 +61,7 @@ export function fallbackOf(requested: string, served: string, blocks: readonly F
 export const CATEGORY_TEXT: Record<string, string> = {
   cyber: 'Its safety check read it as possible cyber harm, such as malware or an exploit. Ordinary security work, and fiction about it, can trip this too.',
   bio: 'Its safety check read it as possible biological harm, such as dangerous lab methods. Ordinary life-sciences work, and fiction about it, can trip this too.',
+  cryptanalysis: 'Its safety check read it as research that could help break the encryption in common use. Ordinary maths and security work can trip this too.',
   frontier_llm: 'Its safety check read it as help building a competing AI model. Ordinary machine-learning work can trip this too.',
   reasoning_extraction:
     'Its safety check read it as asking the model to write out its hidden reasoning, such as a thinking or scratchpad section in the reply. A system prompt or earlier reply that does this can trip it.',

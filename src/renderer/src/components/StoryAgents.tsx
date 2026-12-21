@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AGENT_READS, AGENT_TIMES, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
+import { AGENT_READS, AGENT_TIMES, claudeModelOf, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
 
 const modes: [StoryAgent['when'], string, string][] = [
   ['off', 'Off', 'Keep the tracker here without making requests.'],
@@ -180,7 +180,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         {story.runner === 'claude' && <label>Model
           <select className="code-model" disabled={working} value={a.model} onChange={e => edit({ model: e.target.value })}>
             <option value="">The story's own</option>
-            {a.model && !models.some(m => m.value === a.model) && <option value={a.model}>{a.model}</option>}
+            {a.model && !models.some(m => m.value === a.model) && <option value={a.model}>{claudeModelOf(models, a.model)?.name ?? a.model}</option>}
             {models.map(m => <option key={m.value} value={m.value}>{m.name}</option>)}
           </select>
         </label>}

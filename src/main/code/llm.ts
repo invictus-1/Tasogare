@@ -1,4 +1,5 @@
 import type { ModelOptions, ProviderConfig } from '@shared/types'
+import { refusalText } from '@shared/fallback'
 import { isLocalUrl } from '@shared/webTools'
 import { anthropicClient, staleThinking } from '../providers/anthropic'
 import { markOpenRouterCache, patientFetch } from '../providers/openai'
@@ -34,6 +35,8 @@ export interface StepResult {
   thinkingDropped?: boolean
   /** Set when the model stopped early (out of tokens, refused). */
   error?: string
+  /** Its safety check declined this step. What it had written is no part of the conversation, and none of its calls are run. */
+  refused?: boolean
   /** It ran out of room mid-reply, so its last tool call may be only part of what it meant. */
   cutOff?: boolean
 }
@@ -58,6 +61,24 @@ export interface StepRequest {
 /** A reply without its thinking, for when Claude no longer accepts it. */
 export const withoutThinking = (m: Msg): Msg => (m.role === 'assistant' ? { ...m, content: m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : m)
 
+/**
+ * A search or page read Claude asks for in the same step as one of Tasogare's tools runs once that
+ * tool's result goes back, with nothing else beside it. When something else followed instead (you
+ * stopped the agent, then wrote to it), it never runs, and Claude takes no conversation that still
+ * holds it, so it is left out from then on.
+ */
+export function withoutUnrun(messages: Msg[]): Msg[] {
+  const ran = new Set(messages.flatMap((m) => m.content.filter((b) => b.type !== 'server_tool_use' && WEB_BLOCKS.has(b.type)).map((b) => b.tool_use_id)))
+  const end = messages.at(-1)
+  // The step whose results are being sent now: its searches are still to run.
+  const open = end?.role === 'user' && end.content.length > 0 && end.content.every((b) => b.type === 'tool_result') ? messages.length - 2 : -1
+  return messages.flatMap((m, i) => {
+    if (i === open || !m.content.some((b) => b.type === 'server_tool_use' && !ran.has(b.id))) return [m]
+    const content = m.content.filter((b) => b.type !== 'server_tool_use' || ran.has(b.id))
+    return content.length ? [{ ...m, content }] : []
+  })
+}
+
 const callsOf = (content: Block[]): ToolCall[] =>
   content.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), input: (b.input as Record<string, unknown>) ?? {} }))
 const textOf = (content: Block[]): string =>
@@ -75,7 +96,7 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
   const client = anthropicClient(req.config, req.apiKey)
   const ttl = req.cacheTtl === undefined ? '5m' : req.cacheTtl
   const cache = ttl ? { cache_control: { type: 'ephemeral' as const, ...(ttl === '1h' ? { ttl } : {}) } } : {}
-  let messages = req.messages.map((m) => ({
+  let messages = withoutUnrun(req.messages).map((m) => ({
     ...m,
     // A session that started on another provider keeps its raw call arguments; Claude doesn't take
     // them. With web tools off, earlier searches are left out (the tools list changed anyway).
@@ -85,7 +106,8 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
   }))
   const body: Record<string, unknown> = {
     model: req.modelId,
-    max_tokens: Math.min(32000, req.options?.maxOutput ?? 32000),
+    // Thinking counts towards it, so a long step needs more room than what it writes.
+    max_tokens: Math.min(64000, req.options?.maxOutput ?? 32000),
     system: [{ type: 'text', text: req.system, ...cache }],
     tools: [...req.tools, ...(req.web ? codeWebTools(req.modelId) : [])],
     messages,
@@ -97,6 +119,7 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
   const content: Block[] = []
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   let stop: string | null = null
+  let details: Parameters<typeof refusalText>[0] = null
   let thinkingDropped = false
   for (let round = 0; round < 4; round++) {
     const sent = content.length ? [...messages, { role: 'assistant', content: [...content] }] : messages
@@ -140,14 +163,17 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
     usage.cacheRead += u.cache_read_input_tokens ?? 0
     usage.cacheWrite += u.cache_creation_input_tokens ?? 0
     stop = final.stop_reason
+    details = final.stop_details
     if (stop !== 'pause_turn') break
   }
+  const refused = stop === 'refusal'
   return {
     content,
     text: textOf(content),
-    calls: callsOf(content),
+    calls: refused ? [] : callsOf(content),
     usage,
-    error: stop === 'max_tokens' ? 'The reply ran out of room before it finished.' : stop === 'refusal' ? 'The model declined to continue.' : undefined,
+    error: stop === 'max_tokens' ? 'The reply ran out of room before it finished.' : refused ? `${refusalText(details)} Say it another way, or use another model.` : undefined,
+    ...(refused ? { refused } : {}),
     cutOff: stop === 'max_tokens',
     ...(thinkingDropped ? { thinkingDropped } : {})
   }

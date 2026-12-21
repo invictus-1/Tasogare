@@ -1105,10 +1105,10 @@ function generate(
           emit({ kind: 'text', conversationId, nodeId: assistant.id, delta })
           store()
         },
-        onThinking: (delta) => {
+        onThinking: (delta, tokens) => {
           first()
           thinking += delta
-          emit({ kind: 'thinking', conversationId, nodeId: assistant.id, delta })
+          emit({ kind: 'thinking', conversationId, nodeId: assistant.id, delta, ...(tokens ? { tokens } : {}) })
           store()
         },
         onActivity: (label) => {

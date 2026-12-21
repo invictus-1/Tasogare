@@ -511,7 +511,7 @@ const openThoughts = new Set<string>()
  * The model's thinking, as a quiet section under its name: folded, while it's written too, until
  * you open it, and then it stays open.
  */
-function Thoughts({ nodeId, text, live, ms }: { nodeId: string; text: string; live: boolean; ms?: number }) {
+function Thoughts({ nodeId, text, live, ms, title }: { nodeId: string; text: string; live: boolean; ms?: number; title?: string }) {
   return (
     <details
       className={`thinking ${live ? 'is-live' : ''}`}
@@ -520,7 +520,7 @@ function Thoughts({ nodeId, text, live, ms }: { nodeId: string; text: string; li
     >
       <summary>
         {live ? <span className="tw-spin" /> : <ChevronRight size={12} />}
-        <span>{live ? 'Thinking' : ms ? `Thought for ${thoughtFor(ms)}` : 'Thoughts'}</span>
+        <span>{live ? title || 'Thinking' : ms ? `Thought for ${thoughtFor(ms)}` : 'Thoughts'}</span>
       </summary>
       <div className="thinking-body">{text}</div>
     </details>
@@ -531,14 +531,17 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
   const subscribe = (cb: () => void): (() => void) => subscribeStream(nodeId, cb)
   const text = useSyncExternalStore(subscribe, () => readStream(nodeId).text)
   const thinking = useSyncExternalStore(subscribe, () => readStream(nodeId).thinking)
+  const thinks = useSyncExternalStore(subscribe, () => readStream(nodeId).thinks)
+  const thought = useSyncExternalStore(subscribe, () => readStream(nodeId).thought)
   const activity = useSyncExternalStore(subscribe, () => readStream(nodeId).activity)
   const approval = useSyncExternalStore(subscribe, () => readStream(nodeId).approval)
   const pane = usePane()
   // A choices block being written stays hidden until its card can show (only when they're read).
   const fenced = useStore((s) => (s.current ? paneOf(s.current, pane).settings.choiceFenced : true))
+  const titles = useStore((s) => !!s.current && paneOf(s.current, pane).settings.thinkingDisplay === 'titles')
   return (
     <>
-      {thinking && <Thoughts nodeId={nodeId} text={thinking} live={!text} />}
+      {thinking && <Thoughts nodeId={nodeId} text={thinking} live={!text} title={titles ? thinking.trim().split('\n').at(-1) : undefined} />}
       {activity.length > 0 && (
         <div className="web-steps">
           {activity.map((line, i) => (
@@ -569,7 +572,7 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
       </div>
       {text || approval ? null : activity.length > 0 ? null : (
         <div className="msg-pending">
-          <span className="tw-spin" /> {thinking ? 'Thinking' : 'Waiting for the first token'}
+          <span className="tw-spin" /> {!thinking && !thinks ? 'Waiting for the first token' : thought ? `Thinking, about ${thought.toLocaleString()} tokens so far` : 'Thinking'}
         </div>
       )}
     </>

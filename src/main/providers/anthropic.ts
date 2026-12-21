@@ -30,7 +30,7 @@ export function setClaudeFallback(on: boolean): boolean {
 }
 
 /** Models that accept the server-side refusal fallback. */
-const SUPPORTS_FALLBACK = /^claude-(opus-5|opus-5-5|fable-5-1|sonnet-5-5)$/
+const SUPPORTS_FALLBACK = /^claude-(opus-5(-[56])?|fable-5(-[12])?|sonnet-5-[56])$/
 
 type Block = { type: string; [key: string]: unknown }
 type Message = { role: 'user' | 'assistant'; content: Block[] }
@@ -196,8 +196,8 @@ export function toMessages(history: NodeRow[], serverTools: ReadonlySet<string> 
   return messages
 }
 
-/** Claude Opus 5.5 and Haiku 5.5 default to medium effort; the rest of the current family to high. */
-const MEDIUM_DEFAULT = /^claude-(opus-5-5|haiku-5-5)/
+/** Claude Opus 5.6 and 5.5, Sonnet 5.6 and Haiku 5.5 default to medium effort; the rest of the current family to high. */
+const MEDIUM_DEFAULT = /^claude-(opus-5-[56]|sonnet-5-6|haiku-5-5)/
 
 type Capabilities = Record<string, { supported?: boolean; types?: Record<string, { supported?: boolean }> } & Record<string, unknown>>
 
@@ -353,6 +353,12 @@ function markEarlier(messages: Message[], cache: object): void {
   if (!last.cache_control) messages[before] = { ...messages[before], content: [...content.slice(0, -1), { ...last, ...cache }] }
 }
 
+/** Short lines on what Claude is working on, sent while it thinks, in place of the summary. */
+const TITLES_BETA = 'thinking-display-titles-2026-12-01'
+/** These send the summary only once they have finished thinking, so they're asked how much they have thought so far. */
+const SUMMARY_AFTER = /^claude-(opus|sonnet)-5-6/
+const THOUGHT_COUNT_BETA = 'thinking-token-count-2026-05-13'
+
 /** The request body (all but the stream flag) and the betas it needs. */
 export function anthropicRequest(req: Pick<GenerateRequest, 'system' | 'history' | 'settings' | 'options' | 'clientTools'>): { body: Record<string, unknown>; betas: string[] } {
   const { settings } = req
@@ -384,6 +390,8 @@ export function anthropicRequest(req: Pick<GenerateRequest, 'system' | 'history'
   // A compacted chat's summary block is only understood with the compaction beta, on every request
   // that carries it (without it the API rejects the block as an unknown type).
   if ((body.messages as Message[]).some((m) => m.content.some((b) => b.type === 'compaction'))) betas.push(COMPACTION_BETA)
+  if (options.adaptiveThinking && settings.thinkingDisplay === 'titles') betas.push(TITLES_BETA)
+  if (options.adaptiveThinking && SUMMARY_AFTER.test(model)) betas.push(THOUGHT_COUNT_BETA)
   if (fallbacks) {
     betas.push('server-side-fallback-2026-07-01')
     body.fallbacks = 'default'
@@ -455,6 +463,9 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
   // What the request under way has reported so far: a stopped one is billed too.
   let live: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | null = null
   let liveFrom = 0
+  // What it has thought in that request, as it says itself, and where the text stood before.
+  let thought = 0
+  let textFrom = 0
   for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
     const sent = content.length ? [...messages, ...sendable(content)] : messages
     const stream = client.beta.messages.stream(
@@ -465,6 +476,8 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
     const inputs = new Map<number, { name: string; json: string }>()
     live = null
     liveFrom = text.length + thinking.length
+    thought = 0
+    textFrom = text.length
     try {
       for await (const event of stream) {
         if (event.type === 'message_start') live = { ...event.message.usage }
@@ -486,8 +499,10 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
             text += event.delta.text
             req.onText(event.delta.text)
           } else if (event.delta.type === 'thinking_delta') {
+            const tokens = event.delta.estimated_tokens ?? 0
             thinking += event.delta.thinking
-            req.onThinking(event.delta.thinking)
+            thought += tokens
+            req.onThinking(event.delta.thinking, tokens)
           } else if (event.delta.type === 'input_json_delta') {
             const call = inputs.get(event.index)
             if (call) call.json += event.delta.partial_json
@@ -517,7 +532,7 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
         usage.cacheRead += live.cache_read_input_tokens ?? 0
         usage.cacheWrite += live.cache_creation_input_tokens ?? 0
         // The output is only counted at the end, so a cut-off one is told by its length.
-        const output = Math.max(live.output_tokens, Math.ceil((text.length + thinking.length - liveFrom) / 4))
+        const output = Math.max(live.output_tokens, Math.ceil((text.length + thinking.length - liveFrom) / 4), thought + Math.ceil((text.length - textFrom) / 4))
         usage.output += output
         context = live.input_tokens + (live.cache_read_input_tokens ?? 0) + (live.cache_creation_input_tokens ?? 0) + output
       }

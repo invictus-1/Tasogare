@@ -1,14 +1,14 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { castOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ContextMenu, DecisionNote, Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
 import { SentAt } from './SentAt'
@@ -482,11 +482,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const plans = usePlans()
   const begun = story.context > 0
   const problem = engineProblem(engine, story, openCode, plans)
-  const models = engine?.models ?? []
+  const models = useClaudeModels(engine)
   const byOpenCode = story.runner === 'opencode'
   const way: Way = byOpenCode ? 'opencode' : story.billing
   const openModel = openModelOf(story, useStore((s) => s.models), models, openCode)
-  const model = models.find((m) => m.value === story.model)
+  const model = claudeModelOf(models, story.model)
   const effortsOf = byOpenCode ? (openModel?.efforts ?? []) : (model?.efforts ?? [])
   const effort = byOpenCode ? (story.open?.effort ?? '') : story.effort
   const chooseWay = (to: Way): void => {
@@ -594,7 +594,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {byOpenCode ? (
           <OpenModelSelect engine={story} models={models} disabled={current.running} onChoose={(name, open) => choose(name, { open })} />
         ) : (
-          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
+          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={model?.value ?? story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
             {!model && <option value={story.model}>{story.model}</option>}
             {models.map((m) => (
               <option key={m.value} value={m.value} title={m.note}>

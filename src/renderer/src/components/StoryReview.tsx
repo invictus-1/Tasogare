@@ -1,4 +1,4 @@
-import { HELPER_TIMES, reviewOf, timeName, timesWith, type ReviewWhen, type StoryModel, type StoryReview as Review, type StoryView } from '@shared/story'
+import { claudeModelOf, HELPER_TIMES, reviewOf, timeName, timesWith, type ReviewWhen, type StoryModel, type StoryReview as Review, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 
 // The editorial reviewer: when a section is read over before it is saved, and whether you see it
@@ -67,7 +67,7 @@ export function StoryReview({ story, models, onClose }: { story: StoryView; mode
                 Its model
                 <select className="code-model" value={review.model} onChange={(e) => set({ model: e.target.value })}>
                   <option value="">The story's own</option>
-                  {review.model && !models.some((m) => m.value === review.model) && <option value={review.model}>{review.model}</option>}
+                  {review.model && !models.some((m) => m.value === review.model) && <option value={review.model}>{claudeModelOf(models, review.model)?.name ?? review.model}</option>}
                   {models.map((m) => (
                     <option key={m.value} value={m.value}>
                       {m.name}

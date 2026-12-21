@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.3.1 · December 2026
+- [x] **New Claude models by themselves** · Code — the menus in Code and Story list what your API key has, even before Claude Code knows it
+- [x] **Ready for Claude Opus 5.6** · Core — its thinking shows while it goes on, with titles if you like, and declined steps are handled properly
+
 ### 3.3.0 · December 2026
 - [x] **A start page** · Look — a greeting and four places to go over your background, with a choice of what Tasogare opens with
 

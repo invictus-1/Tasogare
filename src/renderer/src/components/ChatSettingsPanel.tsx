@@ -454,8 +454,10 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
           <span className="field-label">Thinking display</span>
           <select value={settings.thinkingDisplay} onChange={(e) => void update({ thinkingDisplay: e.target.value as ChatSettings['thinkingDisplay'] })}>
             <option value="summarized">Summarized (readable)</option>
+            <option value="titles">Titles (short lines while it thinks)</option>
             <option value="omitted">Omitted (thinking still happens, nothing returned)</option>
           </select>
+          <span className="field-note">Opus 5.6 and Sonnet 5.6 send their summary only once they have finished thinking. Titles say what they're working on in the meantime.</span>
         </label>
       )}
 

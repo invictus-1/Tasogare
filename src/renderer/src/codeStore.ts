@@ -146,6 +146,8 @@ export const useCode = create<CodeState>((set, get) => ({
     guard(async () => {
       const of = (): string => (get().current?.story ?? get().current?.engine)?.account ?? 'main'
       const account = of()
+      // A new Claude may be on Anthropic's list before Claude Code knows it.
+      void useStore.getState().refreshModels(refresh).catch(() => {})
       const engine = await api.storyStatus(refresh, account)
       // An answer about an account you've since left is of no use.
       if (of() !== account) return

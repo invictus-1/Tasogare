@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { changesLeft, checkpointLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
-import { SUMMARIZE_AT, usesPlan, type EngineView } from '@shared/story'
+import { claudeModelOf, SUMMARIZE_AT, usesPlan, type EngineView } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { modelName, useStore } from '../store'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useOpenCode, usePlans } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { SentAt } from './SentAt'
@@ -409,6 +409,7 @@ function CodingView() {
   const byOpenCode = engine?.runner === 'opencode'
   // Looked at from the start, so the menu knows whether there is a copy to use.
   const openCode = useOpenCode(!!current)
+  const claudeModels = useClaudeModels(useCode((s) => s.engine))
   // Claude Code is only asked about once a session uses it.
   useEffect(() => {
     if (!engine) return
@@ -459,8 +460,7 @@ function CodingView() {
   }
   const shownModels = models.filter((m) => !m.hidden)
   const problem = engine && engineProblem(status, engine, openCode, plans)
-  const claudeModels = status?.models ?? []
-  const claudeModel = claudeModels.find((m) => m.value === engine?.model)
+  const claudeModel = engine ? claudeModelOf(claudeModels, engine.model) : undefined
   const openModel = byOpenCode ? openModelOf(engine, models, claudeModels, openCode) : null
   const efforts = (byOpenCode ? openModel?.efforts : claudeModel?.efforts) ?? []
   const plan = !!engine && usesPlan(engine)
@@ -533,7 +533,7 @@ function CodingView() {
         {byOpenCode ? (
           <OpenModelSelect engine={engine} models={claudeModels} disabled={current.running} onChoose={(name, open) => choose(name, { open })} />
         ) : engine ? (
-          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={engine.model} onChange={(e) => choose(claudeModels.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
+          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={claudeModel?.value ?? engine.model} onChange={(e) => choose(claudeModels.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
             {!claudeModel && <option value={engine.model}>{engine.model}</option>}
             {claudeModels.map((m) => (
               <option key={m.value} value={m.value} title={m.note}>

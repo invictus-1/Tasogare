@@ -1149,7 +1149,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       if (!entry.text) s.entries.splice(s.entries.indexOf(entry), 1)
       // What Claude refused once it would refuse every time; the transcript keeps no thinking from before.
       if (result.thinkingDropped) s.messages = s.messages.map(withoutThinking)
-      s.messages.push({ role: 'assistant', content: result.content })
+      if (result.content.length && !result.refused) s.messages.push({ role: 'assistant', content: result.content })
       s.tokens.input += result.usage.input + result.usage.cacheWrite
       s.tokens.output += result.usage.output
       s.tokens.cacheRead += result.usage.cacheRead
@@ -1157,6 +1157,17 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       const priced = costOf(s.modelId, { ...result.usage, ms: 0, webSearches, cacheTtl: getDefaults().cacheTtl }, pc)
       cost = cost === null || priced === null ? null : cost + priced
       if (result.error) s.error = result.error
+      if (result.refused) {
+        // Claude tends to decline whatever follows a message it declined, so one it did nothing for
+        // yet leaves the conversation. What Tasogare told it beside your words stays.
+        const said = s.messages.at(-1)
+        if (yours?.checkpoint && said?.role === 'user' && s.messages.length === yours.checkpoint.messages + 1) {
+          said.content = said.content.filter((b) => b.type === 'text' && String(b.text).startsWith('<note>\n'))
+          if (!said.content.length) s.messages.pop()
+          s.error = `${result.error} It no longer sees that message, so what you write next starts afresh from the one before.`
+        }
+        return
+      }
       // Searches and page reads Claude ran itself, shown in the transcript.
       for (const b of result.content.filter((x) => x.type === 'server_tool_use')) {
         const input = (b.input ?? {}) as { query?: string; url?: string }

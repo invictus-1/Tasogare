@@ -8,13 +8,16 @@ import type { ToolApproval } from '@shared/mcp'
 interface Buffer {
   text: string
   thinking: string
+  /** It has begun to think, though it may show nothing of that until it's done; and about how many tokens so far. */
+  thinks: boolean
+  thought: number
   /** Searches, page reads and tool calls so far ("Searching: …"), newest last. */
   activity: string[]
   /** A tool call waiting for your approval. */
   approval: ToolApproval | null
 }
 
-const EMPTY: Buffer = { text: '', thinking: '', activity: [], approval: null }
+const EMPTY: Buffer = { text: '', thinking: '', thinks: false, thought: 0, activity: [], approval: null }
 
 const buffers = new Map<string, Buffer>()
 const listeners = new Map<string, Set<() => void>>()
@@ -29,9 +32,13 @@ function flush(): void {
 
 export function handleStreamEvent(event: StreamEvent): void {
   if (event.kind === 'done') return
-  const buf = buffers.get(event.nodeId) ?? { text: '', thinking: '', activity: [], approval: null }
+  const buf = buffers.get(event.nodeId) ?? { ...EMPTY }
   if (event.kind === 'text') buf.text += event.delta
-  else if (event.kind === 'thinking') buf.thinking += event.delta
+  else if (event.kind === 'thinking') {
+    buf.thinking += event.delta
+    buf.thinks = true
+    buf.thought += event.tokens ?? 0
+  }
   else if (event.kind === 'approval') buf.approval = event.approval
   // A new array, so a subscriber comparing snapshots sees the change.
   else buf.activity = [...buf.activity, event.label]

@@ -116,8 +116,8 @@ export interface ChatSettings {
   systemPrompt: string
   /** The provider's own level name (e.g. "high"); null = the model's default. */
   effort: string | null
-  /** Claude: return a readable summary of the thinking, or nothing. */
-  thinkingDisplay: 'summarized' | 'omitted'
+  /** Claude: return a readable summary of the thinking, short titles while it thinks, or nothing. */
+  thinkingDisplay: 'summarized' | 'titles' | 'omitted'
   caching: boolean
   cacheTtl: CacheTtl
   showThinking: boolean
@@ -452,7 +452,8 @@ export type InsightsEvent =
 
 export type StreamEvent =
   | { kind: 'text'; conversationId: string; nodeId: string; delta: string }
-  | { kind: 'thinking'; conversationId: string; nodeId: string; delta: string }
+  /** The model is thinking: what it shows of that (maybe nothing yet), and about how many more tokens it has thought. */
+  | { kind: 'thinking'; conversationId: string; nodeId: string; delta: string; tokens?: number }
   /** A search or page read started while the reply streams ("Searching: …"). */
   | { kind: 'activity'; conversationId: string; nodeId: string; label: string }
   /** The reply waits for your approval of a tool call (null once answered). */

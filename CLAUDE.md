@@ -43,7 +43,7 @@ TWILIGHT_SHOWCASE_SIZE=760x600 TWILIGHT_SHOWCASE=<dir> npx electron .    # the t
 node scripts/bench.cjs <label>            # startup, navigation, memory and scroll on the packaged app → bench/<label>.json
 ```
 
-Also run the e2e suite against the packaged build after `npm run dist`: `TWILIGHT_E2E=<dir> TWILIGHT_NODE=<node.exe> release/win-unpacked/Tasogare.exe`. Every feature gets e2e checks in `src/main/e2e.ts`; the suite must pass fully before a commit.
+Also run the e2e suite against the packaged build after `npm run dist`: `node scripts/check.mjs` runs all of it in parts side by side, each with its own profile, and names every failure with what it saw (`node scripts/check.mjs local --claude=<claude.exe>` for Tasogare Local; one build at a time). By hand, one long run: `TWILIGHT_E2E=<dir> TWILIGHT_NODE=<node.exe> release/win-unpacked/Tasogare.exe`. Every feature gets e2e checks in `src/main/e2e.ts`; the suite must pass fully before a commit.
 
 ## Map
 

@@ -234,7 +234,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
           ['shell', { command: 'Write-Output hi', workdir: outDir }],
           ['shell', { command: 'Write-Output hi', background: true }]
         ])
-        check(`${what}: nothing outside the folder is read, searched, written or worked in, nor git's own files, and nothing is left running`, outside.asked.length === 0 && tools(outside.v).slice(-12).every((e) => e.status === 'error') && !seen().includes('OUTSIDE-MARK') && !existsSync(join(outDir, 'made.txt')) && !existsSync(join(folder, '.git/hooks/pre-commit')), tools(outside.v).slice(-12).map((e) => `${e.title}: ${e.status} ${e.output ?? ''}`))
+        check(`${what}: nothing outside the folder is read, searched, written or worked in, nor git's own files, and nothing is left running`, outside.asked.length === 0 && tools(outside.v).slice(-12).every((e) => e.status === 'error') && !seen().includes('OUTSIDE-MARK') && !existsSync(join(outDir, 'made.txt')) && !existsSync(join(folder, '.git/hooks/pre-commit')), { error: outside.v.error, asked: outside.asked.length, last: outside.v.entries.slice(-2).map((e) => ('text' in e ? e.text.slice(0, 200) : e.kind)), requests: model.asked.length, tools: tools(outside.v).slice(-12).map((e) => `${e.title.slice(0, 40)}: ${e.status} ${(e.output ?? '').slice(0, 60)}`) })
         await run('Look in there.', [['read', { path: 'sub/a.txt' }], ['read', { path: 'sub' }]])
         check(`${what}: notes beside a file it reads aren't taken for rules`, !seen().includes('NESTED-MARK'))
 

@@ -2,11 +2,11 @@ import { addCounts, outside, type Counts } from './turnUse'
 import { randomUUID } from 'node:crypto'
 import { THIS_PC } from '@shared/localModels'
 import type { CodeEntry, CodeEvent, CodeFile, CodePending, CodeResponse } from '@shared/code'
-import { needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
+import { claudeModelOf, needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, withNewer, type EngineView, type OpenChoice, type StoryBilling, type StoryEngineStatus, type StoryRunner } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { plansAllowed } from '../edition'
 import { because, note, NotSent, Problem } from '../problems'
-import { getApiKey, getProvider, modelInfo } from '../providers'
+import { getApiKey, getProvider, lastListed, modelInfo } from '../providers'
 import { isLocal } from '../providers/openai'
 import { contextOf } from '../localModels'
 import type { Stored } from './agent'
@@ -212,8 +212,8 @@ async function openSource(st: EngineState, account: string, folder: string | nul
   if (provider === CLAUDE_AGENT) {
     const { plan, problem } = await planNow(account, folder)
     if (problem) throw new NotSent(signInAdvice(problem, account))
-    const { models } = await storyStatus(false, account)
-    return { source: { kind: 'claude', model, models, accountFolder: folder, plan }, effort: models.find((m) => m.value === model)?.efforts.includes(effort) ? effort : '' }
+    const models = withNewer((await storyStatus(false, account)).models, lastListed(CLAUDE))
+    return { source: { kind: 'claude', model, models, accountFolder: folder, plan }, effort: claudeModelOf(models, model)?.efforts.includes(effort) ? effort : '' }
   }
   const signedIn = signInOf(provider)
   if (signedIn) {

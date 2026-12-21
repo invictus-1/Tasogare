@@ -15,7 +15,8 @@ export interface GenerateRequest {
   options?: ModelOptions
   signal: AbortSignal
   onText(delta: string): void
-  onThinking(delta: string): void
+  /** `tokens`: about how many it has thought since the last call, from a model that says so; `delta` can be empty then. */
+  onThinking(delta: string, tokens?: number): void
   /** A web search or page read has started ("Searching: …"). */
   onActivity?(label: string): void
   /** Tools Tasogare runs itself (MCP servers, pictures), offered after the built-in ones. */

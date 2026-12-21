@@ -298,15 +298,25 @@ export function limitOf(account: string): StoryView['limit'] {
 // The same, asked with your API key where plans aren't used: which models it offers is all it is for.
 const knownByKey = new Map<string, StoryEngineStatus>()
 
+/** The Claude Code both were asked of: its path and when it was put there. */
+let askedOf: string | null = null
+
 /** Looks for Claude Code and asks how it is signed in. Sends nothing to a model and costs nothing. */
 export async function engineStatus(key: string | undefined, refresh: boolean, account: string, accountFolder: string | null): Promise<StoryEngineStatus> {
   const apiKey = !!key
   const plans = plansAllowed()
   const seen = plans ? known : knownByKey
-  const before = seen.get(account)
-  if (before && !refresh) return { ...before, apiKey }
-  const status: StoryEngineStatus = { account, email: null, found: false, version: null, plan: null, apiKey, models: [], problem: null }
   const path = findClaudeCode()
+  // Another version offers other models, so one updated while Tasogare is open is asked again.
+  const program = path && `${path}|${statSync(path).mtimeMs}`
+  const before = seen.get(account)
+  if (before && !refresh && program === askedOf) return { ...before, apiKey }
+  if (program !== askedOf) {
+    known.clear()
+    knownByKey.clear()
+    askedOf = program
+  }
+  const status: StoryEngineStatus = { account, email: null, found: false, version: null, plan: null, apiKey, models: [], problem: null }
   if (!path) return { ...status, problem: "Claude Code isn't installed on this PC." }
   status.found = true
   status.version = await claudeVersion(path)

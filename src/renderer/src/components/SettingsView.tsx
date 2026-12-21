@@ -923,7 +923,7 @@ function ClaudeFallbackSwitch() {
         Let Anthropic answer it with another model
       </label>
       <p className="field-note">
-        Claude Opus 5.5, Opus 5, Fable 5.1 and Sonnet 5.5 run a safety check that can decline a message, sometimes for nothing. On, Anthropic answers it with another model
+        Claude Opus 5, Sonnet 5.5, Fable 5 and the newer ones run a safety check that can decline a message, sometimes for nothing. On, Anthropic answers it with another model
         instead (usually Opus 4.8, which costs more), the reply is marked, and the chat can stay with that model for about an hour. Off, you get the refusal and what was
         flagged, and every message goes to the model you chose.
       </p>
