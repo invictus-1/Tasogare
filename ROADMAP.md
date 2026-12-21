@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.4.1 · December 2026
+- [x] **Another model by API key, in every story** · Story — the model OpenCode was left on no longer stands in its way
+
 ### 3.4.0 · December 2026
 - [x] **Try with another model** · Story — one of your messages answered by a second model in a copy of the story, both side by side, kept as a version or thrown away
 

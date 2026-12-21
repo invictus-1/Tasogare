@@ -63,11 +63,12 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     return code.openSession(id)
   }
   /** A session as your own copy leaves it in the data both share: begun on a plan. */
-  const asYourOwnCopy = async (id: string): Promise<string> => {
-    const s = kvGet<{ id: string; story?: { billing: string }; coder?: { billing: string } }>(`code.session.${id}`)!
+  const asYourOwnCopy = async (id: string, open?: { provider: string; model: string; effort: string }): Promise<string> => {
+    const s = kvGet<{ id: string; story?: { billing: string; open?: unknown }; coder?: { billing: string } }>(`code.session.${id}`)!
     const copy = randomUUID()
     s.id = copy
     if (s.story) s.story.billing = 'plan'
+    if (s.story && open) s.story.open = open
     if (s.coder) s.coder.billing = 'plan'
     kvSet(`code.session.${copy}`, s)
     kvSet('code.sessions', [copy, ...(kvGet<string[]>('code.sessions') ?? [])])
@@ -176,6 +177,36 @@ export async function editionChecks({ check, js, shot, reload, outDir, node }: S
     const panel = await ui(`/Another agent to code with/.test(document.querySelector('.story-opencode')?.textContent ?? '')`)
     const words = await js<string>(`document.querySelector('.story-opencode')?.textContent ?? ''`)
     check("editions: OpenCode's panel names no plan or sign-in", panel && !/Claude plan|sign-in|Sign in|SuperGrok/.test(words) && (await js<number>(`document.querySelectorAll('.story-sign-ins li').length`)) === 0, words)
+
+    // ——— Another model for a message of a story your own copy began, with OpenCode left on a plan's model ———
+    const lived = await asYourOwnCopy(story, { provider: 'claude-agent', model: 'opus', effort: '' })
+    mine.splice(mine.indexOf(story), 1, lived)
+    await reload()
+    await js(`${TO_CODE}`)
+    await press('Story mode', '.code-kind')
+    await open('Edition story')
+    await ui(`document.querySelectorAll('.story-user-row').length > 0`)
+    await js(`[...document.querySelectorAll('.story-user-row')].at(-1).querySelector('button[aria-label="Try with another model"]').click()`)
+    await ui(`!!document.querySelector('.story-try')`)
+    const waysToTry = await js<string>(`[...document.querySelectorAll('.story-try [role="radio"]')].map((b) => b.textContent.trim()).join()`)
+    await press('API key', '.story-try')
+    await ui(`[...document.querySelectorAll('.story-try button')].some((b) => b.textContent.trim() === 'Try it' && !b.disabled)`)
+    await press('Try it', '.story-try')
+    const stood = await ui(`document.querySelectorAll('.story-trial-side').length === 2`)
+    const tested = code.listSessions().find((x) => x.title.startsWith('Test, '))?.id
+    const answer = tested ? await idle(tested) : null
+    check('editions: another model answers by the key, whatever OpenCode was left on', waysToTry === 'API key,OpenCode' && stood && answer?.error === null && answer.story?.billing === 'api' && answer.story.paidBy === 'api', { waysToTry, stood, error: answer?.error, page: await js(`document.querySelector('.code-error, .tw-toast, [role="alert"]')?.textContent ?? ''`) })
+    if (tested) await code.dropTrial(tested)
+    const at = code.openSession(lived).entries.findLastIndex((e) => e.kind === 'user')
+    const byOpen = await code.tryModel(lived, at, { runner: 'opencode', billing: 'plan', model: 'opus', open: { provider: 'mock', model: 'lamp', effort: '' } }, 'Lamp').then((v) => v.id, (err: Error) => err.message)
+    const went = code.listSessions().some((x) => x.id === byOpen)
+    check('editions: and by OpenCode, whatever pays for Claude in the story', went, byOpen)
+    if (went) {
+      await idle(byOpen)
+      await code.dropTrial(byOpen)
+    }
+    const still = await code.tryModel(lived, at, { runner: 'opencode', open: { provider: 'claude-agent', model: 'opus', effort: '' } }, 'Plan').then(() => '', (err: Error) => err.message)
+    check('editions: a plan is still refused there, before anything is made', still === NO_PLANS && !code.listSessions().some((x) => x.title.startsWith('Test, ')), still)
 
     // ——— Both copies keep their choices in the same place ———
     // A model only your own copy can use is kept when the public one saves something else.

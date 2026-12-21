@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.4.1
+
+- **"Try with another model" works with an API key in every story.** In some stories it said "This version of Tasogare doesn't use Claude plans or other sign-ins", although an API key was chosen. That came from the model OpenCode was left on in the same story. Only the model you choose counts now, whichever way it is reached. Nothing was lost or sent when it happened.
+
 ## 3.4.0
 
 - **Try with another model, in Story mode.** Each of your messages has a new button that sends it to a model of your choice as well. The two answers stand side by side, each with the name of its model and a button that copies all of it, ready for the Judge or wherever you compare.

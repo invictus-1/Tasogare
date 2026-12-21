@@ -938,7 +938,9 @@ export async function tryModel(id: string, index: number, choices: EngineChoices
   const yours = tryable(s, index)
   // Asked of a copy first, so a model that can't be used is said before anything is made.
   const st = { ...s.story! }
-  setEngine(st, choices)
+  // Only what the chosen engine goes by: what the story has for the other may be a plan that this version refuses.
+  const { runner = st.runner ?? 'claude', open: byOpen, ...byClaude } = choices
+  setEngine(st, runner === 'opencode' ? { runner, open: byOpen } : { runner, ...byClaude })
   const called = stripHidden(String(name)).replace(/[\p{Cc}<>"]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'another model'
   const attached = filesBack(id, yours.files ?? [])
   if (attached.length !== (yours.files?.length ?? 0)) throw new Error("Tasogare no longer has the files that went with this message, so the test wouldn't be the same.")
