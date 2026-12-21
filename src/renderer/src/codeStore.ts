@@ -67,6 +67,12 @@ interface CodeState {
   sendAgain(entryIndex: number, text?: string): Promise<boolean>
   /** Puts another version of a story's message on the page. */
   showVersion(at: number, n: number): Promise<void>
+  /** Sends one of a story's messages to another model, in a copy of the story, and opens that. Says whether it began. */
+  tryModel(at: number, choices: Parameters<typeof window.twilight.tryStoryModel>[2], name: string): Promise<boolean>
+  nextInTrial(): Promise<void>
+  keepTrial(): Promise<void>
+  /** Throws the open test away and goes back to its story. */
+  dropTrial(): Promise<void>
   /** Rewinds to before one of your messages; returns its text for the message box. */
   rewind(entryIndex: number): Promise<{ text: string; files: CodeFile[] } | null>
   remove(id: string): Promise<void>
@@ -332,6 +338,42 @@ export const useCode = create<CodeState>((set, get) => ({
       const current = get().current
       const view = current && (await api.showCodeVersion(current.id, at, n))
       if (view && get().current?.id === view.id) set({ current: view })
+    }),
+
+  async tryModel(at, choices, name) {
+    let begun = false
+    await guard(async () => {
+      const from = get().current
+      if (!from) return
+      const view = await api.tryStoryModel(from.id, at, choices, name)
+      begun = true
+      if (get().current?.id === from.id) set({ current: view })
+      await get().refresh()
+    })
+    return begun
+  },
+
+  nextInTrial: () =>
+    guard(async () => {
+      const id = get().current?.id
+      const view = id ? await api.nextInStoryTrial(id) : null
+      if (view && get().current?.id === id) set({ current: view })
+    }),
+
+  keepTrial: () =>
+    guard(async () => {
+      const id = get().current?.id
+      const view = id ? await api.keepStoryTrial(id) : null
+      if (view && get().current?.id === id) set({ current: view })
+    }),
+
+  dropTrial: () =>
+    guard(async () => {
+      const current = get().current
+      if (!current?.trial) return
+      await api.dropStoryTrial(current.id)
+      if (get().sessions.some((x) => x.id === current.trial!.of)) await get().open(current.trial.of)
+      await get().refresh()
     }),
 
   async rewind(entryIndex) {

@@ -4,7 +4,7 @@ import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
 import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
-import type { ArcKind, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryConflicts, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryReady, StoryRunner, StorySettings } from './story'
+import type { ArcKind, EngineView, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryConflicts, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryReady, StoryRunner, StorySettings } from './story'
 import type { BackupInfo, BackupSettings, DataInfo } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -876,6 +876,14 @@ export interface TwilightApi {
   sendCodeAgain(id: string, entryIndex: number, text?: string): Promise<CodeSessionView>
   /** Puts version `n` of a story's message on the page, with its files. */
   showCodeVersion(id: string, at: number, n: number): Promise<CodeSessionView>
+  /** Sends one of a story's messages to another model, in a copy of the story with a session of its own. */
+  tryStoryModel(id: string, at: number, choices: Partial<Pick<EngineView, 'runner' | 'billing' | 'model' | 'effort' | 'open'>>, name: string): Promise<CodeSessionView>
+  /** Sends such a test the message that came next in the story. */
+  nextInStoryTrial(id: string): Promise<CodeSessionView>
+  /** Adds what came of a test to its story as one more version of the message; gives the test back. */
+  keepStoryTrial(id: string): Promise<CodeSessionView>
+  /** Deletes a test, with its copy of the story going to the Recycle Bin. */
+  dropStoryTrial(id: string): Promise<void>
   /** Moves a session to the trash; restored or deleted for good from there. */
   deleteCodeSession(id: string): Promise<void>
   listCodeTrash(): Promise<CodeSessionSummary[]>

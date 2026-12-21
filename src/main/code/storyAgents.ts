@@ -43,6 +43,16 @@ export function agentBook(folder: string): AgentBook | undefined {
     return { storyKey, agents, scope: arcIdentity(arcView(folder)) }
   } catch { return }
 }
+/**
+ * Gives a copy of a story its custom agents, with their trackers as they were before `at`. Only the
+ * one before the latest is kept, so after several messages that is the closest there is.
+ */
+export function copyAgents(from: string, to: string, at: number): void {
+  const book = agentBook(from)
+  if (book?.agents.length) kvSet(prefix + key(to), book.agents.map((a) => (a.previous !== undefined && (a.updated ?? 0) > at ? { ...a, tracker: a.previous, previous: undefined } : a)))
+}
+/** Where a story's agents are kept. It goes by the folder itself, so it is asked before that is gone. */
+export const agentsKey = (folder: string): string => prefix + key(folder)
 const current = (book: AgentBook, a: StoryAgent): boolean => !a.scope || a.scope === book.scope
 function revision(folder: string, book: AgentBook, a: StoryAgent): AgentBook {
   const now = agentBook(folder)

@@ -751,11 +751,11 @@ export async function setEngineChannel(channel: EngineChannel): Promise<void> {
 }
 
 /** Runs a copy of llama.cpp for a moment, as a test or to read its help. */
-function runProgram(exe: string, args: string[], timeout: number): Promise<{ ok: boolean; said: string }> {
+function runProgram(exe: string, args: string[], timeout: number): Promise<{ ok: boolean; said: string; why: string }> {
   const [command, all] = runAsNode ? [runAsNode, [exe, ...args]] : [exe, args]
   return new Promise((resolve) =>
     execFile(command, all, { windowsHide: true, cwd: dirname(exe), timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...(runAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}) } }, (err, stdout, stderr) =>
-      resolve({ ok: !err, said: `${stdout}\n${stderr}` })
+      resolve({ ok: !err, said: `${stdout}\n${stderr}`, why: !err ? '' : err.killed ? `It hadn't answered after ${timeout / 1000} seconds.` : `It ended with error ${err.code ?? err.signal ?? 'unknown'}.` })
     )
   )
 }
@@ -802,7 +802,7 @@ export async function installEngine(): Promise<void> {
     installing = { ...installing, testing: true }
     announce()
     const test = await runProgram(exe, ['--version'], 30_000)
-    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(`llama.cpp ${pick.tag} didn't run on this PC${old ? `, so Tasogare kept ${old.version}` : ''}. ${test.said.trim().split(/\r?\n/).slice(-1)[0] ?? ''}`.trim())
+    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(`llama.cpp ${pick.tag} didn't run on this PC${old ? `, so Tasogare kept ${old.version}` : ''}. ${[test.why, test.said.trim().split(/\r?\n/).slice(-1)[0]].filter(Boolean).join(' ')}`.trim())
     dir = null
     await moveTo({ version: pick.tag, kind: pick.kind, exe }, old, true)
   } catch (err) {

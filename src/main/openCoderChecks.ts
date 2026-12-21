@@ -6,13 +6,14 @@ import { join } from 'node:path'
 import { localAddress, type CodeEntry, type CodePending, type CodeSessionView } from '@shared/code'
 import * as code from './code/agent'
 import { madeUpClaude } from './coderChecks'
+import { useTestClaudeCode } from './code/claudeCode'
 import { useTestOpenCode } from './code/openCode'
 import { useTestReleases } from './code/openCodeSetup'
 import { findFiles, findLines, globTest } from './code/workspace'
 import { kvDelete } from './db'
 import { FAKE_OPENCODE, madeUpModel, namesOf, systemOf } from './openCodeChecks'
 import * as providers from './providers'
-import type { StoryCheckTools } from './storyChecks'
+import { FAKE_CLAUDE, type StoryCheckTools } from './storyChecks'
 import { barFaults, namedAccount } from './barCheck'
 import { TO_CODE } from './testNav'
 
@@ -34,6 +35,9 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
   await mkdir(home, { recursive: true })
   const program = join(home, 'opencode.cjs')
   await writeFile(program, FAKE_OPENCODE)
+  // Claude by OpenCode's own method runs Claude Code, so there is one here too, also when these run by themselves.
+  await writeFile(join(home, 'claude.cjs'), FAKE_CLAUDE)
+  const claudeBefore = useTestClaudeCode({ command: node, args: [join(home, 'claude.cjs')], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_CLAUDE_HOME: home } })
   const mode = (m: object): Promise<void> => writeFile(join(home, 'mode.json'), JSON.stringify(m))
   await mode({})
 
@@ -421,6 +425,7 @@ export async function openCoderChecks({ check, js, shot, reload, widen, outDir, 
     kvDelete('code.choices')
     useTestOpenCode(null)
     useTestReleases(null)
+    useTestClaudeCode(claudeBefore)
     for (const p of ['lamp', 'lamp-claude']) providers.deleteProvider(p)
     await providers.listModels(true)
     model.close()

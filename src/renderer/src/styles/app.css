@@ -2330,6 +2330,25 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .story-engine-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); max-width: var(--thread); margin: 0 auto var(--space-2); }
 button.code-chip.story-paid:disabled { opacity: 1; }
 .story-accounts { max-width: var(--thread); margin: 0 auto var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
+/* One of your messages tried with another model: choosing it, and both answers side by side. */
+.story-try { display: flex; flex-direction: column; gap: var(--space-2); }
+.story-try-words { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.story-try-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.code-thread:has(> .story-trial) { max-width: min(1500px, 100%); }
+.story-trial { container-type: inline-size; display: flex; flex-direction: column; gap: var(--space-6); }
+.story-trial-before { max-width: var(--thread); width: 100%; margin: 0 auto; }
+.story-trial-before > summary { cursor: pointer; font-size: 13px; color: var(--ink-muted); }
+.story-trial-before[open] { display: flex; flex-direction: column; gap: var(--space-3); }
+.story-trial-turn { display: flex; flex-direction: column; gap: var(--space-3); }
+.story-trial-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
+.story-trial-side { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); }
+.story-trial-side > header { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; font-size: 13px; color: var(--ink-muted); }
+.story-trial-side > header b { color: var(--ink); font-weight: 600; }
+.story-trial-side > header button { margin-left: auto; }
+.story-trial-side .story-scene { padding-left: var(--space-3); }
+@container (max-width: 760px) { .story-trial-pair { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); } }
+.code-plan-bar.story-trial-bar { justify-content: flex-end; }
+.code-plan-bar.story-trial-bar > span { flex: 1 1 100%; }
 .story-accounts-head { display: flex; align-items: center; justify-content: space-between; }
 .story-accounts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 /* The panel beside a story. The page makes room for it, so what the story shows follows the room it has left. */

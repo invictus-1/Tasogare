@@ -41,7 +41,7 @@ interface KeptFile {
 
 type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices' | 'toldLevels' | 'toldOpen' | 'told' | 'stale'>
 
-interface Take {
+export interface Take {
   entries: CodeEntry[]
   snapshots: Stored['snapshots']
   notes: string[]
@@ -87,6 +87,26 @@ async function change(id: string, list: Change[]): Promise<void> {
     })))
     throw failedRestore(missed, err, true)
   }
+}
+
+type Checkpoint = NonNullable<Extract<CodeEntry, { kind: 'user' }>['checkpoint']>
+
+/** A story's state as it stood just before a message. The engine goes on from there in a copy of its own. */
+export function stateBefore(cp: Checkpoint, st: StoryState): Partial<StoryState> {
+  const engine = cp.engine ?? null
+  return { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, toldOpen: cp.story?.open, told: cp.story?.news, stale: !!cp.story?.stale, completing: undefined, section: undefined, unsent: null, unsentFiles: [] }
+}
+
+/** Adds a version of the message at `at` beside the one on the page, which stays there. Says which it is. */
+export function addTake(s: Stored, at: number, id: string, take: Take): number {
+  kvSet(takeKey(s.id, id), take)
+  s.takes = [...(s.takes ?? []), id]
+  let fork = s.forks?.find((f) => f.at === at)
+  if (!fork) {
+    fork = { at, here: 0, takes: [null], last: 0 }
+    s.forks = [...(s.forks ?? []), fork].sort((a, b) => a.at - b.at)
+  }
+  return fork.takes.push(id) - 1
 }
 
 /** Goes back to just before your message at `index`, keeping what followed as a version of it. */
@@ -146,7 +166,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
   s.error = null
   // The engine goes on from there in a copy of its own.
   const engine = cp.engine ?? null
-  Object.assign(st, { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, toldOpen: cp.story?.open, told: cp.story?.news, stale: !!cp.story?.stale, completing: undefined, section: undefined, unsent: null, unsentFiles: [] })
+  Object.assign(st, stateBefore(cp, st))
   if (cp.story) useEra(st, cp.story.prompt)
   // A conversation that begins again takes the documents as they are now. When they are the same,
   // so is what is sent, and the cache holds.

@@ -67,6 +67,8 @@ export type CodeEntry =
       at?: number
       /** That time is only about right. */
       about?: boolean
+      /** The model it was sent to (messages from before 3.4 have none). */
+      by?: string
       /** What the reply to it used, once it is done (messages from before 2.4.2 have none). */
       used?: TurnUse
       /** Where the session stood before this message, so it can be rewound to here. */
@@ -181,6 +183,21 @@ export interface RestoreReview {
   files: { name: string; note: string; lines?: DiffLine[] }[]
 }
 
+/** A story's message tried with another model, in a copy of the story (code/trial.ts). */
+export interface StoryTrial {
+  /** The session it was taken from, its title then, the place of your message in it, and when that was sent. */
+  of: string
+  title: string
+  at: number
+  sentAt: number
+  /** The other model, as you saw it named. */
+  name: string
+  /** Your message and what followed it in the story, as they stood when the test began. */
+  was: CodeEntry[]
+  /** How long the page was when it was last added to the story as a version. */
+  kept?: number
+}
+
 export interface CodeSessionView {
   restoreReview?: RestoreReview
   id: string
@@ -211,6 +228,8 @@ export interface CodeSessionView {
   planReady: boolean
   /** What a Story mode session has besides; null for a coding one. */
   story: StoryView | null
+  /** What a story's message is tried against, when this is such a test. */
+  trial: StoryTrial | null
   /** What runs a coding session when it isn't Tasogare's own agent. */
   engine: EngineView | null
 }

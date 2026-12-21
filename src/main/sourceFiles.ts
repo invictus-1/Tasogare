@@ -17,6 +17,6 @@ export const FILES: readonly string[] = [
   'shared/gameFormat.ts', 'shared/insights.ts', 'shared/judge.ts', 'shared/library.ts', 'shared/localModels.ts', 'shared/mcp.ts',
   'shared/modelDefaults.ts', 'shared/order.ts', 'shared/passage.ts', 'shared/pricing.ts', 'shared/problems.ts', 'shared/roadmap.ts', 'shared/sky.ts',
   'shared/story.ts', 'shared/themes.ts', 'shared/time.ts', 'shared/trends.ts', 'shared/types.ts', 'shared/voice.ts', 'shared/webTools.ts', 'shared/wrapped.ts',
-  'showcase.ts', 'signInChecks.ts', 'signature.ts', 'sourceFiles.ts', 'startChecks.ts', 'storyChecks.ts', 'threadChecks.ts', 'trendsChecks.ts', 'updates.ts', 'usage.ts', 'versionChecks.ts', 'voice.ts', 'winTools.ts',
-  'windowState.ts', 'workspaces.ts', 'wrapped.ts', 'writing.ts', 'testNav.ts', 'code/storyAgents.ts', 'code/restoreReview.ts', 'code/turnUse.ts'
+  'showcase.ts', 'signInChecks.ts', 'signature.ts', 'sourceFiles.ts', 'startChecks.ts', 'storyChecks.ts', 'threadChecks.ts', 'trendsChecks.ts', 'trialChecks.ts', 'updates.ts', 'usage.ts', 'versionChecks.ts', 'voice.ts', 'winTools.ts',
+  'windowState.ts', 'workspaces.ts', 'wrapped.ts', 'writing.ts', 'testNav.ts', 'code/storyAgents.ts', 'code/restoreReview.ts', 'code/turnUse.ts', 'code/trial.ts'
 ]

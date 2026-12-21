@@ -17,6 +17,7 @@ import { coderChecks } from './coderChecks'
 import { openCodeChecks } from './openCodeChecks'
 import { addedChecks } from './addedChecks'
 import { signInChecks } from './signInChecks'
+import { trialChecks } from './trialChecks'
 import { versionChecks } from './versionChecks'
 import { lookChecks } from './lookChecks'
 import { arcChecks } from './arcChecks'
@@ -849,6 +850,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— Versions of a story, and choices (versionChecks.ts) ———
     await versionChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— A message tried with another model (trialChecks.ts) ———
+    await trialChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— A coding session is untouched, and neither list shows the other's ———
     await press('Code', '.code-kind')

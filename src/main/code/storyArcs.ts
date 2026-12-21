@@ -38,6 +38,26 @@ function active(folder: string): { arc: StoryArc; text: string } | null {
   return arc && text && markOf(text) === arc.mark ? { arc, text } : null
 }
 
+/** Has the arc that is on in a story be on in a copy of it too, with the same text. */
+export function copyArc(from: string, to: string): void {
+  const on = active(from)
+  if (!on) return
+  kvSet(textKey(to), on.text)
+  setArc(to, on.arc)
+}
+
+/** Forgets what was set for a copy that is thrown away. It goes by the folder itself, so it is asked before that is gone, and done after. */
+export function forgetCopy(folder: string): () => void {
+  const [text, at] = [textKey(folder), place(folder)]
+  return () => {
+    kvDelete(text)
+    for (const key of ['story.settings', 'story.trusted', 'story.complete']) {
+      const { [at]: gone, ...rest } = kvGet<Record<string, unknown>>(key) ?? {}
+      if (gone !== undefined) kvSet(key, rest)
+    }
+  }
+}
+
 export function arcIdentity(on: StoryArc | null): string {
   return on ? markOf(JSON.stringify([on.path, on.mark, on.started ?? ''])) : ''
 }

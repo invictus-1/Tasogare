@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
@@ -9,7 +9,7 @@ import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ContextMenu, DecisionNote, Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
-import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
+import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, SplitIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
 import { SentAt } from './SentAt'
 import { draftOf, editOf, setDraft, setEdit } from '../sessionDrafts'
@@ -24,6 +24,7 @@ import { StoryPanel, usePanelWidth } from './StoryPanel'
 import { StoryPlaces } from './StoryPlaces'
 import { StoryPrepare } from './StoryPrepare'
 import { StoryReview, whenName } from './StoryReview'
+import { TrialBar, TrialPage, TryModel } from './StoryTrial'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
@@ -76,7 +77,7 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
 type Version = Story['versions'][number]
 
 /** Your message, with its versions: changing it or asking again keeps what followed, and ‹ › goes between them. */
-function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: Extract<CodeEntry, { kind: 'user' }>; index: number; version?: Version; busy: boolean; canSend: boolean; onRewound: (back: { text: string; files: CodeFile[] }) => void; onSend: () => void }) {
+function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }: { e: Extract<CodeEntry, { kind: 'user' }>; index: number; version?: Version; busy: boolean; canSend: boolean; onTry: (index: number) => void; onRewound: (back: { text: string; files: CodeFile[] }) => void; onSend: () => void }) {
   const key = `${useCode((s) => s.current?.id)}:${index}`
   const fresh = useNew(e.at)
   const [draft, setText] = useState<string | null>(() => editOf(key))
@@ -135,6 +136,9 @@ function Message({ e, index, version, busy, canSend, onRewound, onSend }: { e: E
               </button>
               <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Another version" title="Send it again for another version of what followed. This one is kept." disabled={!canSend} onClick={() => again()}>
                 <RefreshIcon size={14} />
+              </button>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Try with another model" title="See how another model answers this, side by side. It works in a copy, so your story stays as it is." onClick={() => onTry(index)}>
+                <SplitIcon size={14} />
               </button>
               <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Go back to here" title="Go back to just before this message, files too. What followed is kept." onClick={() => void rewind(index).then((back) => back && onRewound(back))}>
                 <UndoIcon size={14} />
@@ -516,6 +520,41 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     void useCode.getState().send(words)
   }
   const onPick = useRef((words: string) => pick.current(words)).current
+  // The message that is being tried with another model, while that is chosen.
+  const [trying, setTrying] = useState<number | null>(null)
+  const tryAt = (index: number): void => {
+    show(null)
+    setTrying(index)
+  }
+  const tried = trying !== null && !current.running ? current.entries[trying] : undefined
+  /** An entry as the page shows it: this session's, or the story's own beside a test (`theirs`). */
+  const drawn = (entries: CodeEntry[], i: number, theirs: boolean): ReactNode => {
+    const e = entries[i]
+    const session = theirs ? current.trial!.of : id
+    const running = !theirs && current.running
+    return e.kind === 'user' ? (
+      <div key={i} className="code-user-row">
+        <div className="code-user tw-msg-user">
+          <SentFiles files={e.files} />
+          {e.text}
+        </div>
+      </div>
+    ) : e.kind === 'assistant' ? (
+      e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={session} ends={endsTurn(entries, i, running)} used={usedAfter(entries, i)} plain={story.choices} last={!theirs && !running && entries.slice(i + 1).every((x) => x.kind === 'note')} writing={running && e === last} answer={answerTo(entries, i)} onSend={onPick} />
+    ) : e.kind === 'scene' ? (
+      <Fragment key={e.id}>
+        <Scene e={e} session={session} running={running} />
+        <UsedLine entries={entries} at={i} />
+      </Fragment>
+    ) : e.kind === 'tool' ? (
+      <Fragment key={e.id}>
+        <ToolEntry e={e} />
+        <UsedLine entries={entries} at={i} />
+      </Fragment>
+    ) : e.kind === 'note' ? (
+      <DecisionNote key={e.decline?.id ?? i} entry={e} />
+    ) : null
+  }
   // You went back and haven't written on: what followed can be had again.
   const left = story.versions.find((v) => v.at === current.entries.length && v.here === v.of)
   const bringBack = async (v: Version): Promise<void> => {
@@ -649,9 +688,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </div>
         )}
         {!ready && <Rules story={story} />}
-        {current.entries.map((e, i) =>
+        {current.trial && <TrialPage current={current} trial={current.trial} modelName={(m) => claudeModelOf(models, m)?.name ?? m} drawn={drawn} />}
+        {!current.trial && current.entries.map((e, i) =>
           e.kind === 'user' ? (
-            <Message key={`${id}:${i}:${e.at ?? ''}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onRewound={takeBack} onSend={toEnd} />
+            <Message key={`${id}:${i}:${e.at ?? ''}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onTry={tryAt} onRewound={takeBack} onSend={toEnd} />
           ) : e.kind === 'assistant' ? (
             e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={id} ends={endsTurn(current.entries, i, current.running)} used={usedAfter(current.entries, i)} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
           ) : e.kind === 'scene' ? (
@@ -727,7 +767,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </button>
         </div>
       )}
+      {current.trial && <TrialBar key={id} current={current} trial={current.trial} canSend={canSend} />}
       <div className="composer-wrap">
+        {tried?.kind === 'user' && <TryModel key={trying} entry={tried} index={trying!} story={story} engine={engine} onClose={() => setTrying(null)} />}
         {problem && (
           <p className="field-note story-engine-note" role="status">
             {problem}{' '}

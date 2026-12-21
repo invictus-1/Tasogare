@@ -93,6 +93,8 @@ import { failedRestore, restoreReview, restoreStep } from './code/restoreReview'
 import { editionChecks } from './editionChecks'
 import { LOCAL, useTestPlans } from './edition'
 import { signInChecks } from './signInChecks'
+import { openCoderChecks } from './openCoderChecks'
+import { trialChecks } from './trialChecks'
 import { versionChecks } from './versionChecks'
 import { extrasChecks } from './extrasChecks'
 import { lookChecks } from './lookChecks'
@@ -959,11 +961,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       chat.setDefaults({ providerId: 'mock', modelId: 'mock-a', systemPrompt: 'You are a test.' })
       const models = await providers.listModels(true)
       check('mock models listed', models.filter((m) => m.providerId === 'mock').length === 2)
-      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =editions its first part, and =extras, =added, =signin, =look, =thread, =permit, =memory, =panel or =versions one of its last.
+      // TWILIGHT_E2E_ONLY=story runs that section alone, while working on it, and =editions its first part, and =extras, =added, =signin, =look, =thread, =permit, =memory, =panel, =versions, =trial or =opencoder one of its last.
       // =llama runs the updates of llama.cpp from section 49. =main is everything but Story mode, Trends
       // and the start page. An unknown one ends the run, so a typing mistake never passes for a full one.
       const only = process.env.TWILIGHT_E2E_ONLY
-      const PARTS = ['main', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions']
+      const PARTS = ['main', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder']
       if (only && !PARTS.includes(only)) throw new Error(`There is no part called ${only}.`)
       if (!only || only === 'editions' || only === 'story' || only === 'versions') {
         // Exercise the actual rollback loop with in-memory files. The second failure must
@@ -1019,14 +1021,14 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await story(problemChecks)
         return
       }
-      if (only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'continue' || only === 'cast' || only === 'arcs' || only === 'review' || only === 'ready' || only === 'panel' || only === 'versions') {
+      if (only === 'trial' || only === 'opencoder' || only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'continue' || only === 'cast' || only === 'arcs' || only === 'review' || only === 'ready' || only === 'panel' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
         if (only === 'story' || only === 'editions') await story(editionChecks)
         // The rest use plans, which only your own copy has.
         useTestPlans(true)
         if (only !== 'editions' && !LOCAL) check("these checks use a plan, so they run in your own copy's build (TASOGARE_LOCAL=1)", false)
-        else if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'cast' ? castChecks : only === 'arcs' ? arcChecks : only === 'review' ? reviewChecks : only === 'ready' ? readyChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : storyChecks)
+        else if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'cast' ? castChecks : only === 'arcs' ? arcChecks : only === 'review' ? reviewChecks : only === 'ready' ? readyChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : only === 'trial' ? trialChecks : only === 'opencoder' ? openCoderChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -3247,10 +3249,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.4.0,3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.4,3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -6203,7 +6205,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('Usage adds up what caching saved over every priced reply', savedByHand > 0 && Math.abs(priced.totals.saved - savedByHand) < 1e-9, { saved: priced.totals.saved, savedByHand })
       // Priced high for the page below, so the saving is large enough to show.
       setCustomPrices([{ model: 'mock-*', input: 300, output: 15 }])
-      const savedShown = usageStats('all').totals.saved
+      const onPage = usageStats('all')
+      const savedShown = onPage.totals.saved
 
       await js(`document.activeElement?.blur()`)
       await key('K', ['control'])
@@ -6255,13 +6258,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check(
         'the Usage page shows the totals, a bar per month, and the rows',
         (usageUi.stats as string[] | undefined)?.join() === 'Spend,Requests,Input tokens,Output tokens' &&
-          String(usageUi.requests).replace(/\D/g, '') === String(stats.all.totals.requests) &&
-          usageUi.bars === stats.all.series.length &&
-          (usageUi.models as string[] | undefined)?.length === stats.all.models.length &&
+          String(usageUi.requests).replace(/\D/g, '') === String(onPage.totals.requests) &&
+          usageUi.bars === onPage.series.length &&
+          (usageUi.models as string[] | undefined)?.length === onPage.models.length &&
           (usageUi.models as string[]).includes('mystery-model') &&
-          (usageUi.chats as string[] | undefined)?.join() === [...stats.all.chats.map((c) => c.id), 'judge'].join() &&
+          (usageUi.chats as string[] | undefined)?.join() === [...onPage.chats.map((c) => c.id), 'judge'].join() &&
           (usageUi.trashed as string[] | undefined)?.join() === binned,
-        usageUi
+        [usageUi, onPage.chats.map((c) => c.id), onPage.totals.requests, onPage.series.length, onPage.models.length]
       )
       setCustomPrices([])
       check('the Usage page shows what prompt caching saved', usageUi.saved === savedShown.toFixed(4) && /^Prompt caching saved \$[\d,.]+ in this range\./.test(String(usageUi.savedText)), [usageUi.saved, savedShown, usageUi.savedText])
@@ -6514,9 +6517,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         const egg = () => document.querySelector('.empty :is(.sky-egg, .act-peek)')
         window.dispatchEvent(new PointerEvent('pointermove'))
-        await wait(60)
-        const low = document.querySelector('.empty .sky-egg-platypus.is-ducking')
-        const ducked = !!low && getComputedStyle(low).visibility === 'visible'
+        let ducked = false
+        for (let end = Date.now() + 1000; Date.now() < end && !ducked; ) {
+          const low = document.querySelector('.empty .sky-egg-platypus.is-ducking')
+          ducked = !!low && getComputedStyle(low).visibility === 'visible'
+          await wait(20)
+        }
         for (let end = Date.now() + 5000; Date.now() < end && !(egg() && !egg().classList.contains('sky-egg-platypus') && egg().querySelector('img')?.complete); ) await wait(50)
         await wait(200)
         return { ducked, next: egg()?.className ?? '', loaded: egg()?.querySelector('img')?.naturalWidth ?? 0 }
@@ -7736,7 +7742,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           ${openFx}
           const el = document.querySelector('.thread-scroll')
           const canvas = document.querySelector('.scroll-fx')
-          await wait(3200)
+          await wait(3000)
+          for (let end = Date.now() + 7000; Date.now() < end && canvas.fxStats.alive; ) await wait(50)
           const after = canvas.fxStats.alive
           // Scrolling with no wheel, key or pointer behind it, like following a streaming reply.
           const s2 = canvas.fxStats.spawned

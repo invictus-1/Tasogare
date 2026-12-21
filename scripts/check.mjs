@@ -45,7 +45,9 @@ const run = (part) =>
     const dir = join(out, part)
     if (existsSync(dir)) return done({ part, why: `${dir} is there already; each run needs a fresh folder` })
     mkdirSync(dir, { recursive: true })
-    const env = { ...process.env, TWILIGHT_E2E: dir, TWILIGHT_E2E_ONLY: part, TWILIGHT_NODE: process.execPath }
+    // The stand-ins run on Electron's own Node: Node 24.7.0 crashes on its way out about once in twenty.
+    const own = resolve('node_modules/electron/dist/electron.exe')
+    const env = { ...process.env, TWILIGHT_E2E: dir, TWILIGHT_E2E_ONLY: part, TWILIGHT_NODE: process.env.TWILIGHT_NODE || (existsSync(own) ? own : process.execPath) }
     delete env.TWILIGHT_CLAUDE
     if (option('claude') && part === 'story') env.TWILIGHT_CLAUDE = option('claude')
     const from = Date.now()
@@ -63,8 +65,15 @@ const run = (part) =>
       late = true
       end(child.pid)
     }, minutes * 60_000)
+    let mute = false
+    const begun = setTimeout(() => {
+      if (existsSync(join(dir, 'progress.log'))) return
+      mute = true
+      end(child.pid)
+    }, 60_000)
     const over = (why) => {
       clearTimeout(limit)
+      clearTimeout(begun)
       running.delete(child.pid)
       const seconds = Math.round((Date.now() - from) / 1000)
       let result = null
@@ -73,7 +82,7 @@ const run = (part) =>
       } catch {
         /* It never got to its end. */
       }
-      done({ part, seconds, result, why: late ? `not done after ${minutes} minutes` : result ? null : why })
+      done({ part, seconds, result, why: mute ? 'it never began: nothing after a minute' : late ? `not done after ${minutes} minutes` : result ? null : why })
     }
     child.on('error', (e) => over(e.message))
     child.on('exit', (code) => over(`ended with ${code} and left no result`))

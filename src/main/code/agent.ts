@@ -15,7 +15,7 @@ import { costOf } from '@shared/pricing'
 import { confirmDraft, fileNote, filesBack, fileText, forgetFiles, keepDraftFiles, keepFiles, keptBlocks, withFiles } from './attached'
 import { stopEngines } from './claudeCode'
 import { beginCoder, coderView, missed, runCoder, setCoder, type CoderChoices, type CoderState } from './coder'
-import { askAside, forgetEngine, onThisPc, type EngineState, type SessionHost } from './engine'
+import { askAside, forgetEngine, onThisPc, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } from './gate'
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
@@ -34,6 +34,9 @@ import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
 import { inTurn, STORY_TOOLS } from './storyTools'
 import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
 import { findTimes } from './sentTimes'
+import { agentsKey } from './storyAgents'
+import { forgetCopy } from './storyArcs'
+import { beginAt, copyBefore, keepAsVersion, tryable, type Trial } from './trial'
 import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type Fork } from './takes'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
@@ -98,6 +101,8 @@ export interface Stored {
   takes?: string[]
   /** The highest number a snapshot of it has had. */
   lastSnapshot?: number
+  /** One of a story's messages tried with another model, in a copy of it (trial.ts). */
+  trial?: Trial
   /** A coding session that is, or was, run by an engine instead (coder.ts). */
   coder?: CoderState
   /** How much of the transcript Tasogare's own agent has seen, once an engine has been at work too. */
@@ -296,6 +301,7 @@ export function view(s: Stored): CodeSessionView {
     webAvailable: !!s.coder?.on || providerKind(s.providerId) === 'anthropic',
     planReady: !!s.planFinished && s.mode === 'plan' && !l,
     story: storyView(s),
+    trial: s.trial ?? null,
     engine: coderView(s)
   }
 }
@@ -922,6 +928,83 @@ export async function showVersion(id: string, at: number, n: number): Promise<Co
   return view(s)
 }
 
+/**
+ * Sends one of a story's messages to another model as well: in a copy of the story as it stood just
+ * before it, with a session of its own that goes on from the same place in the conversation. What
+ * comes back is that session. The story is only read.
+ */
+export async function tryModel(id: string, index: number, choices: EngineChoices, name: string): Promise<CodeSessionView> {
+  const s = idle(id)
+  const yours = tryable(s, index)
+  // Asked of a copy first, so a model that can't be used is said before anything is made.
+  const st = { ...s.story! }
+  setEngine(st, choices)
+  const called = stripHidden(String(name)).replace(/[\p{Cc}<>"]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'another model'
+  const attached = filesBack(id, yours.files ?? [])
+  if (attached.length !== (yours.files?.length ?? 0)) throw new Error("Tasogare no longer has the files that went with this message, so the test wouldn't be the same.")
+  const to = await inTurn(s.folder, () => copyBefore(s, index, called))
+  let made: string | null = null
+  try {
+    made = (await newSession(null, to, true))!.id
+    const own = load(made)
+    beginAt(own, s, index, called)
+    const { runner, open, billing, account, model, effort } = st
+    Object.assign(own.story!, { runner, open, billing, account, model, effort, paidBy: null, plan: null })
+    send(made, yours.text, attached)
+    own.title = `Test, ${called}: ${s.title}`.slice(0, 80)
+    push(own)
+    emit({ kind: 'list' })
+    return view(own)
+  } catch (err) {
+    // Only what was just made here.
+    if (made) await deleteSessionForever(made)
+    await fs.rm(to, { recursive: true, force: true }).catch(() => undefined)
+    throw err
+  }
+}
+
+const trialOf = (id: string): Stored & { trial: Trial } => {
+  const own = idle(id)
+  if (!own.trial) throw new Error("This session isn't a test.")
+  return own as Stored & { trial: Trial }
+}
+
+/** Sends a test the message that came next in the story, as long as it has had only the story's own. */
+export function nextInTrial(id: string): CodeSessionView {
+  const own = trialOf(id)
+  const users = (entries: CodeEntry[]): Yours[] => entries.filter((e): e is Yours => e.kind === 'user')
+  const was = users(own.trial.was)
+  const had = users(own.entries.slice(own.trial.at))
+  const next = was[had.length]
+  if (!next || had.some((e, i) => e.text !== was[i].text)) throw new Error('There is no next message of the story to send.')
+  const attached = filesBack(own.trial.of, next.files ?? [])
+  if (attached.length !== (next.files?.length ?? 0)) throw new Error('Tasogare no longer has the files that went with that message.')
+  return send(id, next.text, attached)
+}
+
+/** Adds what came of a test to its story, as one more version of the message. */
+export async function keepTrial(id: string): Promise<CodeSessionView> {
+  const own = trialOf(id)
+  const s = idle(own.trial.of)
+  await moved(s, () => keepAsVersion(own, s))
+  own.trial.kept = own.entries.length
+  save(s)
+  push(own)
+  return view(own)
+}
+
+/** Deletes a test for good. Its copy of the story goes to the Recycle Bin. */
+export async function dropTrial(id: string): Promise<void> {
+  const own = trialOf(id)
+  if (existsSync(own.folder)) {
+    const [agents, forget] = [agentsKey(own.folder), forgetCopy(own.folder)]
+    await ws.toRecycleBin(own.folder)
+    kvDelete(agents)
+    forget()
+  }
+  await deleteSessionForever(id)
+}
+
 /** Fills a session's transcript and task list (the README screenshots' demo work, never a real session). */
 export function showcaseSession(id: string, patch: { title: string; entries: CodeEntry[]; tasks: CodeTask[] }): CodeSessionView {
   const s = load(id)
@@ -1073,6 +1156,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
     kind: 'user',
     text,
     at: Date.now(),
+    by: st.runner === 'opencode' ? st.open?.model : st.model,
     ...(files.length ? { files } : {}),
     checkpoint: { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, engine: st.engine, ...(untold.length ? { notes: untold } : {}), ...(story ? { story } : {}) }
   }

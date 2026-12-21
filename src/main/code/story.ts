@@ -75,7 +75,7 @@ interface Choices extends EngineChoices {
 const short = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
 const markOf = (open: string[]): string | undefined => (open.length ? short(JSON.stringify(open)) : undefined)
 
-const promptKey = (id: string, n = 0): string => `code.story.system.${id}${n ? `.${n}` : ''}`
+export const promptKey = (id: string, n = 0): string => `code.story.system.${id}${n ? `.${n}` : ''}`
 
 /** The next snapshot's number. A version set aside keeps its own, so none is ever used twice. */
 export function nextSnapshot(s: Stored): number {

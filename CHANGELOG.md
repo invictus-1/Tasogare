@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.4.0
+
+- **Try with another model, in Story mode.** Each of your messages has a new button that sends it to a model of your choice as well. The two answers stand side by side, each with the name of its model and a button that copies all of it, ready for the Judge or wherever you compare.
+- **Your story isn't touched.** The other model works in a copy of the story, as it was just before that message: the same conversation, the same documents, the same arc and agents. Nothing it writes reaches your chapters or your session.
+- **Go on for longer than one answer:** "Send my next message too" gives it what you wrote next in your story, one message at a time, or write something new.
+- **Keep it or throw it away.** "Add to my story as a version" puts the test beside your own version of the message, where the arrows go between them, files included. "Throw away" moves the copy to the Recycle Bin.
+- **What it costs is said first:** another model reads the conversation new, and Tasogare shows about how many tokens that is, with a price where it knows one. Between Claude Code and OpenCode only the recent part of the conversation can go along, which it says too.
+
 ## 3.3.1
 
 - **New Claude models show up in Code and Story by themselves.** The model menu there listed only what the Claude Code on your PC knows, so Opus 5.6 was missing until Claude Code was updated. Models Anthropic lists for your API key that are newer are now in it too, each above the one before it.

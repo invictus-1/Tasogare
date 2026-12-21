@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.4.0 · December 2026
+- [x] **Try with another model** · Story — one of your messages answered by a second model in a copy of the story, both side by side, kept as a version or thrown away
+
 ### 3.3.1 · December 2026
 - [x] **New Claude models by themselves** · Code — the menus in Code and Story list what your API key has, even before Claude Code knows it
 - [x] **Ready for Claude Opus 5.6** · Core — its thinking shows while it goes on, with titles if you like, and declined steps are handled properly
