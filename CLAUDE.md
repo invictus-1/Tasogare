@@ -43,7 +43,7 @@ TWILIGHT_SHOWCASE_SIZE=760x600 TWILIGHT_SHOWCASE=<dir> npx electron .    # the t
 node scripts/bench.cjs <label>            # startup, navigation, memory and scroll on the packaged app → bench/<label>.json
 ```
 
-Also run the e2e suite against the packaged build after `npm run dist`: `node scripts/check.mjs` runs all of it in parts side by side, each with its own profile, and names every failure with what it saw (`node scripts/check.mjs local --claude=<claude.exe>` for Tasogare Local; one build at a time). By hand, one long run: `TWILIGHT_E2E=<dir> TWILIGHT_NODE=<node.exe> release/win-unpacked/Tasogare.exe`. Every feature gets e2e checks in `src/main/e2e.ts`; the suite must pass fully before a commit.
+Also run the e2e suite against the packaged build after `npm run dist`: `node scripts/check.mjs` runs all of it in parts side by side, each with its own profile, and names every failure with what it saw (`node scripts/check.mjs local --claude=<claude.exe>` for Tasogare Local; one build at a time). By hand, one long run: `TWILIGHT_E2E=<dir> TWILIGHT_NODE=<node.exe> release/win-unpacked/Tasogare.exe`. `node scripts/check-build.mjs <folder>` makes a quick build of the code as it is now, `--app=<folder>/win-unpacked/Tasogare.exe` runs the checks on it, `--only=main1` to `main8` are the groups of the big part and `--no-pictures` leaves the screenshots out. In the suite's folder `python Security/fast/test.py tasogare` does all of this and runs only what a change can reach. Every feature gets e2e checks in `src/main/e2e.ts`; what a change can reach must pass before a commit, everything before a release.
 
 ## Map
 
