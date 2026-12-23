@@ -2,10 +2,12 @@
 //
 //   node scripts/check.mjs                   the public build in release/
 //   node scripts/check.mjs local             the owner's own copy in release-local/
+//   --app=<Tasogare.exe>                     another public build (scripts/check-build.mjs makes one of the code as it is now)
 //   --claude=<claude.exe>                    Story and Code also on a real Claude Code (local only)
 //   --out=<folder>                           where the results go (default: a new folder in Temp)
 //   --only=main,story                        only these parts
 //   --minutes=25                             the longest a part may take
+//   --no-pictures                            no screenshots, but for a check that fails (faster)
 //
 // Ends with 0 only when every part ran to its end and every check passed. Each part has a profile,
 // ports and folder of its own. Whatever a part started is ended with it, by number. One build at a
@@ -19,21 +21,22 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const args = process.argv.slice(2)
 const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
-const unknown = args.filter((a) => a !== 'local' && !/^--(claude|out|only|minutes)=./.test(a))
+const unknown = args.filter((a) => a !== 'local' && a !== '--no-pictures' && !/^--(app|claude|out|only|minutes)=./.test(a))
 if (unknown.length) {
   console.error(`Not known: ${unknown.join(' ')}`)
   process.exit(2)
 }
 const local = args.includes('local')
-const app = join(root, local ? 'release-local/win-unpacked/Tasogare Local.exe' : 'release/win-unpacked/Tasogare.exe')
+const app = option('app') ? resolve(option('app')) : join(root, local ? 'release-local/win-unpacked/Tasogare Local.exe' : 'release/win-unpacked/Tasogare.exe')
 if (!existsSync(app)) {
   console.error(`${app} isn't there. Build it first.`)
   process.exit(2)
 }
 const out = option('out') ? resolve(option('out')) : mkdtempSync(join(tmpdir(), 'tasogare-check-'))
 const minutes = Number(option('minutes') ?? 25)
+// main1 to main8 are what =main runs in one go, and problems is its end (src/main/e2e.ts).
 // Story mode's own checks need a plan, so the public build has only what the two builds may use.
-const parts = option('only')?.split(',') ?? ['main', local ? 'story' : 'editions', 'trends', 'start']
+const parts = option('only')?.split(',') ?? [...Array.from({ length: 8 }, (_, i) => `main${i + 1}`), 'problems', local ? 'story' : 'editions', 'trends', 'start']
 const running = new Set()
 const end = (pid) => spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true })
 const endAll = () => running.forEach(end)
@@ -48,6 +51,7 @@ const run = (part) =>
     // The stand-ins run on Electron's own Node: Node 24.7.0 crashes on its way out about once in twenty.
     const own = resolve('node_modules/electron/dist/electron.exe')
     const env = { ...process.env, TWILIGHT_E2E: dir, TWILIGHT_E2E_ONLY: part, TWILIGHT_NODE: process.env.TWILIGHT_NODE || (existsSync(own) ? own : process.execPath) }
+    if (args.includes('--no-pictures')) env.TWILIGHT_E2E_PICTURES = 'no'
     delete env.TWILIGHT_CLAUDE
     if (option('claude') && part === 'story') env.TWILIGHT_CLAUDE = option('claude')
     const from = Date.now()

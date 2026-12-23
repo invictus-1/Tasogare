@@ -1,4 +1,4 @@
-import { app, clipboard, type BrowserWindow } from 'electron'
+import { app, clipboard, shell, type BrowserWindow } from 'electron'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { appendFileSync, writeFileSync } from 'node:fs'
@@ -884,7 +884,30 @@ async function idle(id: string): Promise<void> {
   }
 }
 
+/**
+ * Whoever sits at this PC goes on working while the suite runs, and there is one clipboard and one
+ * browser for both. So what Tasogare copies stays in here, and what it would open is only written
+ * down (opened.txt). TWILIGHT_E2E_CLIPBOARD=real uses Windows' own clipboard, in a throwaway Windows.
+ */
+function standIns(outDir: string): void {
+  const put = (on: object, name: string, value: unknown): void => {
+    Object.defineProperty(on, name, { value, configurable: true, writable: true })
+    if ((on as Record<string, unknown>)[name] !== value) throw new Error(`${name} couldn't be replaced`)
+  }
+  if (process.env.TWILIGHT_E2E_CLIPBOARD !== 'real') {
+    let text = ''
+    put(clipboard, 'writeText', (s: string) => void (text = String(s)))
+    put(clipboard, 'readText', () => text)
+  }
+  const opened = async (what: string): Promise<string> => {
+    appendFileSync(join(outDir, 'opened.txt'), `${what}\n`)
+    return ''
+  }
+  for (const name of ['openPath', 'openExternal', 'showItemInFolder']) put(shell, name, opened)
+}
+
 export function runE2E(win: BrowserWindow, outDir: string): void {
+  standIns(outDir)
   // Wrapped opens in December only: the suite goes by June, and by December only where it checks Wrapped.
   wrappedMain.setWrappedClock(() => new Date(new Date().getFullYear(), 5, 15, 12))
   const checks: { name: string; pass: boolean; at: number; detail?: unknown }[] = []
@@ -901,6 +924,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
     // With what it saw, so nobody waits for the end of the run to learn why.
     const why = pass || detail === undefined ? '' : `     ${(JSON.stringify(detail) ?? '').slice(0, 3000)}\n`
     appendFileSync(join(outDir, 'progress.log'), `${pass ? 'ok  ' : 'FAIL'} ${name}\n${why}`)
+    if (!pass) void picture(`failed-${checks.length}.png`)
   }
   const log: LoggedRequest[] = []
   // Screenshots are a record, not a check: Windows' compositor now and then refuses a capture
@@ -922,7 +946,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
     if (late > 400) appendFileSync(join(outDir, 'timings.log'), `main blocked ~${late} ms (after check ${checks.length}: ${checks.at(-1)?.name ?? ''})\n`)
     tick = Date.now()
   }, 100).unref()
+  // They take time, so scripts/check.mjs --no-pictures leaves them out; a check that fails always gets one.
+  const pictures = process.env.TWILIGHT_E2E_PICTURES !== 'no'
   const shot = async (name: string): Promise<void> => {
+    if (pictures) await picture(name)
+  }
+  const picture = async (name: string): Promise<void> => {
     // The refusal can come as a throw as well as a rejected promise.
     try {
       writeFileSync(join(outDir, name), (await win.webContents.capturePage()).toPNG())
@@ -965,8 +994,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // =llama runs the updates of llama.cpp from section 49. =main is everything but Story mode, Trends
       // and the start page. An unknown one ends the run, so a typing mistake never passes for a full one.
       const only = process.env.TWILIGHT_E2E_ONLY
-      const PARTS = ['main', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder']
+      const PARTS = ['main', 'main1', 'main2', 'main3', 'main4', 'main5', 'main6', 'main7', 'main8', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder']
       if (only && !PARTS.includes(only)) throw new Error(`There is no part called ${only}.`)
+      const group = /^main(\d)$/.exec(only ?? '')?.[1]
+      const part = (n: number): boolean => !group || Number(group) === n
       if (!only || only === 'editions' || only === 'story' || only === 'versions') {
         // Exercise the actual rollback loop with in-memory files. The second failure must
         // not prevent the third restore, and the wording must agree with what came back.
@@ -1035,6 +1066,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // Most checks leave for another section and come back to the chat they were in.
       await win.webContents.executeJavaScript(`localStorage.setItem('twilight.chatsOpenLast', '1')`)
 
+      if (part(1)) {
       // The window opens where it was last closed; a place no longer on any screen falls back to centred.
       const screens = [{ x: 0, y: 0, width: 1920, height: 1040 }]
       const kept = placement({ x: 200, y: 100, width: 1400, height: 900, maximized: false }, screens)
@@ -1081,10 +1113,108 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return { enabled, open }
       })()`)
       check('model settings opens before any chat exists', early.enabled && early.open, early)
+      }
 
       const contents = win.webContents
       const id = chat.create().id
 
+      // What several of the groups use.
+      const js = <T,>(code: string): Promise<T> => win.webContents.executeJavaScript(code)
+      const key = async (keyCode: string, modifiers: ('control' | 'shift' | 'alt')[] = []): Promise<void> => {
+        // Key events only reach a page with keyboard focus, and another window (someone using
+        // the PC) can take it; give it back first, as a real key press would find it.
+        if (!win.webContents.isFocused()) {
+          // Giving the page focus back can drop it from the field that had it; put it back there.
+          await win.webContents.executeJavaScript(`window.__e2eFocus = document.activeElement`)
+          win.webContents.focus()
+          await win.webContents.executeJavaScript(`(() => { const el = window.__e2eFocus; if (el && el !== document.body && document.activeElement !== el) el.focus() })()`)
+        }
+        win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+        win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      // Until the page has come to rest: nothing in it changed for a tenth of a second, and nothing moves
+      // that has an end. After ms it goes on in any case, as a plain wait of that length would.
+      const rest = (ms: number): Promise<void> =>
+        js(`(async () => {
+          const end = Date.now() + ${ms}
+          let changed = Date.now()
+          const watch = new MutationObserver(() => { changed = Date.now() })
+          watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+          const moving = () => document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))
+          while (Date.now() < end && (Date.now() - changed < 100 || moving())) await new Promise((r) => setTimeout(r, 15))
+          watch.disconnect()
+        })()`)
+      const until = async (done: () => boolean, ms = 6000): Promise<void> => {
+        for (const end = Date.now() + ms; Date.now() < end && !done(); ) await new Promise((r) => setTimeout(r, 25))
+      }
+      const untilUi = (cond: string): Promise<boolean> =>
+        js(`(async () => { for (let end = Date.now() + 5000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 30)) } return false })()`)
+      const uiSend = async (text: string): Promise<void> => {
+        win.webContents.focus()
+        await js(`document.querySelector('.tw-composer textarea')?.focus()`)
+        await win.webContents.insertText(text)
+        await js(`(async () => {
+          for (let end = Date.now() + 2000; Date.now() < end && document.querySelector('.tw-composer .tw-send')?.disabled; ) await new Promise((r) => setTimeout(r, 30))
+          document.querySelector('.tw-composer .tw-send')?.click()
+          await new Promise((r) => setTimeout(r, 100))
+        })()`)
+      }
+      const click42 = (label: string, scope = '.code-pending'): Promise<boolean> =>
+        js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b })()`)
+      const row = (role: string, content: unknown, text = ''): db.NodeRow =>
+        ({ id: randomUUID(), conversation_id: 'x', parent_id: 'p', role, text, content: JSON.stringify(content), thinking: null, model: null, provider_id: null, usage: null, status: 'done', error: null, created_at: 0, active_child_id: null }) as unknown as db.NodeRow
+      const cRow = (role: string, text: string, content: unknown): db.NodeRow =>
+        ({ id: randomUUID(), conversation_id: 'x', parent_id: 'p', role, text, content: content ? JSON.stringify(content) : null, thinking: null, model: null, provider_id: null, usage: null, status: 'done', error: null, created_at: 0, active_child_id: null }) as unknown as db.NodeRow
+      const toolEntries = (v: ReturnType<typeof code.openSession>) => v.entries.filter((e) => e.kind === 'tool') as Extract<(typeof v.entries)[number], { kind: 'tool' }>[]
+      const lastText42 = (v: ReturnType<typeof code.openSession>): string => (v.entries.filter((e) => e.kind === 'assistant').at(-1) as { text: string } | undefined)?.text ?? ''
+      // A picture of one pixel.
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+      // A long manuscript of forty chapters, made once.
+      let written: { big: Awaited<ReturnType<typeof docs.createDoc>>; chapters: string[] } | undefined
+      const manuscript = async (): Promise<NonNullable<typeof written>> => {
+        if (written) return written
+        const para = 'The lamps came on one street at a time, as if the town were remembering itself. '
+        const chapters = Array.from({ length: 40 }, (_, c) => `# Chapter ${c + 1}\n\n` + Array.from({ length: 60 }, () => para.repeat(3)).join('\n\n'))
+        const big = await docs.createDoc('Big manuscript')
+        await docs.writeDoc(big.path, chapters.join('\n\n'))
+        return (written = { big, chapters })
+      }
+
+      // The checks up to section 67 stand in eight groups, about as long as each other. =main1 to =main8 run
+      // one of them, in a profile of its own beside the others; =main and a full run go through all of them.
+      // A group that runs alone first gets here what it would have found from the ones before it. (They
+      // aren't moved in, to keep the lines as they are.)
+      if (group === '2') {
+        // A day in the logs besides today.
+        await mkdir(logsFolder(), { recursive: true })
+        await writeFile(join(logsFolder(), '2026-01-02.jsonl'), JSON.stringify({ time: '2026-01-02T10:00:00.000Z', kind: 'chat', prompt: 'OLD-WREN', response: 'OLD-ROWAN' }) + '\n')
+        await sealOldLogs()
+      }
+      if (group === '3' || group === '7') {
+        const found = await docs.createDoc('Lamp stair')
+        await docs.writeDoc(found.path, Array.from({ length: 60 }, (_, i) => `Wren and Rowan climbed the stair ${i}.`).join('\n\n'))
+      }
+      if (group === '6') {
+        db.updateConversation(chat.create().id, { started: 1, title: 'Lamps with tools' })
+        await savePictureFrom(`data:image/png;base64,${png}`)
+        writeFileSync(join(outDir, 'bg-source.png'), Buffer.from(png, 'base64'))
+        await setBackgroundFile(join(outDir, 'bg-source.png'))
+      }
+      if (group === '6' || group === '7') {
+        chat.send(contents, id, 'Hello')
+        await idle(id)
+        await reloadUi()
+        await js(`(async () => {
+          const row = () => [...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Hello')
+          for (let end = Date.now() + 5000; Date.now() < end && !row(); ) await new Promise((r) => setTimeout(r, 25))
+          row()?.click()
+          for (let end = Date.now() + 5000; Date.now() < end && !document.querySelector('.tw-msg-ai'); ) await new Promise((r) => setTimeout(r, 25))
+        })()`)
+      }
+      if (group === '8') await writeFile(join(outDir, 'not-a-folder'), 'x')
+
+      if (part(1)) {
       // 1. A plain chat turn streams and is stored.
       chat.send(contents, id, 'Hello')
       await idle(id)
@@ -1152,11 +1282,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('keep B: B settings carried over', v.settings.modelId === 'mock-a')
 
       // 8. Documents: create without overwriting, save, list, and refuse paths outside the folder.
-      const para = 'The lamps came on one street at a time, as if the town were remembering itself. '
-      const chapters: string[] = []
-      for (let c = 1; c <= 40; c++) chapters.push(`# Chapter ${c}\n\n` + Array.from({ length: 60 }, () => para.repeat(3)).join('\n\n'))
-      const big = await docs.createDoc('Big manuscript')
-      await docs.writeDoc(big.path, chapters.join('\n\n'))
+      const { chapters } = await manuscript()
       const scene = await docs.createDoc('Scene')
       await docs.writeDoc(scene.path, 'Nobody had ever seen who lit them. Wren stopped on the bridge to count them.\n')
       const second = await docs.createDoc('Scene')
@@ -1228,7 +1354,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('manuscript unchanged until accept', tool.docUnchanged === true)
       await shot('e2e-writing.png')
       await win.webContents.executeJavaScript(`document.querySelector('.tw-btn-accept').click()`)
-      await new Promise((r) => setTimeout(r, 1500))
+      // It saves by itself a moment later. What the check below asks is looked for until then.
+      for (const [end, was] = [Date.now() + 1500, (await docs.readDoc(scene.path)).text]; Date.now() < end && (await docs.readDoc(scene.path)).text === was; ) await new Promise((r) => setTimeout(r, 25))
       const saved = await docs.readDoc(scene.path)
       check(
         'accepted text autosaved to disk',
@@ -1687,8 +1814,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('max output tokens takes any number as typed', tokensUi.seen.join() === '1,10,100,1000' && tokensUi.settled === '1000' && tokensUi.step === '1', tokensUi)
 
       // Compaction. With Claude, the API's block goes first and what it carried follows as the next user turn.
-      const cRow = (role: string, text: string, content: unknown): db.NodeRow =>
-        ({ id: randomUUID(), conversation_id: 'x', parent_id: 'p', role, text, content: content ? JSON.stringify(content) : null, thinking: null, model: null, provider_id: null, usage: null, status: 'done', error: null, created_at: 0, active_child_id: null }) as unknown as db.NodeRow
       const doc = { type: 'text', text: '<document name="Lamps.md">\nNine lamps on the quay.\n</document>' }
       const compRows = sinceCompaction([
         cRow('user', 'First light', [doc, { type: 'text', text: 'First light' }]),
@@ -2811,6 +2936,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let end = Date.now() + 4000; Date.now() < end && !document.querySelector('.verdict h2'); ) await wait(30)
       })()`)
 
+      }
+      if (part(2)) {
+      const { big } = await manuscript()
       // 26. Choice cards: parsing, the instruction reaching the model, and the card in use.
       const parsedChoices = extractChoices('Story.\n\n```choices\nWhat now?\n1. Go left\n2. Go right\n```')
       check('choices block parsed', parsedChoices.body === 'Story.' && parsedChoices.choices?.groups[0].title === 'What now?' && parsedChoices.choices?.groups[0].options.map((o) => o.label).join() === 'Go left,Go right')
@@ -3030,8 +3158,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
       // The same exchange in Claude's format: the answer becomes a tool_result, first in the turn,
       // documents after; other providers' tool bookkeeping is never replayed to Claude.
-      const row = (role: string, content: unknown, text = ''): db.NodeRow =>
-        ({ id: randomUUID(), conversation_id: 'x', parent_id: 'p', role, text, content: JSON.stringify(content), thinking: null, model: null, provider_id: null, usage: null, status: 'done', error: null, created_at: 0, active_child_id: null }) as unknown as db.NodeRow
       const claudeMsgs = toMessages([
         row('user', [{ type: 'text', text: 'Begin' }]),
         row('assistant', [{ type: 'thinking', thinking: 'hm', signature: 'sig' }, { type: 'text', text: 'Story.' }, { type: 'tool_use', id: 'toolu_1', name: 'present_choices', input: { groups: [] } }]),
@@ -3201,7 +3327,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const pages = (await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-nav-item')].map((b) => b.textContent.trim())`)) as string[]
         for (const page of pages) {
           await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === ${JSON.stringify(page)})?.click()`)
-          await new Promise((r) => setTimeout(r, 400))
+          await rest(400)
           for (const s of (await win.webContents.executeJavaScript(SPILL)) as { el: string; why: string }[]) spilled.push(`${page}: ${s.el} ${s.why}`)
         }
         const closedNarrow = await win.webContents.executeJavaScript(`document.querySelector('.app').classList.contains('sidebar-closed')`)
@@ -4188,7 +4314,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       })()`)
       const slides36: string[] = []
       for (let i = 0; i < wrapOpen36.dots; i++) {
-        await new Promise((r) => setTimeout(r, 1400))
+        await rest(1400)
         const key = await win.webContents.executeJavaScript(`document.querySelector('.wrapped-slide')?.className.replace('wrapped-slide wrapped-slide-', '') ?? ''`)
         slides36.push(key)
         await shot(`e2e-wrapped-${i + 1}-${key}.png`)
@@ -4502,6 +4628,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('the welcome finishes with tips and closes', welcome.done === "You're all set" && welcome.tips === 4 && welcome.closed, welcome)
       check('finishing the welcome remembers it', db.kvGet<boolean>('welcomed') === true)
 
+      }
+      if (part(3)) {
       // 28. Message actions: delete one, delete below, view, restore (also after writing more), edit, tok/s.
       const c5 = chat.create(null).id
       for (const t of ['one', 'two', 'three']) {
@@ -4751,20 +4879,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await idle(c31)
 
       await reloadUi()
-      const key = async (keyCode: string, modifiers: ('control' | 'shift' | 'alt')[] = []): Promise<void> => {
-        // Key events only reach a page with keyboard focus, and another window (someone using
-        // the PC) can take it; give it back first, as a real key press would find it.
-        if (!win.webContents.isFocused()) {
-          // Giving the page focus back can drop it from the field that had it; put it back there.
-          await win.webContents.executeJavaScript(`window.__e2eFocus = document.activeElement`)
-          win.webContents.focus()
-          await win.webContents.executeJavaScript(`(() => { const el = window.__e2eFocus; if (el && el !== document.body && document.activeElement !== el) el.focus() })()`)
-        }
-        win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
-        win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
-        await new Promise((r) => setTimeout(r, 250))
-      }
-      const js = <T,>(code: string): Promise<T> => win.webContents.executeJavaScript(code)
       await js(`(async () => {
         const row = [...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Lanterns along the quay')
         row?.click()
@@ -4872,7 +4986,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await shot('e2e-choicekeys.png')
 
       // 31. Images and PDFs: sent as the files themselves, in each provider's format.
-      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
       const pdf = Buffer.from('%PDF-1.4\n% Tasogare test\n').toString('base64')
       const c32 = chat.create().id
       const before32 = log.length
@@ -5043,7 +5156,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await new Promise((r) => setTimeout(r, 300))
       for (const id of ['orbit', 'lanterns', 'genkan', 'phosphor', 'nightshade', 'ember', 'midnight', 'synthwave', 'aurora', 'campfire', 'moonlit', 'snow', 'wisteria', 'rain', 'contrast']) {
         await js(`(() => { document.documentElement.dataset.theme = '${id}' })()`)
-        await new Promise((r) => setTimeout(r, 250))
+        if (pictures) await new Promise((r) => setTimeout(r, 250))
         await shot(`e2e-theme-${id}.png`)
       }
       // The light theme: every piece of visible text on the main screens is measured against the
@@ -5819,9 +5932,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // travel as a file; a persona starts a chat with its prompt, model and choice setting;
       // applied mid-chat as a change from the next message it leaves the earlier messages byte
       // for byte, so the cache holds; a prompt goes into the message box, {{input}} filled first.
-      const until = async (done: () => boolean, ms = 6000): Promise<void> => {
-        for (const end = Date.now() + ms; Date.now() < end && !done(); ) await new Promise((r) => setTimeout(r, 25))
-      }
       const lampPrompt = 'You are a lamplighter who tells short harbour stories.'
       const ferryPrompt = 'Answer as the ferryman would, in one paragraph.'
       const crud = await js<{ saved: number; changed: string; kept: string[]; prompts: number }>(`(async () => {
@@ -6272,6 +6382,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('the Usage chart switches to spend', /\$/.test(String(usageUi.axis)) && usageUi.chartTitle === 'Spend per month', [usageUi.axis, usageUi.chartTitle])
       check('a chat in the Usage list opens it', usageOpened === 'Usage ledger', usageOpened)
 
+      }
+      if (part(4)) {
       // 39. Backgrounds and motion: a picture copied in and served to the window, built-in
       // gradients, the motion setting, the empty chat's evening, and new messages easing in.
       const bgSource = join(outDir, 'bg-source.png')
@@ -7331,8 +7443,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         const v = code.openSession(cs.id)
         throw new Error(`Timed out waiting for the code agent (${want}): ${JSON.stringify({ running: v.running, pending: v.pending?.kind, error: v.error, last: v.entries.at(-1) })}`)
       }
-      const toolEntries = (v: ReturnType<typeof code.openSession>) => v.entries.filter((e) => e.kind === 'tool') as Extract<(typeof v.entries)[number], { kind: 'tool' }>[]
-      const lastText42 = (v: ReturnType<typeof code.openSession>): string => (v.entries.filter((e) => e.kind === 'assistant').at(-1) as { text: string } | undefined)?.text ?? ''
       const card42 = `(() => {
         const card = document.querySelector('.code-pending')
         return card && {
@@ -7345,10 +7455,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           buttons: [...card.querySelectorAll('button')].map((b) => b.textContent.trim())
         }
       })()`
-      const click42 = (label: string, scope = '.code-pending'): Promise<boolean> =>
-        js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b })()`)
-      const untilUi = (cond: string): Promise<boolean> =>
-        js(`(async () => { for (let end = Date.now() + 5000; Date.now() < end; ) { if (${cond}) return true; await new Promise((r) => setTimeout(r, 30)) } return false })()`)
 
       const odd42 = (await code.newSession(null, proj))!
       code.setOptions(odd42.id, { providerId: 'mock', modelId: 'mock-a' })
@@ -7658,6 +7764,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await rename(join(proj, 'AGENTS.md'), join(outDir, 'AGENTS-used.md'))
       await js(`${TO_CHAT}`)
 
+      }
+      if (part(5)) {
       // 43. Scroll particles: off until switched on, then each style makes a few on a slow scroll
       // and a shower on a fast one, fades out and stops drawing. Scrolls you didn't make (a reply
       // being followed) make none, and Motion other than Full turns them off.
@@ -7723,7 +7831,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           const s0 = canvas.fxStats.spawned
           for (let i = 0; i < 90; i++) { el.dispatchEvent(new WheelEvent('wheel')); el.scrollTop += 3; await frame() }
           const slow = canvas.fxStats.spawned - s0
-          await wait(2800)
+          // Until the slow ones have gone.
+          for (let end = Date.now() + 2800; Date.now() < end && canvas.fxStats.alive; ) await wait(50)
           const s1 = canvas.fxStats.spawned
           for (let i = 0; i < 60; i++) { el.dispatchEvent(new WheelEvent('wheel')); el.scrollTop += 40; await frame() }
           return {
@@ -7742,8 +7851,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           ${openFx}
           const el = document.querySelector('.thread-scroll')
           const canvas = document.querySelector('.scroll-fx')
-          await wait(3000)
-          for (let end = Date.now() + 7000; Date.now() < end && canvas.fxStats.alive; ) await wait(50)
+          for (let end = Date.now() + 10000; Date.now() < end && canvas.fxStats.alive; ) await wait(50)
           const after = canvas.fxStats.alive
           // Scrolling with no wheel, key or pointer behind it, like following a streaming reply.
           const s2 = canvas.fxStats.spawned
@@ -7852,16 +7960,6 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const clickApproval = (label: string): Promise<boolean> =>
         js(`(() => { const b = [...document.querySelectorAll('.tool-approval button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b })()`)
       // Sent from the composer, as you would, so the window follows the reply it started.
-      const uiSend = async (text: string): Promise<void> => {
-        win.webContents.focus()
-        await js(`document.querySelector('.tw-composer textarea')?.focus()`)
-        await win.webContents.insertText(text)
-        await js(`(async () => {
-          for (let end = Date.now() + 2000; Date.now() < end && document.querySelector('.tw-composer .tw-send')?.disabled; ) await new Promise((r) => setTimeout(r, 30))
-          document.querySelector('.tw-composer .tw-send')?.click()
-          await new Promise((r) => setTimeout(r, 100))
-        })()`)
-      }
       const before45 = log.length
       await uiSend('MCPCALL lamp_tools__light_lamp {"n":3}')
       const card45 = await waitApproval()
@@ -8127,6 +8225,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const again45 = chat.view(c45).path.at(-1)!
       check('your message can regenerate the reply to it', regenUi45 && again45.role === 'assistant' && again45.siblingCount === 2 && again45.siblingIndex === 1, { regenUi45, siblings: again45.siblingCount })
 
+      }
+      if (part(6)) {
       // 48. The document library: folders indexed into passages, searched by words (and by meaning
       // with an embedding model), and the best passages added to a message; tool-using models
       // can search it themselves.
@@ -8772,7 +8872,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       await shot('e2e-folder-scroll.png')
       if (folders49.wasClosed) await js(`document.querySelector('[aria-label="Toggle sidebar (Ctrl+B)"]')?.click()`)
-      for (const id of [...manyIds, ...fewIds]) db.deleteConversationForever(id)
+      for (const id of [...manyIds, ...fewIds]) {
+        // Only what is in the trash can be deleted for good.
+        db.trashConversation(id)
+        db.deleteConversationForever(id)
+      }
       db.deleteFolder(manyFolder.id)
       db.deleteFolder(fewFolder.id)
       await reloadUi()
@@ -9059,6 +9163,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
 
 
+      }
+      if (part(7)) {
       // 55. Offline voice: Windows' voices read aloud; whisper.cpp (a stand-in) for dictation.
       const fakeWhisper = join(outDir, 'fake-whisper.cjs')
       writeFileSync(fakeWhisper, FAKE_WHISPER)
@@ -9769,6 +9875,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check('Model settings has Confidence and the samplers for a local model', ui54.panel && ui54.samplers === 7, ui54)
 
+      }
+      if (part(8)) {
       // 53. The blind arena: the split's models shuffled and hidden, a vote, then who was who.
       const c53 = chat.create().id
       chat.send(contents, c53, 'Describe the lighthouse at dusk in one line.')
@@ -11077,9 +11185,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         check('a comparison half set up can be brought back after leaving it', /put aside/.test(aside.toast) && aside.back === 'The lamp passage, half set up', aside)
       }
 
+      }
       // 68. Story mode, in a file of its own with its stand-in for Claude Code.
       // =main leaves out these three, which stand on their own: scripts/check.mjs runs them beside it.
-      if (only !== 'main') {
+      if (!only) {
         await story(editionChecks)
         // Story mode's own checks use a plan, which only your own copy has; its suite runs them.
         if (LOCAL) await story()
@@ -11096,7 +11205,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // 69. The problem log, last, as it makes the window fail on purpose. First what the whole run
       // left in it: every line must be one Tasogare writes itself.
       writeFileSync(join(outDir, 'problems-after-the-run.txt'), problems.view().report)
-      await story(problemChecks)
+      // (A group leaves it out: =problems runs it beside them.)
+      if (!group) await story(problemChecks)
     } catch (err) {
       // What the mock server saw last, so a stalled reply shows whether its request ever arrived.
       const recent = log.slice(-3).map((r) => ({ model: r.model, ago: Date.now() - r.startedAt, firstToken: r.firstTokenAt ? r.firstTokenAt - r.startedAt : null, last: String([...r.messages].reverse().find((m) => m.role === 'user')?.content ?? '').slice(0, 40) }))
