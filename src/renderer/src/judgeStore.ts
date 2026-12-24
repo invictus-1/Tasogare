@@ -44,8 +44,10 @@ interface JudgeState {
   /** Runs one of the battle calls and shows what comes back, or the reason it was refused. */
   battleDo(call: () => Promise<BattleView | void>): Promise<void>
   removeBattle(id: string): Promise<void>
-  /** Back to the start page, with nothing open. */
+  /** Back to the start page, with nothing open. What was being set up is there again with the next new one. */
   home(): void
+  /** Drops what was being set up, with a way back. */
+  cancel(): void
   setRubrics(rubrics: Rubric[]): void
 }
 
@@ -120,14 +122,23 @@ function emptyBattle(): BattleSetup {
 /** Nothing open: what every way of opening something starts from, so only one thing shows. */
 const CLOSED = { current: null, draft: null, board: null, battle: null, battleDraft: null } as const
 
-/** Something else is about to take the place of a comparison or battle being set up: offers the way back. */
-function putAside(): void {
+/** A comparison and a battle you left without Cancel, kept until you ask for a new one. */
+const aside: { draft: JudgeInput | null; battleDraft: BattleSetup | null } = { draft: null, battleDraft: null }
+
+/** Something else is about to take the place of a comparison or battle being set up: keeps it, and offers the way back. */
+function putAside(keep = true): void {
   const { draft, battleDraft } = useJudge.getState()
   const filled = draft
     ? draft.passageA || draft.passageB || draft.authorPrompt || draft.extraInstructions || draft.morePassages?.some((p) => p.passage)
     : battleDraft && (battleDraft.authorPrompt || battleDraft.systemPrompt || battleDraft.extraInstructions)
   if (!filled) return
+  if (keep && draft) aside.draft = draft
+  else if (keep) aside.battleDraft = battleDraft
   useStore.getState().offerUndo(draft ? 'Comparison put aside' : 'Battle put aside', async () => {
+    // What you've begun since is kept in its turn.
+    putAside()
+    if (draft) aside.draft = null
+    else aside.battleDraft = null
     useStore.getState().setMode('judge')
     useJudge.setState({ ...CLOSED, draft, battleDraft })
   })
@@ -137,6 +148,8 @@ function putAside(): void {
 const small = <T extends { contextDocs: unknown[] }>(d: T): T => ({ ...d, contextDocs: [] })
 const keptComparison = keptDraft<JudgeInput>('twilight.typed.comparison', small)
 const keptBattle = keptDraft<BattleSetup>('twilight.typed.battle', small)
+// Only one shows at the start; the other waits.
+if (keptComparison.start && keptBattle.start) aside.battleDraft = { ...emptyBattle(), ...keptBattle.start }
 
 export const useJudge = create<JudgeState>((set, get) => ({
   list: [],
@@ -184,8 +197,11 @@ export const useJudge = create<JudgeState>((set, get) => ({
   },
 
   newDraft(prefill = {}) {
+    // One that was left is gone on with, unless this is asked for from inside one or with passages of its own.
+    const left = get().draft || Object.keys(prefill).length ? null : aside.draft
     putAside()
-    set({ ...CLOSED, draft: { ...emptyInput(), ...prefill } })
+    if (left) aside.draft = null
+    set({ ...CLOSED, draft: left ?? { ...emptyInput(), ...prefill } })
   },
 
   updateDraft(patch) {
@@ -245,8 +261,10 @@ export const useJudge = create<JudgeState>((set, get) => ({
   },
 
   newBattle(prefill = {}) {
+    const left = get().battleDraft || Object.keys(prefill).length ? null : aside.battleDraft
     putAside()
-    set({ ...CLOSED, battleDraft: { ...emptyBattle(), ...prefill } })
+    if (left) aside.battleDraft = null
+    set({ ...CLOSED, battleDraft: left ?? { ...emptyBattle(), ...prefill } })
   },
 
   updateBattleDraft(patch) {
@@ -307,11 +325,15 @@ export const useJudge = create<JudgeState>((set, get) => ({
     putAside()
     set({ ...CLOSED })
   },
+  cancel: () => {
+    putAside(false)
+    set({ ...CLOSED })
+  },
 
   setRubrics: (rubrics) => set({ rubrics })
 }))
 
 useJudge.subscribe((s) => {
-  keptComparison.set(s.draft)
-  keptBattle.set(s.battleDraft)
+  keptComparison.set(s.draft ?? aside.draft)
+  keptBattle.set(s.battleDraft ?? aside.battleDraft)
 })

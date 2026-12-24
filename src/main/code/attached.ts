@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, promises as fs, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attachmentKind, tooBig } from '@shared/attachments'
+import { attachmentKind, CHAT_DRAFT, tooBig } from '@shared/attachments'
 import { HIDDEN_NOTE, hiddenCharacters, stripHidden, type CodeFile } from '@shared/code'
 import type { OldCopies } from '@shared/backups'
 import type { Attachment, DraftItem, DraftResult } from '@shared/types'
@@ -110,7 +110,8 @@ export function keepDraftFiles(session: string, attached: DraftItem[]): DraftRes
   owned.set(session, copies)
   const items = attached.map((item, i) => {
     try {
-      if (i >= MOST) throw new Error(`Attach at most ${MOST} files to one message.`)
+      // A chat takes as many as you like.
+      if (i >= MOST && !session.startsWith(CHAT_DRAFT)) throw new Error(`Attach at most ${MOST} files to one message.`)
       if ('saved' in item) {
         const file = item.saved
         const path = placeOf(here, file.id)

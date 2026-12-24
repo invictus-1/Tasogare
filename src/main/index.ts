@@ -70,7 +70,7 @@ import { settle } from './settle'
 import { saveAtOnce, savesLeft, settleSaves } from './closing'
 import { openData } from './openData'
 import { storeUnderway } from './unkept'
-import { countOldCopies, tidyOldCopies } from './code/attached'
+import { countOldCopies, forgetFiles, tidyOldCopies } from './code/attached'
 import { toRecycleBin } from './code/workspace'
 import type { BackupSettings, DataInfo } from '@shared/backups'
 import * as mcp from './mcp'
@@ -83,7 +83,7 @@ import { APP } from './problemList'
 import { backgroundVersion, chooseBackground, clearBackgroundFile, registerBackgroundScheme, serveBackground } from './background'
 import { themeInfo, type Theme } from '@shared/themes'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
-import { attachmentKind, IMAGE_EXTENSIONS, tooBig } from '@shared/attachments'
+import { attachmentKind, CHAT_DRAFT, IMAGE_EXTENSIONS, tooBig } from '@shared/attachments'
 import { NORMAL_START, raised } from './raised'
 
 // First of all: before any folder is chosen, and before an open Tasogare is looked for.
@@ -376,13 +376,20 @@ const summary = (c: db.ConversationRow): ConversationSummary => ({
 
 type Handlers ={ [K in keyof TwilightApi]?: (event: Electron.IpcMainInvokeEvent, ...args: never[]) => unknown }
 
+/** Deletes chats in the trash for good, with the copies of files that were attached in them and never sent. */
+async function chatsGone(chats: { id: string }[]): Promise<void> {
+  for (const { id } of chats) db.deleteConversationForever(id)
+  // A copy another program has open stays behind; the chat is gone all the same.
+  for (const { id } of chats) await forgetFiles(CHAT_DRAFT + id).catch(() => undefined)
+}
+
 function registerIpc(): void {
   const handlers: Handlers = {
     listConversations: () => db.listConversations().map(summary),
     listTrash: () => db.listTrash().map(summary),
     restoreConversation: (_e, id: string) => db.restoreConversation(id),
-    deleteForever: (_e, id: string) => db.deleteConversationForever(id),
-    emptyTrash: () => db.listTrash().forEach((c) => db.deleteConversationForever(c.id)),
+    deleteForever: (_e, id: string) => chatsGone(db.listTrash().filter((c) => c.id === id)),
+    emptyTrash: () => chatsGone(db.listTrash()),
     getRequestLogs: () => ({ enabled: logs.loggingEnabled(), folder: logs.logsFolder(), encrypted: logs.canEncrypt() }),
     getColumnWidth: (_e, story: boolean) => {
       const width = db.kvGet<number>(story === true ? 'column.story' : 'column.code')

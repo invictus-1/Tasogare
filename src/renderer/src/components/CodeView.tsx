@@ -3,10 +3,11 @@ import { changesLeft, checkpointLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
 import { claudeModelOf, SUMMARIZE_AT, usesPlan, type EngineView } from '@shared/story'
 import { useCode } from '../codeStore'
-import { focusUnlessTyping } from '../focus'
+import { focusUnlessTyping, inBox } from '../focus'
 import { modelName, useStore } from '../store'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
-import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
+import { AddFolderButton, AttachButton, CodeBox, SentFiles } from './CodeFiles'
+import { useAttached } from '../attachedFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { SentAt } from './SentAt'
 import { answerOf, draftOf, onDrafts, setAnswer, setDraft } from '../sessionDrafts'
@@ -704,6 +705,8 @@ function CodingView() {
         )}
         <CodeBox attached={attached} folders={current.folders} busy={current.running}>
           <textarea
+            key={id}
+            autoFocus={inBox()}
             rows={2}
             value={text}
             placeholder={current.running ? 'The agent is working…' : 'Ask the agent'}

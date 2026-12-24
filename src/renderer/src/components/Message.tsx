@@ -74,12 +74,10 @@ function EditBox({ node, onDone, onBack }: { node: NodeView; onDone: () => void;
           // Esc leaves the edit and stops there: it isn't also Stop for a reply being written.
           if (e.key === 'Escape') {
             e.preventDefault()
-            close()
-            if (text !== node.text)
-              useStore.getState().offerUndo('Your change was put aside', async () => {
-                editDrafts.set(node.id, text)
-                onBack()
-              }, 'chat')
+            // Kept for the next Edit; Cancel drops it.
+            if (text === node.text) return close()
+            onDone()
+            useStore.getState().offerUndo('Your change was put aside', async () => onBack(), 'chat')
           }
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save()
         }}

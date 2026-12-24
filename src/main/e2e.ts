@@ -113,6 +113,7 @@ import { problemChecks } from './problemChecks'
 import { safeChecks } from './safeChecks'
 import { trendsChecks } from './trendsChecks'
 import { startChecks } from './startChecks'
+import { draftChecks } from './draftChecks'
 import { keptChecks } from './keptChecks'
 
 // Dev-only end-to-end check, run with TWILIGHT_E2E=<output folder> (and a throwaway profile, see
@@ -1040,6 +1041,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await new Promise((r) => setTimeout(r, 2500))
         await story(startChecks)
         await story(keptChecks)
+        await story(draftChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -11219,6 +11221,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         // 71. The start page.
         await story(startChecks)
         await story(keptChecks)
+        await story(draftChecks)
       }
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))

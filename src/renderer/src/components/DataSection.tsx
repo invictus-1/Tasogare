@@ -96,7 +96,7 @@ export function DataSection() {
         <div className="settings-card data-copies">
           <h3 className="t-heading">Old copies</h3>
           <p className="field-note">
-            {old.count === 1 ? '1 copy' : `${old.count} copies`} ({size(old.bytes)}) of files you attached in Code or Story to messages you never sent. Your own files aren&apos;t touched, and nothing is moved unless you say so.
+            {old.count === 1 ? '1 copy' : `${old.count} copies`} ({size(old.bytes)}) of files you attached to messages you never sent. Your own files aren&apos;t touched, and nothing is moved unless you say so.
           </p>
           <div className="data-actions">
             <Confirm

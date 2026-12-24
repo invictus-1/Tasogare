@@ -422,7 +422,7 @@ export function BattleForm() {
       </label>
 
       <div className="dialog-actions">
-        <button className="tw-btn tw-btn-ghost" onClick={() => useJudge.getState().home()}>
+        <button className="tw-btn tw-btn-ghost" onClick={() => useJudge.getState().cancel()}>
           Cancel
         </button>
         <button className="tw-btn tw-btn-primary battle-start" disabled={!!problem} title={problem ?? undefined} onClick={() => void useJudge.getState().startBattle()}>

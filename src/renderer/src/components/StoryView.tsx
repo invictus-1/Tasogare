@@ -3,10 +3,11 @@ import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
-import { focusUnlessTyping } from '../focus'
+import { focusUnlessTyping, inBox } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
-import { AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
+import { AttachButton, CodeBox, SentFiles } from './CodeFiles'
+import { useAttached } from '../attachedFiles'
 import { ContextMenu, DecisionNote, Diff, endsTurn, PendingCard, ToolEntry } from './CodeView'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, SplitIcon, StopIcon, UndoIcon } from './Icons'
@@ -77,14 +78,23 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
 
 type Version = Story['versions'][number]
 
+/** A few letters that tell one text from another. */
+const mark = (text: string): string => [...text].reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)!) | 0, text.length).toString(36)
+
 /** Your message, with its versions: changing it or asking again keeps what followed, and ‹ › goes between them. */
 function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }: { e: Extract<CodeEntry, { kind: 'user' }>; index: number; version?: Version; busy: boolean; canSend: boolean; onTry: (index: number) => void; onRewound: (back: { text: string; files: CodeFile[] }) => void; onSend: () => void }) {
-  const key = `${useCode((s) => s.current?.id)}:${index}`
+  // By its words too: after going back, another message can stand in this place.
+  const place = `${useCode((s) => s.current?.id)}:${index}`
+  const key = `${place}:${mark(e.text)}`
   const fresh = useNew(e.at)
-  const [draft, setText] = useState<string | null>(() => editOf(key))
+  const [draft, setText] = useState<string | null>(() => editOf(key) ?? editOf(place))
+  const [open, setOpen] = useState(draft !== null)
   const change = (text: string | null): void => {
     setEdit(key, text)
+    // How 3.5.0 kept it.
+    if (editOf(place) !== null) setEdit(place, null)
     setText(text)
+    setOpen(text !== null)
   }
   const { sendAgain, showVersion, rewind } = useCode.getState()
   const again = (text?: string): void => {
@@ -93,7 +103,7 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
     // Refused before anything was set aside: the edit stays open, with your words.
     void sendAgain(index, text).then((sent) => !sent && text !== undefined && useCode.getState().current?.entries[index] && change(text))
   }
-  if (draft !== null && !busy)
+  if (draft !== null && open && !busy)
     return (
       <div className="code-user-row">
         <div className="edit-box">
@@ -106,9 +116,10 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
             onKeyDown={(x) => {
               if (x.key === 'Escape') {
                 x.preventDefault()
-                const words = draft
-                change(null)
-                if (words !== e.text) useStore.getState().offerUndo('Your change was put aside', async () => change(words))
+                // Kept for the next Edit; Cancel drops it.
+                if (draft === e.text) return change(null)
+                setOpen(false)
+                useStore.getState().offerUndo('Your change was put aside', async () => setOpen(true))
               }
               if (x.key === 'Enter' && (x.ctrlKey || x.metaKey) && canSend && draft.trim()) again(draft)
             }}
@@ -137,7 +148,7 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
           {!busy && (
             <span className="story-user-tools">
               {e.text && <CopyIconButton text={() => e.text} />}
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Change this message and send it as a new version" onClick={() => change(e.text)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Change this message and send it as a new version" onClick={() => change(draft ?? e.text)}>
                 <PenIcon size={14} />
               </button>
               <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Another version" title="Send it again for another version of what followed. This one is kept." disabled={!canSend} onClick={() => again()}>
@@ -888,6 +899,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         <CodeBox attached={attached} busy={current.running}>
           <textarea
+            key={id}
+            autoFocus={inBox()}
             rows={3}
             value={text}
             placeholder={current.running ? 'Writing…' : 'What happens next?'}
