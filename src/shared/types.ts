@@ -5,7 +5,7 @@ import type { Theme } from './themes'
 import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
 import type { ArcKind, EngineView, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryConflicts, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryReady, StoryRunner, StorySettings } from './story'
-import type { BackupInfo, BackupSettings, DataInfo } from './backups'
+import type { BackupInfo, BackupSettings, DataInfo, OldCopies } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
 import type { GeneratedImage, ImageConfig, McpServerInput, McpServerView, ToolApproval, ToolApprovalResponse, ToolStep } from './mcp'
@@ -834,6 +834,10 @@ export interface TwilightApi {
   openBackupFolder(): Promise<void>
   /** Sends a backup to the Recycle Bin. */
   removeBackup(path: string): Promise<BackupInfo[]>
+  /** Copies of files from messages never sent, apart from the names still in use. */
+  countOldCopies(used: string[]): Promise<OldCopies>
+  /** Moves them to the Recycle Bin; returns what is left. */
+  tidyOldCopies(used: string[]): Promise<OldCopies>
   /** Backs up what's there, then restarts into the backup. */
   restoreBackup(path: string): Promise<void>
   /** Asks for a folder and restarts to move the data there; returns why not, or null if cancelled. */

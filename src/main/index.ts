@@ -70,6 +70,7 @@ import { settle } from './settle'
 import { saveAtOnce, savesLeft, settleSaves } from './closing'
 import { openData } from './openData'
 import { storeUnderway } from './unkept'
+import { countOldCopies, tidyOldCopies } from './code/attached'
 import { toRecycleBin } from './code/workspace'
 import type { BackupSettings, DataInfo } from '@shared/backups'
 import * as mcp from './mcp'
@@ -826,6 +827,8 @@ function registerIpc(): void {
       await mkdir(backupFolder(), { recursive: true })
       await shell.openPath(backupFolder())
     },
+    countOldCopies: (_e, used: string[]) => countOldCopies(used.map(String)),
+    tidyOldCopies: (_e, used: string[]) => tidyOldCopies(used.map(String)),
     removeBackup: async (_e, path: string) => {
       // Only folders that are backups in the backup folder, and to the Recycle Bin.
       if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')

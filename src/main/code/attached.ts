@@ -1,11 +1,13 @@
 import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, promises as fs, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, promises as fs, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { attachmentKind, tooBig } from '@shared/attachments'
 import { HIDDEN_NOTE, hiddenCharacters, stripHidden, type CodeFile } from '@shared/code'
+import type { OldCopies } from '@shared/backups'
 import type { Attachment, DraftItem, DraftResult } from '@shared/types'
 import type { Block, Msg } from './llm'
+import { toRecycleBin } from './workspace'
 
 // Files you attach to a message in the Code tab or Story mode. Each is copied into Tasogare's own
 // data folder under a name made from its contents, so the conversation stays as it was sent
@@ -144,6 +146,44 @@ export function confirmDraft(session: string, token: string): void {
       copies.delete(id)
     } catch { /* A locked, moved or unverifiable copy stays where it is. */ }
   }
+}
+
+/**
+ * Copies made for messages that were never sent, from earlier runs: only what this run didn't make and
+ * no draft in the window still names (`used`, the names found in what the window keeps). A file that
+ * isn't plainly one of these copies is never counted.
+ */
+function oldCopies(used: string[]): { path: string; bytes: number }[] {
+  const named = new Set(used)
+  const all = join(app.getPath('userData'), 'code-files')
+  const out: { path: string; bytes: number }[] = []
+  for (const session of existsSync(all) ? readdirSync(all) : []) {
+    try {
+      const folder = draftFolder(session)
+      if (!existsSync(folder)) continue
+      for (const id of readdirSync(folder)) {
+        if (!KEPT.test(id) || named.has(id) || owned.get(session)?.has(id)) continue
+        const path = join(folder, id)
+        identity(path)
+        out.push({ path, bytes: lstatSync(path).size })
+      }
+    } catch {
+      // A folder that is a link, or a copy that can't be checked, stays out of it.
+    }
+  }
+  return out
+}
+
+export function countOldCopies(used: string[]): OldCopies {
+  const found = oldCopies(used)
+  return { count: found.length, bytes: found.reduce((n, f) => n + f.bytes, 0) }
+}
+
+/** Moves them to the Recycle Bin, once you said yes. Returns what is left. */
+export async function tidyOldCopies(used: string[]): Promise<OldCopies> {
+  // One that is open in another program stays; the rest go.
+  for (const { path } of oldCopies(used)) await toRecycleBin(path).catch(() => undefined)
+  return countOldCopies(used)
 }
 
 export const forgetFiles = (session: string): Promise<void> => fs.rm(folderOf(session), { recursive: true, force: true })

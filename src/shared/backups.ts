@@ -30,3 +30,9 @@ export interface DataInfo {
   lastChange: { kind: 'moved' | 'restored' | 'move-failed' | 'restore-failed'; detail: string; at: number } | null
   backups: BackupSettings & { resolvedFolder: string; last: number | null; lastError: string | null }
 }
+
+/** Copies of files that went with messages you never sent, from earlier runs. */
+export interface OldCopies {
+  count: number
+  bytes: number
+}

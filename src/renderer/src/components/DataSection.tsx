@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BackupInfo, BackupSettings, DataInfo } from '@shared/backups'
+import type { BackupInfo, BackupSettings, DataInfo, OldCopies } from '@shared/backups'
 import { useStore } from '../store'
 import { FolderIcon, RefreshIcon, TrashIcon } from './Icons'
 
@@ -17,6 +17,9 @@ const SCHEDULES: { id: BackupSettings['schedule']; label: string }[] = [
 
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 const when = (t: number): string => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** The names of copies that anything written here still needs: a message not sent yet keeps its files. */
+const copiesInUse = (): string[] => Object.values({ ...localStorage }).join(' ').match(/\b[0-9a-f]{32}\.(?:txt|png|jpg|gif|webp|pdf)\b/g) ?? []
 
 /** A button that asks once more: the first click arms it, the second does it. */
 function Confirm({ label, armed, className, onConfirm }: { label: string; armed: string; className?: string; onConfirm: () => void }) {
@@ -37,9 +40,11 @@ export function DataSection() {
   const [backups, setBackups] = useState<BackupInfo[]>([])
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [old, setOld] = useState<OldCopies | null>(null)
   const refresh = (): void => {
     void api.getDataInfo().then(setInfo)
     void api.listBackups().then(setBackups)
+    void api.countOldCopies(copiesInUse()).then(setOld)
   }
   useEffect(refresh, [])
   const fail = (err: unknown): void => useStore.getState().setError(errText(err))
@@ -86,6 +91,22 @@ export function DataSection() {
           </p>
         )}
       </div>
+
+      {old && old.count > 0 && (
+        <div className="settings-card data-copies">
+          <h3 className="t-heading">Old copies</h3>
+          <p className="field-note">
+            {old.count === 1 ? '1 copy' : `${old.count} copies`} ({size(old.bytes)}) of files you attached in Code or Story to messages you never sent. Your own files aren&apos;t touched, and nothing is moved unless you say so.
+          </p>
+          <div className="data-actions">
+            <Confirm
+              label="Tidy up…"
+              armed={`Move ${old.count === 1 ? '1 copy' : `${old.count} copies`} to the Recycle Bin`}
+              onConfirm={() => void api.tidyOldCopies(copiesInUse()).then(setOld).catch(fail)}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="settings-card data-backups">
         <h3 className="t-heading">Backups</h3>

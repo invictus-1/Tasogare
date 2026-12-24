@@ -408,10 +408,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 - [x] **Installer** · Core — Windows installer and portable zip, with Tasogare artwork
 
 ## Next
+- [~] **Tidying old copies** · Core — copies of files from messages never sent, moved to the Recycle Bin once you agree
 - [~] **Feedback from real use** · Core — fixes and small additions as daily writing turns them up, shipped as patch releases
 
 ## Later
 - [ ] **Your Claude plan** · Code — stories and coding on a plan in place of an API key, if Anthropic approves it
 - [ ] **Agents on OpenCode with their own model** · Code — today an agent there uses the story's model
-- [ ] **Tidying old copies** · Core — draft attachment copies from earlier runs, removed once you agree
 
