@@ -6,6 +6,7 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import type { Worker } from 'node:worker_threads'
 import createPatternWorker from './pattern.worker?nodeWorker'
 import { HIDDEN_NOTE, hiddenCharacters, secretFile, stripHidden } from '@shared/code'
+import { renameOver } from '../docs'
 import { POWERSHELL, TASKKILL } from '../winTools'
 
 // Everything the agent does to files goes through here, and nothing here reaches outside the
@@ -591,7 +592,8 @@ export async function toRecycleBin(full: string): Promise<void> {
   if (process.env.TWILIGHT_E2E) {
     const bin = join(app.getPath('userData'), 'e2e-recycled')
     await fs.mkdir(bin, { recursive: true })
-    await fs.rename(full, join(bin, `${Date.now()}-${basename(full)}`))
+    // Windows holds a folder for a moment after something in it was read.
+    await renameOver(full, join(bin, `${Date.now()}-${basename(full)}`), 12)
   } else await shell.trashItem(full)
 }
 

@@ -1,5 +1,5 @@
 import { app, dialog, shell, type BrowserWindow } from 'electron'
-import { promises as fs, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, promises as fs, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { DocContent, DocContext, DocEntry } from '@shared/types'
 import { handle, kvDelete, kvGet, kvSet } from './db'
@@ -170,12 +170,21 @@ const ours = new Map<string, number>()
  */
 export async function saveDoc(rel: string, text: string, base?: DocBase): Promise<{ mtime: number; kept?: string }> {
   const folder = base && opened.has(base.folder) ? base.folder : writingFolder()
+  const full = resolveInside(rel, folder)
+  // One you've just removed isn't made again by a save that comes late.
+  await Promise.all([...removing].filter(([path]) => within(full, path)).map(([, over]) => over))
+  if ([...removed].some((path) => within(full, path)) && !existsSync(full)) return { mtime: base?.mtime ?? Date.now() }
   let kept: string | undefined
-  const mtime = await queueWrite(resolveInside(rel, folder), text, async (full) => {
+  const mtime = await queueWrite(full, text, async (full) => {
     if (base) kept = await keepOther(full, text, base)
   })
   return { mtime, kept }
 }
+
+// Documents and folders sent to the Recycle Bin since the start, and those on their way there.
+const removed = new Set<string>()
+const removing = new Map<string, Promise<unknown>>()
+const within = (full: string, path: string): boolean => full === path || full.startsWith(path + sep)
 
 async function keepOther(full: string, text: string, base: DocBase): Promise<string | undefined> {
   const st = await fs.stat(full).catch(() => null)
@@ -279,7 +288,7 @@ export function rescueAtOnce(): void {
 
 /** A save under way lands before its document is renamed, moved or removed, or it would put the old name back. */
 async function savedFirst(full: string): Promise<void> {
-  for (const [path, turn] of [...saving]) if (path === full || path.startsWith(full + sep)) await turn.catch(() => 0)
+  for (const [path, turn] of [...saving]) if (within(path, full)) await turn.catch(() => 0)
 }
 
 /** Settles once every save under way has landed (null when there is none): quitting waits for it. */
@@ -307,13 +316,13 @@ async function writeNow(full: string, text: string): Promise<number> {
  * antivirus scan, Obsidian's indexer, a sync client) and lets go milliseconds later, so the swap
  * is retried briefly before giving up.
  */
-async function renameOver(from: string, to: string): Promise<void> {
+export async function renameOver(from: string, to: string, tries = 8): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fs.rename(from, to)
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code
-      if (attempt >= 8 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err
+      if (attempt >= tries || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err
       await new Promise((r) => setTimeout(r, 25 * (attempt + 1)))
     }
   }
@@ -405,12 +414,25 @@ export async function renameDocFolder(rel: string, name: string): Promise<string
 export async function trashDocPath(rel: string, kind: 'doc' | 'folder'): Promise<void> {
   if (kind === 'folder' && !rel) throw new Error("The writing folder itself can't be removed here.")
   const full = kind === 'doc' ? resolveInside(rel) : resolveFolder(rel)
+  const gone = toBin(full)
+  // A save that comes meanwhile waits to see whether it worked.
+  const over = gone.catch(() => {})
+  removing.set(full, over)
+  try {
+    await gone
+    removed.add(full)
+  } finally {
+    if (removing.get(full) === over) removing.delete(full)
+  }
+  moveContexts(rel, null)
+}
+
+async function toBin(full: string): Promise<void> {
   await savedFirst(full)
   if (process.env.TWILIGHT_E2E) {
     // Test runs keep their removals in the throwaway profile, out of the real Recycle Bin.
     const bin = join(app.getPath('userData'), 'e2e-recycled')
     await fs.mkdir(bin, { recursive: true })
-    await fs.rename(full, join(bin, `${Date.now()}-${basename(full)}`))
+    await renameOver(full, join(bin, `${Date.now()}-${basename(full)}`), 12)
   } else await shell.trashItem(full)
-  moveContexts(rel, null)
 }
