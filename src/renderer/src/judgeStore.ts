@@ -124,6 +124,8 @@ const CLOSED = { current: null, draft: null, board: null, battle: null, battleDr
 
 /** A comparison and a battle you left without Cancel, kept until you ask for a new one. */
 const aside: { draft: JudgeInput | null; battleDraft: BattleSetup | null } = { draft: null, battleDraft: null }
+/** Whether you've written in the one on screen: one that was only filled in for you isn't kept. */
+let touched = true
 
 /** Something else is about to take the place of a comparison or battle being set up: keeps it, and offers the way back. */
 function putAside(keep = true): void {
@@ -132,13 +134,14 @@ function putAside(keep = true): void {
     ? draft.passageA || draft.passageB || draft.authorPrompt || draft.extraInstructions || draft.morePassages?.some((p) => p.passage)
     : battleDraft && (battleDraft.authorPrompt || battleDraft.systemPrompt || battleDraft.extraInstructions)
   if (!filled) return
-  if (keep && draft) aside.draft = draft
-  else if (keep) aside.battleDraft = battleDraft
+  if (keep && touched && draft) aside.draft = draft
+  else if (keep && touched) aside.battleDraft = battleDraft
   useStore.getState().offerUndo(draft ? 'Comparison put aside' : 'Battle put aside', async () => {
     // What you've begun since is kept in its turn.
     putAside()
-    if (draft) aside.draft = null
-    else aside.battleDraft = null
+    if (aside.draft === draft) aside.draft = null
+    if (aside.battleDraft === battleDraft) aside.battleDraft = null
+    touched = true
     useStore.getState().setMode('judge')
     useJudge.setState({ ...CLOSED, draft, battleDraft })
   })
@@ -148,8 +151,10 @@ function putAside(keep = true): void {
 const small = <T extends { contextDocs: unknown[] }>(d: T): T => ({ ...d, contextDocs: [] })
 const keptComparison = keptDraft<JudgeInput>('twilight.typed.comparison', small)
 const keptBattle = keptDraft<BattleSetup>('twilight.typed.battle', small)
-// Only one shows at the start; the other waits.
-if (keptComparison.start && keptBattle.start) aside.battleDraft = { ...emptyBattle(), ...keptBattle.start }
+const leftComparison = keptDraft<JudgeInput>('twilight.typed.comparison.left', small)
+const leftBattle = keptDraft<BattleSetup>('twilight.typed.battle.left', small)
+aside.draft = leftComparison.start && { ...emptyInput(), ...leftComparison.start }
+aside.battleDraft = leftBattle.start && { ...emptyBattle(), ...leftBattle.start }
 
 export const useJudge = create<JudgeState>((set, get) => ({
   list: [],
@@ -201,11 +206,13 @@ export const useJudge = create<JudgeState>((set, get) => ({
     const left = get().draft || Object.keys(prefill).length ? null : aside.draft
     putAside()
     if (left) aside.draft = null
+    touched = !!left
     set({ ...CLOSED, draft: left ?? { ...emptyInput(), ...prefill } })
   },
 
   updateDraft(patch) {
     const draft = get().draft
+    touched = true
     if (draft) set({ draft: { ...draft, ...patch } })
     if (patch.rubricId) {
       try {
@@ -264,11 +271,13 @@ export const useJudge = create<JudgeState>((set, get) => ({
     const left = get().battleDraft || Object.keys(prefill).length ? null : aside.battleDraft
     putAside()
     if (left) aside.battleDraft = null
+    touched = !!left
     set({ ...CLOSED, battleDraft: left ?? { ...emptyBattle(), ...prefill } })
   },
 
   updateBattleDraft(patch) {
     const battleDraft = get().battleDraft
+    touched = true
     if (battleDraft) set({ battleDraft: { ...battleDraft, ...patch } })
   },
 
@@ -334,6 +343,8 @@ export const useJudge = create<JudgeState>((set, get) => ({
 }))
 
 useJudge.subscribe((s) => {
-  keptComparison.set(s.draft ?? aside.draft)
-  keptBattle.set(s.battleDraft ?? aside.battleDraft)
+  keptComparison.set(s.draft)
+  keptBattle.set(s.battleDraft)
+  leftComparison.set(aside.draft)
+  leftBattle.set(aside.battleDraft)
 })

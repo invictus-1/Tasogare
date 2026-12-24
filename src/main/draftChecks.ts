@@ -80,7 +80,7 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
     const loaded = new Promise<void>((r) => void webContents.once('did-finish-load', () => r()))
     webContents.reload()
     await loaded
-    const early = await page<{ open?: string; box: Box; stored: string | null }>(`await until(chatBox); const open = $('.tw-conv[aria-current]')?.textContent; put(chatBox(), 'Typed at once'); await until(() => $('.tw-conv[aria-current="true"]'), 8000); await wait(50)
+    const early = await page<{ open?: string; box: Box; stored: string | null }>(`await until(chatBox); const open = $('.tw-conv[aria-current]')?.textContent; put(chatBox(), 'Typed at once'); await until(() => $('.tw-conv[aria-current="true"]'), 8000); await until(() => chatBox()?.value, 1000)
       const now = box(); put(chatBox(), ''); await until(() => !localStorage.getItem('twilight.chatDrafts')); return { open, box: now, stored: localStorage.getItem('twilight.chatDrafts') }`)
     check('drafts: words typed while the last chat still opens stay in the box', !early.open && early.box?.text === 'Typed at once' && !early.stored, early)
     back()
@@ -107,7 +107,7 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
     })
     await reload()
     const slow = await page<{ first: Box; end: Box; other: Box }>(`${TO_CHAT}; await until(() => row('North pier')); await go('North pier'); const first = box()
-      put(chatBox(), 'For the north, and more'); drop('gull.txt', 'Gulls at dawn.'); await until(() => has('gull.txt')); await go('South pier'); await until(() => false, 900); const other = box()
+      put(chatBox(), 'For the north, and more'); drop('gull.txt', 'Gulls at dawn.'); await until(() => has('gull.txt')); await go('South pier'); await onDisk('gull.txt'); const other = box()
       await go('North pier'); await until(() => files().length === 2); return { first, end: box(), other }`)
     check('drafts: a chat’s words are in its box again after a restart', slow.first?.text === 'For the north', slow)
     check('drafts: files that come late join what you’ve written since, in their own chat only', slow.end?.text === 'For the north, and more' && slow.end.files.join() === 'north.txt,gull.txt' && slow.other?.text === '' && slow.other.files.length === 0, slow)
@@ -131,7 +131,7 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
     })
     const refused = await page<{ here: Box; there: Box }>(`
       put(chatBox(), 'Refused in the north'); drop('buoy.txt', 'Red.'); await until(() => has('buoy.txt')); $('.composer-wrap .tw-send').click(); await go('South pier'); put(chatBox(), 'Quietly in the south')
-      await until(error); await dismiss(); await wait(50); const here = box(); await go('North pier'); await until(() => files().length); const there = box(); put(chatBox(), ''); $('.composer-wrap .attach-remove').click(); await until(() => !files().length); return { here, there }`)
+      await until(error); await dismiss(); await onDisk('Refused in the north'); const here = box(); await go('North pier'); await until(() => files().length); const there = box(); put(chatBox(), ''); $('.composer-wrap .attach-remove').click(); await until(() => !files().length); return { here, there }`)
     check('drafts: a refused message goes back to its own chat, files too, not to the one you’re in', refused.here?.text === 'Quietly in the south' && !refused.here.files.length && refused.there?.text === 'Refused in the north' && refused.there.files.join() === 'buoy.txt', refused)
     back()
 
@@ -187,10 +187,10 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
       await later(300, null)
       throw new Error(REFUSED)
     })
-    const first = await page<{ box: Box; stored: string }>(`
+    const first = await page<{ box: Box; stored: string | null }>(`
       ${TO_CHAT}; await until(() => chatBox() && !$('.tw-conv[aria-current]')); put(chatBox(), 'The very first'); await until(() => !$('.composer-wrap .tw-send').disabled); $('.composer-wrap .tw-send').click()
-      await until(() => $('.tw-conv[aria-current]')); put(chatBox(), 'And more'); await until(error); await dismiss(); await wait(50); const now = box(); await onDisk('The very first'); return { box: now, stored: localStorage.getItem('twilight.chatDrafts') }`)
-    check('drafts: a first message that’s refused is in the chat it made', first.box?.text === 'The very first\n\nAnd more' && !first.stored.includes('chat_new'), first)
+      await until(() => $('.tw-conv[aria-current]')); put(chatBox(), 'And more'); await until(error); await dismiss(); await onDisk('The very first'); const now = box(); return { box: now, stored: localStorage.getItem('twilight.chatDrafts') }`)
+    check('drafts: a first message that’s refused is in the chat it made', first.box?.text === 'The very first\n\nAnd more' && !!first.stored && !first.stored.includes('chat_new'), first)
     back()
     for (const id of binned.splice(0)) db.restoreConversation(id)
     await reload()
@@ -222,9 +222,9 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
     check('drafts: Cancel drops them', judge.dropped === '' && judge.none === '', judge)
     await page(`await noUndo(); await until(() => $('.judge-new-battle')); $('[aria-label^="New document"]').click(); await until(() => ${passage}); put(${passage}, 'Left at the pier.'); $('.judge-home-item').click(); await until(() => $('.judge-new-battle')); $('.judge-new-battle').click(); await until(() => $('.battle-prompt')); put($('.battle-prompt'), 'Left to fight.'); await onDisk('Left to fight.')`)
     await reload()
-    const restarted = await page<{ first?: string; battle?: string }>(`await rail('judge'); await until(() => ${passage}); const first = ${passage}?.value; button('Cancel', $('.judge-form')).click(); await until(() => $('.judge-new-battle')); await noUndo()
-      $('.judge-new-battle').click(); await until(() => $('.battle-prompt')); const battle = $('.battle-prompt').value; button('Cancel', $('.battle-form')).click(); await noUndo(); return { first, battle }`)
-    check('drafts: both are there after a restart', restarted.first === 'Left at the pier.' && restarted.battle === 'Left to fight.', restarted)
+    const restarted = await page<{ first?: string; battle?: string }>(`await rail('judge'); await until(() => $('.battle-prompt')); const battle = $('.battle-prompt')?.value; if (battle !== undefined) button('Cancel', $('.battle-form')).click(); await until(() => $('.judge-new-battle')); await noUndo()
+      $('[aria-label^="New document"]').click(); await until(() => ${passage}); const first = ${passage}.value; button('Cancel', $('.judge-form')).click(); await noUndo(); return { first, battle }`)
+    check('drafts: both are there after a restart, the open one still open', restarted.first === 'Left at the pier.' && restarted.battle === 'Left to fight.', restarted)
 
     // ——— Code and Story mode ———
     const coding = await page<{ there?: string; undone?: string; back?: string; focus: boolean }>(`

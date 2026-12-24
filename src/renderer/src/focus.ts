@@ -26,6 +26,3 @@ export function leaveField(): HTMLElement | null {
 
 // Closing the window from inside such a box leaves it as well, so what you typed is saved.
 window.addEventListener('beforeunload', () => void leaveField())
-
-/** Whether the keyboard is in a message box: the next session's box then takes it over from this one's. */
-export const inBox = (): boolean => !!typingIn()?.closest('.tw-composer')

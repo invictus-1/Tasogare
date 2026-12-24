@@ -3,7 +3,7 @@ import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
-import { focusUnlessTyping, inBox } from '../focus'
+import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles } from './CodeFiles'
@@ -899,8 +899,6 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         <CodeBox attached={attached} busy={current.running}>
           <textarea
-            key={id}
-            autoFocus={inBox()}
             rows={3}
             value={text}
             placeholder={current.running ? 'Writing…' : 'What happens next?'}

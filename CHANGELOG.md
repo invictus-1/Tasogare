@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## Next
+
+- **Every chat keeps its own draft.** What you've typed and attached stays with its chat until you send or remove it, also after a restart. Before, the words went along into the next chat you opened, and could be sent there. What you begin with no chat open goes into the next new one. A chat in the trash keeps its draft, and one deleted for good takes it along.
+- **What comes late goes where it belongs:** a refused message and dictated words go back to their own chat, though you're in another by then. Files you attached before a restart join what you've added since.
+- **Closing isn't dropping.** Esc in a changed message keeps your words for the next Edit. A comparison or battle you leave is there with the next new one, and so are the messages for several drafts and an idea for a story's agent. Cancel drops them.
+
 ## 3.5.0
 
 - **What you type stays.** If a message is refused, it comes back in front of what you've written since, with its files. Half-written text is there again after a restart: messages, changes to a message, system prompts, answers to a question, comparisons and battles you were setting up, and a story's agents.
