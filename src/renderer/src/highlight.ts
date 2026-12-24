@@ -150,10 +150,11 @@ function compile(name: string): Compiled | null {
     ...lang.line.map((l) => `${escapeRe(l)}[^\\n]*`)
   ]
   parts.push(comments.length ? `(${comments.join('|')})` : '(\\b\\B)')
-  // Group 2: strings (triple-quoted first, then single-line with escapes).
+  // Group 2: strings (triple-quoted first, then single-line with escapes). On one line at most a
+  // thousand characters: a line of nothing but \" would otherwise be read again from every quote.
   const strings = [
     ...(lang.triple ? [...lang.quotes].map((q) => `${q}${q}${q}[\\s\\S]*?(?:${q}${q}${q}|$)`) : []),
-    ...[...lang.quotes].map((q) => (q === '`' ? '`(?:\\\\[\\s\\S]|[^`\\\\])*(?:`|$)' : `${escapeRe(q)}(?:\\\\.|[^${escapeRe(q)}\\\\\\n])*(?:${escapeRe(q)}|$)`))
+    ...[...lang.quotes].map((q) => (q === '`' ? '`(?:\\\\[\\s\\S]|[^`\\\\])*(?:`|$)' : `${escapeRe(q)}(?:\\\\.|[^${escapeRe(q)}\\\\\\n]){0,1000}(?:${escapeRe(q)}|$)`))
   ]
   parts.push(`(${strings.join('|')})`)
   // Group 3: numbers.
@@ -169,7 +170,8 @@ function compile(name: string): Compiled | null {
 /** Above this a block is shown plain: highlighting a log dump helps nobody. */
 const MAX_CHARS = 200_000
 
-const markupTag = /(<!--[\s\S]*?(?:-->|$))|(<\/?)([A-Za-z][\w:-]*)|([\w:-]+)(=)("[^"]*"|'[^']*')|(\/?>)/g
+// An attribute's name is looked for at its first letter only, or one very long word takes seconds.
+const markupTag = /(<!--[\s\S]*?(?:-->|$))|(<\/?)([A-Za-z][\w:-]*)|(?<![\w:-])([\w:-]+)(=)("[^"]*"|'[^']*')|(\/?>)/g
 
 /** HTML and XML: comments, tag names and attributes. */
 function highlightMarkup(code: string): string {

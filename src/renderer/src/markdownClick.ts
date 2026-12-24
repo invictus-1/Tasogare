@@ -8,6 +8,8 @@ export function markdownClick(e: React.MouseEvent): void {
   if (link) {
     e.preventDefault()
     const href = link.getAttribute('href')
+    // A footnote's number and its way back: in this message only, as others may have the same.
+    if (href && /^#fn(ref)?\d+(:\d+)?$/.test(href)) (link.closest('[data-node]') ?? link.closest('.md'))?.querySelector(`[id="${href.slice(1)}"]`)?.scrollIntoView({ block: 'center' })
     if (href && /^https?:\/\//.test(href)) void window.twilight.openExternal(href)
     return
   }

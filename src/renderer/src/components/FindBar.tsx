@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCode } from '../codeStore'
+import { useStore } from '../store'
 import { ChevronDown, CloseIcon } from './Icons'
 
 // Open or closed, outside React so the command (Ctrl+F) can open it from anywhere.
@@ -22,17 +24,17 @@ const SKIP = 'textarea, input, select, script, style, svg, .find-bar, [aria-hidd
 function findAll(query: string): Range[] {
   const root = document.querySelector('.app > main')
   if (!root || !query) return []
-  const needle = query.toLowerCase()
+  // Not by lower-casing both: a few letters grow longer that way, and every place after them would be off.
+  const needle = new RegExp(query.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'), 'giu')
   const ranges: Range[] = []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => (node.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
   })
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = (node.nodeValue ?? '').toLowerCase()
-    for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+    for (const found of (node.nodeValue ?? '').matchAll(needle)) {
       const range = new Range()
-      range.setStart(node, at)
-      range.setEnd(node, at + needle.length)
+      range.setStart(node, found.index)
+      range.setEnd(node, found.index + found[0].length)
       ranges.push(range)
     }
   }
@@ -135,6 +137,19 @@ export function FindBar() {
     }, 120)
     return () => clearTimeout(timer)
   }, [query, isOpen])
+
+  // Another chat or session: what it holds is marked and counted, and nothing scrolls.
+  const place = [useStore((s) => s.mode), useStore((s) => s.current?.id), useCode((s) => s.current?.id)].join()
+  useEffect(() => {
+    if (!isOpen || !query) return
+    const timer = setTimeout(() => {
+      ranges.current = findAll(query)
+      setCount(ranges.current.length)
+      setIndex(0)
+      paint(ranges.current, 0)
+    }, 200)
+    return () => clearTimeout(timer)
+  }, [place])
 
   useEffect(() => (isOpen ? undefined : clear()), [isOpen])
 
