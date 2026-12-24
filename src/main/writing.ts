@@ -121,6 +121,7 @@ async function continuityRun(docPath: string, references: string[], user: string
     onThinking: () => undefined
   })
   if (result.error) throw new Error(result.error)
+  if (result.usage.cutOff) throw new Error('The answer was cut off before its end, so it may leave something out. Try a shorter passage, fewer documents, or less effort for the model.')
   appendLog({ kind, doc: docPath, references: titled.map((d) => d.path), model: result.modelId, request: user, response: result.text })
   return { text: result.text, titled }
 }

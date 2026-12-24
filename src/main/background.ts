@@ -1,7 +1,7 @@
 import { app, dialog, protocol, type BrowserWindow } from 'electron'
-import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { IMAGE_EXTENSIONS } from '@shared/attachments'
 import { kvGet, kvSet } from './db'
 import { readGenerated } from './generated'
@@ -60,9 +60,12 @@ export async function chooseBackground(win: BrowserWindow | null): Promise<strin
 export async function setBackgroundFile(source: string): Promise<string> {
   const ext = extname(source).toLowerCase()
   if (!TYPES[ext]) throw new Error('Pick a PNG, JPEG, WebP or GIF picture.')
-  await clearBackgroundFile()
   await mkdir(folder(), { recursive: true })
-  await copyFile(source, join(folder(), `image${ext}`))
+  // Copied in under a spare name first: a picture that can't be read leaves the one you have.
+  const next = join(folder(), `next${ext}`)
+  await copyFile(source, next)
+  for (const f of await readdir(folder())) if (f !== basename(next)) await rm(join(folder(), f), { force: true })
+  await rename(next, join(folder(), `image${ext}`))
   const version = String(Date.now())
   kvSet('background.version', version)
   return version

@@ -198,6 +198,9 @@ export async function downloadModel(repo: string, variant: HubVariant): Promise<
     mark = { at: now, done: job.done }
   }
   try {
+    // Two makers can give their files the same name. What is here is only this model if it came from there.
+    const from = settings().sources[name]
+    if (from && from !== repo && (await fs.stat(join(target, basename(variant.files[0]))).catch(() => null))) throw new Error(`A model with this name is here already, from ${from}. Remove that one first, then download this.`)
     await fs.mkdir(target, { recursive: true })
     for (const file of variant.files) {
       const dest = join(target, basename(file))

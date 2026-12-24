@@ -107,7 +107,10 @@ export function speak(text: string): Promise<Uint8Array> {
         .join('; '),
       { TASOGARE_WAV: wav, TASOGARE_TEXT: textFile, TASOGARE_VOICE: s.voice ?? '' }
     )
-    return new Uint8Array(await fs.readFile(wav))
+    const spoken = new Uint8Array(await fs.readFile(wav))
+    // Your words don't stay behind in files once they were read out.
+    for (const f of [wav, textFile]) await fs.rm(f, { force: true }).catch(() => undefined)
+    return spoken
   }
   const next = speaking.then(run, run)
   speaking = next.catch((err) => void note(__HERE__, Problem.ReadAloud, because(err)))
@@ -247,7 +250,7 @@ export async function transcribe(wav: Uint8Array): Promise<string> {
       err ? reject(new Error(String(stderr).trim().split(/\r?\n/).pop() || err.message)) : resolve(String(stdout))
     }
     )
-  )
+  ).finally(() => fs.rm(file, { force: true }).catch(() => undefined))
   return cleanTranscript(out)
 }
 

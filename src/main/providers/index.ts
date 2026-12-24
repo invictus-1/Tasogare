@@ -28,6 +28,12 @@ export function migrateToShownModels(inUse: { providerId: string; modelId: strin
 }
 
 let modelCache: ModelInfo[] | null = null
+/** Counts up each time the providers change, so a list asked for before that can tell it is out of date. */
+let listTurn = 0
+function forgetList(): void {
+  modelCache = null
+  listTurn++
+}
 /** How the last conversation with each provider went (kept in memory; shown on the Providers page). */
 const statuses = new Map<string, ProviderStatus>()
 
@@ -88,7 +94,7 @@ function saveRing(id: string, ring: KeyRing): ProviderConfig[] {
     deleteSecret(`provider:${id}`)
   }
   statuses.delete(id)
-  modelCache = null
+  forgetList()
   return getProviders()
 }
 
@@ -172,7 +178,7 @@ export function approveProviderAddress(id: string, expected: string, address: st
     ...v, baseUrl: v.kind === 'anthropic' && url.href === 'https://api.anthropic.com/' ? undefined : url.href,
     enabled: true, reviewAddress: false
   } : v))
-  modelCache = null
+  forgetList()
   return getProviders()
 }
 
@@ -231,7 +237,7 @@ function storeProvider(config: ProviderConfig, apiKey?: string, running = false)
   const list = getProviders().filter((p) => p.id !== config.id).map(strip)
   list.push(strip(config))
   kvSet('providers', list)
-  modelCache = null
+  forgetList()
   if (apiKey !== undefined) {
     const key = cleanApiKey(apiKey)
     const ring = keyRing(config.id)
@@ -249,7 +255,7 @@ export function deleteProvider(id: string): ProviderConfig[] {
   kvDelete(ringName(id))
   deleteSecret(`provider:${id}`)
   statuses.delete(id)
-  modelCache = null
+  forgetList()
   return getProviders()
 }
 
@@ -309,8 +315,11 @@ let listedAt = 0
 /** Every enabled provider's models. A provider that can't be reached falls back to its last known list. */
 export async function listModels(refresh = false): Promise<ModelInfo[]> {
   if (modelCache && !refresh && Date.now() - listedAt < LIST_FOR) return modelCache
+  const asked = listTurn
   const providers = getProviders().filter((p) => p.enabled)
   const results = await Promise.all(providers.map(async (p) => personalize(p, await fetchProvider(p))))
+  // A provider was changed or removed meanwhile, so this answer is about how it was before.
+  if (asked !== listTurn) return listModels()
   modelCache = results.flat()
   listedAt = Date.now()
   return modelCache
@@ -318,6 +327,6 @@ export async function listModels(refresh = false): Promise<ModelInfo[]> {
 
 export async function testProvider(id: string): Promise<ProviderStatus> {
   await fetchProvider(getProvider(id))
-  modelCache = null
+  forgetList()
   return statuses.get(id)!
 }

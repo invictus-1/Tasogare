@@ -170,6 +170,9 @@ async function runScan(): Promise<void> {
   settleHeld()
   const key = charsKey(characters)
   const list = await docs.listDocs()
+  // A folder that is suddenly empty is far more often a drive or a sync that isn't there than every
+  // document thrown away: the counts stay, so nothing counts as written again once it is back.
+  if (!list.length && h.prepare('SELECT 1 FROM doc_stats').get()) return
   const known = new Map((h.prepare('SELECT path, mtime, size, words, chars_key FROM doc_stats').all() as Row[]).map((r) => [r.path, r]))
   const upsert = h.prepare(
     'INSERT INTO doc_stats (path, mtime, size, words, chars_key, analysis) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET mtime = excluded.mtime, size = excluded.size, words = excluded.words, chars_key = excluded.chars_key, analysis = excluded.analysis'
@@ -186,6 +189,9 @@ async function runScan(): Promise<void> {
   // writing: the new path picks up where the old one left off.
   const present = new Set(list.map((d) => d.path))
   const vanished = new Map<number, Row[]>()
+  // Counted first and stored together at the end: a scan cut off halfway counts nothing, rather than
+  // marking documents as counted whose words never reached the day.
+  const counted: (() => void)[] = []
   for (const row of known.values()) if (!present.has(row.path)) vanished.set(row.size, [...(vanished.get(row.size) ?? []), row])
   for (const d of todo) {
     if (!known.has(d.path)) {
@@ -210,35 +216,38 @@ async function runScan(): Promise<void> {
       written += analysis.words
       if (analysis.words > ADDITION_LOGGED) large.push({ path: d.path, words: analysis.words })
     }
-    upsert.run(d.path, d.mtime, d.size, analysis.words, key, JSON.stringify(analysis))
+    const stats = JSON.stringify(analysis)
+    counted.push(() => void upsert.run(d.path, d.mtime, d.size, analysis.words, key, stats))
     if (++done % 4 === 0 || done === todo.length) emitInsights({ kind: 'progress', done, total: todo.length })
   }
-  for (const path of known.keys()) if (!present.has(path)) h.prepare('DELETE FROM doc_stats WHERE path = ?').run(path)
-
   const now = new Date()
   const hourSlot = now.getDay() * 24 + now.getHours()
-  if (written || removed) {
-    if (written) updateWeekHours(dayOf(now), hourSlot, written)
-    h.prepare(
-      'INSERT INTO writing_days (day, written, removed) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET written = written + excluded.written, removed = removed + excluded.removed'
-    ).run(dayOf(now), written, removed)
-    const hours = db.kvGet<number[]>('insights.hours') ?? Array(24).fill(0)
-    hours[now.getHours()] += written
-    db.kvSet('insights.hours', hours)
-    // And by year, for Wrapped, which tells one year's hours.
-    const yearKey = `insights.hours.${now.getFullYear()}`
-    const yearHours = db.kvGet<number[]>(yearKey) ?? Array(24).fill(0)
-    yearHours[now.getHours()] += written
-    db.kvSet(yearKey, yearHours)
-  }
-  if (baseline) {
-    db.kvSet('insights.baselined', true)
-    if (!db.kvGet<string>('insights.since')) db.kvSet('insights.since', dayOf())
-  }
-  if (large.length) {
-    const at = now.getTime()
-    keepAdditions([...large.map((j, i) => ({ id: `${at}-${i}`, path: j.path, words: j.words, day: dayOf(now), at, hourSlot })), ...additionsList()])
-  }
+  h.transaction(() => {
+    for (const store of counted) store()
+    for (const path of known.keys()) if (!present.has(path)) h.prepare('DELETE FROM doc_stats WHERE path = ?').run(path)
+    if (written || removed) {
+      if (written) updateWeekHours(dayOf(now), hourSlot, written)
+      h.prepare(
+        'INSERT INTO writing_days (day, written, removed) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET written = written + excluded.written, removed = removed + excluded.removed'
+      ).run(dayOf(now), written, removed)
+      const hours = db.kvGet<number[]>('insights.hours') ?? Array(24).fill(0)
+      hours[now.getHours()] += written
+      db.kvSet('insights.hours', hours)
+      // And by year, for Wrapped, which tells one year's hours.
+      const yearKey = `insights.hours.${now.getFullYear()}`
+      const yearHours = db.kvGet<number[]>(yearKey) ?? Array(24).fill(0)
+      yearHours[now.getHours()] += written
+      db.kvSet(yearKey, yearHours)
+    }
+    if (baseline) {
+      db.kvSet('insights.baselined', true)
+      if (!db.kvGet<string>('insights.since')) db.kvSet('insights.since', dayOf())
+    }
+    if (large.length) {
+      const at = now.getTime()
+      keepAdditions([...large.map((j, i) => ({ id: `${at}-${i}`, path: j.path, words: j.words, day: dayOf(now), at, hourSlot })), ...additionsList()])
+    }
+  })()
   db.kvSet('insights.scannedAt', Date.now())
   // The summary is worked out again only when something changed: with a long manuscript it takes a
   // while, and the folder is rescanned after every save anywhere in it.

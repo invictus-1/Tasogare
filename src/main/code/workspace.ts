@@ -605,8 +605,7 @@ export async function ownFile(root: string, rel: string): Promise<void> {
   const info = await fs.stat(full).catch(() => null)
   if (!info?.isFile() || info.nlink < 2) return
   const bytes = await fs.readFile(full)
-  await fs.unlink(full)
-  await fs.writeFile(full, bytes)
+  await swapIn(full, bytes)
   await fs.utimes(full, info.atime, info.mtime)
 }
 

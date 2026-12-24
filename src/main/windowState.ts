@@ -32,18 +32,24 @@ export function startCrossed(startAt: number, closedAt: number): boolean {
   return closedAt >= startAt && closedAt - startAt < 300
 }
 
-/** Primary work area first. Keep a complete window within a single available display. */
+/**
+ * Primary work area first. The window opens whole on the screen it was mostly on, pushed in from the
+ * edge it hung over; one that was on no screen that is there now opens centred on the primary.
+ */
 export function placement(saved: WindowState | null, workAreas: Rectangle[], min = { width: 720, height: 480 }): Partial<Rectangle> & { maximized: boolean; minimized?: boolean } {
   const areas = workAreas.filter(a => a.width > 0 && a.height > 0)
   if (!areas.length) return { maximized: false }
   const valid = saved && [saved.x, saved.y, saved.width, saved.height].every(Number.isFinite) && saved.width > 0 && saved.height > 0 ? saved : null
-  const target = valid && areas.find(a => valid.x >= a.x && valid.x + valid.width <= a.x + a.width && valid.y >= a.y && valid.y + valid.height <= a.y + a.height)
+  const shared = (a: Rectangle): number =>
+    valid ? Math.max(0, Math.min(valid.x + valid.width, a.x + a.width) - Math.max(valid.x, a.x)) * Math.max(0, Math.min(valid.y + valid.height, a.y + a.height) - Math.max(valid.y, a.y)) : 0
+  const most = areas.reduce((best, a) => (shared(a) > shared(best) ? a : best))
+  const target = shared(most) > 0 ? most : undefined
   const area = target || areas[0]
   const width = Math.round(Math.min(area.width, Math.max(min.width, valid?.width ?? 1280)))
   const height = Math.round(Math.min(area.height, Math.max(min.height, valid?.height ?? 820)))
   return {
-    x: Math.round(target && valid ? Math.min(valid.x, area.x + area.width - width) : area.x + (area.width - width) / 2),
-    y: Math.round(target && valid ? Math.min(valid.y, area.y + area.height - height) : area.y + (area.height - height) / 2),
+    x: Math.round(target && valid ? Math.max(area.x, Math.min(valid.x, area.x + area.width - width)) : area.x + (area.width - width) / 2),
+    y: Math.round(target && valid ? Math.max(area.y, Math.min(valid.y, area.y + area.height - height)) : area.y + (area.height - height) / 2),
     width, height, maximized: valid?.maximized === true, minimized: valid?.minimized === true
   }
 }
@@ -57,7 +63,11 @@ export function trackWindow(win: BrowserWindow, save: (state: WindowState) => vo
     if (win.isDestroyed() || win.isFullScreen()) return
     const minimized = win.isMinimized()
     if (!minimized) maximized = win.isMaximized()
-    save({ ...win.getNormalBounds(), maximized, minimized })
+    try {
+      save({ ...win.getNormalBounds(), maximized, minimized })
+    } catch {
+      // Where the window was is worth nothing beside closing it: a full disk must not keep it open.
+    }
   }
   const soon = (): void => {
     clearTimeout(timer)
