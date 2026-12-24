@@ -72,7 +72,40 @@ FunctionEnd
 ; that window runs the uninstaller again, silently. Updates and /S never come this way. If the
 ; window can't open (no WebView2), the classic pages follow.
 !include "${BUILD_RESOURCES_DIR}\uninstall-check.nsh"
+; "Run as administrator" is refused before anything is read or removed (src/main/raised.ts says why).
+; 18 asks for the elevation type: 1 where every program has the same rights, 2 for one given more, 3 for
+; an ordinary one. No answer counts as 2.
+!macro TasogareNormalStart
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $1 2
+  System::Call 'advapi32::OpenProcessToken(p -1, i 8, *p .r0) i .r2'
+  ${If} $2 != 0
+    System::Call 'advapi32::GetTokenInformation(p r0, i 18, *i .r1, i 4, *i .n) i .r2'
+    ${If} $2 == 0
+      StrCpy $1 2
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+  ${EndIf}
+  ${If} $1 == 2
+    ${If} ${Silent}
+      SetErrorLevel 1
+    ${Else}
+      MessageBox MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
+    ${EndIf}
+    Quit
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
 !macro customUnInit
+  ; One installed for everyone (the classic pages offer that) needs those rights to go, and asks for them itself.
+  ${If} $installMode == "CurrentUser"
+    !insertmacro TasogareNormalStart
+  ${EndIf}
   !insertmacro TasogareUninstallCheck
 !if /FileExists "${BUILD_RESOURCES_DIR}\..\installer\.build\setup.exe"
   ${IfNot} ${Silent}

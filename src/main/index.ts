@@ -83,6 +83,13 @@ import { backgroundVersion, chooseBackground, clearBackgroundFile, registerBackg
 import { themeInfo, type Theme } from '@shared/themes'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
 import { attachmentKind, IMAGE_EXTENSIONS, tooBig } from '@shared/attachments'
+import { NORMAL_START, raised } from './raised'
+
+// First of all: before any folder is chosen, and before an open Tasogare is looked for.
+if (raised()) {
+  dialog.showErrorBox('Tasogare', NORMAL_START)
+  process.exit(0)
+}
 
 const devUrl = process.env.ELECTRON_RENDERER_URL
 // Startup timings for the benchmark (cheap notes; nothing is written unless it runs).

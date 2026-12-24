@@ -184,7 +184,7 @@ Tasogare checks this repository's releases once a day (you can turn that off) an
 
 ## Download
 
-Get `Tasogare-Setup-<version>.exe` from the [latest release](https://github.com/invictus-1/Tasogare/releases/latest), or the portable `.zip`. The installer is the app's own evening: the sun sets, a glowing bar fills, and Tasogare opens. It installs just for you and never asks for admin rights.
+Get `Tasogare-Setup-<version>.exe` from the [latest release](https://github.com/invictus-1/Tasogare/releases/latest), or the portable `.zip`. The installer is the app's own evening: the sun sets, a glowing bar fills, and Tasogare opens. It installs just for you and never asks for admin rights. Open Tasogare, its setup and its uninstaller normally: they don't start with **Run as administrator**.
 
 The installers aren't code-signed yet, so Windows SmartScreen may warn the first time you run one. Choose **More info**, then **Run anyway**.
 

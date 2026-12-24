@@ -624,11 +624,32 @@ bool silentRequested(std::wstring& rest) {
   return silent;
 }
 
+/**
+ * Whether someone chose "Run as administrator". Not where Windows gives every program those rights
+ * (its prompts switched off, or the built-in administrator).
+ */
+bool raised() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return true;
+  TOKEN_ELEVATION_TYPE kind = TokenElevationTypeDefault;
+  DWORD size = 0;
+  const BOOL asked = GetTokenInformation(token, TokenElevationType, &kind, sizeof kind, &size);
+  CloseHandle(token);
+  return !asked || kind == TokenElevationTypeFull;
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   // Windows' own DLLs only: a setup run from Downloads must not pick up one lying beside it.
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+  // Before anything is read or written (src/main/raised.ts says why). A silent one only fails.
+  if (raised()) {
+    std::wstring rest;
+    if (silentRequested(rest)) return 1;
+    MessageBoxW(nullptr, L"Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal.", L"Tasogare", MB_ICONINFORMATION | MB_SETFOREGROUND);
+    return 0;
+  }
   {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
