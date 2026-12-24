@@ -82,7 +82,7 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
   const said: CodeEntry[] = [{ kind: 'user', text: 'Count the lamps.', checkpoint: { messages: 0, snapshots: 0, entries: 0 } }, { kind: 'assistant', text: 'İİİ Nine lamps.[^1]\n\n[^1]: Counted twice.' }, { kind: 'user', text: 'Again.' }, { kind: 'assistant', text: 'Ten.[^1]\n\n[^1]: Counted once.' }]
   const slow = await session('kept-slow', 'Slow lamps', said)
   const quick = await session('kept-quick', 'Quick lamps', said)
-  const tale = await session('kept-tale', 'Lamp tale', [{ kind: 'user', text: 'Begin.' }], true)
+  const tale = await session('kept-tale', 'Lamp tale', [{ kind: 'user', text: 'Begin.' }, { kind: 'assistant', text: 'A bridge.\n\n```choices\nWhat now?\n1. Go left\n2. Go right\n```' }], true)
 
   try {
     await reload()
@@ -228,6 +228,12 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
     stand('storyStatus', () => async () => ({ account: 'main', email: null, found: true, version: '9.9.9', plan: 'Claude Max', apiKey: true, models: [], problem: null }))
     stand('storyMemory', () => async () => ({ workflow: 'same', text: 'Go over it.', checkpoint: 0, last: 1, since: 1, words: 9 }))
     stand('sendCode', refuse())
+    const picked = await page<{ again?: string; error?: string }>(`
+      button('Story mode', $('.code-kind')).click(); await until(() => row('Lamp tale')); row('Lamp tale').click(); await until(() => $('.choice-pick:not(:disabled)'))
+      $('.choice [aria-label^="Edit"]').click(); await until(() => $('.choice-edit input')); put($('.choice-edit input'), 'Go left, slowly'); $('.choice-edit button').click()
+      await until(error); await wait(100); const out = { again: $('.choice-edit input')?.value, error: error()?.textContent }; await dismiss()
+      if ($('.choice-edit input')) $('.choice-edit input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return out`)
+    check('kept: a changed option that was refused opens again with your words', picked.error === REFUSED && picked.again === 'Go left, slowly', picked)
     const complete = await page<{ box?: string; error?: string }>(`
       button('Story mode', $('.code-kind')).click(); await until(() => row('Lamp tale')); row('Lamp tale').click(); await until(() => $('.story-view') && $('.chat-title')?.textContent === 'Lamp tale'); await until(() => !$('.story-engine-note'), 2000)
       put(codeBox(), '/session-complete and mind the ferry'); await wait(100)
