@@ -53,12 +53,18 @@ export async function startChecks({ check, js, shot, reload, widen, outDir }: St
     if (was) document.documentElement.dataset.theme = was; else delete document.documentElement.dataset.theme
     return out })()`)
   check('start page: the places can be read in every theme', low.length === 0, low.slice(0, 12))
-  // The softer look's faint edges and shadows (soft.css) leave a card's own ring alone.
-  const ring = await js<{ theme: string; plain: string; focused: string }>(`(async () => { ${HELP}
+  // The softer look's faint edges and shadows (soft.css) leave a card's own ring alone, in every theme.
+  const EACH = `const each = async (look) => { const was = document.documentElement.dataset.theme; const out = []
+    for (const id of ${JSON.stringify(THEMES.map((t) => t.id))}) {
+      if (id === 'twilight') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = id
+      await wait(60); const bad = await look(); if (bad) out.push(id + ': ' + bad)
+    }
+    if (was) document.documentElement.dataset.theme = was; else delete document.documentElement.dataset.theme
+    return out }`
+  const ringless = await js<string[]>(`(async () => { ${HELP} ${EACH}
     const card = document.querySelector('.start-place'); const look = () => getComputedStyle(card).boxShadow
-    const plain = look(); card.focus({ focusVisible: true }); await wait(400); const focused = look(); card.blur()
-    return { theme: document.documentElement.dataset.theme ?? 'twilight', plain, focused } })()`)
-  check('start page: a place reached with the keyboard shows its ring', ring.theme === 'twilight' && ring.focused !== ring.plain && ring.focused.includes('0px 4px'), ring)
+    return each(async () => { card.blur(); await wait(20); const plain = look(); card.focus({ focusVisible: true }); await wait(20); const on = look(); card.blur(); return on === plain || !/0px [46]px/.test(on) ? on : '' }) })()`)
+  check('start page: a place reached with the keyboard shows its ring in every theme', ringless.length === 0, ringless)
 
   const going = await js<Record<string, unknown>>(`(async () => { ${HELP}
     const out = {}
@@ -109,12 +115,11 @@ export async function startChecks({ check, js, shot, reload, widen, outDir }: St
     return { options: all.map((b) => b.textContent).join(), was, now: localStorage.getItem('twilight.startWith') } })()`)
   check('start page: Settings → General chooses what Tasogare opens with', setting.options === 'Start page,Last chat,Code or Story' && setting.was === 'Start page' && setting.now === 'code', setting)
   await shot('start-page-setting.png')
-  const card = await js<{ theme: string; chosen: string; other: string }>(`(async () => { ${HELP}
-    [...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === 'Appearance')?.click(); await until(() => document.querySelector('.theme-option[data-theme-id="twilight"]'))
-    await wait(400)
-    const look = (id) => { const s = getComputedStyle(document.querySelector('.theme-option[data-theme-id="' + id + '"]')); return s.borderTopColor + ' ' + s.boxShadow }
-    return { theme: document.querySelector('.theme-option[aria-pressed="true"]')?.dataset.themeId ?? '', chosen: look('twilight'), other: look('starsea') } })()`)
-  check('softer look: the chosen theme\'s card keeps its bright edge', card.theme === 'twilight' && card.chosen !== card.other, card)
+  const edgeless = await js<string[]>(`(async () => { ${HELP} ${EACH}
+    [...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === 'Appearance')?.click(); await until(() => document.querySelector('.theme-option[aria-pressed="true"]'))
+    const look = (sel) => { const s = getComputedStyle(document.querySelector(sel)); return s.borderTopColor + ' ' + s.boxShadow }
+    return each(async () => { await wait(300); const chosen = look('.theme-option[aria-pressed="true"]'); return chosen === look('.theme-option[aria-pressed="false"]') ? chosen : '' }) })()`)
+  check("softer look: the chosen theme's card keeps its bright edge in every theme", edgeless.length === 0, edgeless)
   await reload()
   const side = await js<{ code: boolean; page: boolean }>(`(async () => { ${HELP} return { code: await until(() => document.querySelector('.code-view')), page: !!document.querySelector('.start-page') } })()`)
   check('start page: with "Code or Story" it opens in the Code tab', side.code && !side.page, side)

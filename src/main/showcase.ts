@@ -388,9 +388,16 @@ const PLAIN_PAGE = `const style = document.createElement('style'); style.textCon
 
 const INSIGHTS_PAGE = (name: string): string => `[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.trim() === '${name}')?.click(); await wait(600)`
 
-/** Every theme on the chat, the Code tab, Story mode, the sky by itself, an empty chat, Appearance, Insights (its Dashboard, Heatmap, Trends and Records) and Writing: <theme>-<surface>.png. */
+/**
+ * Every theme on the chat, the Code tab, Story mode, two models side by side, the Judge, the sky by itself, an empty
+ * chat, Appearance, Insights (its Dashboard, Heatmap, Trends and Records), Writing and the start page: <theme>-<surface>.png,
+ * with <theme>-contrast.json beside them. TWILIGHT_SHOWCASE_THEMES=twilight,custom takes only those, TWILIGHT_SHOWCASE_PAGES=chat,start
+ * only those pages, and TWILIGHT_SHOWCASE_EXTRAS={"sky":"day"} sets the switches of Settings → Extras first.
+ */
 async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string, outDir: string): Promise<void> {
   const only = process.env.TWILIGHT_SHOWCASE_THEMES === '1' ? null : (process.env.TWILIGHT_SHOWCASE_THEMES ?? '').split(',')
+  const pages = process.env.TWILIGHT_SHOWCASE_PAGES?.split(',')
+  const wanted = (page: string): boolean => !pages || pages.includes(page)
   const surfaces: [string, string][] = [
     ['chat', `${TO_CHAT}; await wait(300);
       [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(600);
@@ -402,6 +409,9 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
     ['storytop', `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = 0; await wait(300)`],
+    ['split', `${TO_CHAT}; await wait(300);
+      [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('Two takes on the storm'))?.click(); await wait(600)`],
+    ['judge', `document.querySelector('[data-mode="judge"]').click(); await wait(400); [...document.querySelectorAll('.judgment-item')][0]?.click(); await wait(500)`],
     ['settings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
       [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.includes('Appearance'))?.click(); await wait(400)`],
     ['insights', `document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(500); ${INSIGHTS_PAGE('Dashboard')}`],
@@ -411,42 +421,47 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['writing', `document.querySelector('[data-mode="write"]').click(); await wait(400);
       document.querySelector('.doc-item[data-path=' + JSON.stringify(${JSON.stringify(docPath)}) + ']')?.click(); await wait(700)`]
   ]
-  for (const theme of THEMES) {
-    if (only && !only.includes(theme.id)) continue
-    const hard: string[] = []
-    await js(`${theme.id === 'twilight' ? 'delete document.documentElement.dataset.theme' : `document.documentElement.dataset.theme = '${theme.id}'`}; await wait(300)`)
-    for (const [name, go] of surfaces) {
-      await js(go)
-      await shot(`${theme.id}-${name}`)
-      hard.push(...((await js(`return ${LOW_CONTRAST}`)) as string[]).map((x) => `${name}: ${x}`))
-    }
-    // The Chats button shows the sky by itself; then an empty chat under it.
-    await js(`${TO_CHAT}; await wait(1500)`)
-    await shot(`${theme.id}-sky`)
-    win.webContents.focus()
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'N', modifiers: ['control'] })
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'N', modifiers: ['control'] })
-    await js(`await wait(1800)`)
-    await shot(`${theme.id}-empty`)
-    // What Tasogare opens with: a start of its own, so the page is loaded again with this theme kept.
-    const again = async (): Promise<void> => {
-      const loaded = new Promise((r) => win.webContents.once('did-finish-load', () => r(null)))
-      win.webContents.reload()
-      await loaded
-      await js(PLAIN_PAGE)
-    }
-    await js(`localStorage.setItem('twilight.theme', '${theme.id}'); localStorage.setItem('twilight.startWith', 'page')`)
-    await again()
-    await js(`for (let i = 0; i < 100 && !document.querySelector('.start-page'); i++) await wait(50); localStorage.setItem('twilight.startWith', 'chat'); await wait(1800)`)
-    await shot(`${theme.id}-start`)
-    hard.push(...((await js(`return ${LOW_CONTRAST}`)) as string[]).map((x) => `start: ${x}`))
-    // The page keeps a theme's scene from its start, so the next theme begins on a fresh one.
-    await js(`localStorage.removeItem('twilight.theme')`)
-    await again()
-    // Text under 4.5:1 on these pages. (Rescan now stands here in every theme: only flat colours behind text are measured.)
-    writeFileSync(join(outDir, `${theme.id}-contrast.json`), JSON.stringify(hard, null, 1))
+  const again = async (startWith: 'chat' | 'page', theme: string): Promise<void> => {
+    await js(`localStorage.setItem('twilight.theme', '${theme}'); localStorage.setItem('twilight.startWith', '${startWith}');
+      ${process.env.TWILIGHT_SHOWCASE_EXTRAS ? `localStorage.setItem('twilight.extras', ${JSON.stringify(process.env.TWILIGHT_SHOWCASE_EXTRAS)})` : ''}`)
+    const loaded = new Promise((r) => win.webContents.once('did-finish-load', () => r(null)))
+    win.webContents.reload()
+    await loaded
+    await js(`${PLAIN_PAGE}; for (let i = 0; i < 200 && document.body.dataset.ready !== '1'; i++) await wait(25); await wait(700)`)
   }
-  await js(`delete document.documentElement.dataset.theme`)
+  for (const theme of only ?? THEMES.map((t) => t.id)) {
+    // Each theme from a start of its own: the page keeps the scene of the theme it began with.
+    await again('chat', theme)
+    const hard: string[] = []
+    const look = async (page: string): Promise<void> => {
+      await shot(`${theme}-${page}`)
+      hard.push(...((await js(`return ${LOW_CONTRAST}`)) as string[]).map((x) => `${page}: ${x}`))
+    }
+    for (const [name, go] of surfaces) {
+      // "top" is the chat scrolled up, "storytop" the story, so what comes before them is walked to as well.
+      if (!wanted(name) && !(name === 'chat' && wanted('top')) && !(name === 'code' && (wanted('story') || wanted('storytop'))) && !(name === 'story' && wanted('storytop'))) continue
+      await js(go)
+      if (wanted(name)) await look(name)
+    }
+    if (wanted('sky') || wanted('empty')) {
+      // The Chats button shows the sky by itself; then an empty chat under it.
+      await js(`${TO_CHAT}; await wait(1500)`)
+      await look('sky')
+      win.webContents.focus()
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'N', modifiers: ['control'] })
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'N', modifiers: ['control'] })
+      await js(`await wait(1800)`)
+      await look('empty')
+    }
+    if (wanted('start')) {
+      await again('page', theme)
+      await js(`for (let i = 0; i < 100 && !document.querySelector('.start-page'); i++) await wait(50); await wait(1200)`)
+      await look('start')
+    }
+    // Text under 4.5:1 on these pages. (Rescan now stands here in every theme: only flat colours behind text are measured.)
+    writeFileSync(join(outDir, `${theme}-contrast.json`), JSON.stringify(hard, null, 1))
+  }
+  await js(`localStorage.removeItem('twilight.theme'); localStorage.setItem('twilight.startWith', 'chat')`)
 }
 
 /**

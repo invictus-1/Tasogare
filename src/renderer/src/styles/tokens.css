@@ -27,8 +27,8 @@
   --pane-a: var(--iris);
   --pane-b: var(--horizon);
   --selection: #9497ff47;
-  --shadow-sm: 0 1px 2px #00000066;
-  --shadow-lg: 0 12px 32px -4px #000000b3, 0 0 0 1px #2c3266;
+  --shadow-sm: 0 1px 2px #00000026, 0 10px 30px -8px #00000073;
+  --shadow-lg: 0 24px 60px -12px #000000b3, 0 4px 14px #00000040, 0 0 0 1px #272c5a;
   --focus-ring: 0 0 0 2px #111430, 0 0 0 4px #9497ff;
   --space-1: 4px;
   --space-2: 8px;
@@ -37,10 +37,10 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-xs: 7px;
+  --radius-sm: 11px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
   --radius-full: 9999px;
   --control-sm: 28px;
   --control-md: 32px;

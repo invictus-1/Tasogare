@@ -8,10 +8,10 @@ This describes the app as of 2.1. When the app and this file disagree, check the
 
 ## Principles
 
-- **Fast before fancy.** Controls never animate longer than 180ms. No splash screens, no skeleton shimmer for things that load under 300ms, no confirmation dialogs for undoable actions — undo instead. Speed claims are measured (`scripts/bench.cjs`), before and after any change meant to make things faster.
+- **Fast before fancy.** Controls never animate longer than 260ms, and nothing waits on it: only colours, edges and shadows are that slow. No splash screens, no skeleton shimmer for things that load under 300ms, no confirmation dialogs for undoable actions — undo instead. Speed claims are measured (`scripts/bench.cjs`), before and after any change meant to make things faster.
 - **Nothing is lost.** Anything that can destroy work asks once more inline (a button that arms, then acts) or can be undone: deletions go to the Recycle Bin or Recently deleted, agent edits are snapshotted, a restore or a move backs up first.
 - **One accent per job.** `iris` is interaction, `dusk` is agents and tools, `horizon` is writing. If something is colored, a person should be able to say which of the three it belongs to.
-- **Tone, not boxes.** Layers are separated by stepping `night` → `surface` → `surface-raised` → `surface-overlay`. Borders appear only where a control needs a boundary (`line-strong`) or a card needs an edge (`line`).
+- **Tone, not boxes.** Layers are separated by stepping `night` → `surface` → `surface-raised` → `surface-overlay`. Borders appear only where a control needs a boundary (`line-strong`) or a card needs an edge (`line`, at three quarters). A card is held by its soft shadow more than by its line.
 - **The manuscript is sacred.** Models never change the user's text silently — every edit arrives as a Suggestion to accept or reject.
 
 ## Voice
@@ -53,17 +53,19 @@ Three families, each with one job. The app ships the font files itself (all thre
 - 4px base: `space-1` to `space-4` inside components, `space-6` for page gutters, `space-8`/`space-12` for the editor and empty states.
 - Controls are `control-md` (32px) by default, `control-sm` (28px) in toolbars. The title bar and pane headers are `titlebar` (40px).
 - Threads cap at `thread` (760px); the editor's text column at `measure` (680px). The sidebar is `sidebar` (264px) and collapses with Ctrl+B.
-- Radii shrink with the object: `radius-lg` for the composer, dialogs and split panes; `radius-md` for cards and menus; `radius-sm` for buttons, inputs and rows; `radius-xs` for badges and keys; `radius-full` only for model chips, status dots and the send button.
+- Radii shrink with the object: `radius-lg` for the composer, dialogs and split panes; `radius-md` for cards and menus; `radius-sm` for buttons, inputs and rows; `radius-xs` for badges and keys; `radius-full` only for model chips and status dots.
+- **The softer look** (`styles/soft.css`, loaded last): round corners, soft shadows where there were thin bright lines, a little more room and slower easing, in every theme, each in its own colours. It never changes a colour; where it mixes two, the text on it only gets easier to read. High contrast has none of it and stays sharp on purpose; Phosphor and Synthwave take the shapes, room and easing and keep their glow and bright lines; Moonlit Paper has lighter shadows. The largest corners are the composer's (24px), then your messages, choice cards and the system prompt (20px); a button in the rail has 15px, a row in a list 13px.
 
 ## Depth and focus
 
-- `shadow-sm` on the composer and inputs; `shadow-lg` on every floating layer. Nothing else casts a shadow.
+- `shadow-sm` on the composer; `shadow-lg` on every floating layer, wide and soft with a 1px edge. Cards in the thread, in Settings and on the start page, and your messages, rest on `--soft-lift` (`styles/soft.css`), which is barely there. Nothing else casts a shadow.
+- A card's own states win over its shadow: the ring when it has the keyboard, the bright edge when it is chosen.
 - Keyboard focus is always `focus-ring`: a 2px gap in the canvas color, then 2px of solid `iris`, applied with `:focus-visible`. Never remove it, never replace it with a color change.
 - Text selection uses `selection`.
 
 ## Motion
 
-- Hover and press: 120ms ease. Menus and popovers: 150ms fade plus 4px rise. Panes opening or closing: 180ms ease-out. Rail sections sliding aside while one is dragged: 180–200ms.
+- Hover and press: colours and edges ease over 220ms (the composer and the start page's places 260ms), a press gives way in 160ms. Menus and popovers: 150ms fade plus 4px rise. Panes opening or closing: 180ms ease-out. Rail sections sliding aside while one is dragged: 180–200ms.
 - Streaming text appears as it arrives — no typewriter effect, no fade per token.
 - Longer motion is allowed only where nothing waits on it: the welcome's sunset, page fade-ins, messages easing in, and the opt-in scroll particles in Extras. Settings → Appearance → Motion has Full, Gentle (fades only) and Off, and Windows' reduce-motion setting counts as Gentle. Particles show only on Full.
 - The only looping animation in normal use is the `dusk` spinner.
