@@ -1,0 +1,144 @@
+/* The softer look, tried on Twilight (the theme Tasogare starts with) before any other: warmer,
+   greyer grounds, faint lines, wide soft shadows, rounder corners, a little more room and slower
+   easing. Everything is under :root:not([data-theme]), so no other theme changes.
+   Contrast: ink, ink-muted and ink-faint hold 4.5:1 on every ground, line-strong and focus 3:1. */
+:root:not([data-theme]) {
+  --night: #130f1e;
+  --surface: #1d182c;
+  --surface-raised: #272139;
+  --surface-overlay: #312a48;
+  --surface-hover: #fff3e60d;
+  --line: #362f4d;
+  --line-strong: #8a81a7;
+  --ink: #f3eef0;
+  --ink-muted: #bcb3cb;
+  --ink-faint: #a9a0bd;
+  --iris: #aca5fa;
+  --iris-soft: #3a3260;
+  --on-iris: #15121f;
+  --dusk: #cfaff2;
+  --dusk-soft: #392d50;
+  --horizon: #ffbf98;
+  --horizon-soft: #432e35;
+  --on-horizon: #1a1420;
+  --success: #7ccfae;
+  --warning: #f0c878;
+  --danger: #ff9a8c;
+  --danger-soft: #432631;
+  --on-danger: #1a1420;
+  --selection: #aca5fa45;
+  --radius-xs: 7px;
+  --radius-sm: 11px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --shadow-sm: 0 1px 2px #0a071026, 0 10px 30px -8px #0a071073;
+  --shadow-lg: 0 24px 60px -12px #0a0710b3, 0 4px 14px #0a071040, 0 0 0 1px #3b3551;
+  --soft-lift: 0 1px 2px #0a07101f, 0 8px 24px -10px #0a071066;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--iris);
+  --soft-ease: cubic-bezier(.3, .1, .2, 1);
+
+  --primary-fill: linear-gradient(180deg, #b9b1ff, #aaa1f5);
+  --user-fill: linear-gradient(160deg, color-mix(in srgb, var(--dusk) 7%, transparent), transparent 70%);
+  /* The line under the title bar: still the three accents, a breath of them. */
+  --head-line: linear-gradient(90deg, var(--line), color-mix(in srgb, var(--dusk) 26%, var(--line)) 45%, color-mix(in srgb, var(--horizon) 34%, var(--line)) 72%, var(--line));
+  --thumb: color-mix(in srgb, var(--iris) 12%, var(--line));
+  --halo: color-mix(in srgb, var(--iris) 11%, transparent);
+  /* Lamplight from the upper right, over the theme's own picture. */
+  --ground-art:
+    radial-gradient(1100px 620px at 88% -14%, #54365c38, transparent 70%),
+    radial-gradient(1200px 460px at 40% 116%, #5e34502b, transparent 70%),
+    linear-gradient(90deg, color-mix(in srgb, var(--surface) 90%, transparent), var(--surface) 35% 65%, color-mix(in srgb, var(--surface) 90%, transparent)),
+    var(--ag-print) center bottom / 100% auto no-repeat;
+}
+
+/* Rail and lists: a soft shape for where you are, without the bright edge. */
+:root:not([data-theme]) {
+  & .rail-item, & .rail-drop { border-radius: 15px; }
+  & .rail-item[aria-selected='true'] { background: linear-gradient(180deg, color-mix(in srgb, var(--iris-soft) 92%, var(--dusk)), var(--iris-soft)); }
+  & .rail-items .rail-glide, & .rail-item::before, & .rail-foot .rail-item::before { display: none; }
+  & .rail-item[aria-selected='true'] .rail-icon { color: color-mix(in srgb, var(--iris) 70%, var(--ink)); }
+  & .sidebar-head { border-bottom-color: transparent; }
+  & .tw-conv, & .settings-nav-item { border-radius: 13px; }
+  & .tw-conv + .tw-conv { margin-top: 2px; }
+  & .tw-conv[aria-current='true'] { border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--iris-soft) 94%, var(--dusk)), var(--iris-soft)); }
+  & .settings-nav-item { padding-block: 8px; }
+  & .settings-nav > div + div { border-top-color: transparent; margin-top: 0; }
+  & .settings-nav { border-right-color: color-mix(in srgb, var(--line) 60%, transparent); }
+  & .tw-seg { border-radius: 13px; border-color: color-mix(in srgb, var(--line) 70%, transparent); }
+  & .tw-seg button, & .side-switch::before { border-radius: 10px; }
+}
+
+/* Cards and the thread: held by a shadow and a faint edge. As light as a plain class, so a card
+   that is chosen, pointed at or focused keeps its own edge and ring. */
+:where(:root:not([data-theme])) :is(.choice-card, .chat-prompt, .code-tasks, .code-tool, .settings-card, .theme-option, .ag-studio, .start-place) {
+  border-color: color-mix(in srgb, var(--line) 75%, transparent);
+  box-shadow: var(--soft-lift);
+}
+:where(:root:not([data-theme])) .start-place { border-color: color-mix(in srgb, var(--iris) 24%, var(--line)); }
+:root:not([data-theme]) {
+  & .thread > .msg { margin-bottom: 28px; }
+  & .tw-msg-user { border-radius: 20px 20px 8px 20px; box-shadow: var(--soft-lift); }
+  & .choice-card { border-radius: 20px; padding: 16px 18px; }
+  & .chat-prompt { border-radius: 20px; }
+  & .code-tool { border-radius: 13px; }
+  & .code-tool-head { padding: 6px 14px; }
+  & .code-tasks { padding: 12px 16px; border-radius: 18px; }
+  & .tw-composer {
+    border-radius: 24px;
+    border-color: color-mix(in srgb, var(--iris) 16%, var(--line));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 95%, var(--dusk)), var(--surface-raised));
+  }
+  & .tw-composer:focus-within { border-color: color-mix(in srgb, var(--iris) 52%, var(--line)); box-shadow: var(--shadow-sm), 0 0 0 4px var(--halo); }
+  & .tw-composer-bar { border-top-color: transparent; }
+  & .tw-send { border-radius: 13px; }
+  & .story-scene { border-left: 0; position: relative; }
+  & :is(.story-scene-declined, .story-scene-undone, .story-scene-stopped) { --scene-line: var(--line-strong); }
+  & .story-scene::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, transparent, var(--scene-line, color-mix(in srgb, var(--horizon) 80%, transparent)) 12% 88%, transparent);
+  }
+  & input[type='checkbox']:not(.switch input) { border-radius: 5px; }
+  & ::placeholder { color: var(--ink-faint); }
+  & .start-icon { border-radius: 14px; }
+  & .start-place { padding: 14px; }
+  & .look-layout .theme-option { border-radius: 18px; }
+  & .look-layout .theme-swatch { border-radius: 12px; }
+  & .ag-studio { border-radius: 18px; }
+}
+
+/* The evening sky: the floor's lines thin and hazy like light on water, and a wide glow where the sun went down. */
+:root:not([data-theme]) {
+  & .empty-sky.is-retro {
+    background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--dusk) 13%, transparent) 32%, color-mix(in srgb, #c8708c 30%, transparent) calc(var(--horizon-at) - 11%), color-mix(in srgb, var(--horizon) 34%, transparent) var(--horizon-at), transparent calc(var(--horizon-at) + .5%));
+  }
+  & .empty-grid {
+    background-image:
+      linear-gradient(transparent, color-mix(in srgb, var(--dusk) 26%, transparent) 2px, transparent 5px),
+      linear-gradient(90deg, transparent, color-mix(in srgb, var(--dusk) 26%, transparent) 2px, transparent 5px);
+    filter: none;
+    animation-duration: 7s;
+  }
+  & .empty-grid::after { opacity: .28; }
+  & .empty-floor { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 74%, var(--horizon)) 0%, color-mix(in srgb, var(--surface) 95%, var(--dusk)) 30%, var(--surface) 80%); }
+  & .empty-plane { -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 40%, transparent 92%); mask-image: linear-gradient(180deg, transparent 4%, #000 40%, transparent 92%); }
+  & .empty-horizon { background: color-mix(in srgb, var(--horizon) 24%, transparent); box-shadow: 0 0 44px 10px color-mix(in srgb, var(--horizon) 24%, transparent); }
+  & .empty .empty-title { text-shadow: 0 2px 30px color-mix(in srgb, var(--night) 60%, transparent); }
+}
+
+/* Slower in and out. Only colours and shadows, so nothing waits on it. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme]):not([data-motion]) {
+    & :is(.tw-btn, .tw-send, .tw-seg button, .tw-conv, .settings-nav-item, .tw-menu-item, .code-chip, .code-tool-head) {
+      transition: background-color 220ms var(--soft-ease), color 220ms var(--soft-ease), border-color 220ms var(--soft-ease), box-shadow 220ms var(--soft-ease);
+    }
+    & .tw-send { transition: background-color 220ms var(--soft-ease), box-shadow 220ms var(--soft-ease), transform 160ms var(--soft-ease); }
+    & .tw-composer { transition: border-color 260ms var(--soft-ease), box-shadow 260ms var(--soft-ease); }
+    & .start-place { transition: transform 260ms var(--soft-ease), border-color 260ms var(--soft-ease), background-color 260ms var(--soft-ease); }
+  }
+}

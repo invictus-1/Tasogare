@@ -53,6 +53,12 @@ export async function startChecks({ check, js, shot, reload, widen, outDir }: St
     if (was) document.documentElement.dataset.theme = was; else delete document.documentElement.dataset.theme
     return out })()`)
   check('start page: the places can be read in every theme', low.length === 0, low.slice(0, 12))
+  // The softer look's faint edges and shadows (soft.css) leave a card's own ring alone.
+  const ring = await js<{ theme: string; plain: string; focused: string }>(`(async () => { ${HELP}
+    const card = document.querySelector('.start-place'); const look = () => getComputedStyle(card).boxShadow
+    const plain = look(); card.focus({ focusVisible: true }); await wait(400); const focused = look(); card.blur()
+    return { theme: document.documentElement.dataset.theme ?? 'twilight', plain, focused } })()`)
+  check('start page: a place reached with the keyboard shows its ring', ring.theme === 'twilight' && ring.focused !== ring.plain && ring.focused.includes('0px 4px'), ring)
 
   const going = await js<Record<string, unknown>>(`(async () => { ${HELP}
     const out = {}
@@ -103,6 +109,12 @@ export async function startChecks({ check, js, shot, reload, widen, outDir }: St
     return { options: all.map((b) => b.textContent).join(), was, now: localStorage.getItem('twilight.startWith') } })()`)
   check('start page: Settings → General chooses what Tasogare opens with', setting.options === 'Start page,Last chat,Code or Story' && setting.was === 'Start page' && setting.now === 'code', setting)
   await shot('start-page-setting.png')
+  const card = await js<{ theme: string; chosen: string; other: string }>(`(async () => { ${HELP}
+    [...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === 'Appearance')?.click(); await until(() => document.querySelector('.theme-option[data-theme-id="twilight"]'))
+    await wait(400)
+    const look = (id) => { const s = getComputedStyle(document.querySelector('.theme-option[data-theme-id="' + id + '"]')); return s.borderTopColor + ' ' + s.boxShadow }
+    return { theme: document.querySelector('.theme-option[aria-pressed="true"]')?.dataset.themeId ?? '', chosen: look('twilight'), other: look('starsea') } })()`)
+  check('softer look: the chosen theme\'s card keeps its bright edge', card.theme === 'twilight' && card.chosen !== card.other, card)
   await reload()
   const side = await js<{ code: boolean; page: boolean }>(`(async () => { ${HELP} return { code: await until(() => document.querySelector('.code-view')), page: !!document.querySelector('.start-page') } })()`)
   check('start page: with "Code or Story" it opens in the Code tab', side.code && !side.page, side)

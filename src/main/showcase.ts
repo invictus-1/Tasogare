@@ -383,10 +383,13 @@ async function demoSessions(): Promise<void> {
   })
 }
 
+/** Leaves out what only a copy run from its source shows. */
+const PLAIN_PAGE = `const style = document.createElement('style'); style.textContent = '.folder-btn, .updates-dev-note { display: none !important; }'; document.head.appendChild(style)`
+
 const INSIGHTS_PAGE = (name: string): string => `[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.trim() === '${name}')?.click(); await wait(600)`
 
 /** Every theme on the chat, the Code tab, Story mode, the sky by itself, an empty chat, Appearance, Insights (its Dashboard, Heatmap, Trends and Records) and Writing: <theme>-<surface>.png. */
-async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string): Promise<void> {
+async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string, outDir: string): Promise<void> {
   const only = process.env.TWILIGHT_SHOWCASE_THEMES === '1' ? null : (process.env.TWILIGHT_SHOWCASE_THEMES ?? '').split(',')
   const surfaces: [string, string][] = [
     ['chat', `${TO_CHAT}; await wait(300);
@@ -410,10 +413,12 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
   ]
   for (const theme of THEMES) {
     if (only && !only.includes(theme.id)) continue
+    const hard: string[] = []
     await js(`${theme.id === 'twilight' ? 'delete document.documentElement.dataset.theme' : `document.documentElement.dataset.theme = '${theme.id}'`}; await wait(300)`)
     for (const [name, go] of surfaces) {
       await js(go)
       await shot(`${theme.id}-${name}`)
+      hard.push(...((await js(`return ${LOW_CONTRAST}`)) as string[]).map((x) => `${name}: ${x}`))
     }
     // The Chats button shows the sky by itself; then an empty chat under it.
     await js(`${TO_CHAT}; await wait(1500)`)
@@ -423,6 +428,23 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'N', modifiers: ['control'] })
     await js(`await wait(1800)`)
     await shot(`${theme.id}-empty`)
+    // What Tasogare opens with: a start of its own, so the page is loaded again with this theme kept.
+    const again = async (): Promise<void> => {
+      const loaded = new Promise((r) => win.webContents.once('did-finish-load', () => r(null)))
+      win.webContents.reload()
+      await loaded
+      await js(PLAIN_PAGE)
+    }
+    await js(`localStorage.setItem('twilight.theme', '${theme.id}'); localStorage.setItem('twilight.startWith', 'page')`)
+    await again()
+    await js(`for (let i = 0; i < 100 && !document.querySelector('.start-page'); i++) await wait(50); localStorage.setItem('twilight.startWith', 'chat'); await wait(1800)`)
+    await shot(`${theme.id}-start`)
+    hard.push(...((await js(`return ${LOW_CONTRAST}`)) as string[]).map((x) => `start: ${x}`))
+    // The page keeps a theme's scene from its start, so the next theme begins on a fresh one.
+    await js(`localStorage.removeItem('twilight.theme')`)
+    await again()
+    // Text under 4.5:1 on these pages. (Rescan now stands here in every theme: only flat colours behind text are measured.)
+    writeFileSync(join(outDir, `${theme.id}-contrast.json`), JSON.stringify(hard, null, 1))
   }
   await js(`delete document.documentElement.dataset.theme`)
 }
@@ -624,13 +646,11 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
       const js = (code: string): Promise<unknown> => win.webContents.executeJavaScript(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); ${code} })()`)
 
       await js(`localStorage.setItem('twilight.hideCacheBar', '1'); window.dispatchEvent(new Event('twilight-cachebar'))
-        const style = document.createElement('style')
-        style.textContent = '.folder-btn, .updates-dev-note { display: none !important; }'
-        document.head.appendChild(style)`)
+        ${PLAIN_PAGE}`)
       // TWILIGHT_SHOWCASE_THEMES=1 photographs every theme instead, on thirteen surfaces, to check them by eye.
       if (process.env.TWILIGHT_SHOWCASE_THEMES) {
         await demoSessions()
-        await themeTour(win, js, shot, ch1.path)
+        await themeTour(win, js, shot, ch1.path, outDir)
         writeFileSync(join(outDir, 'showcase.json'), JSON.stringify({ ok: true }))
         return
       }

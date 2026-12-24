@@ -131,9 +131,9 @@ export const THEMES = [
     name: 'Twilight',
     note: 'Blue dusk, iris and a warm horizon.',
     swatch: 'linear-gradient(180deg, #14173a 0%, #2c2152 45%, #6b3a52 100%)',
-    dots: ['#9497ff', '#c4a0ff', '#ffb48a'],
-    night: '#0b0d1c',
-    symbol: '#a6abd8',
+    dots: ['#aca5fa', '#cfaff2', '#ffbf98'],
+    night: '#130f1e',
+    symbol: '#bcb3cb',
     legacy: true
   },
   {
