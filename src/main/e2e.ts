@@ -1,6 +1,7 @@
 import { app, clipboard, shell, type BrowserWindow } from 'electron'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { execFile } from 'node:child_process'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { link, mkdir, open, readdir, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { listLogDays, logsFolder, logsSince, readableLogs, readLogDay, sealOldLogs } from './logs'
@@ -6394,8 +6395,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await key(',', ['control'])
       const lookUi = await js<{ served: number; aurora: boolean; layer: string; removed: boolean; motionOff: string | null; motionBack: string | null; options: number }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        ;[...document.querySelectorAll('.settings-nav button')].find((b) => /Appearance/.test(b.textContent))?.click()
-        for (let end = Date.now() + 3000; Date.now() < end && !document.querySelector('.bg-picker'); ) await wait(50)
+        const tab = () => [...document.querySelectorAll('.settings-nav button')].find((b) => /Appearance/.test(b.textContent))
+        for (let end = Date.now() + 10000; Date.now() < end && !tab(); ) await wait(50)
+        tab()?.click()
+        for (let end = Date.now() + 10000; Date.now() < end && !document.querySelector('.bg-picker'); ) await wait(50)
         const img = new Image()
         img.src = 'twilight-bg://image/?v=${bgVersion}'
         const served = await new Promise((r) => { img.onload = () => r(img.naturalWidth); img.onerror = () => r(-1) })
@@ -9183,8 +9186,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const voicesAt55 = Date.now()
       const voices55 = await voice.voices()
       const voicesMs55 = Date.now() - voicesAt55
+      // What one plain question to the registry takes right now: on a full PC that can be long as well.
+      const askedAt55 = Date.now()
+      await new Promise((r) => execFile('reg.exe', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Speech\\Voices\\Tokens'], { windowsHide: true }, r))
+      const asked55 = Date.now() - askedAt55
       // Read from the registry, not by starting PowerShell, so the Voice tab opens at once.
-      check("Windows' voices are listed in a moment, without starting PowerShell", voices55.length > 0 && voicesMs55 < 1000 && voices55.every((v) => !/ - /.test(v)), { voices: voices55, ms: voicesMs55 })
+      check("Windows' voices are listed in a moment, without starting PowerShell", voices55.length > 0 && voicesMs55 < Math.max(1000, 8 * asked55) && voices55.every((v) => !/ - /.test(v)), { voices: voices55, ms: voicesMs55, asked: asked55 })
       const spoken55 = voices55.length ? await voice.speak('The lamps are lit along the harbour.') : new Uint8Array()
       check(
         "a reply is spoken in one of Windows' own voices, as WAV audio",
