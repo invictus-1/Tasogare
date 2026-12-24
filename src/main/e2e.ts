@@ -113,6 +113,7 @@ import { problemChecks } from './problemChecks'
 import { safeChecks } from './safeChecks'
 import { trendsChecks } from './trendsChecks'
 import { startChecks } from './startChecks'
+import { keptChecks } from './keptChecks'
 
 // Dev-only end-to-end check, run with TWILIGHT_E2E=<output folder> (and a throwaway profile, see
 // selftest.ts). Starts a fake OpenAI-compatible model server in-process, then drives a chat,
@@ -1038,6 +1039,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       if (only === 'start') {
         await new Promise((r) => setTimeout(r, 2500))
         await story(startChecks)
+        await story(keptChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -11208,6 +11210,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
 
         // 71. The start page.
         await story(startChecks)
+        await story(keptChecks)
       }
 
       check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))

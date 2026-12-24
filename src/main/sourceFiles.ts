@@ -8,7 +8,7 @@ export const FILES: readonly string[] = [
   'code/gate.ts', 'code/hooks.ts', 'code/llm.ts', 'code/openCode.ts', 'code/openCodeSetup.ts', 'code/openCodeSignIns.ts', 'code/pattern.worker.ts',
   'code/prompt.ts', 'code/story.ts', 'code/sentTimes.ts', 'code/storyArcs.ts', 'code/storyCast.ts', 'code/storyFolder.ts', 'code/storyMemory.ts', 'code/storyOpen.ts', 'code/storyPanel.ts', 'code/storyReady.ts', 'code/storyReview.ts', 'code/storyTools.ts', 'code/takes.ts', 'code/workspace.ts', 'coderChecks.ts',
   'contextMenu.ts', 'continueChecks.ts', 'damaged.ts', 'db.ts', 'docLibrary.ts', 'docs.ts', 'doneNotice.ts', 'e2e.ts', 'edition.ts', 'editionChecks.ts', 'engineKey.ts',
-  'extrasChecks.ts', 'generated.ts', 'images.ts', 'index.ts', 'insights.ts', 'insights.worker.ts', 'insightsAi.ts', 'judge.ts', 'library.ts',
+  'extrasChecks.ts', 'generated.ts', 'images.ts', 'index.ts', 'insights.ts', 'insights.worker.ts', 'insightsAi.ts', 'judge.ts', 'keptChecks.ts', 'library.ts',
   'llamaChecks.ts', 'localModels.ts', 'location.ts', 'logs.ts', 'lookChecks.ts', 'mcp/client.ts', 'mcp/index.ts', 'memoryChecks.ts', 'openCodeChecks.ts', 'openData.ts', 'panelChecks.ts', 'openCoderChecks.ts',
   'pastReleases.ts', 'permitChecks.ts', 'problemChecks.ts', 'problemList.ts', 'problems.ts', 'providers/anthropic.ts', 'providers/compactionBlocks.ts',
   'providers/failures.ts', 'providers/index.ts', 'providers/openai.ts', 'providers/types.ts', 'raised.ts', 'readyChecks.ts', 'reports.ts', 'reviewChecks.ts', 'safeChecks.ts', 'sameServer.ts', 'scout.ts', 'search.ts', 'secrets.ts',
