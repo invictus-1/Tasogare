@@ -22,6 +22,8 @@ export const PROBLEMS = {
   DataSave: [11, "Tasogare's own data", "Something couldn't be saved or read.", DISK],
   KeyRead: [12, 'Saved keys', "Windows couldn't unlock a saved key.", 'Enter the key again in Settings. Keys only work on the PC and the Windows account they were saved on.'],
   LogWrite: [13, 'Request logs', "An entry couldn't be added.", DISK],
+  DataDamaged: [14, "Tasogare's own data", "The file with your chats and settings is damaged and can't be read.", 'Choose a backup when Tasogare asks. The damaged file is kept beside it. If it happens again, check the disk.'],
+  PlaceDamaged: [15, 'Where your data is', "The note that says where your data was moved to can't be read.", 'Choose the folder when Tasogare asks. Nothing in it was changed.'],
 
   BackupMake: [20, 'Making a backup', "The backup couldn't be made.", "Check that the backups folder is there and its disk isn't full."],
   BackupRestore: [21, 'Putting back a backup', "The backup couldn't be put back, so your data stayed as it was.", "Check that the backup's drive is connected, or choose another backup."],

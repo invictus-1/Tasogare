@@ -31,13 +31,11 @@ export function servers(): McpServer[] {
 /** What a server runs or reaches. */
 export const how = (s: McpServer): string => JSON.stringify([s.kind, s.command, s.args, s.cwd, s.url])
 
-/** After a restore: a server starts a program, so one this PC didn't have before stays off until you turn it on. */
-export function switchOffUnknown(known: string[]): void {
-  kvSet(
-    KEY,
-    servers().map((s) => (known.includes(how(s)) ? s : { ...s, enabled: false, allowedTools: [] }))
-  )
-}
+/**
+ * The servers of a backup, as they may come back: a server starts a program with values of its own,
+ * so each is off until you turn it on, asks before every call, and has nothing let through.
+ */
+export const guardServers = (saved: McpServer[]): McpServer[] => saved.map((s) => ({ ...s, enabled: false, approval: 'ask' as const, allowedTools: [] }))
 
 const secretName = (id: string, kind: 'env' | 'header', key: string): string => `mcp:${id}:${kind}:${key}`
 

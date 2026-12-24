@@ -81,7 +81,7 @@ export function DataSection() {
         )}
         {info.lastChange && (
           <p className="field-note data-last">
-            {info.lastChange.kind === 'restored' ? `Restored from ${info.lastChange.detail}` : info.lastChange.kind === 'moved' ? `Moved here: ${info.lastChange.detail}` : `The last move didn't happen: ${info.lastChange.detail}`} ·{' '}
+            {info.lastChange.kind === 'restored' ? `Restored from ${info.lastChange.detail}` : info.lastChange.kind === 'moved' ? `Moved here: ${info.lastChange.detail}` : info.lastChange.kind === 'restore-failed' ? `The restore didn't happen, so your data is as it was. ${info.lastChange.detail}` : `The last move didn't happen: ${info.lastChange.detail}`} ·{' '}
             {when(info.lastChange.at)}
           </p>
         )}

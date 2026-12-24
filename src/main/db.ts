@@ -94,6 +94,16 @@ let db: Database.Database
 
 export function openDatabase(file: string): void {
   db = new Database(file)
+  try {
+    prepareDatabase()
+  } catch (err) {
+    // Left open, a damaged file couldn't be moved out of the way.
+    db.close()
+    throw err
+  }
+}
+
+function prepareDatabase(): void {
   db.pragma('journal_mode = WAL')
   db.pragma('synchronous = NORMAL')
   db.pragma('foreign_keys = ON')

@@ -3,11 +3,14 @@ import { cpSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } f
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
+import type { McpServer } from '@shared/mcp'
 import type { ProviderConfig } from '@shared/types'
 import type { BackupInfo, BackupSettings } from '@shared/backups'
 import { backupDatabase, kvGet, kvSet } from './db'
 import { toRecycleBin } from './code/workspace'
+import { isDamaged } from './damaged'
 import { documentsFolder } from './location'
+import { guardServers } from './mcp'
 import { because, note, Problem } from './problems'
 
 // Backups of everything Tasogare keeps: the database (chats, workspaces, settings, encrypted
@@ -17,7 +20,7 @@ import { because, note, Problem } from './problems'
 // backed up first; old scheduled backups go to the Recycle Bin, never straight to deletion.
 
 const FOLDERS = ['background', 'generated']
-const DB = 'twilight.db'
+export const DB = 'twilight.db'
 const MANIFEST = 'backup.json'
 const SETTINGS = 'window-settings.json'
 
@@ -83,6 +86,24 @@ export async function createBackup(reason: BackupInfo['reason']): Promise<Backup
   }
 }
 
+const DAMAGED = 'The backup is damaged.'
+
+/** Reads a database through, a table at a time so the window stays quick, and throws when any of it is broken. */
+async function checkWhole(file: string): Promise<void> {
+  const copy = new Database(file, { readonly: true })
+  try {
+    const tables = copy.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]
+    for (const { name } of tables) {
+      if (copy.pragma(`quick_check("${name.replace(/"/g, '""')}")`, { simple: true }) !== 'ok') throw new Error(DAMAGED)
+      await new Promise((r) => setImmediate(r))
+    }
+  } catch (err) {
+    throw isDamaged(err) ? new Error(DAMAGED) : err
+  } finally {
+    copy.close()
+  }
+}
+
 async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   const root = backupFolder()
   const now = new Date()
@@ -92,6 +113,12 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   let info: Omit<BackupInfo, 'path' | 'bytes'>
   try {
     await backupDatabase(join(dir, DB))
+    // A copy of damaged data isn't a backup, and mustn't push out the good ones. Before a restore or a
+    // move it is all there is, so there it is kept as it is.
+    if (reason === 'manual' || reason === 'scheduled')
+      await checkWhole(join(dir, DB)).catch((err: Error) => {
+        throw err.message === DAMAGED ? new Error("Tasogare's own data has damage in it, so this copy wasn't kept. Your earlier backups are untouched: restore one of them.") : err
+      })
     for (const f of FOLDERS) {
       const from = join(app.getPath('userData'), f)
       if (existsSync(from)) await cp(from, join(dir, f), { recursive: true })
@@ -113,8 +140,7 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
 }
 
 /** Every backup in the folder, newest first. */
-export async function listBackups(): Promise<BackupInfo[]> {
-  const root = backupFolder()
+export async function listBackups(root = backupFolder()): Promise<BackupInfo[]> {
   if (!existsSync(root)) return []
   const out: BackupInfo[] = []
   for (const e of await readdir(root, { withFileTypes: true })) {
@@ -192,16 +218,17 @@ function renameFirmly(from: string, to: string): void {
 }
 const LOCAL = 'restore-window-settings.json'
 
-/** `known`: the MCP servers set up here now, as mcp.how() writes them, and the extras on in a folder, as extraMarks() does. */
+/** `known`: the providers' addresses here now, and the extras on in a folder, as extraMarks() writes them. */
 export async function stageRestore(backupPath: string, known: string[] = []): Promise<void> {
   if (!existsSync(join(backupPath, DB)) || !existsSync(join(backupPath, MANIFEST))) throw new Error("That folder isn't a Tasogare backup.")
+  await checkWhole(join(backupPath, DB))
   await createBackup('before-restore')
   // Left by an earlier restore that couldn't clear up after itself.
   for (const f of SWAPPED) await rm(join(app.getPath('userData'), `${f}.replaced`), { recursive: true, force: true })
   await writeFile(join(app.getPath('userData'), PENDING), JSON.stringify({ from: backupPath, known }))
 }
 
-/** The MCP servers this PC had when the waiting restore was asked for. */
+/** What this PC had when the waiting restore was asked for. */
 export function knownBeforeRestore(dataDir: string): string[] {
   try {
     const { known } = JSON.parse(readFileSync(join(dataDir, PENDING), 'utf8')) as { known?: string[] }
@@ -211,12 +238,23 @@ export function knownBeforeRestore(dataDir: string): string[] {
   }
 }
 
+let problem: string | null = null
+/** Why the restore of this start didn't happen, or null. */
+export const restoreProblem = (): string | null => problem
+
+/** Puts a backup back now, for a start whose own data can't be read. Returns its name, or null. */
+export function putBackNow(dataDir: string, from: string, guard: (saved?: ProviderConfig[]) => ProviderConfig[]): string | null {
+  writeFileSync(join(dataDir, PENDING), JSON.stringify({ from, known: [] }))
+  return applyPendingRestore(dataDir, guard)
+}
+
 /**
  * Runs at start, before the database opens: puts a staged backup's files in place. Returns the
  * backup's name when it restored one. A failed restore leaves your data as it was.
  */
 export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderConfig[]) => ProviderConfig[]): string | null {
   const pending = join(dataDir, PENDING)
+  problem = null
   if (!existsSync(pending)) return null
   let from = ''
   try {
@@ -236,7 +274,10 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
   }
   // A start cut off halfway through the swap (a power cut) left the note: undo that first.
   putBack()
-  if (!from || !existsSync(join(from, DB))) return finish()
+  if (!from || !existsSync(join(from, DB))) {
+    problem = "The backup wasn't there any more. If it is on another drive, connect it and try again."
+    return finish()
+  }
   // The backup is copied in beside what's there, under spare names, and swapped in only once
   // all of it has copied: a backup that can't be read whole changes nothing.
   const spare = (f: string): string => join(dataDir, `${f}.restoring`)
@@ -252,11 +293,16 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
       const copy = new Database(spare(DB), { fileMustExist: true })
       try {
         copy.pragma('trusted_schema = OFF')
-        if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND lower(tbl_name)='kv'").get())
-          throw new Error('Unexpected provider table rules in this backup.')
+        if (copy.pragma('quick_check', { simple: true }) !== 'ok') throw new Error(DAMAGED)
+        // Tasogare makes neither. One in a backup was put there by someone, to run or to stand in for its data.
+        if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view')").get()) throw new Error("It holds something Tasogare never puts in a backup, so it wasn't used.")
         const row = copy.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string } | undefined
         const value = JSON.stringify(guard(row ? JSON.parse(row.value) : undefined))
         copy.prepare("INSERT INTO kv (key, value) VALUES ('providers', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(value)
+        const tools = copy.prepare("SELECT value FROM kv WHERE key='mcp.servers'").get() as { value: string } | undefined
+        if (tools) copy.prepare("UPDATE kv SET value = ? WHERE key='mcp.servers'").run(JSON.stringify(guardServers(JSON.parse(tools.value) as McpServer[])))
+        // Windows locks every key Tasogare stores, so one in plain text didn't come from it.
+        copy.prepare("DELETE FROM kv WHERE key LIKE 'secret:%' AND json_valid(value) AND json_extract(value, '$.enc') = 0").run()
         copy.pragma('wal_checkpoint(TRUNCATE)')
         const check = copy.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string }
         if (check.value !== value) throw new Error('Cannot protect the restored provider addresses.')
@@ -268,6 +314,7 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
     for (const f of [DB, ...folders]) renameFirmly(spare(f), join(dataDir, f))
   } catch (err) {
     note(__HERE__, Problem.BackupRestore, because(err))
+    problem = isDamaged(err) ? DAMAGED : (err as Error).message
     putBack()
     clearSpare()
     return finish()
@@ -282,17 +329,19 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
   return from.split(/[\\/]/).pop() ?? null
 }
 
-/** The window settings a restore brought back, taken once (the window writes them and reloads). */
-export function takeRestoredWindowSettings(dataDir: string): Record<string, string> | null {
+/** Done once the window has them: until then a start that is cut off finds them again. */
+export const forgetRestoredWindowSettings = (dataDir: string): void => rmSync(join(dataDir, LOCAL), { force: true })
+
+/** The window settings a restore brought back (the window writes them and reloads). */
+export function restoredWindowSettings(dataDir: string): Record<string, string> | null {
   const file = join(dataDir, LOCAL)
   if (!existsSync(file)) return null
   try {
     return JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
   } catch {
     // Damaged: the window keeps the settings it has.
+    forgetRestoredWindowSettings(dataDir)
     return null
-  } finally {
-    rmSync(file, { force: true })
   }
 }
 

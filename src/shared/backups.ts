@@ -27,6 +27,6 @@ export interface DataInfo {
   /** The standard place, for moving back. */
   standard: string
   /** What the last start did with a move or restore you asked for. */
-  lastChange: { kind: 'moved' | 'restored' | 'move-failed'; detail: string; at: number } | null
+  lastChange: { kind: 'moved' | 'restored' | 'move-failed' | 'restore-failed'; detail: string; at: number } | null
   backups: BackupSettings & { resolvedFolder: string; last: number | null; lastError: string | null }
 }

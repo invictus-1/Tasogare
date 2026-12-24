@@ -27,7 +27,7 @@ import { bestStarter, fitFor, moeOf, parseExtra, quantOf, suggestFor, type Hardw
 // A PC for the fit checks: 32 GB of memory and an 8 GB graphics card.
 const HW49: Hardware = { memory: 32 * 1024 ** 3, gpu: { name: 'Test card', memory: 8 * 1024 ** 3 }, cpus: 8 }
 import Database from 'better-sqlite3'
-import { applyPendingRestore, backupDue, backupSettings, createBackup, knownBeforeRestore, listBackups, pruneBackups, setBackupSettings, stageRestore, takeRestoredWindowSettings } from './backups'
+import { applyPendingRestore, backupDue, backupSettings, createBackup, knownBeforeRestore, listBackups, pruneBackups, setBackupSettings, stageRestore, forgetRestoredWindowSettings, restoredWindowSettings } from './backups'
 import { checkTarget, forgetMoved, lastLocationChange, moveData, stageMove, startFolder } from './location'
 import { settle } from './settle'
 import { setImageConfig } from './images'
@@ -8701,8 +8701,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         restored46 === made46.name && restoredChats46 === made46.chats && !files46.wal && !files46.old && !files46.pending,
         { restored46, restoredChats46, chats: made46.chats, files46 }
       )
-      const settings46 = takeRestoredWindowSettings(fake46)
-      check("the window's settings come back once", !!settings46 && Object.keys(settings46).length === Object.keys(windowSettings46).length && takeRestoredWindowSettings(fake46) === null)
+      const settings46 = restoredWindowSettings(fake46)
+      check("the window's settings come back once", !!settings46 && Object.keys(settings46).length === Object.keys(windowSettings46).length && (forgetRestoredWindowSettings(fake46), restoredWindowSettings(fake46) === null))
       check('nothing happens at start without a restore', applyPendingRestore(fake46) === null)
 
       // A restore can't bring back a provider address this PC didn't have: it comes back off,

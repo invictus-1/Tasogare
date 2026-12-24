@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { existsSync } from 'node:fs'
-import { forgetMoved, moveData, standardFolder, startFolder, type MoveProgress } from './location'
+import { forgetMoved, holdsData, moveData, replaceNote, standardFolder, startFolder, type MoveProgress } from './location'
 
 // A start that can't open the data yet: it was moved to a folder that isn't there now, or a move
 // you asked for has to be done first. Both are settled here, with something on screen, before
@@ -24,6 +24,25 @@ function askMissing(missing: string, standard: string): MissingChoice {
   })
   return choice === 0 ? 'again' : choice === 1 ? 'standard' : 'quit'
 }
+
+/** What you chose when the note of where the data is couldn't be read. */
+export type UnreadableChoice = 'again' | 'choose' | 'standard' | 'quit'
+
+function askUnreadable(standard: string): UnreadableChoice {
+  const choice = dialog.showMessageBoxSync({
+    type: 'warning',
+    title: 'Tasogare',
+    message: "Tasogare can't tell where its data is",
+    detail: `The note that says so can't be read. It is only there if you moved your data once.\n\nChoose the folder you moved it to, or use the standard folder (${standard}). Nothing in either is changed, and the note is kept.`,
+    buttons: ['Try again', 'Choose the folder…', 'Use the standard folder', 'Quit'],
+    defaultId: 0,
+    cancelId: 3,
+    noLink: true
+  })
+  return (['again', 'choose', 'standard', 'quit'] as const)[choice] ?? 'quit'
+}
+
+const chooseFolder = (): string | null => dialog.showOpenDialogSync({ title: "The folder with Tasogare's data", properties: ['openDirectory'] })?.[0] ?? null
 
 const gb = (bytes: number): string => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`)
 
@@ -88,6 +107,9 @@ export interface SettleOptions {
   standard?: string
   /** Asks what to do about a missing folder (the tests answer for themselves). */
   ask?: (missing: string, standard: string) => MissingChoice
+  /** Asks what to do when the note of where the data is can't be read. */
+  askUnreadable?: (standard: string) => UnreadableChoice
+  choose?: () => string | null
   /** Says a move failed. */
   tell?: (message: string, detail: string) => void
   /** What happens once the folder is settled: Tasogare starts again. */
@@ -106,6 +128,21 @@ export async function settle(options: SettleOptions = {}): Promise<void> {
       app.exit(0)
     })
   let start = startFolder(standard)
+  while (start.unreadable) {
+    const choice = (options.askUnreadable ?? askUnreadable)(standard)
+    if (choice === 'quit') return finish('quit')
+    if (choice === 'standard') replaceNote(null, standard)
+    else if (choice === 'choose') {
+      const folder = (options.choose ?? chooseFolder)()
+      if (!folder) continue
+      if (!holdsData(folder)) {
+        tell("That folder doesn't hold Tasogare's data", `There is no twilight.db in ${folder}. Nothing was changed.`)
+        continue
+      }
+      replaceNote(folder, standard)
+    }
+    start = startFolder(standard)
+  }
   while (start.missing) {
     const choice = ask(start.missing, standard)
     if (choice === 'quit') return finish('quit')
@@ -117,6 +154,11 @@ export async function settle(options: SettleOptions = {}): Promise<void> {
     const { win, show } = await moveWindow(start.move)
     const moved = await moveData(standard, show)
     if (moved.failed) tell("Your data wasn't moved", `${moved.failed}\n\nNothing was changed. Tasogare goes on using ${moved.folder}.`)
+    if (moved.stuck) {
+      finish('quit')
+      if (!win.isDestroyed()) win.destroy()
+      return
+    }
     // Leaving ends the window in the app itself; this is for a run that goes on (the tests).
     finish('start')
     if (!win.isDestroyed()) win.destroy()

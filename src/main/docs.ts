@@ -1,5 +1,5 @@
 import { app, dialog, shell, type BrowserWindow } from 'electron'
-import { promises as fs } from 'node:fs'
+import { promises as fs, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { DocContent, DocContext, DocEntry } from '@shared/types'
 import { handle, kvDelete, kvGet, kvSet } from './db'
@@ -98,6 +98,7 @@ export async function moveDoc(rel: string, folder: string): Promise<string> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   }
+  await savedFirst(from)
   await renameOver(from, to)
   moveStats(rel, toRel(to))
   // The document's context moves with it.
@@ -201,6 +202,7 @@ export async function writeDoc(rel: string, text: string): Promise<number> {
 
 function queueWrite(full: string, text: string, before?: (full: string) => Promise<void>): Promise<number> {
   // Two saves of one file would share the temporary name, so the later one waits its turn.
+  inHand.set(full, text)
   const turn = (saving.get(full) ?? Promise.resolve(0))
     .catch(() => 0)
     .then(() => before?.(full))
@@ -219,7 +221,9 @@ function queueWrite(full: string, text: string, before?: (full: string) => Promi
     )
   saving.set(full, turn)
   const clear = (): void => {
-    if (saving.get(full) === turn) saving.delete(full)
+    if (saving.get(full) !== turn) return
+    saving.delete(full)
+    inHand.delete(full)
   }
   turn.then(clear, clear)
   return turn
@@ -229,18 +233,53 @@ const saving = new Map<string, Promise<number>>()
 // Words that couldn't be written (a full disk, a drive that's gone), until a later save lands.
 const failed = new Map<string, string>()
 
+// The newest words of each save under way.
+const inHand = new Map<string, string>()
+
 export const hasUnsaved = (): boolean => failed.size > 0
+
+/** Words that are in no file yet: saves that failed, and any still waiting for a drive that doesn't answer. */
+export const unsavedWords = (): { name: string; text: string }[] => [...new Map([...failed, ...inHand])].map(([full, text]) => ({ name: basename(full), text }))
+
+const rescueFolder = (): string => join(app.getPath('userData'), 'unsaved')
+function rescueNames(): (full: string) => string {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+  let n = 0
+  return (full) => join(rescueFolder(), `${basename(full, '.md')} ${stamp}${n++ ? ` ${n}` : ''}.md`)
+}
 
 /** At quit: documents that still couldn't be saved go to Tasogare's own folder. Returns that folder, or null. */
 export async function rescueUnsaved(): Promise<string | null> {
-  if (!failed.size) return null
-  const folder = join(app.getPath('userData'), 'unsaved')
+  const words = new Map([...failed, ...inHand])
+  if (!words.size) return null
+  const folder = rescueFolder()
   await fs.mkdir(folder, { recursive: true })
-  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
-  let n = 0
-  for (const [full, text] of failed) await fs.writeFile(join(folder, `${basename(full, '.md')} ${stamp}${n++ ? ` ${n}` : ''}.md`), text, 'utf8')
-  failed.clear()
+  const nameFor = rescueNames()
+  // One that is in a file now isn't asked about again, whatever happens to the next.
+  for (const [full, text] of words) {
+    await fs.writeFile(nameFor(full), text, 'utf8')
+    if (failed.get(full) === text) failed.delete(full)
+    if (inHand.get(full) === text) inHand.delete(full)
+  }
   return folder
+}
+
+/** The same without waiting, for Windows shutting down. */
+export function rescueAtOnce(): void {
+  const words = new Map([...failed, ...inHand])
+  if (!words.size) return
+  try {
+    mkdirSync(rescueFolder(), { recursive: true })
+    const nameFor = rescueNames()
+    for (const [full, text] of words) writeFileSync(nameFor(full), text, 'utf8')
+  } catch (err) {
+    note(__HERE__, Problem.DocumentSave, because(err))
+  }
+}
+
+/** A save under way lands before its document is renamed, moved or removed, or it would put the old name back. */
+async function savedFirst(full: string): Promise<void> {
+  for (const [path, turn] of [...saving]) if (path === full || path.startsWith(full + sep)) await turn.catch(() => 0)
 }
 
 /** Settles once every save under way has landed (null when there is none): quitting waits for it. */
@@ -339,6 +378,7 @@ export async function renameDoc(rel: string, name: string): Promise<string> {
   if (to === from) return rel
   // A change of case alone is the same file to Windows, not one in the way.
   if (to.toLowerCase() !== from.toLowerCase()) await refuseExisting(to, `${clean}.md`)
+  await savedFirst(from)
   await renameOver(from, to)
   moveContexts(rel, toRel(to))
   moveStats(rel, toRel(to))
@@ -354,6 +394,7 @@ export async function renameDocFolder(rel: string, name: string): Promise<string
   const to = join(dirname(from), clean)
   if (to === from) return rel
   if (to.toLowerCase() !== from.toLowerCase()) await refuseExisting(to, clean)
+  await savedFirst(from)
   await renameOver(from, to)
   moveContexts(rel, toRel(to))
   moveStats(rel, toRel(to))
@@ -364,6 +405,7 @@ export async function renameDocFolder(rel: string, name: string): Promise<string
 export async function trashDocPath(rel: string, kind: 'doc' | 'folder'): Promise<void> {
   if (kind === 'folder' && !rel) throw new Error("The writing folder itself can't be removed here.")
   const full = kind === 'doc' ? resolveInside(rel) : resolveFolder(rel)
+  await savedFirst(full)
   if (process.env.TWILIGHT_E2E) {
     // Test runs keep their removals in the throwaway profile, out of the real Recycle Bin.
     const bin = join(app.getPath('userData'), 'e2e-recycled')

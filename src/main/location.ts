@@ -1,7 +1,8 @@
 import { app } from 'electron'
-import { createReadStream, createWriteStream, existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { setAside } from './damaged'
 import { because, note, Problem } from './problems'
 
 // Where Tasogare keeps its data. The standard place is %APPDATA%\Twilight (the name it had before
@@ -30,17 +31,24 @@ const SKIP = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'D
 
 export const standardFolder = (): string => join(app.getPath('appData'), LEGACY_NAME)
 
-function read(standard: string): Pointer {
+/** The note, `{}` when there is none, or null when there is one that can't be read: that isn't the same. */
+function readNote(standard: string): Pointer | null {
   try {
-    return JSON.parse(readFileSync(join(standard, POINTER), 'utf8')) as Pointer
-  } catch {
-    return {}
+    const pointer = JSON.parse(readFileSync(join(standard, POINTER), 'utf8')) as Pointer | null
+    const text = (v: unknown): boolean => v === undefined || typeof v === 'string'
+    return pointer && typeof pointer === 'object' && !Array.isArray(pointer) && text(pointer.path) && text(pointer.pendingMove) ? pointer : null
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null
   }
 }
+const read = (standard: string): Pointer => readNote(standard) ?? {}
 
 function write(standard: string, pointer: Pointer): void {
   mkdirSync(standard, { recursive: true })
-  writeFileSync(join(standard, POINTER), JSON.stringify(pointer, null, 2))
+  // Whole or not at all: half a note would lose where the data is.
+  const next = join(standard, `${POINTER}.next`)
+  writeFileSync(next, JSON.stringify(pointer, null, 2), { flush: true })
+  renameSync(next, join(standard, POINTER))
 }
 
 /** A folder you can move to: new, or empty (the standard place may still hold the old copy). */
@@ -65,11 +73,14 @@ export interface StartFolder {
   missing?: string
   /** A move to do before anything opens the data. */
   move?: string
+  /** The note that says where the data was moved to is there and can't be read. */
+  unreadable?: true
 }
 
 /** Runs before the app is ready and changes nothing: where the data is, and what has to happen first. */
 export function startFolder(standard = standardFolder()): StartFolder {
-  const pointer = read(standard)
+  const pointer = readNote(standard)
+  if (!pointer) return { folder: standard, unreadable: true }
   const start: StartFolder = { folder: pointer.path ?? standard }
   // Starting in the standard folder instead would look like every chat had gone, and would begin
   // a second set of data beside the first; so the start asks.
@@ -84,6 +95,17 @@ export function forgetMoved(standard = standardFolder()): void {
   if (!pointer.path) return
   write(standard, { last: { kind: 'move-failed', detail: `${pointer.path} could not be found, so Tasogare went back to its standard folder.`, at: Date.now() } })
 }
+
+/** Settles a note that couldn't be read: it is kept beside, and the folder you chose is written down (none: the standard one). */
+export function replaceNote(folder: string | null, standard = standardFolder()): void {
+  note(__HERE__, Problem.PlaceDamaged)
+  setAside(join(standard, POINTER))
+  const same = !folder || folder.replace(/[\\/]+$/, '').toLowerCase() === standard.replace(/[\\/]+$/, '').toLowerCase()
+  write(standard, same ? {} : { path: folder })
+}
+
+/** Whether a folder holds Tasogare's data. */
+export const holdsData = (folder: string): boolean => existsSync(join(folder, 'twilight.db'))
 
 export interface MoveProgress {
   /** Bytes copied so far, and in all. */
@@ -101,7 +123,7 @@ const IN_PIECES = 64 * 1024 * 1024
  * failed (the reason is kept for Settings, and `failed` holds it). Every file is checked by size
  * as it lands, and the new folder is used only once all of them have. Never throws.
  */
-export async function moveData(standard = standardFolder(), onProgress?: (p: MoveProgress) => void): Promise<{ folder: string; failed?: string }> {
+export async function moveData(standard = standardFolder(), onProgress?: (p: MoveProgress) => void): Promise<{ folder: string; failed?: string; stuck?: true }> {
   const pointer = read(standard)
   const current = pointer.path ?? standard
   const target = pointer.pendingMove
@@ -114,6 +136,12 @@ export async function moveData(standard = standardFolder(), onProgress?: (p: Mov
     const total = files.reduce((sum, f) => sum + f.size, 0)
     const room = await freeSpace(target)
     if (room !== null && room < total) throw new Error(`There isn't room there: the data is ${sizeLabel(total)} and the drive has ${sizeLabel(room)} free.`)
+    // The standard folder can still hold what an earlier crash left beside its old database. SQLite would
+    // read that into the one copied in now, so it steps aside.
+    for (const end of ['-wal', '-shm']) {
+      const left = join(target, `twilight.db${end}`)
+      if (existsSync(left) && !files.some((f) => f.rel === `twilight.db${end}`)) await fs.rename(left, `${left}.before-${Date.now()}`)
+    }
     let done = 0
     for (const f of files) {
       const from = join(current, f.rel)
@@ -144,7 +172,12 @@ export async function moveData(standard = standardFolder(), onProgress?: (p: Mov
   } catch (err) {
     const failed = (err as Error).message
     note(__HERE__, Problem.DataMove, because(err))
-    write(standard, { ...pointer, last: { kind: 'move-failed', detail: failed, at: Date.now() } })
+    try {
+      write(standard, { ...pointer, last: { kind: 'move-failed', detail: failed, at: Date.now() } })
+    } catch {
+      // The note still asks for the move, so starting again at once would only try it again, and again.
+      return { folder: current, failed, stuck: true }
+    }
     return { folder: current, failed }
   }
 }

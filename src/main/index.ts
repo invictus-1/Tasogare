@@ -56,7 +56,7 @@ import { ruleText } from './code/storyFolder'
 import { extraMarks, keepKnownExtras, listExtras, setExtra, showExtra } from './code/extras'
 import { closeExtra, closeExtras } from './code/extrasRun'
 import { cancelOpenCodeSignIn, checkOpenCode, goBackOpenCode, installOpenCode, openCodeState, refreshSignIns, signInOpenCode, signOutOpenCode } from './code/openCodeSetup'
-import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, takeRestoredWindowSettings } from './backups'
+import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, forgetRestoredWindowSettings, restoredWindowSettings, restoreProblem } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
 import { claudeFallbackOn, setClaudeFallback } from './providers/anthropic'
@@ -67,6 +67,9 @@ import type { HubVariant, LocalModelOptions } from '@shared/localModels'
 import type { LibrarySettings } from '@shared/docLibrary'
 import { checkTarget, isMoved, lastLocationChange, stageMove, standardFolder, startFolder } from './location'
 import { settle } from './settle'
+import { saveAtOnce, savesLeft, settleSaves } from './closing'
+import { openData } from './openData'
+import { storeUnderway } from './unkept'
 import { toRecycleBin } from './code/workspace'
 import type { BackupSettings, DataInfo } from '@shared/backups'
 import * as mcp from './mcp'
@@ -104,7 +107,7 @@ if (testDir) {
 // Where the data lives. A move you asked for, or a moved folder that isn't there now, is settled
 // first with a window on screen (settle.ts); until then the app keeps its own files out of both.
 const start = testDir ? null : startFolder()
-const settling = !!start && (!!start.move || !!start.missing)
+const settling = !!start && (!!start.move || !!start.missing || !!start.unreadable)
 if (testDir) prepareSelfTest(testDir)
 else app.setPath('userData', settling ? join(app.getPath('temp'), 'Tasogare-start') : start!.folder)
 
@@ -165,8 +168,20 @@ app.on('child-process-gone', (_e, gone) => {
   if (gone.reason !== 'clean-exit' && gone.reason !== 'killed') problems.note(__HERE__, problems.Problem.HelperEnded, problems.system(gone.exitCode))
 })
 
+/**
+ * Everything written is stored before a restore or a move is even set up, so the backup made first holds
+ * it. False: something couldn't be, and you chose to stay. Then nothing is set up either.
+ */
+async function savedForRestart(): Promise<boolean> {
+  // The windows aren't closed on this way out, so what they still hold is asked for here.
+  for (const w of BrowserWindow.getAllWindows())
+    await Promise.race([w.webContents.executeJavaScript("window.dispatchEvent(new Event('beforeunload')), new Promise((r) => setTimeout(r, 100))").catch(() => undefined), new Promise((r) => setTimeout(r, 2000))])
+  return settleSaves()
+}
+
 /** Starts again (after a restore or a move is staged). Leaving this way skips will-quit, so what Tasogare started is ended here. */
 function restart(): void {
+  saveAtOnce()
   code.stopAll()
   mcp.closeAll()
   closeExtras()
@@ -190,6 +205,7 @@ function dataInfo(): DataInfo {
 async function startMove(target: string): Promise<string | null> {
   const why = checkTarget(target, app.getPath('userData'))
   if (why) return why
+  if (!(await savedForRestart())) return null
   await createBackup('before-move')
   stageMove(target)
   db.kvSet('data.lastRestore', null)
@@ -268,7 +284,11 @@ function createWindow(): BrowserWindow {
   if (!testDir) trackWindow(win, (state) => db.kvSet('windowState', state))
   mark('windowShown')
   // Windows signs out or shuts down: it doesn't wait for the usual goodbyes.
-  win.on('session-end', problems.finish)
+  win.on('query-session-end', saveAtOnce)
+  win.on('session-end', () => {
+    saveAtOnce()
+    problems.finish()
+  })
   attachContextMenu(win)
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isWebUrl(url)) void shell.openExternal(url)
@@ -279,12 +299,16 @@ function createWindow(): BrowserWindow {
   // Any "#" also begins in the last chat instead of on the start page (startPage.ts).
   const hash = e2eDir || showcaseDir || actsDir ? 'e2e' : selfTestDir ? 'selftest' : undefined
   // Window settings a restore brought back (theme, motion, shortcuts) go in once, then a reload.
-  const restoredSettings = takeRestoredWindowSettings(app.getPath('userData'))
+  const restoredSettings = restoredWindowSettings(app.getPath('userData'))
   if (restoredSettings) {
     win.webContents.once('did-finish-load', () => {
       void win.webContents
         .executeJavaScript(`(() => { const s = ${JSON.stringify(restoredSettings)}; for (const k of Object.keys(localStorage)) if (k.startsWith('twilight.')) localStorage.removeItem(k); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v) })()`)
-        .then(() => win.webContents.reload())
+        .then(() => {
+          forgetRestoredWindowSettings(app.getPath('userData'))
+          win.webContents.reload()
+        })
+        .catch(() => undefined)
     })
   }
   mark('pageNavigation')
@@ -803,7 +827,8 @@ function registerIpc(): void {
     },
     restoreBackup: async (_e, path: string) => {
       if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')
-      await stageRestore(path, [...providers.knownProviders(), ...mcp.servers().map(mcp.how), ...extraMarks(db.kvGet('code.extras'))])
+      if (!(await savedForRestart())) return
+      await stageRestore(path, [...providers.knownProviders(), ...extraMarks(db.kvGet('code.extras'))])
       restart()
     },
     moveData: async (e) => {
@@ -880,19 +905,22 @@ function registerIpc(): void {
 
 registerBackgroundScheme()
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!alone) return
   if (settling) return void settle()
   mark('appReady')
   // A restore you asked for goes in before the database opens.
   const known = knownBeforeRestore(app.getPath('userData'))
-  const restored = applyPendingRestore(app.getPath('userData'), saved => providers.guardProviders(saved, known))
-  db.openDatabase(join(app.getPath('userData'), 'twilight.db'))
+  const guard = (saved?: Parameters<typeof providers.guardProviders>[0]): ReturnType<typeof providers.guardProviders> => providers.guardProviders(saved, known)
+  const asked = applyPendingRestore(app.getPath('userData'), guard)
+  const problem = restoreProblem()
+  const opened = await openData(app.getPath('userData'), { open: db.openDatabase, guard })
+  if (opened === 'quit') return app.exit(0)
+  const restored = opened ?? asked
   if (restored) {
     db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now() })
-    mcp.switchOffUnknown(known)
     keepKnownExtras(known)
-  }
+  } else if (problem) db.kvSet('data.lastRestore', { kind: 'restore-failed', detail: problem, at: Date.now() })
   mark('databaseOpen')
   // Logs written before they were encrypted are encrypted now, in the background.
   void logs.sealOldLogs().catch((err) => console.error('Encrypting old request logs failed:', err))
@@ -948,21 +976,31 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-// A document still being written (the editor's last edits, sent as the window closed) lands first.
-// One that can't be written goes to Tasogare's own folder instead, and you're told where.
-let savesWaited = false
+// What is still being written (the editor's last edits, sent as the window closed, a reply on its way)
+// lands first. What can't be saved is said, with the choice to stay (closing.ts).
+let settled = false
+let settlingSaves = false
 app.on('before-quit', (e) => {
-  const pending = savesWaited ? null : (docs.savesDone() ?? (docs.hasUnsaved() ? Promise.resolve() : null))
-  if (!pending) return
-  savesWaited = true
+  if (settled || !alone || settling) return
+  storeUnderway()
+  if (!savesLeft()) return
   e.preventDefault()
-  void pending
-    .then(() => docs.rescueUnsaved())
-    .then((folder) => {
-      if (folder && !e2eDir) dialog.showMessageBoxSync({ type: 'warning', title: 'Tasogare', message: "A document couldn't be saved", detail: `Its file couldn't be written, so a copy of your words is in:\n${folder}`, buttons: ['OK'], noLink: true })
+  if (settlingSaves) return
+  settlingSaves = true
+  // A test run is never asked anything.
+  void settleSaves(testDir ? { ask: () => 'close', tell: () => undefined } : {})
+    .catch(() => true)
+    .then((close) => {
+      settlingSaves = false
+      if (close) {
+        settled = true
+        return app.quit()
+      }
+      // You stay. The window had closed already when it was the cross that began this.
+      closedByHand = false
+      startingAgain = false
+      if (!BrowserWindow.getAllWindows().length) createWindow()
     })
-    .catch(() => undefined)
-    .finally(() => app.quit())
 })
 
 // MCP servers and the agent's commands end with Tasogare.

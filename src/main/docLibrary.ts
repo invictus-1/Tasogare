@@ -4,6 +4,7 @@ import { promises as fs } from 'node:fs'
 import { basename, extname, join, relative } from 'node:path'
 import Database from 'better-sqlite3'
 import type { LibraryHit, LibrarySettings, LibraryStatus } from '@shared/docLibrary'
+import { isDamaged, setAside } from './damaged'
 import { kvGet, kvSet } from './db'
 import { getApiKey, getProvider } from './providers'
 import { because, note, Problem, webError } from './problems'
@@ -31,9 +32,45 @@ export function librarySettings(): LibrarySettings {
 }
 
 let index: Database.Database | null = null
+/** Said in Settings while Tasogare is open, once a damaged index was replaced. */
+let remade: string | null = null
+const libraryFile = (): string => join(app.getPath('userData'), 'library.db')
+
 function db(): Database.Database {
   if (index) return index
-  index = new Database(join(app.getPath('userData'), 'library.db'))
+  try {
+    index = openIndex()
+  } catch (err) {
+    // The index is only made from your files, so a damaged one is replaced; it is kept all the same.
+    if (!isDamaged(err)) throw err
+    startAfresh(err)
+    index = openIndex()
+  }
+  return index
+}
+
+function startAfresh(err: unknown): void {
+  index?.close()
+  index = null
+  vectors = null
+  note(__HERE__, Problem.DocumentLibrary, because(err))
+  const { name } = setAside(libraryFile())
+  remade = `The library's index was damaged, so it was made again from your documents. The damaged one is kept as ${basename(name)}.`
+  status = { ...status, error: remade }
+}
+
+function openIndex(): Database.Database {
+  const index = new Database(libraryFile())
+  try {
+    prepareIndex(index)
+    return index
+  } catch (err) {
+    index.close()
+    throw err
+  }
+}
+
+function prepareIndex(index: Database.Database): void {
   index.pragma('journal_mode = WAL')
   const version = (() => {
     try {
@@ -58,7 +95,6 @@ function db(): Database.Database {
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `)
   index.prepare("INSERT INTO meta(key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(SCHEMA)
-  return index
 }
 
 const meta = (key: string): string | null => (db().prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null
@@ -190,13 +226,21 @@ export function reindex(): Promise<void> {
     return running
   }
   running = (async () => {
-    status = { indexing: true, progress: null, error: null }
-    announce()
+    status = { indexing: true, progress: null, error: remade }
+    let afresh = false
     try {
+      announce()
       do {
         again = false
-        await readFolders()
-        await embedNew()
+        try {
+          await readFolders()
+          await embedNew()
+        } catch (err) {
+          // Damage further in shows only once it is read. Once a run; a second time is a failing disk.
+          if (afresh || !isDamaged(err)) throw err
+          afresh = again = true
+          startAfresh(err)
+        }
       } while (again)
       setMeta('lastIndexed', String(Date.now()))
     } catch (err) {
@@ -206,7 +250,11 @@ export function reindex(): Promise<void> {
       status = { ...status, indexing: false, progress: null }
       running = null
       vectors = null
-      announce()
+      try {
+        announce()
+      } catch (err) {
+        note(__HERE__, Problem.DocumentLibrary, because(err))
+      }
     }
   })()
   return running
@@ -431,7 +479,13 @@ export function gather(ids: number[], budgetChars: number): LibraryHit[] {
 
 /** Checks the folders now and then (on start, and when a chat uses the library after a while). */
 export function keepFresh(): void {
-  const last = Number(meta('lastIndexed') ?? 0)
-  if (!running && Date.now() - last > 2 * 60 * 1000 && librarySettings().folders.length) void reindex()
+  try {
+    const last = Number(meta('lastIndexed') ?? 0)
+    if (!running && Date.now() - last > 2 * 60 * 1000 && librarySettings().folders.length) void reindex()
+  } catch (err) {
+    // The start comes by here: Tasogare opens without its library rather than not at all.
+    status = { ...status, error: (err as Error).message }
+    note(__HERE__, Problem.DocumentLibrary, because(err))
+  }
 }
 
