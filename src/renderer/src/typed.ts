@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 // What you've typed in the chats, the Judge and a story's agents and not saved or sent yet. Like
 // what's written in Code and Story mode (sessionDrafts.ts), it's written down shortly after each
 // change, so it is there again after Tasogare was closed or stopped without warning.
@@ -60,6 +62,15 @@ export function keptMap<T>(key: string): KeptMap<T> {
       if (map.delete(id)) changed()
     }
   }
+}
+
+/** What's being changed in a small panel (a rubric, a persona, a prompt, a story's characters), by panel. */
+export const panelDrafts = keptMap<unknown>('twilight.typed.panels')
+
+/** A panel's draft, there again when it is opened again: what it holds, changing it, and dropping it. */
+export function usePanelDraft<T>(key: string, start: T): [T, (next: T) => void, () => void] {
+  const [draft, show] = useState(() => (panelDrafts.get(key) as T | undefined) ?? start)
+  return [draft, (next) => (panelDrafts.set(key, next), show(next)), () => panelDrafts.delete(key)]
 }
 
 /** One thing being set up, or null. More than local storage should hold is kept without its files. */

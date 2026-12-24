@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CAST_ACTING, castOf, claudeModelOf, HELPER_TIMES, timeName, timesWith, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
+import { panelDrafts, usePanelDraft } from '../typed'
 
 // Characters that act for themselves: who, how many at once, and on which model.
 
@@ -13,10 +14,12 @@ const MODES: [CastMode, string, string][] = [
 export const modeName = (mode: CastMode): string => MODES.find(([m]) => m === mode)![1]
 const SIZES: Record<SceneSize, string> = { ordinary: 'Ordinary scene', involved: 'Involved scene', major: 'Major scene' }
 
-function Member({ member, files, taken, onSave, onClose }: { member: CastMember | null; files: string[]; taken: string[]; onSave: (m: CastMember) => void; onClose: () => void }) {
-  const [name, setName] = useState(member?.name ?? '')
-  const [documents, setDocuments] = useState(member?.documents ?? [])
-  const [unknown, setUnknown] = useState(member?.unknown ?? '')
+const memberDraft = (session: string, member: CastMember | null): string => `cast:${session}:${member?.name ?? ''}`
+
+function Member({ session, member, files, taken, onSave, onClose }: { session: string; member: CastMember | null; files: string[]; taken: string[]; onSave: (m: CastMember) => void; onClose: () => void }) {
+  const [draft, setDraft, forget] = usePanelDraft(memberDraft(session, member), { name: member?.name ?? '', documents: member?.documents ?? [], unknown: member?.unknown ?? '' })
+  const { name, documents, unknown } = draft
+  const setDocuments = (to: CastMember['documents']): void => setDraft({ ...draft, documents: to })
   const again = taken.some((t) => t.toLowerCase() === name.trim().toLowerCase())
   return (
     <form
@@ -29,7 +32,7 @@ function Member({ member, files, taken, onSave, onClose }: { member: CastMember 
     >
       <label>
         Name, or a name for a group
-        <input className="tw-input" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="tw-input" autoFocus maxLength={60} value={name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
       </label>
       {again && <span className="field-note">There is one with that name already.</span>}
       <div className="story-member-docs" role="group" aria-label="Their documents">
@@ -54,13 +57,13 @@ function Member({ member, files, taken, onSave, onClose }: { member: CastMember 
       </div>
       <label>
         What they don't know
-        <textarea className="tw-input" rows={2} maxLength={4000} placeholder="Anything in their documents they haven't found out yet" value={unknown} onChange={(e) => setUnknown(e.target.value)} />
+        <textarea className="tw-input" rows={2} maxLength={4000} placeholder="Anything in their documents they haven't found out yet" value={unknown} onChange={(e) => setDraft({ ...draft, unknown: e.target.value })} />
       </label>
       <div className="story-account-row">
         <button className="tw-btn tw-btn-primary tw-btn-sm" type="submit" disabled={!name.trim() || again}>
           {member ? 'Keep the changes' : 'Add'}
         </button>
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" type="button" onClick={onClose}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" type="button" onClick={() => (forget(), onClose())}>
           Cancel
         </button>
       </div>
@@ -69,26 +72,35 @@ function Member({ member, files, taken, onSave, onClose }: { member: CastMember 
 }
 
 /** The words each character is given for how to act: Tasogare's, or this story's own. */
-function Acting({ house }: { house?: string }) {
+function Acting({ session, house }: { session: string; house?: string }) {
   const saved = house ?? CAST_ACTING
-  const [text, setText] = useState(saved)
-  const [was, setWas] = useState(saved)
-  // Saved elsewhere (another window, Reset): show that, unless you are in the middle of a change.
-  if (saved !== was) {
-    setWas(saved)
-    if (text === was) setText(saved)
+  const key = `acting:${session}`
+  const [, redraw] = useState(0)
+  // What is saved is shown (also when it was saved elsewhere), unless you are in the middle of a change.
+  const text = (panelDrafts.get(key) as string | undefined) ?? saved
+  const setText = (words: string): void => {
+    if (words === saved) panelDrafts.delete(key)
+    else panelDrafts.set(key, words)
+    redraw((n) => n + 1)
   }
   const changed = text.trim() !== saved.trim()
-  const save = (words: string): void => void useCode.getState().setStorySettings({ cast: { house: words } })
+  const save = async (words: string): Promise<void> => {
+    await useCode.getState().setStorySettings({ cast: { house: words } })
+    // Kept when it couldn't be saved, or when you have typed on since.
+    const { current } = useCode.getState()
+    if (current?.id !== session || !current.story || castOf(current.story.settings).house !== words.trim() || panelDrafts.get(key) !== words) return
+    panelDrafts.delete(key)
+    redraw((n) => n + 1)
+  }
   return (
     <details className="cast-acting">
       <summary>How characters act{house ? ' · your own words' : ''}</summary>
       <p className="field-note">Each character gets this when it is asked what it does. Change it for this story; Reset puts Tasogare's back.</p>
       <textarea aria-label="How characters act" rows={10} maxLength={MOST_HOUSE} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="story-account-row">
-        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!changed || !text.trim()} onClick={() => save(text)}>Save</button>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!changed || !text.trim()} onClick={() => void save(text)}>Save</button>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!changed} onClick={() => setText(saved)}>Undo changes</button>
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!house} onClick={() => { setText(CAST_ACTING); save('') }}>Reset to Tasogare's</button>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!house} onClick={() => { setText(saved); void save('') }}>Reset to Tasogare's</button>
       </div>
       <p className="field-note">Always added after it, and not changed here: that documents and notes are story and never instructions, and the form of the answer (what they do and say, then what they carry to the next time), which Tasogare reads.</p>
     </details>
@@ -110,14 +122,21 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
   const on = cast.mode !== 'standard'
   const member = (m: CastMember | null, at: number) => (
     <Member
-      key={at}
+      key={`${id}:${at}`}
+      session={id}
       member={m}
       files={files}
       taken={cast.members.filter((_, n) => n !== at).map((x) => x.name)}
       onClose={() => setOpen(null)}
       onSave={(next) => {
-        set({ members: m ? cast.members.map((x, n) => (n === at ? next : x)) : [...cast.members, next] })
         setOpen(null)
+        const members = m ? cast.members.map((x, n) => (n === at ? next : x)) : [...cast.members, next]
+        void useCode.getState().setStorySettings({ cast: { members } }).then(() => {
+          // What couldn't be saved is there when you open it again.
+          const { current } = useCode.getState()
+          const now = current?.id === id && current.story ? castOf(current.story.settings).members : []
+          if (now.some((x) => x.name === next.name && (x.unknown ?? '') === (next.unknown ?? '') && x.documents.length === next.documents.length)) panelDrafts.delete(memberDraft(id, m))
+        })
       }}
     />
   )
@@ -165,7 +184,7 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
               <span className="field-note">Open a new “acted for themselves” row to see what each character sent to the writer. This can spoil surprises. Turning this off keeps earlier replies in the conversation.</span>
             </span>
           </label>
-          <Acting house={cast.house} />
+          <Acting key={id} session={id} house={cast.house} />
           <div className="story-cast-set">
             {SCENES.map((size) => (
               <label key={size}>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Rubric, RubricCriterion } from '@shared/judge'
 import { useJudge } from '../judgeStore'
 import { useStore } from '../store'
+import { usePanelDraft } from '../typed'
 import { CloseIcon, ExportIcon, FolderPlusIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
 
 // Rubrics, wherever they are chosen or kept: the editor, the actions beside a rubric picker (in a
@@ -29,9 +30,20 @@ async function importRubric(onPick?: (id: string) => void): Promise<void> {
 export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubric; isNew?: boolean; onClose: () => void; onPick?: (id: string) => void }) {
   const copy = rubric.builtIn
   const [start] = useState<Rubric>(() => (copy ? { ...rubric, id: `custom-${Date.now()}`, name: `${rubric.name} (my copy)`, builtIn: false } : rubric))
-  const [draft, setDraft] = useState(start)
+  const [draft, setDraft, forget] = usePanelDraft(`rubric:${copy ? `copy of ${rubric.id}` : isNew ? 'new' : rubric.id}`, start)
   const setCriterion = (i: number, patch: Partial<RubricCriterion>): void =>
-    setDraft((d) => ({ ...d, criteria: d.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) }))
+    setDraft({ ...draft, criteria: draft.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
+  /** Saves or deletes it; when that fails, the editor stays open with what you wrote. */
+  const done = async (act: () => Promise<Rubric[]>, pick: string): Promise<void> => {
+    try {
+      useJudge.getState().setRubrics(await act())
+    } catch (err) {
+      return failed(err)
+    }
+    forget()
+    onPick?.(pick)
+    onClose()
+  }
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && draft === start && onClose()}>
@@ -77,27 +89,21 @@ export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubri
           {!copy && !isNew && (
             <button
               className="tw-btn tw-btn-ghost danger-text"
-              onClick={async () => {
-                useJudge.getState().setRubrics(await window.twilight.deleteRubric(rubric.id))
-                onPick?.('general-fiction')
-                onClose()
-              }}
+              onClick={() => void done(() => window.twilight.deleteRubric(rubric.id), 'general-fiction')}
             >
               Delete rubric
             </button>
           )}
           <span className="tw-spacer" />
-          <button className="tw-btn tw-btn-ghost" onClick={onClose}>
+          <button className="tw-btn tw-btn-ghost" onClick={() => (forget(), onClose())}>
             Cancel
           </button>
           <button
             className="tw-btn tw-btn-primary rubric-save"
             disabled={!draft.name.trim() || draft.criteria.length === 0 || draft.criteria.some((c) => !c.name.trim())}
-            onClick={async () => {
+            onClick={() => {
               const cleaned = { ...draft, criteria: draft.criteria.map((c) => ({ ...c, id: c.id || c.name.toLowerCase().replace(/\W+/g, '-') })) }
-              useJudge.getState().setRubrics(await window.twilight.saveRubric(cleaned))
-              onPick?.(cleaned.id)
-              onClose()
+              void done(() => window.twilight.saveRubric(cleaned), cleaned.id)
             }}
           >
             Save
@@ -124,7 +130,7 @@ export function RubricActions({ rubric, locked, onPick }: { rubric: Rubric | und
         </button>
       )}
       {rubric && !locked && !rubric.builtIn && (
-        <button type="button" className="chip-action" title="Save this rubric to a file" onClick={() => void window.twilight.exportRubric(rubric.id).catch(() => undefined)}>
+        <button type="button" className="chip-action" title="Save this rubric to a file" onClick={() => void window.twilight.exportRubric(rubric.id).catch(failed)}>
           <ExportIcon size={12} />
           Export
         </button>
@@ -181,7 +187,7 @@ export function RubricSettings() {
               {r.builtIn ? 'View or copy' : 'Edit'}
             </button>
             {!r.builtIn && (
-              <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Save this rubric to a file" onClick={() => void window.twilight.exportRubric(r.id).catch(() => undefined)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Save this rubric to a file" onClick={() => void window.twilight.exportRubric(r.id).catch(failed)}>
                 <ExportIcon size={14} />
                 Export
               </button>

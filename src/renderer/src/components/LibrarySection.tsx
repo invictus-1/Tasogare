@@ -3,6 +3,7 @@ import { hasInput, INPUT_PLACEHOLDER, type Persona, type SavedPrompt } from '@sh
 import { openMode } from '../commands'
 import { useLibrary } from '../libraryStore'
 import { modelName, useStore } from '../store'
+import { usePanelDraft } from '../typed'
 import { ExportIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
 
 // Settings → Library: your personas and prompts, made and changed here, and moved between
@@ -49,8 +50,9 @@ function ModelSelect({ persona, onChange }: { persona: Persona; onChange: (patch
 }
 
 function PersonaEditor({ persona, onDone }: { persona: Persona; onDone: () => void }) {
-  const [draft, setDraft] = useState(persona)
-  const set = (patch: Partial<Persona>): void => setDraft((d) => ({ ...d, ...patch }))
+  const [draft, setDraft, forget] = usePanelDraft(`persona:${persona.id}`, persona)
+  const set = (patch: Partial<Persona>): void => setDraft({ ...draft, ...patch })
+  const close = (): void => (forget(), onDone())
   const ready = !!draft.name.trim() && !!draft.systemPrompt.trim()
   return (
     <div className="library-editor" data-editing="persona">
@@ -77,10 +79,10 @@ function PersonaEditor({ persona, onDone }: { persona: Persona; onDone: () => vo
         Start chats with choice cards on (for text adventures)
       </label>
       <div className="dialog-actions">
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onDone}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={close}>
           Cancel
         </button>
-        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!ready} onClick={async () => (await useLibrary.getState().savePersona(draft)) && onDone()}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!ready} onClick={async () => (await useLibrary.getState().savePersona(draft)) && close()}>
           Save
         </button>
       </div>
@@ -89,7 +91,8 @@ function PersonaEditor({ persona, onDone }: { persona: Persona; onDone: () => vo
 }
 
 function PromptEditor({ prompt, onDone }: { prompt: SavedPrompt; onDone: () => void }) {
-  const [draft, setDraft] = useState(prompt)
+  const [draft, setDraft, forget] = usePanelDraft(`prompt:${prompt.id}`, prompt)
+  const close = (): void => (forget(), onDone())
   const ready = !!draft.name.trim() && !!draft.text.trim()
   return (
     <div className="library-editor" data-editing="prompt">
@@ -105,10 +108,10 @@ function PromptEditor({ prompt, onDone }: { prompt: SavedPrompt; onDone: () => v
         </span>
       </label>
       <div className="dialog-actions">
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onDone}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={close}>
           Cancel
         </button>
-        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!ready} onClick={async () => (await useLibrary.getState().savePrompt(draft)) && onDone()}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!ready} onClick={async () => (await useLibrary.getState().savePrompt(draft)) && close()}>
           Save
         </button>
       </div>
