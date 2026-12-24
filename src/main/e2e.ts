@@ -5021,8 +5021,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const again = log.at(-1)?.messages.find((m) => Array.isArray(m.content)) as unknown as { content: unknown[] } | undefined
       check('a later turn replays the same parts, so the cache holds', JSON.stringify(again?.content) === JSON.stringify(mediaMsg?.content))
 
-      // Dropping an image on the composer attaches it, with a thumbnail.
+      // Dropping an image on the composer attaches it, with a thumbnail. It belongs to the chat that's open, so the new one has to be.
       await key('N', ['control'])
+      await js(`(async () => { for (const end = Date.now() + 5000; Date.now() < end && document.querySelector('.msg'); ) await new Promise((r) => setTimeout(r, 25)) })()`)
       const dropUi = await js<{ chips: number; thumb: boolean; size: string }>(`(async () => {
         const bin = atob(${JSON.stringify(png)})
         const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
