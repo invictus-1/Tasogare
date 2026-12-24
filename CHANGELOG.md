@@ -12,6 +12,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Compacting a chat never keeps half a summary,** whether you stopped it or the model was cut off. Battles and the Judge keep what they have written so far when Tasogare closes.
 - **Stop works at once** while a tool server doesn't answer.
 - **Old copies:** Settings → Data says how many copies of files are left from messages you never sent in Code and Story, and moves them to the Recycle Bin if you say so.
+- **Small panels keep what you began too:** a rubric, a persona, a saved prompt and a story's characters are there again when you come back to them. A rubric that can't be saved or deleted now says so.
+- **A finished reply comes into view whole,** with its buttons and sources, when you were at the end of the chat.
 - **Small ones:** Esc in a changed message and Cancel in a comparison can be undone. A saved prompt picked in a battle goes after your own words. A document removed right after typing stays removed, and quick clicks between sessions always end at the last one. What fails in the list of chats says so. Finding marks the right words in the session you're in, and footnotes go to their own. Very long code blocks no longer hold the window up.
 - **"Run as administrator" is refused** by Tasogare, its setup and its uninstaller. Open them normally. Where Windows gives every program those rights, they start as before.
 
