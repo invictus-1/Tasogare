@@ -2821,8 +2821,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         battleForm
       )
       check(
-        'a battle prompt is kept with your saved prompts and fills the box again from the list',
-        battleForm.noSaved === true && battleForm.saved === true && battleForm.refilled === 'Write the lamps coming on.' && library.getLibrary().prompts.some((p) => p.name === 'Lamps prompt' && p.text === 'Write the lamps coming on.'),
+        'a battle prompt is kept with your saved prompts, and one picked from the list goes after what you wrote',
+        battleForm.noSaved === true && battleForm.saved === true && battleForm.refilled === 'Something else entirely.\n\nWrite the lamps coming on.' && library.getLibrary().prompts.some((p) => p.name === 'Lamps prompt' && p.text === 'Write the lamps coming on.'),
         { saved: battleForm.saved, refilled: battleForm.refilled, prompts: library.getLibrary().prompts.map((p) => p.name) }
       )
       const windowReqA = log.filter((r) => r.model === 'mock-a' && r.messages[0]?.content === 'You write the battle scene.').at(-1)

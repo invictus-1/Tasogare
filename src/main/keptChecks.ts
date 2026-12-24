@@ -107,7 +107,9 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
     stand('transcribe', () => () => later(600, 'spoken words'))
     const spoken = await page<{ box: string; error?: string }>(`
       row('Kept lamps').click(); await shown('Kept lamps'); await until(() => $('.dictate'))
-      const media = navigator.mediaDevices, ask = media.getUserMedia
+      const media = navigator.mediaDevices, ask = media.getUserMedia, tap = AudioContext.prototype.createScriptProcessor
+      // Nothing is recorded, and Chromium's note that this is an old way of doing it isn't what's checked.
+      AudioContext.prototype.createScriptProcessor = function () { return this.createGain() }
       media.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream
       try {
         put(chatBox(), 'Before'); chatBox().setSelectionRange(6, 6); await wait(50)
@@ -115,7 +117,7 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
         await until(() => $('.dictate.is-working')); put(chatBox(), 'Before and typed meanwhile'); chatBox().setSelectionRange(26, 26)
         await until(() => $('.dictate.is-idle')); await wait(100)
         return { box: chatBox().value, error: error()?.textContent }
-      } finally { media.getUserMedia = ask; put(chatBox(), ''); await dismiss() }`)
+      } finally { media.getUserMedia = ask; AudioContext.prototype.createScriptProcessor = tap; put(chatBox(), ''); await dismiss() }`)
     check('kept: words typed while dictation is written out stay, with the spoken ones after them', spoken.box === 'Before and typed meanwhile spoken words', spoken)
     back()
 
