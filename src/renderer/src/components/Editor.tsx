@@ -7,7 +7,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { modelName, useStore } from '../store'
 import { clearStream, readStream, subscribeStream } from '../stream'
-import { useWriting } from '../writingStore'
+import { saving, useWriting } from '../writingStore'
 import { cycleHeading, toggleQuote, toggleWrap } from '../editor/format'
 import {
   acceptSuggestion,
@@ -154,7 +154,7 @@ export function Editor({ docPath }: { docPath: string }) {
     if (shown()) useWriting.getState().setStatus('saving')
     const known = base.current
     try {
-      const { mtime, kept } = await window.twilight.writeDoc(docPath, text, known)
+      const { mtime, kept } = await saving(docPath, window.twilight.writeDoc(docPath, text, known))
       const w = useWriting.getState()
       w.savedLate(docPath, known.folder)
       if (kept) w.keptOther(kept)

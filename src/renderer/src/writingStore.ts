@@ -60,6 +60,15 @@ type DocBase = { folder: string; mtime: number; text: string }
 const late = new Map<string, { path: string; text: string; base: DocBase }>()
 const lateKey = (path: string, folder: string): string => `${folder}\n${path}`
 let lateTimer = 0
+/** Saves on their way to the file, by document. */
+const saves = new Map<string, Promise<unknown>>()
+/** Remembers a save until it's over, so removing the document can wait for it. */
+export function saving<T>(path: string, save: Promise<T>): Promise<T> {
+  const over = Promise.allSettled([saves.get(path), save])
+  saves.set(path, over)
+  void over.then(() => saves.get(path) === over && saves.delete(path))
+  return save
+}
 
 const message = (err: unknown): string =>
   (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -111,17 +120,25 @@ export const useWriting = create<WritingState>((set, get) => ({
     const open = get().open
     if (!open) return
     set({ context })
-    await api.setDocContext(open.path, context)
+    try {
+      await api.setDocContext(open.path, context)
+    } catch (err) {
+      set({ error: message(err) })
+    }
   },
 
   toggleHistory: () => set({ historyOpen: !get().historyOpen }),
   setEditCount: (editCount) => set({ editCount }),
 
   async newDoc(folder = '') {
-    const entry = await api.createDoc('Untitled', folder)
-    if (folder) get().collapsed.delete(folder)
-    await get().refresh()
-    await get().openDoc(entry.path)
+    try {
+      const entry = await api.createDoc('Untitled', folder)
+      if (folder) get().collapsed.delete(folder)
+      await get().refresh()
+      await get().openDoc(entry.path)
+    } catch (err) {
+      set({ error: message(err) })
+    }
   },
 
   async fromText(name, text) {
@@ -187,10 +204,15 @@ export const useWriting = create<WritingState>((set, get) => ({
 
   async remove(path, kind) {
     const { open } = get()
-    const inside = !!open && (open.path === path || open.path.startsWith(`${path}/`))
+    const within = (doc: string): boolean => doc === path || doc.startsWith(`${path}/`)
+    const inside = !!open && within(open.path)
     try {
       if (inside) set({ open: null, context: null })
+      // Its last words are saved first: a save that came after would make the file again.
+      await new Promise((r) => setTimeout(r))
+      await Promise.all([...saves].filter(([doc]) => within(doc)).map(([, save]) => save))
       await api.trashDocPath(path, kind)
+      for (const [key, d] of late) if (within(d.path)) late.delete(key)
       await get().refresh()
     } catch (err) {
       set({ error: message(err) })

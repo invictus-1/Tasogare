@@ -23,3 +23,6 @@ export function leaveField(): HTMLElement | null {
   at.blur()
   return at
 }
+
+// Closing the window from inside such a box leaves it as well, so what you typed is saved.
+window.addEventListener('beforeunload', () => void leaveField())
