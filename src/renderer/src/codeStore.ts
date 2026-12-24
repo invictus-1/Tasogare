@@ -3,7 +3,7 @@ import type { CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionV
 import type { Attachment } from '@shared/types'
 import type { ExtraDetail, ExtraView } from '@shared/extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner, StorySettings } from '@shared/story'
-import { keepOnly } from './sessionDrafts'
+import { keepOnly, setAnswer } from './sessionDrafts'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -80,6 +80,9 @@ interface CodeState {
   deleteForever(id: string): Promise<void>
   emptyTrash(): Promise<void>
 }
+
+/** Which session was asked for last. */
+let opening = 0
 
 const guard = async (fn: () => Promise<void>): Promise<void> => {
   try {
@@ -260,13 +263,17 @@ export const useCode = create<CodeState>((set, get) => ({
 
   open: (id) =>
     guard(async () => {
+      const turn = ++opening
       const current = await api.openCodeSession(id)
+      // You've gone to another one since: the last click counts, not the last answer.
+      if (turn !== opening) return
       // Opened from elsewhere, a session brings its own mode along.
       set({ current, story: !!current.story })
     }),
 
   create: () =>
     guard(async () => {
+      opening++
       const view = await api.newCodeSession(get().story)
       if (view) set({ current: view })
       await get().refresh()
@@ -300,7 +307,9 @@ export const useCode = create<CodeState>((set, get) => ({
   respond: (response) =>
     guard(async () => {
       const current = get().current
-      if (current?.pending) await api.respondCode(current.id, current.pending.id, response)
+      if (!current?.pending) return
+      await api.respondCode(current.id, current.pending.id, response)
+      setAnswer(current.id, current.pending.id, '')
     }),
 
   stop: () =>
@@ -312,7 +321,8 @@ export const useCode = create<CodeState>((set, get) => ({
   undo: (all) =>
     guard(async () => {
       const current = get().current
-      if (current) set({ current: await api.undoCode(current.id, all) })
+      const view = current && (await api.undoCode(current.id, all))
+      if (view && get().current?.id === view.id) set({ current: view })
     }),
 
   setOptions: (patch) =>
@@ -381,7 +391,7 @@ export const useCode = create<CodeState>((set, get) => ({
     if (!current) return null
     try {
       const { view, text, files } = await api.rewindCode(current.id, entryIndex)
-      set({ current: view })
+      if (get().current?.id === view.id) set({ current: view })
       return { text, files }
     } catch (err) {
       useStore.getState().setError(message(err))
