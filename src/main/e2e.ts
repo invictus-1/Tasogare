@@ -3353,7 +3353,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const roadmapUi = await win.webContents.executeJavaScript(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         ;[...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.startsWith('Roadmap'))?.click()
-        await wait(1500)
+        const until = async (test, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end && !test(); ) await wait(50) }
+        await until(() => document.querySelector('.rm-card') && document.querySelector('.rm-step-btn') && document.querySelector('[data-release="0.4.0"]'))
         const out = {
           cards: document.querySelectorAll('.rm-card').length,
           releases: [...document.querySelectorAll('.rm-version')].map((e) => e.textContent),
@@ -3365,12 +3366,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         out.aside = getComputedStyle(document.querySelector('.rm-aside')).display !== 'none'
         out.steps = [...document.querySelectorAll('.rm-step-v')].map((e) => e.textContent)
         ;[...document.querySelectorAll('.rm-step-btn')].find((b) => b.querySelector('.rm-step-v')?.textContent === '0.4')?.click()
-        // A smooth scroll: wait until it stops. Near the page's end it stops short, as far as it goes.
+        // A smooth scroll: wait until it's there. Near the page's end it stops short, as far as it goes.
         const content = document.querySelector('.settings-content')
-        await wait(150)
-        for (let last = -1, end = Date.now() + 3000; Date.now() < end && content.scrollTop !== last; ) { last = content.scrollTop; await wait(120) }
-        const box = content.getBoundingClientRect()
-        out.jumped = content.scrollTop > 0 && (Math.abs(document.querySelector('[data-release="0.4.0"]').getBoundingClientRect().top - box.top) < 120 || content.scrollTop + content.clientHeight >= content.scrollHeight - 2)
+        const there = () => content.scrollTop > 0 && (Math.abs(document.querySelector('[data-release="0.4.0"]').getBoundingClientRect().top - content.getBoundingClientRect().top) < 120 || content.scrollTop + content.clientHeight >= content.scrollHeight - 2)
+        await until(there)
+        out.jumped = there()
         document.querySelector('.settings-content').scrollTop = 0
         ;[...document.querySelectorAll('.rm-chip')].find((b) => b.textContent.startsWith('Core'))?.click()
         await wait(200)
@@ -7073,16 +7073,18 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('the Copied tick shows, then goes back', copyUi.label === 'Copied' && copyUi.again === 'back', copyUi)
       // Find on the page: Ctrl+F lights up matches in the open chat, Enter steps, Esc closes.
       await js(`document.activeElement?.blur()`)
+      // Until the page says so, at most 10 seconds: on a full PC a fixed wait was too short.
+      const shows = (test: string): Promise<boolean> => js<boolean>(`(async () => { for (const end = Date.now() + 10000; Date.now() < end; ) { if (${test}) return true; await new Promise((r) => setTimeout(r, 25)) } return false })()`)
       await key('F', ['control'])
-      await new Promise((r) => setTimeout(r, 150))
+      await shows(`document.activeElement?.closest('.find-bar')`)
       await win.webContents.insertText('lamps')
-      await new Promise((r) => setTimeout(r, 400))
+      await shows(`/^1 of/.test(document.querySelector('.find-count')?.textContent ?? '')`)
       const find1 = await js<{ bar: boolean; count: string; marked: number }>(`({ bar: !!document.querySelector('.find-bar'), count: document.querySelector('.find-count')?.textContent ?? '', marked: CSS.highlights.get('find')?.size ?? 0 })`)
       await key('Return')
-      await new Promise((r) => setTimeout(r, 150))
+      await shows(`document.querySelector('.find-count')?.textContent !== ${JSON.stringify(find1.count)}`)
       const find2 = await js<string>(`document.querySelector('.find-count')?.textContent ?? ''`)
       await key('Escape')
-      await new Promise((r) => setTimeout(r, 150))
+      await shows(`!document.querySelector('.find-bar') && !CSS.highlights.get('find')?.size`)
       const find3 = await js<{ bar: boolean; marked: number }>(`({ bar: !!document.querySelector('.find-bar'), marked: CSS.highlights.get('find')?.size ?? 0 })`)
       check(
         'Ctrl+F finds words in the chat, steps through them with Enter, and Esc clears it',
@@ -7184,17 +7186,18 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const markUi = await js<{ jump: string; flashed: boolean; stored: number; after: boolean }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         const reply = document.querySelectorAll('.thread .tw-msg-ai')[2]
+        const until = async (test) => { for (const end = Date.now() + 10000; Date.now() < end && !test(); ) await wait(20) }
         reply.querySelector('.star-btn').click()
-        await wait(200)
+        await until(() => document.querySelector('.bookmark-jump'))
         const jump = document.querySelector('.bookmark-jump')?.textContent ?? ''
         document.querySelector('.thread-scroll').scrollTop = document.querySelector('.thread-scroll').scrollHeight
         await wait(100)
         document.querySelector('.bookmark-jump')?.click()
-        await wait(400)
+        await until(() => reply.classList.contains('msg-flash'))
         const flashed = reply.classList.contains('msg-flash')
         const stored = (await window.twilight.listBookmarks(${JSON.stringify(sm)})).length
         reply.querySelector('.star-btn').click()
-        await wait(200)
+        await until(() => !document.querySelector('.bookmark-jump'))
         return { jump, flashed, stored, after: !!document.querySelector('.bookmark-jump') }
       })()`)
       check('a starred reply is a bookmark the header jumps to, and unstarring removes it', markUi.jump === '1' && markUi.flashed && markUi.stored === 1 && !markUi.after, markUi)
@@ -7287,15 +7290,19 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await reloadUi()
       await js(`(async () => {
         ${TO_CHAT}
-        await new Promise((r) => setTimeout(r, 200))
-        ;[...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Long keeper log')?.click()
-        await new Promise((r) => setTimeout(r, 1500))
+        const row = () => [...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Long keeper log')
+        const until = async (test) => { for (const end = Date.now() + 20000; Date.now() < end && !test(); ) await new Promise((r) => setTimeout(r, 25)) }
+        await until(row)
+        row()?.click()
+        await until(() => document.querySelector('.chat-title')?.textContent === 'Long keeper log' && document.querySelectorAll('.thread [data-node]').length >= 600)
+        // Laid out for good, so nothing moves under the search.
+        await until(() => !document.querySelector('.thread .msg:not(.warm)'))
         document.activeElement?.blur()
       })()`)
       await key('F', ['control'])
-      await new Promise((r) => setTimeout(r, 150))
+      await shows(`document.activeElement?.closest('.find-bar')`)
       await win.webContents.insertText('July')
-      await new Promise((r) => setTimeout(r, 500))
+      await shows(`/^1 of/.test(document.querySelector('.find-count')?.textContent ?? '')`)
       const findLong = await js<{ count: string; steps: number; unseen: number[]; summaryOpen: boolean; thinkingOpen: number; messageOpen: string }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         // In view in every box that clips it (the chat, and the summary's own scrolling box).
@@ -7316,6 +7323,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         for (let i = 0; i < total; i++) {
           if (i) document.querySelectorAll('.find-bar button')[1].click()
           await wait(120)
+          for (const end = Date.now() + 3000; Date.now() < end && !seen(); ) await wait(25)
           if (!seen()) unseen.push(i + 1)
         }
         return {

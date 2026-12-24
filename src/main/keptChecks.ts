@@ -1,7 +1,9 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CodeEntry, CodeSessionView } from '@shared/code'
+import { CAST_ACTING, castOf } from '@shared/story'
 import * as chat from './chat'
 import * as code from './code/agent'
 import * as db from './db'
@@ -57,7 +59,7 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
     await later(ms, null)
     throw new Error(REFUSED)
   }
-  const page = <T>(body: string): Promise<T> => js<T>(`(async () => { ${HELP}\ntry { ${body} } catch (e) { return { broke: String(e) } } })()`)
+  const page = <T>(body: string): Promise<T> => js<T>(`(async () => { ${HELP}\ntry { ${body} } catch (e) { return { broke: String(e?.stack ?? e).slice(0, 300) } } })()`)
 
   const session = async (folder: string, title: string, entries: CodeEntry[], story = false): Promise<string> => {
     const dir = join(outDir, folder)
@@ -104,7 +106,7 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
     back()
 
     stand('voiceState', (before) => async (...a) => ({ ...((await before(...a)) as object), whisper: { version: 'x' }, model: 'x' }))
-    stand('transcribe', () => () => later(600, 'spoken words'))
+    stand('transcribe', () => () => later(2000, 'spoken words'))
     const spoken = await page<{ box: string; error?: string }>(`
       row('Kept lamps').click(); await shown('Kept lamps'); await until(() => $('.dictate'))
       const media = navigator.mediaDevices, ask = media.getUserMedia, tap = AudioContext.prototype.createScriptProcessor
@@ -275,6 +277,80 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
     const left = (await docs.listDocs()).some((d) => d.path === 'Kept away.md')
     check('kept: a document removed right after typing stays removed', !left)
     back()
+    // The main process holds to it by itself: a save that comes while it goes, and one after.
+    const vanished = await docs.createDoc('Kept gone')
+    const { folder, mtime, text } = await docs.readDoc(vanished.path)
+    const known = { folder: folder!, mtime, text }
+    const going = docs.trashDocPath(vanished.path, 'doc')
+    await Promise.all([going, docs.saveDoc(vanished.path, 'Too late.', known)])
+    await docs.saveDoc(vanished.path, 'Later still.', known)
+    const again = (await docs.listDocs()).some((d) => d.path === vanished.path)
+    await docs.createDoc('Kept gone')
+    await docs.saveDoc(vanished.path, 'A new page.')
+    const fresh = (await docs.readDoc(vanished.path)).text
+    await docs.trashDocPath(vanished.path, 'doc')
+    check('kept: a save that comes late doesn’t make a removed document again, and a new one of that name is saved', !again && fresh === 'A new page.', { again, fresh })
+
+    // ——— What is being changed in a panel ———
+    await reload()
+    stand('saveRubric', refuse())
+    stand('deleteRubric', refuse())
+    const openRubrics = `const settings = async (name) => { if (!$('.settings-nav-item')) $('.rail [data-rail="settings"]').click(); await until(() => $('.settings-nav-item')); all('.settings-nav-item').find((b) => b.textContent.trim().startsWith(name)).click(); await wait(100) }`
+    const rubric = await page<{ error?: string; name?: string; kept?: boolean }>(`${openRubrics}
+      await settings('Judge rubrics'); await until(() => $('.rubric-new')); $('.rubric-new').click(); await until(() => $('.rubric-dialog'))
+      put($('.rubric-dialog .field input'), 'Lamplight rubric'); put($('.criterion-head input'), 'Light'); const kept = await onDisk('Lamplight rubric')
+      $('.rubric-save').click(); await until(error, 2000); const out = { error: error()?.textContent, name: $('.rubric-dialog .field input')?.value, kept }; await dismiss(); return out`)
+    check('kept: a rubric that can’t be saved says so and stays open with your words', rubric.error === REFUSED && rubric.name === 'Lamplight rubric', rubric)
+    back()
+    const begun = await page<{ broke?: string } | undefined>(`${openRubrics}
+      await window.twilight.savePersona({ id: '', name: 'Lamp editor', description: '', systemPrompt: 'Be kind.', providerId: null, modelId: null, choiceCards: false })
+      await settings('Personas and prompts'); await until(() => button('New persona')); button('New persona').click(); await until(() => $('[data-editing="persona"] textarea')); put($('[data-editing="persona"] textarea'), 'A patient lamplighter.')
+      await wait(50); button('New prompt').click(); await until(() => $('[data-editing="prompt"] textarea')); put($('[data-editing="prompt"] textarea'), 'Count them twice.'); await onDisk('Count them twice.')`)
+    const begunCast = await page<{ broke?: string } | undefined>(`${TO_CODE}; await until(() => $('.code-kind')); button('Story mode', $('.code-kind')).click(); await until(() => row('Lamp tale')); row('Lamp tale').click(); await until(() => $('.story-view') && $('.chat-title')?.textContent === 'Lamp tale')
+      all('.story-finish').find((b) => b.textContent.trim().startsWith('Characters')).click(); await until(() => $('.story-modes input')); all('.story-modes input')[1].click()
+      await until(() => button('Add a character')); button('Add a character').click(); await until(() => $('.story-member textarea')); put($('.story-member textarea'), 'That the ferry is late.')
+      put($('.cast-acting textarea'), 'Speak like lamplighters.'); await onDisk('Speak like lamplighters.')`)
+    await reload()
+    const panels = await page<Record<string, string | undefined>>(`${openRubrics}; const out = {}
+      await settings('Judge rubrics'); await until(() => $('.rubric-new')); $('.rubric-new').click(); await until(() => $('.rubric-dialog')); out.rubric = $('.rubric-dialog .field input').value; button('Cancel', $('.rubric-dialog')).click(); await wait(50)
+      $('.rubric-new').click(); await until(() => $('.rubric-dialog')); out.dropped = $('.rubric-dialog .field input').value; button('Cancel', $('.rubric-dialog')).click(); await wait(50)
+      await settings('Personas and prompts'); await until(() => button('New persona')); button('New persona').click(); await until(() => $('[data-editing="persona"] textarea')); out.persona = $('[data-editing="persona"] textarea').value; button('Cancel', $('[data-editing="persona"]')).click(); await wait(50)
+      button('New prompt').click(); await until(() => $('[data-editing="prompt"] textarea')); out.prompt = $('[data-editing="prompt"] textarea').value; button('Cancel', $('[data-editing="prompt"]')).click(); await wait(50)
+      ${TO_CODE}; await until(() => $('.code-kind')); button('Story mode', $('.code-kind')).click(); await until(() => row('Lamp tale')); row('Lamp tale').click(); await until(() => $('.story-view') && $('.chat-title')?.textContent === 'Lamp tale')
+      all('.story-finish').find((b) => b.textContent.trim().startsWith('Characters')).click(); await until(() => button('Add a character')); button('Add a character').click(); await until(() => $('.story-member textarea'))
+      out.member = $('.story-member textarea').value; out.acting = $('.cast-acting textarea').value; return out`)
+    check('kept: what was begun in the rubric, persona, prompt and character panels is there after a restart, and Cancel drops it',
+      panels.rubric === 'Lamplight rubric' && panels.dropped === '' && panels.persona === 'A patient lamplighter.' && panels.prompt === 'Count them twice.' && panels.member === 'That the ferry is late.' && panels.acting === 'Speak like lamplighters.', { panels, begun, begunCast })
+
+    const cast = (): { house?: string; members: string[] } => {
+      const { house, members } = castOf(code.openSession(tale).story!.settings)
+      return { house, members: members.map((m) => `${m.name}: ${m.unknown}`) }
+    }
+    const kept = await page<{ words?: string; empty?: string; reset?: string }>(`const out = {}
+      put($('.story-member input.tw-input'), 'Ferryman'); await wait(50); $('.story-member').requestSubmit(); await until(() => all('.story-members .story-place-name b').some((b) => b.textContent === 'Ferryman'))
+      await until(() => !localStorage.getItem('twilight.typed.panels')?.includes('ferry is late')); button('Add a character').click(); await until(() => $('.story-member textarea')); out.empty = $('.story-member textarea').value
+      button('Save', $('.cast-acting')).click(); await until(() => $('.cast-acting summary').textContent.includes('your own words')); out.words = $('.cast-acting textarea').value; return out`)
+    const said = cast()
+    const reset = await page<string>(`button('Reset', $('.cast-acting')).click(); await until(() => !$('.cast-acting summary').textContent.includes('your own words')); await wait(50); return $('.cast-acting textarea').value`)
+    check('kept: a character and how characters act are saved from what was kept, and Reset puts Tasogare’s words back',
+      said.members.join() === 'Ferryman: That the ferry is late.' && said.house === 'Speak like lamplighters.' && kept.words === said.house && kept.empty === '' && reset === CAST_ACTING && cast().house === undefined, { kept, said, reset: String(reset).slice(0, 80) })
+
+    // ——— A reply's end ———
+    const long = chat.create().id
+    let parent = db.getConversation(long).root_id
+    for (let i = 0; i < 12; i++)
+      for (const role of ['user', 'assistant'] as const) {
+        const words = 'The keeper wrote the hour in the log. '.repeat(role === 'user' ? 1 : 12)
+        parent = db.insertNode({ id: randomUUID(), conversation_id: long, parent_id: parent, role, text: words, content: JSON.stringify([{ type: 'text', text: words }]), thinking: null, model: role === 'user' ? null : 'mock-a', provider_id: role === 'user' ? null : 'mock', usage: null, status: 'done', error: null }).id
+      }
+    db.updateConversation(long, { started: 1, title: 'Long lamps' })
+    await reload()
+    const end = await page<{ away: number; replies: number }>(`
+      ${TO_CHAT}; await until(() => row('Long lamps')); row('Long lamps').click(); await shown('Long lamps'); await until(() => all('.thread [data-node]').length === 24); await wait(300)
+      put(chatBox(), 'How many lamps?'); await wait(50); $('.composer-wrap .tw-send').click()
+      await until(() => all('.thread [data-node]').length === 26 && all('.tw-msg-ai').at(-1).querySelector('.msg-foot button'), 15000); await wait(400)
+      const box = $('.thread-scroll'); return { away: Math.round(box.scrollHeight - box.scrollTop - box.clientHeight), replies: all('.tw-msg-ai').length }`)
+    check('kept: at a reply’s end its buttons are in view, when you were at the end', end.away <= 2, end)
   } finally {
     back()
     await js(`localStorage.removeItem('twilight.startWith'); localStorage.removeItem('twilight.chatsOpenLast')`)
