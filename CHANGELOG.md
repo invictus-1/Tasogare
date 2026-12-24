@@ -2,6 +2,17 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## Next
+
+- **Nothing you wrote is lost quietly.** When the disk is full or a file is in use, a reply is still written to its end, and Tasogare keeps trying to save it. If something can't be saved when you close, Tasogare says what, and you can try again, copy the words or stay. Shutting down Windows saves what was being written too.
+- **Damaged data is never written over.** If the file with your chats can't be read, Tasogare shows your backups by date and you choose one. The damaged file is kept. A damaged library index is made again by itself instead of stopping the start.
+- **Backups are checked,** when they are made and before one is put back. If a restore didn't happen, Settings → Data says so and why.
+- **After a restore, your tool servers are off** until you turn them on again, and they ask before every call.
+- **Compacting a chat never keeps half a summary,** whether you stopped it or the model was cut off. Battles and the Judge keep what they have written so far when Tasogare closes.
+- **Stop works at once** while a tool server doesn't answer.
+- **Old copies:** Settings → Data says how many copies of files are left from messages you never sent in Code and Story, and moves them to the Recycle Bin if you say so.
+- **"Run as administrator" is refused** by Tasogare, its setup and its uninstaller. Open them normally. Where Windows gives every program those rights, they start as before.
+
 ## 3.4.2
 
 - **The answer being written stays beside you.** When you try a message with another model, the shorter answer now stays in view while you scroll through the longer one. At the end of a long answer the other side was empty, with the new one being written far above.
