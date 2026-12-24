@@ -236,7 +236,7 @@ function JudgeForm() {
       <p className="field-note">The judge never sees model names: passages are labelled X and Y, and mapped back to A and B afterwards.</p>
 
       <div className="dialog-actions">
-        <button className="tw-btn tw-btn-ghost" onClick={() => useJudge.setState({ draft: null })}>
+        <button className="tw-btn tw-btn-ghost" onClick={() => useJudge.getState().home()}>
           Cancel
         </button>
         <button

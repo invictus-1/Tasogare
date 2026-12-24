@@ -5,6 +5,7 @@ import { fallbackText } from '@shared/fallback'
 import { formatTokens } from '@shared/pricing'
 import type { CacheTtl } from '@shared/types'
 import { useJudge } from '../judgeStore'
+import { together } from '../typed'
 import { useLibrary } from '../libraryStore'
 import { renderMarkdown, renderMarkdownLive } from '../markdown'
 import { modelName, optionsFor, useStore } from '../store'
@@ -204,6 +205,16 @@ function WriterField({ index, modelDefaults }: { index: number; modelDefaults: M
   )
 }
 
+/** Puts a kept prompt in a field: over nothing, or over another kept one; after words you wrote yourself, with a way back. */
+function addKept(field: 'authorPrompt' | 'systemPrompt', text: string, others: string[]): void {
+  const { battleDraft, updateBattleDraft } = useJudge.getState()
+  const typed = battleDraft?.[field] ?? ''
+  if (typed === text) return
+  if (!typed.trim() || others.includes(typed)) return updateBattleDraft({ [field]: text })
+  updateBattleDraft({ [field]: together(typed, text) })
+  useStore.getState().offerUndo('Added after what you wrote', async () => useJudge.getState().updateBattleDraft({ [field]: typed }))
+}
+
 export function BattleForm() {
   const draft = useJudge((s) => s.battleDraft)!
   const update = useJudge((s) => s.updateBattleDraft)
@@ -221,6 +232,7 @@ export function BattleForm() {
   const prompts = useLibrary((l) => l.prompts)
   const personas = useLibrary((l) => l.personas)
   useEffect(() => void useLibrary.getState().refresh(), [])
+  const systemPrompts = [...personas, ...folders].map((x) => x.systemPrompt)
   // The name being given to this prompt as it is saved; null when it is not being saved.
   const [savingAs, setSavingAs] = useState<string | null>(null)
   const sameName = savingAs === null ? undefined : prompts.find((p) => p.name.trim().toLowerCase() === savingAs.trim().toLowerCase())
@@ -268,7 +280,7 @@ export function BattleForm() {
                 aria-label="Use a saved prompt"
                 onChange={(e) => {
                   const saved = prompts.find((p) => p.id === e.target.value)
-                  if (saved) update({ authorPrompt: saved.text })
+                  if (saved) addKept('authorPrompt', saved.text, prompts.map((p) => p.text))
                 }}
               >
                 <option value="">Use a saved prompt…</option>
@@ -320,7 +332,7 @@ export function BattleForm() {
             {personas.length > 0 && (
               <select className="battle-personas" value="" aria-label="Use a persona's prompt" onChange={(e) => {
                 const persona = personas.find((p) => p.id === e.target.value)
-                if (persona) update({ systemPrompt: persona.systemPrompt })
+                if (persona) addKept('systemPrompt', persona.systemPrompt, systemPrompts)
               }}>
                 <option value="">Use a persona's prompt…</option>
                 {personas.map((p) => (
@@ -331,7 +343,7 @@ export function BattleForm() {
             {folders.some((f) => f.systemPrompt.trim()) && (
               <select value="" aria-label="Use a workspace's prompt" onChange={(e) => {
                 const ws = folders.find((f) => f.id === e.target.value)
-                if (ws) update({ systemPrompt: ws.systemPrompt })
+                if (ws) addKept('systemPrompt', ws.systemPrompt, systemPrompts)
               }}>
                 <option value="">Use a workspace's prompt…</option>
                 {folders.filter((f) => f.systemPrompt.trim()).map((f) => (
