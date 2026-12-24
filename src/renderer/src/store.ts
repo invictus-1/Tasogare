@@ -358,7 +358,8 @@ export const useStore = create<State>((set, get) => {
     switchBranch: (nodeId, direction, pane) => withCurrent((id) => api.switchBranch(id, nodeId, direction, pane)),
 
     async deleteMessage(nodeId, kind, pane) {
-      await withCurrent((id) => api.deleteMessage(id, nodeId, kind, pane))
+      // Refused while a reply is written: the newest deletion is then an older one, not this.
+      if (!(await ask((id) => api.deleteMessage(id, nodeId, kind, pane)))) return
       await get().refreshDeletions()
       const latest = get().deletions[0]
       if (latest) get().offerUndo(kind === 'below' ? `Deleted ${latest.count} messages` : 'Message deleted', () => get().restoreDeletion(latest.id, pane), 'chat')
@@ -564,4 +565,26 @@ export function optionsFor(models: ModelInfo[], providers: ProviderConfig[], pro
 /** The path and settings shown in a pane. */
 export function paneOf(current: ConversationView, pane: Pane): { path: NodeView[]; settings: ChatSettings } {
   return pane === 'b' && current.split ? current.split : { path: current.path, settings: current.settings }
+}
+
+// What fails in the list of chats is said, as everywhere else.
+const said = <A extends unknown[]>(act: (...args: A) => Promise<void>) => async (...args: A): Promise<void> => void (await guard(useStore.setState, () => act(...args)))
+{
+  const s = useStore.getState()
+  useStore.setState({
+    createFolder: said(s.createFolder),
+    renameFolder: said(s.renameFolder),
+    toggleFolder: said(s.toggleFolder),
+    deleteFolder: said(s.deleteFolder),
+    moveChat: said(s.moveChat),
+    pinChat: said(s.pinChat),
+    setDefaultModel: said(s.setDefaultModel),
+    deleteChat: said(s.deleteChat),
+    restoreChat: said(s.restoreChat),
+    deleteForever: said(s.deleteForever),
+    emptyTrash: said(s.emptyTrash),
+    renameChat: said(s.renameChat),
+    runUndo: said(s.runUndo),
+    stop: said(s.stop)
+  })
 }

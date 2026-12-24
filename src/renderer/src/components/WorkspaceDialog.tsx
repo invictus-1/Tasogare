@@ -14,8 +14,13 @@ export function WorkspaceDialog({ workspace, onClose }: { workspace: ChatFolder;
   const set = (patch: Partial<ChatFolder>): void => setDraft((d) => ({ ...d, ...patch }))
   const save = async (): Promise<void> => {
     const { id: _id, collapsed: _c, ...patch } = draft
-    await useStore.getState().updateWorkspace(workspace.id, patch)
-    onClose()
+    try {
+      await useStore.getState().updateWorkspace(workspace.id, patch)
+      onClose()
+    } catch (err) {
+      // It stays open, with what you wrote.
+      useStore.getState().setError((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    }
   }
   const enabled = providers.filter((p) => p.enabled)
 

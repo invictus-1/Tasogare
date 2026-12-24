@@ -132,10 +132,11 @@ export function App() {
     setNoticed(latestUpdate)
   }
   useEffect(() => {
-    if (!undo) return
+    // An error stands in its place: its time begins once you can see it.
+    if (!undo || error) return
     const t = setTimeout(() => useStore.getState().dismissUndo(), 8000)
     return () => clearTimeout(t)
-  }, [undo])
+  }, [undo, error])
   const [savedSidebarWidth, setSidebarWidth] = usePersistentNumber('twilight.sidebarWidth', 264)
   // The rail holds the sections now, so the sidebar can go narrower than the old tabs allowed.
   const SIDEBAR_MIN = 200
