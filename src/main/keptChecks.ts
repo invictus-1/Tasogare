@@ -17,9 +17,9 @@ import { TO_CHAT, TO_CODE } from './testNav'
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>
 const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers
-const REFUSED = 'Not now, says the check.'
+export const REFUSED = 'Not now, says the check.'
 
-const HELP = `const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+export const HELP = `const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const until = async (test, ms = 5000) => { for (let end = Date.now() + ms; Date.now() < end && !test(); ) await wait(20); return !!test() }
   const $ = (q) => document.querySelector(q)
   const all = (q) => [...document.querySelectorAll(q)]
@@ -40,7 +40,8 @@ const HELP = `const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const onDisk = (words) => until(() => Object.values({ ...localStorage }).some((v) => v.includes(words)), 2500)
   const rail = async (mode) => { $('.rail-item[data-mode="' + mode + '"]').click(); await wait(150) };`
 
-export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools): Promise<void> {
+/** Other answers for some of the page's calls, until `back`. */
+export function standIns() {
   const real = new Map<string, Handler>()
   /** Another answer for one call of the page's, until `back`. */
   const stand = (name: string, make: (before: Handler) => Handler): void => {
@@ -54,7 +55,12 @@ export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools)
     for (const [channel, before] of real) handlers.set(channel, before)
     real.clear()
   }
-  const later = <T>(ms: number, value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), ms))
+  return { stand, back }
+}
+export const later = <T>(ms: number, value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), ms))
+
+export async function keptChecks({ check, js, reload, outDir }: StoryCheckTools): Promise<void> {
+  const { stand, back } = standIns()
   const refuse = (ms = 0): (() => Handler) => () => async () => {
     await later(ms, null)
     throw new Error(REFUSED)

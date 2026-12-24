@@ -3,6 +3,7 @@ import type { NodeView } from '@shared/types'
 import { renderMarkdown, renderMarkdownLive } from '../markdown'
 import { readStream, subscribeStream } from '../stream'
 import { modelName, useStore } from '../store'
+import { keptMap } from '../typed'
 import { CloseIcon, GridIcon, StopIcon } from './Icons'
 
 // Multiverse drafts: every reply to one message of yours side by side, with the chat's whole
@@ -36,17 +37,26 @@ function LiveDraft({ nodeId }: { nodeId: string }) {
   return <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(text) }} />
 }
 
+/** A message for each draft, begun and not sent, by the message they're versions of. */
+const asked = keptMap<string[]>('twilight.typed.drafts')
+
 /** Choosing what to write: how many drafts, and the same message for all or one each. */
-function Setup({ message, onRun, onCancel }: { message: string; onRun: (count: number, prompts?: string[]) => void; onCancel: (() => void) | null }) {
+function Setup({ id, message, onRun, onCancel }: { id: string; message: string; onRun: (count: number, prompts?: string[]) => void; onCancel: (() => void) | null }) {
   const [count, setCount] = useState(savedCount)
-  const [each, setEach] = useState(false)
-  const [prompts, setPrompts] = useState<string[]>(() => Array.from({ length: 4 }, () => message))
+  const [each, setEach] = useState(() => !!asked.get(id))
+  const [prompts, show] = useState<string[]>(() => asked.get(id) ?? Array.from({ length: 4 }, () => message))
+  const setPrompt = (i: number, text: string): void => {
+    const next = prompts.map((x, j) => (j === i ? text : x))
+    asked.set(id, next)
+    show(next)
+  }
   const run = (): void => {
     try {
       localStorage.setItem(COUNT_KEY, String(count))
     } catch {
       // Storage unavailable: the count holds for this session.
     }
+    asked.delete(id)
     onRun(count, each ? prompts.slice(0, count) : undefined)
   }
   return (
@@ -75,7 +85,7 @@ function Setup({ message, onRun, onCancel }: { message: string; onRun: (count: n
           {prompts.slice(0, count).map((p, i) => (
             <label key={i} className="field multiverse-prompt">
               <span className="field-label">Draft {i + 1}</span>
-              <textarea rows={6} value={p} onChange={(e) => setPrompts((list) => list.map((x, j) => (j === i ? e.target.value : x)))} />
+              <textarea rows={6} value={p} onChange={(e) => setPrompt(i, e.target.value)} />
             </label>
           ))}
         </div>
@@ -170,7 +180,7 @@ export function MultiversePanel() {
           </button>
         </div>
         {setup ? (
-          <Setup message={base?.text ?? columns?.[0]?.user.text ?? ''} onRun={(n, p) => void run(n, p)} onCancel={columns && columns.length > 1 ? () => setSetup(false) : null} />
+          <Setup key={userId} id={userId ?? ''} message={base?.text ?? columns?.[0]?.user.text ?? ''} onRun={(n, p) => void run(n, p)} onCancel={columns && columns.length > 1 ? () => setSetup(false) : null} />
         ) : (
           <div className={`multiverse-grid ${(columns?.length ?? 0) > MAX_FIT ? 'is-many' : ''}`} style={{ '--cols': fit } as React.CSSProperties}>
             {!columns && <div className="palette-empty">Loading the versions…</div>}

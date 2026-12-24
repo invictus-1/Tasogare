@@ -6,7 +6,8 @@ import { basename, join, parse, sep } from 'node:path'
 import { app } from 'electron'
 import type { Attachment, DraftItem, DraftResult } from '@shared/types'
 import { lineDiff, secretFile, stripHidden, type CodeEntry, type CodeEvent, type CodeFile, type CodeMode, type CodePending, type CodeResponse, type CodeSessionSummary, type CodeSessionView, type TurnUse, type CodeTask } from '@shared/code'
-import { kvDelete, kvGet, kvSet } from '../db'
+import { CHAT_DRAFT } from '@shared/attachments'
+import { getConversation, kvDelete, kvGet, kvSet } from '../db'
 import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
@@ -476,11 +477,17 @@ export function removeFolder(id: string, folder: string): CodeSessionView {
   return view(s)
 }
 
+/** Whose draft it is: a session's, a chat's, or that of a chat which isn't made yet. */
+function draftOwner(id: string): string {
+  if (!id.startsWith(CHAT_DRAFT)) return load(id).id
+  const chat = id.slice(CHAT_DRAFT.length)
+  return CHAT_DRAFT + (chat === 'new' ? chat : getConversation(chat).id)
+}
 /** Files a message of this session brought, or those of one not sent yet, to go back in the box. */
-export const sessionFiles = (id: string, files: CodeFile[], draft = false): Attachment[] => filesBack(load(id).id, files, draft)
+export const sessionFiles = (id: string, files: CodeFile[], draft = false): Attachment[] => filesBack(draft ? draftOwner(id) : load(id).id, files, draft)
 /** What is attached and not sent yet. */
-export const keepDraft = (id: string, files: DraftItem[]): DraftResult => keepDraftFiles(load(id).id, files)
-export const confirmCodeDraft = (id: string, token: string): void => confirmDraft(load(id).id, token)
+export const keepDraft = (id: string, files: DraftItem[]): DraftResult => keepDraftFiles(draftOwner(id), files)
+export const confirmCodeDraft = (id: string, token: string): void => confirmDraft(draftOwner(id), token)
 
 /** What runs a coding session: Tasogare's own agent, or Claude Code, and then who pays and with which model. */
 export function setAgent(id: string, patch: CoderChoices): CodeSessionView {

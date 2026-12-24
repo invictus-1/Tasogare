@@ -209,7 +209,7 @@ export function ChatView() {
                 {current.settings.systemPrompt.trim() ? 'System prompt' : 'No system prompt'}
               </button>
             )}
-            {current && promptOpen && <SystemPromptCard compact />}
+            {current && promptOpen && <SystemPromptCard key={current.id} compact />}
           </div>
           )}
         </div>

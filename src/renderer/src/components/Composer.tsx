@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { attachmentKind, formatBytes, tooBig } from '@shared/attachments'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { formatBytes } from '@shared/attachments'
 import { costOf, formatCost, formatTokens } from '@shared/pricing'
 import type { Attachment, SendTarget } from '@shared/types'
+import { useAttached, type Attached } from '../attachedFiles'
 import { useStore } from '../store'
-import { keepSoon, together } from '../typed'
+import { chatBox, draftOf, NEW_CHAT, noChatYet, nowIn, onDrafts, setDraft, takeShared } from '../sessionDrafts'
+import { together } from '../typed'
 import { CloseIcon, DocIcon, PaperclipIcon, SendIcon, SlidersIcon, StopIcon } from './Icons'
 import { DocPicker } from './DocPicker'
 import { ModelPicker } from './ModelPicker'
@@ -22,24 +24,6 @@ const TARGETS: { value: SendTarget; label: string; hint: string }[] = [
 ]
 
 const PLACEHOLDER: Record<SendTarget, string> = { a: 'Message A', b: 'Message B', both: 'Message both panes' }
-
-/** A dropped or pasted file as an attachment: text read as text, images and PDFs as base64. */
-export async function fileToAttachment(file: File): Promise<Attachment> {
-  // A pasted screenshot arrives as "image.png"; give it a name worth keeping.
-  const name = file.name && file.name !== 'image.png' ? file.name : `Pasted image ${new Date().toLocaleTimeString().replace(/[:\s]/g, '-')}.png`
-  const { kind, mediaType } = attachmentKind(name, file.type)
-  const big = tooBig(kind, file.size, name)
-  if (big) throw new Error(big)
-  if (kind === 'text') {
-    const text = await file.text()
-    if (text.includes('\u0000')) throw new Error(`${name} isn't a text file. Text, images (PNG, JPEG, GIF, WebP) and PDFs can be attached.`)
-    return { name, text }
-  }
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return { name, text: '', kind, mediaType, data: btoa(binary) }
-}
 
 /** Below this many tokens a message isn't worth a word about its size. */
 const BIG_SEND = 8000
@@ -94,51 +78,35 @@ export function AttachChips({ files, onRemove }: { files: Attachment[]; onRemove
   )
 }
 
+/** Files that couldn't be kept for later, and trying again. */
+export function NotKept({ attached, busy }: { attached: Attached; busy: boolean }) {
+  if (!attached.failed.length) return null
+  return (
+    <div className="attachment-retry" role="status">
+      <div>Not saved · {attached.failed.join(', ')}</div>
+      <details><summary>Last saved · {attached.lastSaved.length}</summary>{attached.lastSaved.join(', ') || 'No attachments saved yet.'}</details>
+      <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={busy} onClick={attached.retry}>Retry failed attachments</button>
+    </div>
+  )
+}
+
 const chipSize = (a: Attachment): string => (a.data ? formatBytes(Math.floor((a.data.length * 3) / 4)) : `~${formatTokens(Math.round(a.text.length / 4))}`)
 
-/**
- * What you'd typed and attached but not sent. It outlives the message box, so going to another
- * section or Settings and back finds it as you left it; the text is kept across restarts too.
- */
-const DRAFT_KEY = 'twilight.draft'
-const unsent: { text: string; attachments: Attachment[] } = {
-  text: (() => {
-    try {
-      return localStorage.getItem(DRAFT_KEY) ?? ''
-    } catch {
-      return ''
-    }
-  })(),
-  attachments: []
-}
-const kept = keepSoon(DRAFT_KEY, () => unsent.text || null)
-/** Shows what's in `unsent` in the box on screen, if there is one. */
-let refresh: (() => void) | null = null
-/** Puts this in the box, wherever you are now: an answer can come after you left the page. */
-const fill = (text: string, attachments: Attachment[]): void => {
-  unsent.text = text
-  unsent.attachments = attachments
-  kept.changed()
-  refresh?.()
-}
-
+/** A chat's message box. What you've typed and attached stays with its chat until you send or remove it (sessionDrafts.ts). */
 export function Composer() {
-  const [text, setText] = useState(() => unsent.text)
-  const [attachments, setAttachments] = useState<Attachment[]>(() => unsent.attachments)
-  // Kept as it changes, and written to storage shortly after.
-  unsent.text = text
-  unsent.attachments = attachments
-  useEffect(() => kept.changed(), [text])
+  const currentId = useStore((s) => s.current?.id)
+  const box = chatBox(currentId)
+  const text = useSyncExternalStore(onDrafts, () => draftOf(box))
+  const attached = useAttached(box)
+  const attachments = attached.files
+  const onScreen = useRef(box)
+  // Not while Tasogare is still opening the last chat: the words would go into no chat's box.
+  const ready = useStore((s) => !!s.current || (!!s.defaults && !s.conversations.length && !s.sky))
   useLayoutEffect(() => {
-    const mine = (): void => {
-      setText(unsent.text)
-      setAttachments(unsent.attachments)
-    }
-    refresh = mine
-    return () => {
-      if (refresh === mine) refresh = null
-    }
-  }, [])
+    onScreen.current = box
+    if (box === NEW_CHAT) noChatYet()
+    if (ready) takeShared(box)
+  }, [box, ready])
   const [dragging, setDragging] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const split = useStore((s) => !!s.current?.split)
@@ -152,7 +120,6 @@ export function Composer() {
   })
   const send = useStore((s) => s.send)
   const stop = useStore((s) => s.stop)
-  const currentId = useStore((s) => s.current?.id)
   // A chat being compacted takes nothing new until its summary is in; what you've typed waits here.
   const compacting = useCompacting(currentId)
   const choiceCards = useStore((s) => s.current?.settings.choiceCards ?? false)
@@ -172,30 +139,37 @@ export function Composer() {
     el.style.height = `${height}px`
     if (!text) baseHeight.current = height
     el.closest('main')?.style.setProperty('--composer-grow', `${Math.max(0, height - (baseHeight.current || height))}px`)
-  }, [text])
+  }, [text, box])
 
-  useLayoutEffect(() => area.current?.focus(), [currentId])
+  useLayoutEffect(() => area.current?.focus(), [box])
 
   const submit = (): void => {
     const value = text.trim()
     if ((!value && attachments.length === 0) || streaming || compacting) return
-    fill('', [])
-    // Refused (a reply is still being written, say): back in the box, in front of what you've typed since.
-    void send(value, attachments).then((sent) => !sent && fill(together(text, unsent.text), [...attachments, ...unsent.attachments]))
+    setDraft(box, '')
+    if (attachments.length) attached.set([])
+    // Refused (a reply is still being written, say): back in its chat's box, in front of what you've typed since.
+    void send(value, attachments).then((sent) => {
+      if (sent) return
+      const to = nowIn(box)
+      setDraft(to, together(text, draftOf(to)))
+      attached.back(attachments)
+    })
   }
 
   /** Puts a saved prompt where the caret is (over any selection), for you to send or change. */
   const insert = (snippet: string): void => {
-    const el = area.current
-    // What's in the box now: dictated words come seconds after the button, and you may have typed on.
-    const now = unsent.text
+    // Dictated words come seconds after the button: you may have typed on, or gone to another chat.
+    const to = nowIn(box)
+    const el = onScreen.current === to ? area.current : null
+    const now = draftOf(to)
     const start = el?.selectionStart ?? now.length
     const end = el?.selectionEnd ?? now.length
     // A prompt put after (or before) words you typed keeps a space between them.
     const before = now.slice(0, start)
     const after = now.slice(end)
     const piece = `${before && !/\s$/.test(before) ? ' ' : ''}${snippet}${after && !/^\s/.test(after) ? ' ' : ''}`
-    fill(before + piece + after, unsent.attachments)
+    setDraft(to, before + piece + after)
     requestAnimationFrame(() => {
       el?.focus()
       el?.setSelectionRange(start + piece.length, start + piece.length)
@@ -203,22 +177,12 @@ export function Composer() {
   }
 
   const addFiles = async (files: File[]): Promise<void> => {
-    try {
-      const added = await Promise.all(files.map(fileToAttachment))
-      if (added.length) setAttachments((list) => [...list, ...added])
-    } catch (err) {
-      useStore.getState().setError(err instanceof Error ? err.message : String(err))
-    }
+    await attached.add(files)
     area.current?.focus()
   }
 
   const attach = async (): Promise<void> => {
-    try {
-      const picked = await window.twilight.pickAttachments()
-      if (picked.length) setAttachments((list) => [...list, ...picked])
-    } catch (err) {
-      useStore.getState().setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err))
-    }
+    await attached.pick()
     area.current?.focus()
   }
 
@@ -259,13 +223,16 @@ export function Composer() {
           </div>
         )}
         <SendSize text={text} attachments={attachments} />
-        <AttachChips files={attachments} onRemove={(i) => setAttachments((list) => list.filter((_, j) => j !== i))} />
+        <NotKept attached={attached} busy={streaming} />
+        <AttachChips files={attachments} onRemove={(i) => attached.set(attachments.filter((_, j) => j !== i))} />
+        {/* A box of its own for each chat, so Ctrl+Z never brings back words written in another. */}
         <textarea
+          key={box}
           ref={area}
           rows={split ? 1 : 2}
           value={text}
           placeholder={split ? PLACEHOLDER[target] : 'Ask anything'}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => setDraft(box, e.target.value)}
           onPaste={(e) => {
             const files = [...e.clipboardData.files]
             if (!files.length) return
@@ -285,7 +252,7 @@ export function Composer() {
           </button>
           <DocPicker
             onPick={(a) => {
-              setAttachments((list) => [...list, a])
+              attached.more([a])
               area.current?.focus()
             }}
           />

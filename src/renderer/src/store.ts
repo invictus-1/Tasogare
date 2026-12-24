@@ -18,6 +18,7 @@ import type {
   SendTarget,
   UpdateState
 } from '@shared/types'
+import { chatBegun, chatGone, draftOf, NEW_CHAT } from './sessionDrafts'
 import { clearStream } from './stream'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
 
@@ -162,6 +163,9 @@ async function guard<T>(set: (s: Partial<State>) => void, fn: () => Promise<T>):
   }
 }
 
+/** What waited for a new chat when Tasogare started. */
+const waiting = draftOf(NEW_CHAT)
+
 /** The untouched chat that was open when the sky was shown by itself; the main process checks it is still empty before reusing it. */
 let spare: string | null = null
 
@@ -227,7 +231,11 @@ export const useStore = create<State>((set, get) => {
       void api.getUpdateState().then((updates) => set({ updates }))
       void get().refreshTrash()
       if (open === 'page') get().showStart()
-      else if (conversations[0]) await get().open(conversations[0].id)
+      else if (conversations[0]) {
+        await get().open(conversations[0].id)
+        // What you've typed while the chat was opening goes into it.
+        if (get().current && draftOf(NEW_CHAT) !== waiting) chatBegun(get().current!.id)
+      }
       void get().refreshModels()
     },
 
@@ -275,6 +283,7 @@ export const useStore = create<State>((set, get) => {
       const untouched = current ? (current.path.length === 0 && !current.split ? current.id : null) : spare
       const view = await guard(set, () => api.createConversation(folderId, null, untouched))
       if (!view) return
+      chatBegun(view.id)
       set({ current: view, deletions: [], undo: appUndo() })
       await get().refreshList()
     },
@@ -284,6 +293,7 @@ export const useStore = create<State>((set, get) => {
       const untouched = current ? (current.path.length === 0 && !current.split ? current.id : null) : spare
       const view = await guard(set, () => api.createConversation(folderId, personaId, untouched))
       if (!view) return
+      chatBegun(view.id)
       set({ current: view, deletions: [], undo: appUndo() })
       await get().refreshList()
     },
@@ -456,10 +466,13 @@ export const useStore = create<State>((set, get) => {
     },
     async deleteForever(id) {
       await api.deleteForever(id)
+      chatGone(id)
       await get().refreshTrash()
     },
     async emptyTrash() {
+      const gone = await api.listTrash()
       await api.emptyTrash()
+      gone.forEach((c) => chatGone(c.id))
       await get().refreshTrash()
     },
 

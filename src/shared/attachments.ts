@@ -31,6 +31,9 @@ export function attachmentKind(name: string, type = ''): { kind: AttachmentKind;
   return { kind: 'text' }
 }
 
+/** What is attached in a chat and not sent yet is kept under this and the chat's id, a session's under its own. */
+export const CHAT_DRAFT = 'chat_'
+
 export function tooBig(kind: AttachmentKind, bytes: number, name: string): string | null {
   if (bytes <= LIMITS[kind]) return null
   const mb = Math.round(LIMITS[kind] / 1024 / 1024)

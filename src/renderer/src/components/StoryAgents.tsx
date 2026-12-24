@@ -35,7 +35,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
     const kept = drafts.get(cache)
     if (kept?.dirty) return kept
     const selected = current?.agents.find(b => b.id === kept?.agent.id)
-    return { agent: selected ?? (current ? last(current) : fresh()), brief: '', dirty: false }
+    return { agent: selected ?? (current ? last(current) : fresh()), brief: kept?.brief ?? '', dirty: false }
   })
   const [working, setWorking] = useState(false)
   const [notice, tell] = useState('')
