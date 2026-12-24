@@ -4,6 +4,10 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.5.0 · December 2026
+- [x] **What you type stays** · Core — refused messages come back in front of newer words, and half-written text is there again after a restart
+- [x] **Nothing is lost quietly** · Data — a full disk, a damaged file or a backup that fails is said, with a way out, and nothing is written over
+
 ### 3.4.2 · December 2026
 - [x] **Both answers stay in view** · Story — the shorter one keeps beside you while you scroll through the longer one, and steps fold into one line
 

@@ -2,8 +2,9 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
-## Next
+## 3.5.0
 
+- **What you type stays.** If a message is refused, it comes back in front of what you've written since, with its files. Half-written text is there again after a restart: messages, changes to a message, system prompts, answers to a question, comparisons and battles you were setting up, and a story's agents.
 - **Nothing you wrote is lost quietly.** When the disk is full or a file is in use, a reply is still written to its end, and Tasogare keeps trying to save it. If something can't be saved when you close, Tasogare says what, and you can try again, copy the words or stay. Shutting down Windows saves what was being written too.
 - **Damaged data is never written over.** If the file with your chats can't be read, Tasogare shows your backups by date and you choose one. The damaged file is kept. A damaged library index is made again by itself instead of stopping the start.
 - **Backups are checked,** when they are made and before one is put back. If a restore didn't happen, Settings → Data says so and why.
@@ -11,6 +12,7 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **Compacting a chat never keeps half a summary,** whether you stopped it or the model was cut off. Battles and the Judge keep what they have written so far when Tasogare closes.
 - **Stop works at once** while a tool server doesn't answer.
 - **Old copies:** Settings → Data says how many copies of files are left from messages you never sent in Code and Story, and moves them to the Recycle Bin if you say so.
+- **Small ones:** Esc in a changed message and Cancel in a comparison can be undone. A saved prompt picked in a battle goes after your own words. A document removed right after typing stays removed, and quick clicks between sessions always end at the last one. What fails in the list of chats says so. Finding marks the right words in the session you're in, and footnotes go to their own. Very long code blocks no longer hold the window up.
 - **"Run as administrator" is refused** by Tasogare, its setup and its uninstaller. Open them normally. Where Windows gives every program those rights, they start as before.
 
 ## 3.4.2
