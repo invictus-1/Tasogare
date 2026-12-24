@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AGENT_READS, AGENT_TIMES, claudeModelOf, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
+import { keptMap } from '../typed'
 
 const modes: [StoryAgent['when'], string, string][] = [
   ['off', 'Off', 'Keep the tracker here without making requests.'],
@@ -12,7 +13,7 @@ const fresh = (): StoryAgent => ({
 })
 type Draft = { agent: StoryAgent; brief: string; dirty: boolean }
 // Preserve unfinished edits when switching panels. Keep them out of the transcript.
-const drafts = new Map<string, Draft>()
+const drafts = keptMap<Draft>('twilight.typed.agents')
 const last = (book: AgentBook): StoryAgent =>
   [...book.agents].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0] ?? fresh()
 

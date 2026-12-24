@@ -12,6 +12,7 @@ import { EarlierPrompt } from './ChatTop'
 import { CompactionMarker } from './Compaction'
 import { toggleBookmark, useBookmarks } from '../bookmarks'
 import { modelName, paneOf, useStore } from '../store'
+import { keptMap } from '../typed'
 import { readStream, subscribeStream } from '../stream'
 import { extractChoices } from '@shared/choices'
 import { fallbackText } from '@shared/fallback'
@@ -38,11 +39,11 @@ function estimateHeight(text: string, chrome: number): number {
   return Math.round(lines * 22 * 0.87 + chrome)
 }
 
-/** Edits begun and not saved, by message: going to another chat or section and back finds them. */
-const editDrafts = new Map<string, string>()
+/** Edits begun and not saved, by message: going to another chat or section and back finds them, and a restart too. */
+const editDrafts = keptMap<string>('twilight.typed.edits')
 
 /** Edits a message in place; saving makes a new version (the original stays in the switcher). */
-function EditBox({ node, onDone }: { node: NodeView; onDone: () => void }) {
+function EditBox({ node, onDone, onBack }: { node: NodeView; onDone: () => void; onBack: () => void }) {
   const pane = usePane()
   const [text, setDraft] = useState(() => editDrafts.get(node.id) ?? node.text)
   const setText = (t: string): void => {
@@ -71,7 +72,15 @@ function EditBox({ node, onDone }: { node: NodeView; onDone: () => void }) {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           // Esc leaves the edit and stops there: it isn't also Stop for a reply being written.
-          if (e.key === 'Escape') (e.preventDefault(), close())
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            close()
+            if (text !== node.text)
+              useStore.getState().offerUndo('Your change was put aside', async () => {
+                editDrafts.set(node.id, text)
+                onBack()
+              }, 'chat')
+          }
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save()
         }}
       />
@@ -212,7 +221,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
   if (editing) {
     return (
       <div className="msg msg-user-row">
-        <EditBox node={node} onDone={() => setEditing(false)} />
+        <EditBox node={node} onDone={() => setEditing(false)} onBack={() => setEditing(true)} />
       </div>
     )
   }
@@ -651,7 +660,7 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
     return (
       <div className="msg tw-msg-ai">
         <div className="tw-msg-head">{modelName(models, node.modelId)} · editing</div>
-        <EditBox node={node} onDone={() => setEditing(false)} />
+        <EditBox node={node} onDone={() => setEditing(false)} onBack={() => setEditing(true)} />
       </div>
     )
   }

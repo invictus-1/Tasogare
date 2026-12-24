@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { DEFAULT_CONTINUE, type BattleSetup, type BattleSummary, type BattleView } from '@shared/battle'
 import type { JudgeInput, Judgment, JudgmentSummary, Leaderboard, Rubric } from '@shared/judge'
 import { useStore } from './store'
+import { keptDraft } from './typed'
 
 const api = window.twilight
 
@@ -132,15 +133,20 @@ function putAside(): void {
   })
 }
 
+// What's being set up is written down shortly after each change; files too large for that are left out.
+const small = <T extends { contextDocs: unknown[] }>(d: T): T => ({ ...d, contextDocs: [] })
+const keptComparison = keptDraft<JudgeInput>('twilight.typed.comparison', small)
+const keptBattle = keptDraft<BattleSetup>('twilight.typed.battle', small)
+
 export const useJudge = create<JudgeState>((set, get) => ({
   list: [],
   rubrics: [],
   current: null,
-  draft: null,
+  draft: keptComparison.start && { ...emptyInput(), ...keptComparison.start },
   board: null,
   battles: [],
   battle: null,
-  battleDraft: null,
+  battleDraft: keptBattle.start && !keptComparison.start ? { ...emptyBattle(), ...keptBattle.start } : null,
   error: null,
 
   async init() {
@@ -215,13 +221,21 @@ export const useJudge = create<JudgeState>((set, get) => ({
 
   async stop() {
     const current = get().current
-    if (current) await api.stopJudge(current.id)
+    try {
+      if (current) await api.stopJudge(current.id)
+    } catch (err) {
+      set({ error: message(err) })
+    }
   },
 
   async remove(id) {
-    await api.deleteJudgment(id)
-    if (get().current?.id === id) set({ current: null })
-    await get().refresh()
+    try {
+      await api.deleteJudgment(id)
+      if (get().current?.id === id) set({ current: null })
+      await get().refresh()
+    } catch (err) {
+      set({ error: message(err) })
+    }
   },
 
   async reload(id) {
@@ -296,3 +310,8 @@ export const useJudge = create<JudgeState>((set, get) => ({
 
   setRubrics: (rubrics) => set({ rubrics })
 }))
+
+useJudge.subscribe((s) => {
+  keptComparison.set(s.draft)
+  keptBattle.set(s.battleDraft)
+})

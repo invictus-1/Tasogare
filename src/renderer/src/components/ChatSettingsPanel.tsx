@@ -190,7 +190,7 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
   const provider = providers.find((p) => p.id === settings.providerId)
   const options = optionsFor(models, providers, settings.providerId, settings.modelId)
   const local = models.find((m) => m.id === settings.modelId && m.providerId === settings.providerId)?.local ?? false
-  const update = (patch: Partial<ChatSettings>): Promise<void> => useStore.getState().updateSettings(patch, shown)
+  const update = (patch: Partial<ChatSettings>): Promise<boolean> => useStore.getState().updateSettings(patch, shown)
   // Bumped when a persona is applied, so the prompt boxes below show what it put there.
   const [applied, setApplied] = useState(0)
   const applyPersona = async (patch: Partial<ChatSettings>): Promise<void> => {

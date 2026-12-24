@@ -3,6 +3,7 @@ import { attachmentKind, formatBytes, tooBig } from '@shared/attachments'
 import { costOf, formatCost, formatTokens } from '@shared/pricing'
 import type { Attachment, SendTarget } from '@shared/types'
 import { useStore } from '../store'
+import { keepSoon, together } from '../typed'
 import { CloseIcon, DocIcon, PaperclipIcon, SendIcon, SlidersIcon, StopIcon } from './Icons'
 import { DocPicker } from './DocPicker'
 import { ModelPicker } from './ModelPicker'
@@ -110,23 +111,34 @@ const unsent: { text: string; attachments: Attachment[] } = {
   })(),
   attachments: []
 }
-const keepDraft = (): void => {
-  try {
-    if (unsent.text) localStorage.setItem(DRAFT_KEY, unsent.text)
-    else localStorage.removeItem(DRAFT_KEY)
-  } catch {
-    // Storage unavailable: the draft still holds while Tasogare is open.
-  }
+const kept = keepSoon(DRAFT_KEY, () => unsent.text || null)
+/** Shows what's in `unsent` in the box on screen, if there is one. */
+let refresh: (() => void) | null = null
+/** Puts this in the box, wherever you are now: an answer can come after you left the page. */
+const fill = (text: string, attachments: Attachment[]): void => {
+  unsent.text = text
+  unsent.attachments = attachments
+  kept.changed()
+  refresh?.()
 }
-window.addEventListener('beforeunload', keepDraft)
 
 export function Composer() {
   const [text, setText] = useState(() => unsent.text)
   const [attachments, setAttachments] = useState<Attachment[]>(() => unsent.attachments)
-  // Kept as it changes (cheap), written to storage only when the box is put away or the app closes.
+  // Kept as it changes, and written to storage shortly after.
   unsent.text = text
   unsent.attachments = attachments
-  useEffect(() => keepDraft, [])
+  useEffect(() => kept.changed(), [text])
+  useLayoutEffect(() => {
+    const mine = (): void => {
+      setText(unsent.text)
+      setAttachments(unsent.attachments)
+    }
+    refresh = mine
+    return () => {
+      if (refresh === mine) refresh = null
+    }
+  }, [])
   const [dragging, setDragging] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const split = useStore((s) => !!s.current?.split)
@@ -167,28 +179,23 @@ export function Composer() {
   const submit = (): void => {
     const value = text.trim()
     if ((!value && attachments.length === 0) || streaming || compacting) return
-    setText('')
-    setAttachments([])
-    void send(value, attachments).then((sent) => {
-      // Refused (a reply is still being written, say): back in the box, unless you've typed since.
-      if (sent || unsent.text || unsent.attachments.length) return
-      unsent.text = text
-      unsent.attachments = attachments
-      setText(text)
-      setAttachments(attachments)
-    })
+    fill('', [])
+    // Refused (a reply is still being written, say): back in the box, in front of what you've typed since.
+    void send(value, attachments).then((sent) => !sent && fill(together(text, unsent.text), [...attachments, ...unsent.attachments]))
   }
 
   /** Puts a saved prompt where the caret is (over any selection), for you to send or change. */
   const insert = (snippet: string): void => {
     const el = area.current
-    const start = el?.selectionStart ?? text.length
-    const end = el?.selectionEnd ?? text.length
+    // What's in the box now: dictated words come seconds after the button, and you may have typed on.
+    const now = unsent.text
+    const start = el?.selectionStart ?? now.length
+    const end = el?.selectionEnd ?? now.length
     // A prompt put after (or before) words you typed keeps a space between them.
-    const before = text.slice(0, start)
-    const after = text.slice(end)
+    const before = now.slice(0, start)
+    const after = now.slice(end)
     const piece = `${before && !/\s$/.test(before) ? ' ' : ''}${snippet}${after && !/^\s/.test(after) ? ' ' : ''}`
-    setText(before + piece + after)
+    fill(before + piece + after, unsent.attachments)
     requestAnimationFrame(() => {
       el?.focus()
       el?.setSelectionRange(start + piece.length, start + piece.length)

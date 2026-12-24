@@ -124,7 +124,8 @@ interface State {
   setAttachmentRemoved(nodeId: string, index: number, removed: boolean): Promise<void>
   dismissUndo(): void
   stop(target?: SendTarget): Promise<void>
-  updateSettings(patch: Partial<ChatSettings>, pane?: Pane): Promise<void>
+  /** Says whether it was saved. */
+  updateSettings(patch: Partial<ChatSettings>, pane?: Pane): Promise<boolean>
   cloneIntoSplit(nodeId?: string): Promise<void>
   /** The blind arena in a split chat: on shuffles the two models and hides which is which. */
   setBlind(on: boolean): Promise<void>
@@ -390,13 +391,16 @@ export const useStore = create<State>((set, get) => {
 
     async updateSettings(patch, pane = 'a') {
       if (pane === 'a' && (patch.modelId || patch.providerId)) {
-        const defaults = await api.setDefaults({
-          ...(patch.modelId ? { modelId: patch.modelId } : {}),
-          ...(patch.providerId ? { providerId: patch.providerId } : {})
-        })
+        const defaults = await guard(set, () =>
+          api.setDefaults({
+            ...(patch.modelId ? { modelId: patch.modelId } : {}),
+            ...(patch.providerId ? { providerId: patch.providerId } : {})
+          })
+        )
+        if (!defaults) return false
         set({ defaults })
       }
-      await withCurrent((id) => api.updateChatSettings(id, patch, pane))
+      return ask((id) => api.updateChatSettings(id, patch, pane))
     },
 
     cloneIntoSplit: (nodeId) => withCurrent((id) => api.cloneIntoSplit(id, nodeId)),

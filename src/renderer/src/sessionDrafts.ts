@@ -34,6 +34,10 @@ const kept: Kept = (() => {
   }
 })()
 
+/** The page that shows a draft: a refused message can come back after you left it and returned. */
+const listeners = new Set<() => void>()
+export const onDrafts = (cb: () => void): (() => void) => (listeners.add(cb), () => void listeners.delete(cb))
+
 let timer: ReturnType<typeof setTimeout> | null = null
 function write(): boolean {
   if (timer) clearTimeout(timer)
@@ -52,6 +56,7 @@ function put<T>(where: Record<string, T>, key: string, value: T | null): void {
   if (value === null) delete where[key]
   else where[key] = value
   timer ??= setTimeout(write, 400)
+  listeners.forEach((l) => l())
 }
 
 export const arcDraftOf = (session: string): ArcDraft | undefined => kept.arcs[session]
@@ -62,6 +67,14 @@ export const setDraft = (session: string, text: string): void => put(kept.text, 
 
 export const editOf = (message: string): string | null => kept.edits[message] ?? null
 export const setEdit = (message: string, text: string | null): void => put(kept.edits, message, text)
+
+/** An answer begun on a question's card, or why you say no. A session asks one thing at a time. */
+export const answerOf = (session: string, asked: string): string => kept.edits[`${session}:ask:${asked}`] ?? ''
+export function setAnswer(session: string, asked: string, text: string): void {
+  const key = `${session}:ask:${asked}`
+  for (const old of Object.keys(kept.edits)) if (old !== key && old.startsWith(`${session}:ask:`)) delete kept.edits[old]
+  put(kept.edits, key, text || null)
+}
 
 export const draftFiles = (session: string): CodeFile[] => kept.files[session] ?? []
 export function setDraftFiles(session: string, files: CodeFile[]): boolean {

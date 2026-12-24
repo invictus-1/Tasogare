@@ -12,7 +12,8 @@ import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModel
 import { AlertIcon, BookIcon, ChevronLeft, ChevronRight, FolderIcon, LockIcon, PanelIcon, PenIcon, RefreshIcon, SendIcon, SidebarIcon, SplitIcon, StopIcon, UndoIcon } from './Icons'
 import { CopyIconButton } from './Message'
 import { SentAt } from './SentAt'
-import { draftOf, editOf, setDraft, setEdit } from '../sessionDrafts'
+import { draftOf, editOf, onDrafts, setDraft, setEdit } from '../sessionDrafts'
+import { together } from '../typed'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryAgents } from './StoryAgents'
@@ -103,7 +104,12 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
             rows={Math.min(16, Math.max(3, draft.split('\n').length + 1))}
             onChange={(x) => change(x.target.value)}
             onKeyDown={(x) => {
-              if (x.key === 'Escape') (x.preventDefault(), change(null))
+              if (x.key === 'Escape') {
+                x.preventDefault()
+                const words = draft
+                change(null)
+                if (words !== e.text) useStore.getState().offerUndo('Your change was put aside', async () => change(words))
+              }
               if (x.key === 'Enter' && (x.ctrlKey || x.metaKey) && canSend && draft.trim()) again(draft)
             }}
           />
@@ -163,7 +169,7 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
 }
 
 /** A reply, and the card when it ends in choices. `last` is the one you can still answer. */
-const Reply = memo(function Reply({ text, node, session, ends, used, plain, last, writing, answer, onSend }: { text: string; node: string | number; session: string; ends: boolean; used?: string; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => void }) {
+const Reply = memo(function Reply({ text, node, session, ends, used, plain, last, writing, answer, onSend }: { text: string; node: string | number; session: string; ends: boolean; used?: string; plain: boolean; last: boolean; writing: boolean; answer: string | null; onSend: (text: string) => Promise<boolean> }) {
   const { body, choices } = useMemo(() => extractChoices(text, plain && !writing), [text, plain, writing])
   return (
     <div className="code-reply" data-node={node}>
@@ -365,6 +371,7 @@ export function StoryView() {
 
 function Session({ current, story, engine, toggleSidebar }: { current: CodeSessionView; story: Story; engine: StoryEngineStatus | null; toggleSidebar: () => void }) {
   const [, redraw] = useState(0)
+  useEffect(() => onDrafts(() => redraw((n) => n + 1)), [])
   const [change, setChange] = useState<Change | null>(null)
   const [accounts, setAccounts] = useState(false)
   const [panel, setPanel] = useState(false)
@@ -459,13 +466,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     }
   }
   const text = draftOf(id)
-  const setText = (t: string): void => {
-    setDraft(id, t)
-    redraw((n) => n + 1)
-  }
+  const setText = (t: string): void => setDraft(id, t)
   const attached = useAttached(id)
   const takeBack = (back: { text: string; files: CodeFile[] }): void => {
-    setText(back.text)
+    // In front of what you've written since, which stays.
+    setText(together(back.text, draftOf(id)))
     void attached.restore(back.files)
   }
   // A message stopped before it was sent comes back to the box, unless you've begun another.
@@ -513,11 +518,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [sends, setSends] = useState(0)
   const toEnd = (): void => setSends((n) => n + 1)
   // Kept the same from one drawing to the next, so a card isn't drawn again with every word.
-  const pick = useRef<(text: string) => void>(() => {})
-  pick.current = (words) => {
-    if (!canSend) return
+  const pick = useRef<(text: string) => Promise<boolean>>(async () => false)
+  pick.current = async (words) => {
+    if (!canSend) return false
     toEnd()
-    void useCode.getState().send(words)
+    return useCode.getState().send(words)
   }
   const onPick = useRef((words: string) => pick.current(words)).current
   // The message that is being tried with another model, while that is chosen.
@@ -581,9 +586,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     setText('')
     attached.set([])
     void useCode.getState().send(text.trim(), files).then((sent) => {
-      if (sent || draftOf(id)) return
-      setText(text)
-      attached.set(files)
+      if (sent) return
+      setText(together(text, draftOf(id)))
+      attached.back(files)
     })
   }
   const plan = usesPlan(story)
@@ -787,10 +792,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             onStart={() => {
               setCompleting(false)
               toEnd()
-              void useCode.getState().send(isComplete(text) ? text.trim() : COMPLETE_COMMAND, isComplete(text) ? attached.files : [])
-              if (!isComplete(text)) return
-              setText('')
-              attached.set([])
+              // What you wrote after the command goes as any message does, and comes back if it's refused.
+              if (isComplete(text)) sendNow()
+              else void useCode.getState().send(COMPLETE_COMMAND, [])
             }}
             onAsk={(words) => {
               setCompleting(false)

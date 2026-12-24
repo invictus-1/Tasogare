@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CHOICES_INSTRUCTION, CHOICES_TOOL_INSTRUCTION } from '@shared/choices'
 import { paneOf, useStore } from '../store'
+import { keptMap } from '../typed'
 import { usePane } from '../pane'
 import { CopyIcon, PenIcon } from './Icons'
 import { EmptySky } from './Sky'
@@ -39,7 +40,7 @@ export function ChatTop() {
  * restarts) or goes in from the next message on (the cache holds), and every replaced prompt stays
  * here to read and copy. Compact shows two lines until it's opened.
  */
-const promptDrafts = new Map<string, string>()
+const promptDrafts = keptMap<string>('twilight.typed.prompts')
 
 export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
   const pane = usePane()
@@ -58,8 +59,7 @@ export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
   const prompt = settings.systemPrompt
   const history = settings.promptHistory ?? []
   const update = (patch: Parameters<ReturnType<typeof useStore.getState>['updateSettings']>[0]): void => {
-    void useStore.getState().updateSettings(patch, pane)
-    setDraft(null)
+    void useStore.getState().updateSettings(patch, pane).then((saved) => saved && setDraft(null))
   }
   const changed = draft !== null && draft !== prompt
   // What choice cards add after the system prompt (the same rule as the request), shown so nobody

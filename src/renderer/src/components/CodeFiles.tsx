@@ -3,7 +3,7 @@ import type { CodeFile } from '@shared/code'
 import type { Attachment } from '@shared/types'
 import { formatBytes } from '@shared/attachments'
 import { useCode } from '../codeStore'
-import { draftFiles, setDraftFiles } from '../sessionDrafts'
+import { draftFiles, onDrafts, setDraftFiles } from '../sessionDrafts'
 import { useStore } from '../store'
 import { AttachChips, fileToAttachment } from './Composer'
 import { tokens } from './EngineControls'
@@ -28,8 +28,10 @@ export interface Attached {
   set(files: Attachment[]): void
   add(files: File[]): Promise<void>
   pick(): Promise<void>
-  /** Files of a message that is back in the box. */
+  /** Files of a message that is back in the box; what was attached since stays. */
   restore(files: CodeFile[]): Promise<void>
+  /** The same for a message that was refused. */
+  back(files: Attachment[]): void
 }
 
 export function useAttached(id: string): Attached {
@@ -78,6 +80,10 @@ export function useAttached(id: string): Attached {
     }).catch(failed)
   }
   const more = (files: Attachment[]): void => set([...(drafts.get(id) ?? []), ...files])
+  const back = (files: Attachment[]): void => {
+    if (files.length) set([...files, ...(drafts.get(id) ?? [])])
+  }
+  useEffect(() => onDrafts(() => redraw(n => n + 1)), [])
   // Those from before Tasogare was closed.
   useEffect(() => {
     const names = draftFiles(id)
@@ -104,7 +110,8 @@ export function useAttached(id: string): Attached {
       for (const file of files) await fileToAttachment(file).then((a) => more([a]), complain)
     },
     pick: () => window.twilight.pickAttachments().then(more, complain),
-    restore: (files) => (files.length ? window.twilight.codeFiles(id, files).then(set, complain) : Promise.resolve())
+    restore: (files) => (files.length ? window.twilight.codeFiles(id, files).then(back, complain) : Promise.resolve()),
+    back
   }
 }
 

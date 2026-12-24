@@ -9,7 +9,8 @@ import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModel
 import { AddFolderButton, AttachButton, CodeBox, SentFiles, useAttached } from './CodeFiles'
 import { ExtrasPanel } from './ExtrasPanel'
 import { SentAt } from './SentAt'
-import { draftOf, setDraft } from '../sessionDrafts'
+import { answerOf, draftOf, onDrafts, setAnswer, setDraft } from '../sessionDrafts'
+import { together } from '../typed'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryView } from './StoryView'
@@ -50,6 +51,13 @@ export function DecisionNote({ entry }: { entry: Extract<CodeEntry, { kind: 'not
 
 function DeclineNote({ text, setText }: { text: string; setText: (text: string) => void }) {
   return <textarea rows={2} className="code-decline-note" aria-label="Why you declined" value={text} placeholder="Why not? (optional, the agent reads it)" onChange={(e) => setText(e.target.value)} />
+}
+
+/** What you've begun to answer this card, kept while you look at another session. */
+function useAnswer(p: CodePending): [string, (text: string) => void] {
+  const session = useCode((s) => s.current?.id) ?? ''
+  const [, redraw] = useState(0)
+  return [answerOf(session, p.id), (text) => (setAnswer(session, p.id, text), redraw((n) => n + 1))]
 }
 
 export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
@@ -148,7 +156,7 @@ const nameOfChange = (c: CodeChange): string => (c.to ? `${c.path} → ${c.to}` 
 function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) {
   const respond = useCode((s) => s.respond)
   const [out, setOut] = useState<ReadonlySet<string>>(new Set())
-  const [text, setText] = useState('')
+  const [text, setText] = useAnswer(p)
   const left = changesLeft(changes, out)
   const at = p.checkpoint && checkpointLeft(changes, left, p.checkpoint.from, p.checkpoint.to)
   const toggle = (id: string): void => {
@@ -217,7 +225,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
 
 export function PendingCard({ p }: { p: CodePending }) {
   const respond = useCode((s) => s.respond)
-  const [text, setText] = useState('')
+  const [text, setText] = useAnswer(p)
   if (p.changes) return <ChangesCard p={p} changes={p.changes} />
   if (p.kind === 'question') {
     return (
@@ -385,15 +393,14 @@ function CodingView() {
   const models = useStore((s) => s.models)
   const toggleSidebar = useStore((s) => s.toggleSidebar)
   const [, redraw] = useState(0)
+  useEffect(() => onDrafts(() => redraw((n) => n + 1)), [])
   const id = current?.id ?? ''
   const text = draftOf(id)
-  const setText = (t: string): void => {
-    setDraft(id, t)
-    redraw((n) => n + 1)
-  }
+  const setText = (t: string): void => setDraft(id, t)
   const attached = useAttached(id)
   const takeBack = (back: { text: string; files: CodeFile[] }): void => {
-    setText(back.text)
+    // In front of what you've written since, which stays.
+    setText(together(back.text, draftOf(id)))
     void attached.restore(back.files)
   }
   const status = useCode((s) => s.engine)
@@ -492,9 +499,9 @@ function CodingView() {
     setText('')
     attached.set([])
     void useCode.getState().send(text.trim(), files).then((sent) => {
-      if (sent || draftOf(id)) return
-      setText(text)
-      attached.set(files)
+      if (sent) return
+      setText(together(text, draftOf(id)))
+      attached.back(files)
     })
   }
   return (

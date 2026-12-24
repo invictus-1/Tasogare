@@ -36,12 +36,14 @@ function readAnswer(groups: ChoiceGroup[], answer: string | null): (string | nul
  * else" takes your own words. Once answered, the card shows what was picked. `onSend` is where
  * the answer goes when that isn't the chat.
  */
-export function ChoiceCard({ choices, answer, active, onSend }: { choices: ChoiceSet; answer: string | null; active: boolean; onSend?: (text: string) => void }) {
+export function ChoiceCard({ choices, answer, active, onSend }: { choices: ChoiceSet; answer: string | null; active: boolean; /** Says whether it was taken. */ onSend?: (text: string) => Promise<boolean> }) {
   const pane = usePane()
   const { groups } = choices
   const multi = groups.length > 1
   const [picks, setPicks] = useState<(string | null)[]>(() => groups.map(() => null))
   const [editing, setEditing] = useState<string | null>(null)
+  /** What a changed option said when it was refused. */
+  const [edited, setEdited] = useState<string | null>(null)
   const [own, setOwn] = useState<string[]>(() => groups.map(() => ''))
   const streaming = useStore((s) => {
     if (onSend) return false
@@ -55,9 +57,14 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
   const send = (text: string): void => {
     const value = text.trim()
     if (!value || streaming) return
+    const was = editing
     setEditing(null)
-    if (onSend) onSend(value)
-    else void useStore.getState().send(value, [], pane)
+    // Refused: the option you were changing opens again with your words.
+    void Promise.resolve(onSend ? onSend(value) : useStore.getState().send(value, [], pane)).then((sent) => {
+      if (sent !== false || !was) return
+      setEdited(value)
+      setEditing(was)
+    })
   }
   const choose = (k: number, value: string): void => {
     const v = value.trim()
@@ -119,7 +126,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                         }}
                       >
                         <span className="choice-num">{i + 1}</span>
-                        <input name="choice" autoFocus defaultValue={option.label} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setEditing(null))} />
+                        <input name="choice" autoFocus defaultValue={edited ?? option.label} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setEditing(null))} />
                         <button className="tw-btn tw-btn-ghost tw-btn-icon" type="submit" aria-label={multi ? 'Use edited choice' : 'Send edited choice'}>
                           {multi ? <CheckIcon size={14} /> : <SendIcon size={14} />}
                         </button>
@@ -138,7 +145,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                             className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn"
                             aria-label={`Edit choice ${i + 1} before ${multi ? 'using' : 'sending'}`}
                             title={multi ? 'Edit before using' : 'Edit before sending'}
-                            onClick={() => setEditing(id)}
+                            onClick={() => (setEdited(null), setEditing(id))}
                           >
                             <PenIcon size={14} />
                           </button>
