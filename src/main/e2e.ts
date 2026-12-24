@@ -110,6 +110,7 @@ import { permitChecks } from './permitChecks'
 import { threadChecks } from './threadChecks'
 import { storyChecks } from './storyChecks'
 import { problemChecks } from './problemChecks'
+import { safeChecks } from './safeChecks'
 import { trendsChecks } from './trendsChecks'
 import { startChecks } from './startChecks'
 
@@ -1056,6 +1057,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       if (only === 'trial' || only === 'opencoder' || only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'continue' || only === 'cast' || only === 'arcs' || only === 'review' || only === 'ready' || only === 'panel' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
+        if (only === 'editions') await story(safeChecks)
         if (only === 'story' || only === 'editions') await story(editionChecks)
         // The rest use plans, which only your own copy has.
         useTestPlans(true)
@@ -11196,6 +11198,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // 68. Story mode, in a file of its own with its stand-in for Claude Code.
       // =main leaves out these three, which stand on their own: scripts/check.mjs runs them beside it.
       if (!only) {
+        await story(safeChecks)
         await story(editionChecks)
         // Story mode's own checks use a plan, which only your own copy has; its suite runs them.
         if (LOCAL) await story()
