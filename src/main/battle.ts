@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto'
 import { DEFAULT_CONTINUE, MAX_PASSES, passageOf, passReady, sideWriting, writerSettings, type Battle, type BattleSetup, type BattleSide, type BattleSummary, type BattleTurn, type BattleView, type BattleWriter, type WriterSettings } from '@shared/battle'
 import type { JudgeInput } from '@shared/judge'
 import type { ChatSettings, StreamEvent } from '@shared/types'
-import { getDefaults, modelDefaultsFor } from './chat'
+import { getDefaults, modelDefaultsFor, STORE_EVERY } from './chat'
+import { keep, NOT_SAVED, whileWriting } from './unkept'
 import * as db from './db'
 import * as judge from './judge'
 import { appendLog } from './logs'
@@ -21,9 +22,13 @@ import { describeAnthropicError } from './providers/anthropic'
 const running = new Map<string, AbortController>()
 const slotOf = (id: string, pass: number, side: number): string => `${id}:${pass}:${side}`
 
+/** Turns that ended while the database took nothing: shown from here until they are stored. */
+const late = new Map<string, Partial<BattleTurn>>()
+
 function load(id: string): Battle | undefined {
   const b = db.kvGet<Battle>(`battle:${id}`)
   if (!b) return undefined
+  if (late.size) b.passes.forEach((pass, p) => pass.sides.forEach((side, s) => side.turns.forEach((t, n) => Object.assign(t, late.get(`${slotOf(id, p, s)}:${n}`)))))
   // A turn still "streaming" with nothing writing it was cut short by a close; it never finishes.
   b.passes.forEach((pass, p) =>
     pass.sides.forEach((side, s) => {
@@ -217,14 +222,30 @@ function write(contents: WebContents, id: string, pass: number, sideIndex: numbe
   const emit = (event: StreamEvent): void => {
     if (!contents.isDestroyed()) contents.send('twilight:stream', event)
   }
-  const finish = (patch: Partial<BattleTurn>): void => {
-    running.delete(slot)
-    // Read-modify-write is synchronous here, so the two sides can't overwrite each other.
+  // Read-modify-write is synchronous here, so the two sides can't overwrite each other.
+  const put = (patch: Partial<BattleTurn>): void => {
     const now = load(id)
     const at = now?.passes[pass]?.sides[sideIndex]?.turns[turn]
-    if (!now || !at) return
-    Object.assign(at, patch)
-    save(now)
+    if (now && at) {
+      Object.assign(at, patch)
+      save(now)
+    }
+    late.delete(nodeId)
+  }
+  let got = ''
+  let storedAt = Date.now()
+  /** What has come so far, so closing Tasogare (or a crash) keeps it. */
+  const storeNow = (): void => {
+    storedAt = Date.now()
+    keep(nodeId, () => put({ text: got }))
+  }
+  const settled = whileWriting(storeNow)
+  const finish = (patch: Partial<BattleTurn>): void => {
+    settled()
+    running.delete(slot)
+    if (!keep(nodeId, () => put(patch))) late.set(nodeId, { ...patch, status: 'error', error: NOT_SAVED })
+    const at = load(id)?.passes[pass]?.sides[sideIndex]?.turns[turn]
+    if (!at) return
     emit({ kind: 'done', conversationId: 'battle', nodeId, node: { id: nodeId, parentId: id, role: 'assistant', text: at.text, status: at.status, createdAt: Date.now(), siblingIndex: 0, siblingCount: 1 } })
   }
 
@@ -237,7 +258,6 @@ function write(contents: WebContents, id: string, pass: number, sideIndex: numbe
   })
 
   void (async () => {
-    let got = ''
     try {
       const config = getProvider(who.providerId)
       // The writer's settings as they were fixed when the battle began, with everything that
@@ -272,6 +292,7 @@ function write(contents: WebContents, id: string, pass: number, sideIndex: numbe
         onText: (delta) => {
           got += delta
           emit({ kind: 'text', conversationId: 'battle', nodeId, delta })
+          if (Date.now() - storedAt >= STORE_EVERY) storeNow()
         },
         onThinking: () => undefined
       })

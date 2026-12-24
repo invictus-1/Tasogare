@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { ArenaReveal, ArenaVote, ArenaWinner, Attachment, ChatSettings, ConversationView, DeletionView, NodeView, Pane, SendTarget, StreamEvent, Usage } from '@shared/types'
 import { modelKey, pickModelDefaults, type ModelDefaults } from '@shared/modelDefaults'
+import { keep, NOT_SAVED, whileWriting } from './unkept'
 import * as db from './db'
 import { signalDone } from './doneNotice'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
@@ -582,7 +583,7 @@ const thinkingCutKey = (id: string): string => `thinkingCut:${id}`
 
 /** Claude's refusal of thinking whose conversation has changed since it was written. */
 /** How often a reply being written is stored, in milliseconds. */
-const STORE_EVERY = 2500
+export const STORE_EVERY = 2500
 
 /** Sends the history, and once more without earlier thinking if Claude refuses a block of it. */
 async function withThinking<T>(history: db.NodeRow[], send: (history: db.NodeRow[]) => Promise<T>): Promise<T> {
@@ -1065,10 +1066,21 @@ function generate(
     const store = (): void => {
       if (Date.now() - storedAt < STORE_EVERY) return
       storedAt = Date.now()
-      db.updateNode(assistant.id, { text, thinking: thinking || null })
+      storeNow()
+    }
+    // A disk that takes nothing more must not end the reply: it goes on, and is stored once it can be.
+    const storeNow = (): void => void keep(`reply:${assistant.id}`, () => db.updateNode(assistant.id, { text, thinking: thinking || null }))
+    const written = whileWriting(storeNow)
+    /** How the reply ended; only shown so far when `stored` is false. */
+    let ended: Partial<db.NodeRow> = {}
+    let stored = true
+    const finish = (fields: Partial<db.NodeRow>): void => {
+      written()
+      ended = fields
+      stored = keep(`reply:${assistant.id}`, () => db.updateNode(assistant.id, fields))
     }
     try {
-      if (after) await after
+      if (after) await orStopped(after, controller.signal)
       const askedChanged = await addLibraryPassages(conversationId, userNodeId, settings, (label) => emit({ kind: 'activity', conversationId, nodeId: assistant.id, label }), controller.signal).catch(() => false)
       if (askedChanged) asked = true
       const nodes = db.loadNodes(conversationId)
@@ -1079,7 +1091,7 @@ function generate(
       )
       const config = getProvider(settings.providerId)
       // A server that won't connect fails the reply with its reason.
-      const { mcpTools, clientTools } = await toolsFor(settings)
+      const { mcpTools, clientTools } = await orStopped(toolsFor(settings), controller.signal)
       const requestedAt = Date.now()
       let firstTokenAt = 0
       // How long it thought: from the request to the reply's first words (or its end).
@@ -1145,7 +1157,7 @@ function generate(
         result = await ask(history.map(withoutThinking))
       }
       if (result.logprobs?.length) db.setLogprobs(assistant.id, JSON.stringify({ offset: prefill?.length ?? 0, tokens: result.logprobs } satisfies ReplyConfidence))
-      db.updateNode(assistant.id, {
+      finish({
         text: result.text,
         thinking: result.thinking ?? null,
         content: result.content ? JSON.stringify(result.content) : null,
@@ -1162,14 +1174,18 @@ function generate(
       })
     } catch (err) {
       const message = describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err))
-      db.updateNode(assistant.id, { text, thinking: thinking || null, status: 'error', error: message })
+      const stopped = controller.signal.aborted
+      finish({ text, thinking: thinking || null, status: stopped ? 'stopped' : 'error', error: stopped ? null : message })
     } finally {
+      written()
       markStarted()
       running.delete(key)
-      db.touchConversation(conversationId)
+      keep(`touched:${conversationId}`, () => db.touchConversation(conversationId))
       const nodes = db.loadNodes(conversationId)
       const row = nodes.get(assistant.id)
       if (row) {
+        // The window shows every word, also those the disk didn't take.
+        if (!stored) Object.assign(row, ended, { status: 'error', error: NOT_SAVED })
         const askedRow = asked ? nodes.get(userNodeId) : undefined
         emit({ kind: 'done', conversationId, nodeId: assistant.id, node: db.toView(row, nodes), ...(askedRow ? { asked: db.toView(askedRow, nodes) } : {}) })
         signalDone(contents, db.getConversation(conversationId).title, Date.now() - row.created_at)
@@ -1273,6 +1289,21 @@ export const callsTools = (providerId: string, modelId: string): boolean =>
  * from the servers on for it, then pictures, then the library. One list for replies and for
  * compacting, since the prompt cache starts with the tool list.
  */
+/** Waits for something that can't be stopped itself, unless you press Stop first. */
+async function orStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let leave: () => void = () => undefined
+  const stop = new Promise<never>((_resolve, reject) => {
+    leave = () => reject(new DOMException('Stopped.', 'AbortError'))
+    if (signal.aborted) leave()
+    else signal.addEventListener('abort', leave, { once: true })
+  })
+  try {
+    return await Promise.race([work, stop])
+  } finally {
+    signal.removeEventListener('abort', leave)
+  }
+}
+
 async function toolsFor(settings: ChatSettings): Promise<{ mcpTools: ChatTool[]; clientTools: ClientToolDef[] }> {
   const mcpTools = settings.mcpServers.length ? await chatTools(settings.mcpServers) : []
   const toolsOk = callsTools(settings.providerId, settings.modelId)
@@ -1354,12 +1385,16 @@ async function compactNow(id: string, pane: Pane, signal: AbortSignal): Promise<
       apiKey,
       system,
       history: [...history, request],
-      settings: { ...settings, webSearch: false, webFetch: false, choiceTool: false },
+      // The chat's own limit is for its replies; a summary needs its whole length.
+      settings: { ...settings, maxTokens: null, webSearch: false, webFetch: false, choiceTool: false },
       options,
       signal,
       onText: () => undefined,
       onThinking: () => undefined
     })
+    // The chat goes on from the summary alone, so half of one is never kept.
+    if (signal.aborted) throw new Error('Compacting stopped.')
+    if (result.usage.cutOff) throw new Error("The summary was cut off before its end, so it wasn't kept and the chat is as it was. The model's own output limit is too low for this chat: try another model.")
     if (result.error || !result.text.trim()) throw new Error(result.error ?? 'No summary came back. Try again in a moment.')
     block = { type: 'compaction', local: true }
     text = result.text.trim()

@@ -17,7 +17,8 @@ import {
   type Rubric
 } from '@shared/judge'
 import type { ChatSettings, StreamEvent } from '@shared/types'
-import { getDefaults } from './chat'
+import { getDefaults, STORE_EVERY } from './chat'
+import { keep, NOT_SAVED, whileWriting } from './unkept'
 import * as db from './db'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
@@ -146,8 +147,12 @@ function buildContent(input: JudgeInput, order: JudgeOrder, ttl: string | null):
 
 // ——— Storage ———
 
+/** Runs that ended while the database took nothing: shown from here until they are stored. */
+const late = new Map<string, Partial<JudgeRun>>()
+
 function load(id: string): Judgment | undefined {
   const j = db.kvGet<Judgment>(`judgment:${id}`)
+  if (late.size) j?.runs.forEach((r, i) => Object.assign(r, late.get(`${id}:${i}`)))
   // A run still "streaming" with nothing running it was cut short by a close; it never finishes.
   if (j && !running.has(id))
     for (const r of j.runs)
@@ -373,12 +378,28 @@ function startRun(
   const emit = (event: StreamEvent): void => {
     if (!contents.isDestroyed()) contents.send('twilight:stream', event)
   }
-  const finish = (patch: Partial<JudgeRun>): void => {
-    // Read-modify-write is synchronous here, so the two runs can't overwrite each other.
+  // Read-modify-write is synchronous here, so the two runs can't overwrite each other.
+  const put = (patch: Partial<JudgeRun>): void => {
     const j = load(id)
-    if (!j) return
-    j.runs[index] = { ...j.runs[index], ...patch }
-    store(j)
+    if (j) {
+      j.runs[index] = { ...j.runs[index], ...patch }
+      store(j)
+    }
+    late.delete(nodeId)
+  }
+  let text = ''
+  let storedAt = Date.now()
+  /** What has come so far, so closing Tasogare (or a crash) keeps it. */
+  const storeNow = (): void => {
+    storedAt = Date.now()
+    keep(nodeId, () => put({ text }))
+  }
+  const written = whileWriting(storeNow)
+  const finish = (patch: Partial<JudgeRun>): void => {
+    written()
+    if (!keep(nodeId, () => put(patch))) late.set(nodeId, { ...patch, status: 'error', error: NOT_SAVED })
+    const j = load(id)
+    if (!j) return void running.delete(id)
     if (j.runs.every((r) => r.status !== 'streaming')) running.delete(id)
     emit({
       kind: 'done',
@@ -389,7 +410,6 @@ function startRun(
   }
 
   void (async () => {
-    let text = ''
     try {
       if (after) await after
       const defaults = getDefaults()
@@ -429,6 +449,7 @@ function startRun(
             markStarted()
             text += delta
             emit({ kind: 'text', conversationId: 'judge', nodeId, delta })
+            if (Date.now() - storedAt >= STORE_EVERY) storeNow()
           },
           onThinking: () => markStarted()
         })

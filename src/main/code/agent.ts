@@ -38,6 +38,7 @@ import { agentsKey } from './storyAgents'
 import { forgetCopy } from './storyArcs'
 import { beginAt, copyBefore, keepAsVersion, tryable, type Trial } from './trial'
 import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type Fork } from './takes'
+import { keep, whileWriting } from '../unkept'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
 
@@ -241,13 +242,17 @@ function load(id: string): Stored {
 }
 
 function save(s: Stored): void {
-  unsaved.delete(s.id)
   s.updatedAt = Date.now()
-  kvSet(key(s.id), s)
-  // One in the trash stays there: what it still writes (a step that was under way) doesn't bring it back.
-  if (binned().some((b) => b.id === s.id)) return
-  const list = kvGet<string[]>('code.sessions') ?? []
-  if (list[0] !== s.id) kvSet('code.sessions', [s.id, ...list.filter((x) => x !== s.id)])
+  // Out of line only once it is stored: one the disk didn't take is tried again.
+  unsaved.add(s.id)
+  keep(`code:${s.id}`, () => {
+    if (!unsaved.has(s.id)) return
+    kvSet(key(s.id), s)
+    // One in the trash stays there: what it still writes (a step that was under way) doesn't bring it back.
+    const list = kvGet<string[]>('code.sessions') ?? []
+    if (!binned().some((b) => b.id === s.id) && list[0] !== s.id) kvSet('code.sessions', [s.id, ...list.filter((x) => x !== s.id)])
+    unsaved.delete(s.id)
+  })
 }
 
 /** Deleted sessions, newest first: kept whole until restored or deleted for good, like deleted chats. */
@@ -266,10 +271,13 @@ function flushSaves(): void {
   saveTimer = null
   for (const id of [...unsaved]) {
     const s = sessions.get(id)
+    // By itself: one that can't be stored doesn't hold back the others.
     if (s) save(s)
     else unsaved.delete(id)
   }
 }
+
+whileWriting(flushSaves)
 
 function emit(event: CodeEvent): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('twilight:code', event)
