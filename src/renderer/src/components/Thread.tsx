@@ -1,5 +1,5 @@
 import type { NodeView } from '@shared/types'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { usePane } from '../pane'
 import { ChatTop } from './ChatTop'
 import { PassageTools } from './PassageTools'
@@ -71,6 +71,20 @@ export function Thread() {
         el.scrollTop = el.scrollHeight
       })
     })
+  }, [streamingId])
+
+  // Its end brings its buttons, sources and choices all at once: they come into view too. Before
+  // anything is painted, so `atBottom` still says where you were.
+  const wasStreaming = useRef(streamingId)
+  useLayoutEffect(() => {
+    // The same message, now finished: not another chat or version, which has its own place.
+    const ended = !streamingId && !!last && wasStreaming.current === last.id
+    wasStreaming.current = streamingId
+    const el = scroller.current
+    if (!ended || !el || !atBottom.current || selecting.current) return
+    const sel = document.getSelection()
+    if (sel && !sel.isCollapsed && el.contains(sel.anchorNode)) return
+    el.scrollTop = el.scrollHeight
   }, [streamingId])
 
   // Once the chat has painted, lay out every message for good ("warm") in one idle moment, so
