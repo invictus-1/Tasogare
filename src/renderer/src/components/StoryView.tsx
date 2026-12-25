@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
-import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
+import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SECRET_NOTE, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
 import { focusUnlessTyping } from '../focus'
 import { useStore } from '../store'
@@ -25,25 +25,26 @@ import { StoryContinue } from './StoryContinue'
 import { StoryPanel, usePanelWidth } from './StoryPanel'
 import { StoryPlaces } from './StoryPlaces'
 import { StoryPrepare } from './StoryPrepare'
-import { StoryReview, whenName } from './StoryReview'
+import { StoryReview } from './StoryReview'
 import { TrialBar, TrialPage, TryModel } from './StoryTrial'
-import { date, t, tn, tx } from '@/words'
+import { date, list, sentences, t, tn, tx } from '@/words'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
 // the tools. Claude Code on this PC does the writing, on your plan or with your API key, or
 // OpenCode does, with any provider you've set up.
 
-const words = (characters: number): string => `about ${tokens(Math.round(characters / 4))} tokens`
+const about = (characters: number): string => tokens(Math.round(characters / 4))
+const words = (characters: number): string => t('about {n} tokens', { n: about(characters) })
 const nameOf = (path: string): string => path.split('/').pop()!.replace(/\.(md|txt)$/i, '')
 
 const SCENE_STATE: Record<Extract<CodeEntry, { kind: 'scene' }>['status'], string> = {
-  writing: 'Writing',
-  draft: 'Draft',
-  saved: 'Saved',
+  writing: t('Writing||a section'),
+  draft: t('Draft||a section'),
+  saved: t('Saved||a section'),
   declined: t('Not kept'),
   stopped: t('Stopped before the end, not saved'),
-  undone: 'Undone'
+  undone: t('Undone||a section')
 }
 
 const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntry, { kind: 'scene' }>; session: string; running: boolean }) {
@@ -57,7 +58,7 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
     return (
       <div className="story-held" role="status">
         <span className="tw-spin" />
-        <span>{writing ? 'Writing the section.' : 'Going over the section.'} You see it when it is finished.</span>
+        <span>{writing ? t('Writing the section. You see it when it is finished.') : t('Going over the section. You see it when it is finished.')}</span>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEarly(true)}>
           {t('Show it now')}
         </button>
@@ -69,7 +70,7 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
       <footer className="story-scene-foot">
         {writing && <span className="tw-spin" />}
         <span className="story-scene-state">{e.status === 'saved' && e.chapter ? t('Saved to {chapter}', { chapter: e.chapter }) : SCENE_STATE[e.status]}
-          {(e.status === 'saved' || e.status === 'draft') && e.reviewed && (e.reviewed === 'yes' ? ' · reviewed' : ' · not reviewed')}
+          {(e.status === 'saved' || e.status === 'draft') && e.reviewed && ` · ${e.reviewed === 'yes' ? t('reviewed||a section') : t('not reviewed||a section')}`}
         </span>
         {!writing && e.text && <SessionTools session={session} id={e.id} text={e.text} />}
       </footer>
@@ -164,7 +165,7 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
             </span>
           )}
           {version && version.of > 1 && (
-            <span className="tw-branch" role="group" aria-label={t('Version {what} of {of}', { what: version.here + 1, of: version.of })} title={t('Each version has its own draft, notes and chapters. Going to another puts its files in your folder.')}>
+            <span className="tw-branch" role="group" aria-label={t('Version {n} of {count}', { n: version.here + 1, count: version.of })} title={t('Each version has its own draft, notes and chapters. Going to another puts its files in your folder.')}>
               <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Previous version')} disabled={busy || version.here === 0} onClick={() => void showVersion(index, version.here - 1)}>
                 <ChevronLeft size={14} />
               </button>
@@ -213,7 +214,7 @@ function Rules({ story }: { story: Story }) {
               {r.file}
             </button>
             <span className="field-note">
-              {r.state === 'new' ? 'New' : r.state === 'changed' ? t('Changed since you last agreed') : t('As before')} · {words(r.characters)}
+              {r.state === 'new' ? t('New||a file with rules') : r.state === 'changed' ? t('Changed since you last agreed') : t('As before')} · {words(r.characters)}
             </span>
             {open?.file === r.file && <pre className="code-output story-rule-text">{open.text}</pre>}
           </li>
@@ -230,12 +231,12 @@ function Rules({ story }: { story: Story }) {
 
 /** Why a document isn't in front of the model, in a few words. */
 function whyLeft(x: LeftOut): string {
-  if (x.why === 'long') return t('too long to load ({what})', { what: words(x.characters ?? 0) })
-  if (x.why === 'cut') return `too long: its last ${words(x.characters ?? 0)} are missing`
+  if (x.why === 'long') return t('too long to load (about {n} tokens)', { n: about(x.characters ?? 0) })
+  if (x.why === 'cut') return t('too long: its last about {n} tokens are missing', { n: about(x.characters ?? 0) })
   if (x.why === 'missing') return t("isn't in the folder, or isn't a .md or .txt file")
-  if (x.why === 'empty') return 'is empty'
+  if (x.why === 'empty') return t('is empty')
   if (x.why === 'sealed') return t('is a secret note, so it only goes with the first message')
-  return `has no heading ${x.sections!.map((h) => `"${h}"`).join(' or ')}`
+  return t('has no heading {names}', { names: list(x.sections!.map((h) => t('"{name}"', { name: h })), 'disjunction') })
 }
 
 const RECENT = [0, 500, 1000, 1500, 2500, 4000, 7000, 10_000]
@@ -256,7 +257,7 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
             <ul>
               {left.map((x, i) => (
                 <li key={i}>
-                  {x.essential && <span className="tw-badge">{t('Essential')}</span>} {x.path} {whyLeft(x)}
+                  {x.essential && <span className="tw-badge">{t('Essential')}</span>} {x.path === SECRET_NOTE ? t(SECRET_NOTE) : x.path} {whyLeft(x)}
                 </li>
               ))}
             </ul>
@@ -272,7 +273,7 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
             {story.loaded.map((d) => (
               <li key={d.path}>
                 {nameOf(d.path)}
-                {d.sections.length > 0 && <span className="field-note"> {t('· only {what}', { what: d.sections.join(', ') })}</span>}
+                {d.sections.length > 0 && <span className="field-note"> {t('· only {names}', { names: d.sections.join(', ') })}</span>}
                 <span className="field-note"> · {words(d.characters)}</span>
               </li>
             ))}
@@ -282,26 +283,31 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
         <p className="field-note">{t('No documents are loaded from the start. List the ones it should always have under an "Essential" heading in index.md; it looks the rest up as it needs them.')}</p>
       )}
       <label className="field-note story-recent" title={t('Sent when a conversation begins, after it was summarized, and when you change engine or account')}>
-        {t("A new conversation also gets the story's last")}
-        <select className="code-model" aria-label={t("How many of the story's last words a new conversation gets")} value={recent} onChange={(e) => void useCode.getState().setStorySettings({ recentWords: Number(e.target.value) })}>
-          {[...new Set([...RECENT, recent])].sort((a, b) => a - b).map((n) => (
-            <option key={n} value={n}>
-              {n.toLocaleString('en-US')} words
-            </option>
-          ))}
-        </select>
-        {t('and your tracking notes.')}
+        {tx("A new conversation also gets the story's last {words} and your tracking notes.", {
+          words: (
+            <select className="code-model" aria-label={t("How many of the story's last words a new conversation gets")} value={recent} onChange={(e) => void useCode.getState().setStorySettings({ recentWords: Number(e.target.value) })}>
+              {[...new Set([...RECENT, recent])].sort((a, b) => a - b).map((n) => (
+                <option key={n} value={n}>
+                  {tn('{n} words', n, { one: '{n} word' })}
+                </option>
+              ))}
+            </select>
+          )
+        })}
       </label>
       {sizable ? (
         <label className="field-note story-recent" title={t("The engine then sums up what came before and goes on. Your files, the story's last words and the tracking notes are given to it again in full. It never starts Complete session.")}>
-          {t('A long conversation is summarized')}
-          <select className="code-model" aria-label={t('When a long conversation is summarized')} value={sumAt} onChange={(e) => void useCode.getState().setStorySettings({ summarizeAt: Number(e.target.value) })}>
-            {[...new Set([...SUMMARIZE_AT, sumAt])].sort((a, b) => a - b).map((n) => (
-              <option key={n} value={n}>
-                {n ? `at ${tokens(n)} tokens` : t('when the engine decides')}
-              </option>
-            ))}
-          </select>
+          {tx('A long conversation is summarized {when}', {
+            when: (
+              <select className="code-model" aria-label={t('When a long conversation is summarized')} value={sumAt} onChange={(e) => void useCode.getState().setStorySettings({ summarizeAt: Number(e.target.value) })}>
+                {[...new Set([...SUMMARIZE_AT, sumAt])].sort((a, b) => a - b).map((n) => (
+                  <option key={n} value={n}>
+                    {n ? t('at {n} tokens', { n: tokens(n) }) : t('when the engine decides')}
+                  </option>
+                ))}
+              </select>
+            )
+          })}
         </label>
       ) : (
         <p className="field-note">{t('OpenCode decides by itself when a long conversation is summarized here.')}</p>
@@ -324,8 +330,24 @@ const answerTo = (entries: CodeEntry[], i: number): string | null => {
   return next?.kind === 'user' ? next.text : null
 }
 
-const WAYS = { plan: t('Claude plan'), api: 'API key', opencode: 'OpenCode' } as const
+const WAYS = { plan: t('Claude plan'), api: t('API key'), opencode: 'OpenCode' } as const
 type Way = keyof typeof WAYS
+
+/** How much of a plan's limit is used, by the limit Claude Code names (claudeCode.ts). */
+const limitUsed = (percent: number, window: string): string =>
+  window === 'five-hour' ? t('{percent}% of your five-hour limit used', { percent })
+  : window === 'weekly' ? t('{percent}% of your weekly limit used', { percent })
+  : window === 'weekly Opus' ? t('{percent}% of your weekly Opus limit used', { percent })
+  : window === 'weekly Sonnet' ? t('{percent}% of your weekly Sonnet limit used', { percent })
+  : t('{percent}% of your plan limit used', { percent })
+
+/** When an agent the writer proposed would run, and whether the writer sees what it keeps. */
+const RUNS: Record<StoryAgent['when'], [alone: string, shared: string]> = {
+  off: [t('Kept, not run.'), t('Kept, not run, and the writer sees its tracker.')],
+  manual: [t('Runs when you choose Run now.'), t('Runs when you choose Run now, and the writer sees its tracker.')],
+  needed: [t('The writer may ask it once a turn.'), t('The writer may ask it once a turn, and sees its tracker.')],
+  every: [t('Updates after every reply.'), t('Updates after every reply, and the writer sees its tracker.')]
+}
 
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
 type Change = { label: string; patch: Parameters<ReturnType<typeof useCode.getState>['setStoryOptions']>[0]; why?: string }
@@ -472,13 +494,13 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     } catch (e) {
       // Main's messages are written for you: too many agents, a name in use, a card that changed.
       const why = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : ''
-      setAgentProblem((why || t('The agent could not be added.')) + ' Use Edit first to change it.')
+      setAgentProblem(sentences(why || t('The agent could not be added.'), t('Use Edit first to change it.')))
     } finally {
       setAnsweringAgent(false)
     }
   }
   const text = draftOf(id)
-  const setText = (t: string): void => setDraft(id, t)
+  const setText = (words: string): void => setDraft(id, words)
   const attached = useAttached(id)
   const takeBack = (back: { text: string; files: CodeFile[] }): void => {
     // In front of what you've written since, which stays.
@@ -517,7 +539,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     setPanel(false)
     // Each engine keeps its own copy of the conversation, unlike a change of payer.
     const other = byOpenCode !== (to === 'opencode')
-    choose(WAYS[to], to === 'opencode' ? { runner: 'opencode' } : { runner: 'claude', billing: to }, other ? `${to === 'opencode' ? 'OpenCode' : 'Claude Code'} keeps its own copy of the conversation, so the story goes on there from the recent part, and your rules and documents are sent in full once.` : undefined)
+    choose(WAYS[to], to === 'opencode' ? { runner: 'opencode' } : { runner: 'claude', billing: to }, other ? t('{engine} keeps its own copy of the conversation, so the story goes on there from the recent part, and your rules and documents are sent in full once.', { engine: to === 'opencode' ? 'OpenCode' : 'Claude Code' }) : undefined)
   }
   // Another model or payer starts with an empty cache, so a story under way asks first.
   const choose = (label: string, patch: Change['patch'], why?: string): void => {
@@ -612,10 +634,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const mode = castOf(story.settings).mode
   const review = reviewOf(story.settings)
   const writtenWith = [
-    byOpenCode ? `OpenCode, ${openModel?.name ?? (story.open?.model || t('no model chosen yet'))}` : t('Claude Code, {what}', { what: model?.name ?? story.model }),
-    mode === 'standard' ? 'one writer' : `characters: ${modeName(mode)}`,
-    review.when === 'off' ? 'no reviewer' : `reviewer: ${whenName(review.when).toLowerCase()}`
+    byOpenCode ? `OpenCode, ${openModel?.name ?? (story.open?.model || t('no model chosen yet'))}` : `Claude Code, ${model?.name ?? story.model}`,
+    mode === 'standard' ? t('one writer') : t('characters: {mode}', { mode: modeName(mode) }),
+    review.when === 'off' ? t('no reviewer') : review.when === 'every' ? t('reviewer: every section') : t('reviewer: when needed')
   ].join(' · ')
+  const paidBy = story.paidBy ? t('What Claude Code says it used for the last reply') : t('Checked with Claude Code before anything is sent')
+  const paidNote = !plan ? paidBy
+    : engine?.account === story.account && engine.email ? t('{what}. Signed in as {email}. Click to choose another Claude account.', { what: paidBy, email: engine.email })
+    : t('{what}. Click to choose another Claude account.', { what: paidBy })
   // With one account there is nothing to tell apart.
   const known = useCode((s) => s.accounts)
   useEffect(() => void useCode.getState().loadAccounts(), [])
@@ -691,15 +717,19 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             </p>
             <Loaded story={story} sizable={sizable} />
             <p className="field-note">
-              <LockIcon size={13} /> {Object.values(story.settings.permissions).some((l) => l !== 'locked') ? 'It can change what you opened for it, and' : 'Your documents are locked. It can'} write the draft, its notes and your chapters. Every change can be undone.
+              <LockIcon size={13} /> {Object.values(story.settings.permissions).some((l) => l !== 'locked') ? t('It can change what you opened for it, and write the draft, its notes and your chapters. Every change can be undone.') : t('Your documents are locked. It can write the draft, its notes and your chapters. Every change can be undone.')}
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => show('places')}>
                 {t('Choose what it may change')}
               </button>
             </p>
             <p className="field-note">
-              <button className="tw-btn tw-btn-sm" onClick={() => show('prepare')}>
-                {t('Prepare writing session')}
-              </button>{' '}{t('shows where the story stands and whether everything is loaded. Or just write.')}
+              {tx('{button} shows where the story stands and whether everything is loaded. Or just write.', {
+                button: (
+                  <button className="tw-btn tw-btn-sm" onClick={() => show('prepare')}>
+                    {t('Prepare writing session')}
+                  </button>
+                )
+              })}
             </p>
           </div>
         )}
@@ -726,7 +756,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {left && !current.running && (
           <div className="code-note story-left" role="group" aria-label={t('What followed is kept')}>
-            {t('You went back to here. What followed is kept{what}.', { what: left.of > 1 ? `, ${left.of} versions of it` : '' })}
+            {left.of > 1 ? tn('You went back to here. What followed is kept, {n} versions of it.', left.of, { one: 'You went back to here. What followed is kept, {n} version of it.' }) : t('You went back to here. What followed is kept.')}
             <button className="tw-btn tw-btn-sm" onClick={() => void bringBack(left)}>
               {t('Show it again')}
             </button>
@@ -736,7 +766,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
         {current.running && !current.pending && !(last?.kind === 'scene' && last.status === 'writing') && (
           <div className="code-working">
-            <span className="tw-spin" /> Working
+            <span className="tw-spin" /> {t('Working')}
           </div>
         )}
         {current.error && (
@@ -776,7 +806,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       {begun && story.changed.length > 0 && !current.running && (
         <div className="code-plan-bar story-changed" role="group" aria-label={t('The rules changed')}>
           <span>
-            {story.changed.join(' and ')} changed. This session keeps the version it began with, so the cache holds; a new session uses the new one.
+            {t('{files} changed. This session keeps the version it began with, so the cache holds; a new session uses the new one.', { files: list(story.changed) })}
           </span>
           <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().agreeToRules(true)}>
             {t('Use the changes now')}
@@ -848,7 +878,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
         {panel && !current.running && (
           <OpenCodePanel
-            about={`A second way to run Story mode, with any provider in Settings${plans ? ', the models on this PC, a Claude plan, or a sign-in below' : ' or the models on this PC'}. It gets the same story tools and nothing else.`}
+            about={plans ? t('A second way to run Story mode, with any provider in Settings, the models on this PC, a Claude plan, or a sign-in below. It gets the same story tools and nothing else.') : t('A second way to run Story mode, with any provider in Settings or the models on this PC. It gets the same story tools and nothing else.')}
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}
@@ -869,7 +899,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <section className="story-arc-question story-agent-question" role="group" aria-label={t('Add this agent?')}>
             <div aria-live="polite">
               <b>{t('Add the agent {name}?', { name: story.proposedAgent.name })}</b>
-              <span> {({ off: 'Kept, not run', manual: 'Runs when you choose Run now', needed: 'The writer may ask it once a turn', every: 'Updates after every reply' } as const)[story.proposedAgent.when]}{story.proposedAgent.share ? ', and the writer sees its tracker' : ''}. Each run is a request that can cost money.</span>
+              <span> {sentences(RUNS[story.proposedAgent.when][story.proposedAgent.share ? 1 : 0], t('Each run is a request that can cost money.'))}</span>
               <details>
                 <summary>{t('Its instructions')}</summary>
                 <p>{story.proposedAgent.job}</p>
@@ -917,25 +947,25 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 className={`code-chip story-paid story-paid-${signIn ? 'plan' : paid}`}
                 disabled={current.running || !plan || !plans}
                 aria-expanded={accounts}
-                title={signIn ? t("Uses your {name} plan, through OpenCode's own sign-in", { name: signIn.name }) : byOpenCode && !plan ? (local ? t('It runs on this PC, so it costs nothing') : t('Billed to your key for this provider')) : `${paid === 'plan' && accountName ? `${accountName}. ` : ''}${story.paidBy ? t('What Claude Code says it used for the last reply') : t('Checked with Claude Code before anything is sent')}${plan ? t('{what}. Click to choose another Claude account.', { what: engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : '' }) : ''}`}
+                title={signIn ? t("Uses your {name} plan, through OpenCode's own sign-in", { name: signIn.name }) : byOpenCode && !plan ? (local ? t('It runs on this PC, so it costs nothing') : t('Billed to your key for this provider')) : `${paid === 'plan' && accountName ? `${accountName}. ` : ''}${paidNote}`}
                 onClick={() => setAccounts(!accounts)}
               >
                 <BookIcon size={13} />
                 <span className="chip-text">
-                  {!signIn && paid === 'plan' && known.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : 'Choose an account · ')}
-                  {signIn ? `${signIn.name} plan` : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? t('Claude plan')) : local ? t('This PC') : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+                  {!signIn && paid === 'plan' && known.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : `${t('Choose an account')} · `)}
+                  {signIn ? t('{name} plan', { name: signIn.name }) : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? t('Claude plan')) : local ? t('This PC') : `${t('API key')}${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
                 </span>
               </button>
               {byOpenCode && (
                 <button className="code-chip" disabled={current.running} aria-expanded={panel} title={t('The copy of OpenCode Tasogare runs this session on')} onClick={() => setPanel(!panel)}>
-                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : t('Get OpenCode')}
+                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ` · ${t('update||there is a newer one')}` : ''}` : t('Get OpenCode')}
                 </button>
               )}
             </span>
             {/* Beside the rest while there's room; otherwise a second row that starts at the left as well. */}
             <span className="composer-end">
               {effortsOf.length > 0 && (
-                <select className="code-model story-effort" aria-label={t('Effort')} title={t('How much the model thinks before it writes')} disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
+                <select className="code-model story-effort" aria-label={t('Effort')} title={t('How much the model thinks before it writes')} disabled={current.running} value={effort} onChange={(e) => choose(e.target.value ? t('{level} effort', { level: EFFORTS[e.target.value] ?? e.target.value }) : t('Default effort'), byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
                   <option value="">{t('Default effort')}</option>
                   {effortsOf.map((x) => (
                     <option key={x} value={x}>
@@ -974,25 +1004,25 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         </CodeBox>
         <div className="story-under">
           {current.restoreReview && <button className="story-finish story-compare-button" aria-expanded={sheet === 'compare'} onClick={() => show(sheet === 'compare' ? null : 'compare')}>{t('Compare partial restore')}</button>}
-          <button className="story-finish" aria-expanded={sheet === 'prepare'} title={t('See where the story stands and whether everything is loaded, before you write ({PREPARE_COMMAND})', { PREPARE_COMMAND })} onClick={() => show(sheet === 'prepare' ? null : 'prepare')}>
+          <button className="story-finish" aria-expanded={sheet === 'prepare'} title={t('See where the story stands and whether everything is loaded, before you write ({command})', { command: PREPARE_COMMAND })} onClick={() => show(sheet === 'prepare' ? null : 'prepare')}>
             {t('Prepare')}
           </button>
           <button
             className="story-finish"
             aria-expanded={completing}
-            title={t("Go over what was written since the last time and bring the story's memory up to date ({COMPLETE_COMMAND})", { COMPLETE_COMMAND })}
+            title={t("Go over what was written since the last time and bring the story's memory up to date ({command})", { command: COMPLETE_COMMAND })}
             onClick={() => show(completing ? null : 'complete')}
           >
             {t('Complete session')}
           </button>
           <button className="story-finish" aria-expanded={sheet === 'cast'} title={t('Let characters decide for themselves what they do and say')} onClick={() => show(sheet === 'cast' ? null : 'cast')}>
-            Characters{mode === 'standard' ? '' : `: ${modeName(mode)}`}
+            {mode === 'standard' ? t('Characters') : t('Characters: {mode}', { mode: modeName(mode) })}
           </button>
-          <button className="story-finish story-arc-button" aria-expanded={sheet === 'arcs'} title={story.arc ? `${story.arc.name} is on` : t('Adventures and other arcs with rules of their own')} onClick={() => show(sheet === 'arcs' ? null : 'arcs')}>
-            {story.arc ? t('Arc: {name}', { name: story.arc.name }) : 'Arcs'}
+          <button className="story-finish story-arc-button" aria-expanded={sheet === 'arcs'} title={story.arc ? t('{name} is on', { name: story.arc.name }) : t('Adventures and other arcs with rules of their own')} onClick={() => show(sheet === 'arcs' ? null : 'arcs')}>
+            {story.arc ? t('Arc: {name}', { name: story.arc.name }) : t('Arcs')}
           </button>
           <button className="story-finish" aria-expanded={sheet === 'review'} title={t('Have sections read over with fresh eyes before they are saved')} onClick={() => show(sheet === 'review' ? null : 'review')}>
-            Review{review.when === 'off' ? '' : `: ${whenName(review.when).toLowerCase()}`}
+            {review.when === 'off' ? t('Review||have sections reviewed') : review.when === 'every' ? t('Review: every section') : t('Review: when needed')}
           </button>
           <button className="story-finish story-agents-button" aria-expanded={sheet === 'agents'} onClick={() => show(sheet === 'agents' ? null : 'agents')}>
             {t('Custom agents')}
@@ -1000,9 +1030,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <div className="field-note code-usage">
             <ContextMenu key={id} engine={story} busy={current.running} onSave={(n) => void useCode.getState().setStorySettings({ summarizeAt: n })} />
             {[
-              story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
+              story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && limitUsed(story.limit.percent, story.limit.window),
               begun && t('{context} tokens in view', { context: tokens(story.context) }),
-              story.cached !== null && `${Math.round(story.cached * 100)}% cached`
+              story.cached !== null && t('{percent}% cached', { percent: Math.round(story.cached * 100) })
             ]
               .filter(Boolean)
               .join(' · ')}

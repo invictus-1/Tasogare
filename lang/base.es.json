@@ -325,6 +325,7 @@
   "Wait for the reply to finish before putting a file back.": "Espera a que termine la respuesta antes de volver a poner un archivo.",
   "Wait for the reply to finish before removing a file.": "Espera a que termine la respuesta antes de quitar un archivo.",
   "Wait for the reply to finish before restoring.": "Espera a que termine la respuesta antes de restaurar.",
+  "Waiting for {who}": "Esperando a {who}",
   "Where your data is": "Dónde están tus datos",
   "Windows couldn't unlock a saved key.": "Windows no pudo desbloquear una clave guardada.",
   "Windows error {code}": "Error de Windows {code}",
@@ -335,6 +336,7 @@
   "Your chats and settings can't be read.": "No se pueden leer tus chats y ajustes.",
   "Your data couldn't be moved, so it stayed where it was.": "No se pudieron mover tus datos, así que siguen donde estaban.",
   "Your data wasn't moved": "Tus datos no se movieron",
+  "a character": "un personaje",
   "files: {count}": "archivos: {count}",
   "just now": "ahora mismo",
   "llama.cpp couldn't be fetched, or didn't run once it was here.": "No se pudo obtener llama.cpp, o no funcionó una vez aquí.",
@@ -355,10 +357,14 @@
   "{name} returned {status}": "{name} devolvió {status}",
   "{name} returned {status}: {what}": "{name} devolvió {status}: {what}",
   "{name} stopped the reply: {what}": "{name} detuvo la respuesta: {what}",
+  "{n} characters": ["{n} personaje", "{n} personajes"],
   "{n} hours ago": ["hace {n} hora", "hace {n} horas"],
   "{n} min ago": "hace {n} min",
+  "{n} others": ["{n} más", "{n} más"],
   "{n} replies or sessions": ["{n} respuesta o sesión", "{n} respuestas o sesiones"],
   "{summary} · {n} changes": ["{summary} · {n} cambio", "{summary} · {n} cambios"],
   "{summary} · {n} changes, {left} left out": ["{summary} · {n} cambio, {left} sin incluir", "{summary} · {n} cambios, {left} sin incluir"],
-  "{to} answered instead of {from}, and Anthropic didn't say why.": "{to} respondió en lugar de {from}, y Anthropic no dijo por qué."
+  "{to} answered instead of {from}, and Anthropic didn't say why.": "{to} respondió en lugar de {from}, y Anthropic no dijo por qué.",
+  "{who} acted for themselves": "Actuaron por su cuenta: {who}",
+  "{who} acted for themselves, {n} couldn't": ["Actuaron por su cuenta: {who}; {n} no pudo", "Actuaron por su cuenta: {who}; {n} no pudieron"]
 }

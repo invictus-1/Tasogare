@@ -411,7 +411,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['code', `${TO_CODE}; await wait(400);
       [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
-    ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(600);
+    ['story', `document.querySelectorAll('.code-kind button')[1]?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
     ['storytop', `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = 0; await wait(300)`],
     ['split', `${TO_CHAT}; await wait(300);
@@ -434,8 +434,8 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['picker', `${TO_CHAT}; await wait(400); ${typed}; document.querySelector('.tw-chip[aria-haspopup="listbox"]')?.click(); await wait(400)`],
     ['panel', `${TO_CHAT}; await wait(400); [...document.querySelectorAll('.chat-head [aria-expanded]')].at(-1)?.click(); await wait(500)`],
     ['codebox', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600); ${typed}`],
-    ['storysheet', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(700); ${typed};
-      [...document.querySelectorAll('.story-finish')].find((b) => /Prepare/.test(b.textContent))?.click(); await wait(700)`],
+    ['storysheet', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[1]?.click(); await wait(700); ${typed};
+      [...document.querySelectorAll('.story-finish')].find((b) => b.title.includes('/prepare'))?.click(); await wait(700)`],
     ['command', `${TO_CHAT}; await wait(400); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await wait(400)`],
     ['shortcuts', `window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true })); await wait(400)`],
     ['rubrics', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[7]?.click(); await wait(500)`],

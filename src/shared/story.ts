@@ -6,7 +6,7 @@
 
 import type { CodeFile } from './code'
 import type { ModelInfo } from './types'
-import { key, t } from './words'
+import { key, t, tn } from './words'
 
 /** Who pays for a session: your Claude plan (Claude Code's own sign-in), or an API key. */
 export type StoryBilling = 'plan' | 'api'
@@ -341,7 +341,7 @@ export const MOST_AT_ONCE = 12
 export const AGENT_TIMES = [30, 60, 120, 300, 600, 1200, 1800, 0]
 export const HELPER_TIMES = [60, 120, 180, 300, 600, 1200, 1800, 0]
 /** A time limit in words, and the list of them in order with "No time limit" last. */
-export const timeName = (s: number): string => (s === 0 ? t('No time limit') : s % 60 ? `${s} seconds` : `${s / 60} min`)
+export const timeName = (s: number): string => (s === 0 ? t('No time limit') : s % 60 ? tn('{n} seconds', s, { one: '{n} second' }) : t('{n} min', { n: s / 60 }))
 export const timesWith = (times: number[], now: number): number[] =>
   [...new Set([...times, now])].sort((a, b) => (a || Infinity) - (b || Infinity))
 export const CAST: StoryCast = { mode: 'standard', limits: { ordinary: 2, involved: 4, major: 6 }, seconds: 180, model: '', members: [] }
@@ -471,6 +471,9 @@ export interface StoryContext {
   parts: { name: string; characters: number }[]
 }
 export const THEIR_TOOLS = key("Tasogare's instructions and tools")
+
+/** What stands for the path of a secret note that was left out. */
+export const SECRET_NOTE = key('A secret note')
 
 /** The document that says what to do when a session is completed, and the message that starts it. */
 export const COMPLETE_FILE = 'session-complete.md'
@@ -799,9 +802,13 @@ export const needsPlan = (s: Pick<StoryView, 'runner' | 'billing' | 'open'>): bo
 
 export const NO_PLANS = key("This version of Tasogare doesn't use Claude plans or other sign-ins. Choose an API key or a model on this PC to go on.")
 
-/** Advice to sign in, for the account it is about: the plain command would sign in to the main one. */
+/**
+ * Advice to sign in, for the account it is about: the plain command would sign in to the main one.
+ * Give it the English text and put what comes of it into the chosen language (engineWords): a text in
+ * another language has other words in this place, and the wrong command would stay in it.
+ */
 export const signInAdvice = (text: string, account: string): string =>
-  account === 'main' ? text : text.replace(t('Run "claude auth login" in a terminal'), t('Sign in to this account with the line under the account button'))
+  account === 'main' ? text : text.replace('Run "claude auth login" in a terminal', 'Sign in to this account with the line under the account button')
 
 /** What Claude Code says about how it is signed in. */
 export interface StoryAccount {
@@ -810,16 +817,24 @@ export interface StoryAccount {
   apiProvider?: string
 }
 
+const OTHER_SERVICE = key("Claude Code is set up to use another company's service, so nothing was sent. Set it back to Anthropic to use Story mode.")
+const KEY_NOT_PLAN = key('Claude Code would use an API key, which is billed separately, not your plan. Nothing was sent. Run "claude auth login" in a terminal and choose your Claude account, or switch this session to the API key.')
+const NO_PLAN = key('Claude Code isn\'t signed in with a Claude plan, so nothing was sent. Run "claude auth login" in a terminal, or switch this session to the API key.')
+const PLAN_NOT_KEY = key("Claude Code didn't take the API key, so it might have used your plan. Nothing was sent.")
+/** What billingProblem can say, for whoever shows it. */
+export const BILLING_PROBLEMS = [OTHER_SERVICE, KEY_NOT_PLAN, NO_PLAN, PLAN_NOT_KEY]
+
 /**
  * Why a session may not start: Claude Code would be paid for another way than you chose. Anything
  * it doesn't say plainly counts as a no, so a message is never sent on a guess. Null when it fits.
+ * In English, as a story's helpers can pass it on to the model.
  */
 export function billingProblem(want: StoryBilling, account: StoryAccount): string | null {
   const source = account.apiKeySource && account.apiKeySource !== 'none' ? account.apiKeySource : null
-  if (account.apiProvider !== 'firstParty') return t("Claude Code is set up to use another company's service, so nothing was sent. Set it back to Anthropic to use Story mode.")
+  if (account.apiProvider !== 'firstParty') return OTHER_SERVICE
   if (want === 'plan') {
-    if (source) return t('Claude Code would use an API key, which is billed separately, not your plan. Nothing was sent. Run "claude auth login" in a terminal and choose your Claude account, or switch this session to the API key.')
-    return account.subscriptionType ? null : t('Claude Code isn\'t signed in with a Claude plan, so nothing was sent. Run "claude auth login" in a terminal, or switch this session to the API key.')
+    if (source) return KEY_NOT_PLAN
+    return account.subscriptionType ? null : NO_PLAN
   }
-  return source === 'ANTHROPIC_API_KEY' ? null : t("Claude Code didn't take the API key, so it might have used your plan. Nothing was sent.")
+  return source === 'ANTHROPIC_API_KEY' ? null : PLAN_NOT_KEY
 }

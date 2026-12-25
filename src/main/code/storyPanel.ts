@@ -2,7 +2,7 @@ import { readdirSync, watch } from 'node:fs'
 import { docSections, findSections, pathOf, sealedFile, type StoryContext, type StoryDoc, type StoryPanel, NOW, type StoryTab } from '@shared/story'
 import { storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
-import { t } from '@shared/words'
+import { key } from '@shared/words'
 
 // The panel beside a story: your own documents, read straight from the folder, and what the
 // conversation holds. No model is asked for any of it, and the secret notes are never shown.
@@ -33,13 +33,16 @@ export function panelFiles(folder: string): string[] {
   return out
 }
 
-/** Status, Roster and Active Arc, with the files they are most likely in. A tab without one asks you for it. */
+/**
+ * Status, Roster and Active Arc, with the files they are most likely in. A tab without one asks you for it.
+ * Their names are kept with the tabs and looked for by storyReady.ts, so the page puts them into your language.
+ */
 function firstTabs(files: string[], arc?: string): StoryTab[] {
   const named = (x: RegExp): string => files.find((f) => /^state\//i.test(f) && x.test(f.split('/').pop()!)) ?? files.find((f) => !/^chapters\//i.test(f) && x.test(f.split('/').pop()!)) ?? ''
   return [
-    { name: t('Status'), path: named(/status/i) || (files.find((f) => f.toLowerCase() === NOW) ?? '') },
-    { name: t('Roster'), path: files.find((f) => /^roster\.(md|txt)$/i.test(f)) ?? named(/roster/i) },
-    { name: t('Active Arc'), path: arc || named(/(^|[^a-z])arcs?([^a-z]|$)/i) }
+    { name: key('Status'), path: named(/status/i) || (files.find((f) => f.toLowerCase() === NOW) ?? '') },
+    { name: key('Roster'), path: files.find((f) => /^roster\.(md|txt)$/i.test(f)) ?? named(/roster/i) },
+    { name: key('Active Arc'), path: arc || named(/(^|[^a-z])arcs?([^a-z]|$)/i) }
   ]
 }
 

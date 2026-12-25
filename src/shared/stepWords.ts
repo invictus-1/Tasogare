@@ -1,4 +1,4 @@
-import { again, counted, key, t } from './words'
+import { again, counted, key, lang, list, t, tn } from './words'
 
 // What the agent did, one line a step ("Read notes.md"). These lines are kept in a session, and some are
 // told to the model, so they are always written in English and put into the chosen language only where
@@ -97,10 +97,28 @@ const PROPOSED = [
   key('Changes to the story')
 ]
 
+
 const HELPER = 'Helper · '
+
+/** "Wren, Rowan and 2 others", as storyCast.ts names those who act. */
+const people = (who: string): string => list(who.split(/, | and /).map((name) => again(name, [key('a character'), counted('{n} characters', { one: '{n} character' }), counted('{n} others', { one: '{n} other' })])))
+
+/** The lines about characters who act for themselves, or undefined for any other. */
+function acting(line: string): string | undefined {
+  const waiting = /^Waiting for ([^]+)$/.exec(line)
+  if (waiting) return t('Waiting for {who}', { who: people(waiting[1]) })
+  const done = /^([^]+?) acted for themselves(?:, ([\d,]+) couldn't)?$/.exec(line)
+  if (!done) return undefined
+  const who = people(done[1])
+  if (!done[2]) return t('{who} acted for themselves', { who })
+  return tn("{who} acted for themselves, {n} couldn't", Number(done[2].replaceAll(',', '')), { one: "{who} acted for themselves, {n} couldn't", who })
+}
 
 /** A kept line in the chosen language. `tool` is the tool it belongs to, where there is one. */
 export function step(line: string, tool?: string): string {
+  if (lang() === 'en') return line
   if (tool === 'propose_changes') return again(line, PROPOSED)
+  const did = acting(line)
+  if (did) return did
   return line.startsWith(HELPER) ? t('Helper · {what}', { what: again(line.slice(HELPER.length), STEPS) }) : again(line, STEPS)
 }

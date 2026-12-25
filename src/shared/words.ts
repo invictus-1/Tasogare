@@ -81,13 +81,39 @@ const fill = (text: string, values?: Values): string =>
       })
     : text
 
+/** What was said last on Tasogare's own side, each with its English. */
+const meant = new Map<string, () => string>()
+const forModels = !('document' in globalThis)
+
+/** Notes the English of a text that was put together by itself, for `inEnglish`. */
+export function means(said: string, english: () => string): string {
+  if (!forModels) return said
+  meant.delete(said)
+  meant.set(said, english)
+  if (meant.size > 400) meant.delete(meant.keys().next().value!)
+  return said
+}
+
+/**
+ * The English of a text made for you. What goes wrong is said to you in your language, and some of it is
+ * told to a model too, which gets it as it always was: `inEnglish(err.message)`. Anything else stays as it is.
+ */
+export const inEnglish = (said: string): string => meant.get(said)?.() ?? said
+
+const english = (text: string, values: Values = {}): string =>
+  text.replace(/\{(\w+)\}/g, (all, name: string) => {
+    const v = Object.hasOwn(values, name) ? values[name] : undefined
+    return v === undefined ? all : typeof v === 'number' && !AS_IT_IS.has(name) ? v.toLocaleString('en-US') : inEnglish(String(v))
+  })
+
 /**
  * A text in the chosen language. `values` go where `{name}` stands: numbers are written the language's
  * way, so a year or a version goes in as text.
  */
 export function t(text: string, values?: Values): string {
   const said = own(text)
-  return fill(typeof said === 'string' ? said : plain(text), values)
+  if (typeof said !== 'string') return fill(plain(text), values)
+  return means(fill(said, values), () => english(plain(text), values))
 }
 
 /** How many forms a counted text has in each language. */
@@ -111,7 +137,7 @@ export function tn(text: string, n: number, { one, ...values }: { one: string } 
   const all = { n, ...values }
   if (said === undefined) return fill(plain(n === 1 ? one : text), all)
   const forms = typeof said === 'string' ? [said] : said
-  return fill(forms[Math.min(form(n), forms.length - 1)], all)
+  return means(fill(forms[Math.min(form(n), forms.length - 1)], all), () => english(plain(n === 1 ? one : text), all))
 }
 
 const known = new Map<string, { names: string[]; pattern: RegExp }>()

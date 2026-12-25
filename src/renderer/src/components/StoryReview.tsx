@@ -6,11 +6,10 @@ import { t } from '@/words'
 // before that. Its remarks are for the model that writes the story; the page says how many there were.
 
 const WHEN: [ReviewWhen, string, string][] = [
-  ['off', 'Off', t('The writer reads its sections over itself.')],
+  ['off', t('Off||a helper'), t('The writer reads its sections over itself.')],
   ['needed', t('When needed'), t("When characters acted for themselves, while an arc with its own rules is on, and when the writer is unsure. Your everyday active arc doesn't count.")],
   ['every', t('Every section'), t('Each one is reviewed before it is saved.')]
 ]
-export const whenName = (when: ReviewWhen): string => WHEN.find(([w]) => w === when)![1]
 
 export function StoryReview({ story, models, onClose }: { story: StoryView; models: StoryModel[]; onClose: () => void }) {
   const review = reviewOf(story.settings)

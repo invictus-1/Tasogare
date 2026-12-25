@@ -325,6 +325,7 @@
   "Wait for the reply to finish before putting a file back.": "Warte, bis die Antwort fertig ist, bevor du eine Datei zurücklegst.",
   "Wait for the reply to finish before removing a file.": "Warte, bis die Antwort fertig ist, bevor du eine Datei entfernst.",
   "Wait for the reply to finish before restoring.": "Warte vor dem Wiederherstellen, bis die Antwort fertig ist.",
+  "Waiting for {who}": "Wartet auf {who}",
   "Where your data is": "Wo deine Daten liegen",
   "Windows couldn't unlock a saved key.": "Windows konnte einen gespeicherten Schlüssel nicht entsperren.",
   "Windows error {code}": "Windows-Fehler {code}",
@@ -335,6 +336,7 @@
   "Your chats and settings can't be read.": "Deine Chats und Einstellungen können nicht gelesen werden.",
   "Your data couldn't be moved, so it stayed where it was.": "Deine Daten konnten nicht verschoben werden und sind deshalb geblieben, wo sie waren.",
   "Your data wasn't moved": "Deine Daten wurden nicht verschoben",
+  "a character": "eine Figur",
   "files: {count}": "Dateien: {count}",
   "just now": "gerade eben",
   "llama.cpp couldn't be fetched, or didn't run once it was here.": "llama.cpp konnte nicht geholt werden oder lief danach nicht.",
@@ -355,10 +357,14 @@
   "{name} returned {status}": "{name} antwortete mit {status}",
   "{name} returned {status}: {what}": "{name} antwortete mit {status}: {what}",
   "{name} stopped the reply: {what}": "{name} hat die Antwort angehalten: {what}",
+  "{n} characters": ["{n} Figur", "{n} Figuren"],
   "{n} hours ago": ["vor {n} Stunde", "vor {n} Stunden"],
   "{n} min ago": "vor {n} Min.",
+  "{n} others": ["{n} weitere Figur", "{n} weitere Figuren"],
   "{n} replies or sessions": ["{n} Antwort oder Sitzung", "{n} Antworten oder Sitzungen"],
   "{summary} · {n} changes": ["{summary} · {n} Änderung", "{summary} · {n} Änderungen"],
   "{summary} · {n} changes, {left} left out": ["{summary} · {n} Änderung, {left} ausgelassen", "{summary} · {n} Änderungen, {left} ausgelassen"],
-  "{to} answered instead of {from}, and Anthropic didn't say why.": "{to} hat anstelle von {from} geantwortet, und Anthropic hat nicht gesagt, warum."
+  "{to} answered instead of {from}, and Anthropic didn't say why.": "{to} hat anstelle von {from} geantwortet, und Anthropic hat nicht gesagt, warum.",
+  "{who} acted for themselves": "Selbst gehandelt: {who}",
+  "{who} acted for themselves, {n} couldn't": ["Selbst gehandelt: {who}, {n} konnte es nicht", "Selbst gehandelt: {who}, {n} konnten es nicht"]
 }

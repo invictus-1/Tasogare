@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { stripHidden, type CodeEntry } from '@shared/code'
 import { ARC_STATE, CAST, CAST_ACTING, castName, castOf, docSections, findSections, MOST_AT_ONCE, MOST_HOUSE, SCENES, ruleFile, sealedFile, storyArea, type CastMember, type SceneSize, type StoryCast } from '@shared/story'
+import { inEnglish, t } from '@shared/words'
 import { arcRules } from './storyArcs'
 import { framed, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
@@ -120,19 +121,21 @@ const written = (name: string, k: Kept): string =>
 
 /**
  * A question with a time limit. What came before the time was up is only part of an answer, so it
- * counts as none; `why` says then what became of it.
+ * counts as none; `why` says then what became of it, for the writer. `failed` is what went wrong, as you are told it.
  */
-export async function asked(host: Pick<CastHost, 'signal' | 'aside'>, seconds: number, job: { system: string; text: string; model: string }): Promise<{ answer: string; why: string }> {
+export async function asked(host: Pick<CastHost, 'signal' | 'aside'>, seconds: number, job: { system: string; text: string; model: string }): Promise<{ answer: string; why: string; failed?: string; late?: boolean }> {
   // 0 is no time limit: it may take as long as it needs, and only Stop ends it.
   const late = seconds > 0 ? AbortSignal.timeout(seconds * 1000) : new AbortController().signal
   let answer = ''
   let why = 'gave no answer.'
+  let failed: string | undefined
   try {
     answer = await host.aside({ ...job, signal: AbortSignal.any([host.signal, late]) })
   } catch (err) {
-    why = `couldn't be asked: ${err instanceof Error ? err.message : String(err)}`
+    failed = err instanceof Error ? err.message : String(err)
+    why = `couldn't be asked: ${inEnglish(failed)}`
   }
-  return late.aborted ? { answer: '', why: `took longer than ${seconds} seconds.` } : { answer: answer.trim(), why }
+  return late.aborted ? { answer: '', why: `took longer than ${seconds} seconds.`, late: true } : { answer: answer.trim(), why, failed }
 }
 
 /** Documents for someone who is asked, whole. One that can't be had is said, never left out quietly. */
@@ -316,7 +319,7 @@ export function castWith(now: Partial<StoryCast> | undefined, patch: Partial<Sto
   if (typeof patch.saveReplies === 'boolean') out.saveReplies = patch.saveReplies
   if (typeof patch.house === 'string') {
     const house = patch.house.replace(/\r\n?/g, '\n').trim()
-    if (house.length > MOST_HOUSE || stripHidden(house) !== house || house.includes('\0')) throw new Error(`Use plain text up to ${MOST_HOUSE.toLocaleString('en-US')} characters.`)
+    if (house.length > MOST_HOUSE || stripHidden(house) !== house || house.includes('\0')) throw new Error(t('Use plain text up to {most} characters.', { most: MOST_HOUSE }))
     // Your own words, or nothing: the built-in ones are never kept as if they were yours.
     if (house && house !== CAST_ACTING) out.house = house
     else delete out.house

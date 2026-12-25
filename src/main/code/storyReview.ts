@@ -2,9 +2,9 @@ import { stripHidden } from '@shared/code'
 import { castOf, isContinue, NOW, reviewOf, type StoryReview } from '@shared/story'
 import { arcRules, arcView } from './storyArcs'
 import { asked, documentsOf, reading, type CastHost } from './storyCast'
+import { t, tn } from '@shared/words'
 import { framed, lastWords, storySettings, textAt } from './storyFolder'
 import { openOf } from './storyOpen'
-import { key } from '@shared/words'
 
 // The editorial reviewer: one question about a finished section to the session's engine, outside the
 // conversation and without tools, as a character is asked. Tasogare puts together what it goes by
@@ -201,7 +201,7 @@ function asking(folder: string, host: ReviewHost, draft: string, named: unknown)
   }
 }
 
-const WEIGHTS: Record<Weight, string> = { error: key('Plainly wrong'), likely: key('Seems wrong'), style: key('Against the guide') }
+const WEIGHTS: Record<Weight, string> = { error: 'Plainly wrong', likely: 'Seems wrong', style: 'Against the guide' }
 
 export interface Reviewed {
   /** For the writer. */
@@ -212,16 +212,24 @@ export interface Reviewed {
   why?: string
 }
 
+/** Why there was no review, as you are told it. */
+function notReviewed(done: { answer: string; failed?: string; late?: boolean }, seconds: number): string {
+  if (done.answer) return t('The reviewer gave an answer that makes no sense.')
+  if (done.late) return tn('The reviewer took longer than {n} seconds.', seconds, { one: 'The reviewer took longer than {n} second.' })
+  if (done.failed) return t("The reviewer couldn't be asked: {why}", { why: done.failed })
+  return t('The reviewer gave no answer.')
+}
+
 /** Has a section reviewed, once. Only a document that can't be had is an error; anything else lets the story go on. */
 export async function review(folder: string, host: ReviewHost, draft: string, named: unknown): Promise<Reviewed> {
   const set = reviewOf(storySettings(folder))
   const { system, text, author } = asking(folder, host, draft, named)
-  const { answer, why } = await asked(host, set.seconds, { system, text, model: set.model })
+  const { answer, why, ...rest } = await asked(host, set.seconds, { system, text, model: set.model })
   if (host.signal.aborted) throw new Error('Stopped by the author before it was reviewed.')
   const list = answer ? remarks(answer) : null
   if (!list) {
     const reason = answer ? 'gave an answer that makes no sense.' : why
-    return { remarks: null, why: `The reviewer ${reason}`, text: `The section couldn't be reviewed: the reviewer ${reason} Read it over yourself, against what the author asked, the guide and the documents, correct what is wrong with edit_file, and save it.` }
+    return { remarks: null, why: notReviewed({ answer, ...rest }, set.seconds), text: `The section couldn't be reviewed: the reviewer ${reason} Read it over yourself, against what the author asked, the guide and the documents, correct what is wrong with edit_file, and save it.` }
   }
   const held = holding(list, draft, author, host.guide)
   if (!held.length) return { remarks: 0, text: 'The section was reviewed and nothing is wrong with it. Save it with save_section.' }
