@@ -426,7 +426,7 @@
   "The model works by this file as if you had said it yourself": "模型会遵循此文件，就像是你亲口所说",
   "The model works by this file as if you had said it yourself. You will be asked to agree to it again.": "模型会遵循此文件，就像是你亲口所说。之后会请你再次同意。",
   "The nearest choice counts: a file's own over its folder's. Nothing can be deleted, and every change can be undone.": "以最接近的选择为准：文件自身的设置优先于其文件夹。任何内容都不能删除，每处更改都可以撤销。",
-  "The next reply then costs more, once.": "之后的下一条回复会多花一次费用。",
+  "The next reply then costs more, once.": "之后的下一条回复会花费更多，仅此一次。",
   "The next section begins {chapter}.": "下一个段落将开始{chapter}。",
   "The rest is too long to show here.": "其余内容太长，无法在此显示。",
   "The reviewer couldn't be asked: {why}": "无法询问审阅者：{why}",
