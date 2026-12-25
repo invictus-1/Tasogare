@@ -10,7 +10,7 @@ import { t } from '@/words'
 const GROUPS: { title: string; kinds: ExtraKind[] }[] = [
   { title: t('Skills'), kinds: ['skill'] },
   { title: t('Helpers'), kinds: ['helper'] },
-  { title: 'MCP servers', kinds: ['server'] },
+  { title: t('MCP servers'), kinds: ['server'] },
   { title: t('Runs by itself'), kinds: ['hooks', 'plugin'] }
 ]
 
@@ -70,7 +70,7 @@ export function ExtrasPanel({ session, engine, onClose }: { session: string; eng
 
 function Row({ x, engine, detail, onLook, onSet }: { x: ExtraView; engine: EngineView; detail: ExtraDetail | null; onLook: () => void; onSet: (seen: string | null) => void }) {
   const elsewhere = x.only && x.only !== engine.runner
-  const state = x.state === 'on' ? (elsewhere ? t('On, with OpenCode only') : 'On') : x.state === 'changed' ? t("Changed, so it's off") : elsewhere ? t('With OpenCode only') : ''
+  const state = x.state === 'on' ? (elsewhere ? t('On, with OpenCode only') : t('On')) : x.state === 'changed' ? t("Changed, so it's off") : elsewhere ? t('With OpenCode only') : ''
   return (
     <li data-extra={x.id}>
       <div className="story-account-row">
@@ -86,7 +86,7 @@ function Row({ x, engine, detail, onLook, onSet }: { x: ExtraView; engine: Engin
           </button>
         )}
         <button className="tw-btn tw-btn-sm" aria-expanded={!!detail} aria-label={t('Look at {name}', { name: x.name })} onClick={onLook}>
-          {detail ? 'Close' : 'Look'}
+          {detail ? t('Close') : t('Look')}
         </button>
       </div>
       {detail && (

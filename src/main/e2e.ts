@@ -92,7 +92,7 @@ import { locatePassage } from '@shared/passage'
 import { clockTime, moonPhase, seasonFor, weatherFor, WEATHER_SPELL_MS } from '@shared/sky'
 import { modelKey, pickModelDefaults } from '@shared/modelDefaults'
 import { addedChecks } from './addedChecks'
-import { failedRestore, restoreReview, restoreStep } from './code/restoreReview'
+import { failedRestore, failedStep, restoreReview, restoreStep } from './code/restoreReview'
 import { editionChecks } from './editionChecks'
 import { LOCAL, useTestPlans } from './edition'
 import { signInChecks } from './signInChecks'
@@ -1023,7 +1023,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
             },
             compare: async () => ({ before: 'prior', after: 'written', resolved: path })
           })))
-          const why = failedRestore(missed, new Error('Save failed'), version).message
+          const why = (version ? failedRestore : failedStep)(missed, new Error('Save failed')).message
           const safe = /nothing was changed|all of them are as they were/i.test(why)
           check('story restore · ' + (version ? 'version' : 'group') + (partial ? ' incomplete' : ' complete'),
             why.endsWith('(Save failed)') && (partial

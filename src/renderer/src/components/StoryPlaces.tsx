@@ -7,7 +7,7 @@ import { t } from '@/words'
 // What the model may change in a story, file by file or for a whole folder. Tasogare keeps it for
 // the folder; nothing in the folder itself can set it.
 
-const LEVELS: Record<StoryLevel, string> = { open: t('Free to change'), ask: t('Ask me'), small: t('Small edits'), add: t('Add only'), end: t('End of session only'), locked: 'Locked' }
+const LEVELS: Record<StoryLevel, string> = { open: t('Free to change'), ask: t('Ask me'), small: t('Small edits'), add: t('Add only'), end: t('End of session only'), locked: t('Locked||a file') }
 const ABOUT: [StoryLevel, string][] = [
   ['locked', t('It can read it, and that is all.')],
   ['ask', t('You see every change first and say yes or no.')],
@@ -91,8 +91,7 @@ export function StoryPlaces({ id, story, onClose }: { id: string; story: StoryVi
               <option value="">{LEVELS[otherwise(x)]}</option>
               {x.levels.map((l) => (
                 <option key={l} value={l}>
-                  {LEVELS[l]}
-                  {x.level === l && x.set ? ' (set here)' : ''}
+                  {x.level === l && x.set ? t('{level} (set here)', { level: LEVELS[l] }) : LEVELS[l]}
                 </option>
               ))}
             </select>
@@ -104,7 +103,7 @@ export function StoryPlaces({ id, story, onClose }: { id: string; story: StoryVi
               {path} <span className="field-note">{t('not in the folder now')}</span>
             </span>
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => choose(path, '')}>
-              {t('Take off ({what})', { what: LEVELS[set[path]] })}
+              {t('Take off ({level})', { level: LEVELS[set[path]] })}
             </button>
           </div>
         ))}

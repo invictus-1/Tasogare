@@ -28,7 +28,7 @@ import { VoiceSection } from './VoiceSection'
 import { ChipIcon, CloseIcon, CloudIcon, PenIcon, PlusIcon, RefreshIcon, TrashIcon } from './Icons'
 import { WrappedSection } from './WrappedSettings'
 import { LanguagePicker } from './LanguagePicker'
-import { t, tx, tn } from '@/words'
+import { date, sentences, t, tx, tn } from '@/words'
 
 // The Settings page: a section list on the left, one section on the right. Each section opens
 // with a line saying what it's for.
@@ -59,12 +59,15 @@ const SECTIONS: { id: Section; group: string; label: string; description: string
   { id: 'about', group: 'About', label: t('About'), description: t('Version, and the welcome again.') }
 ]
 
+/** The headings of the list on the left. */
+const GROUPS: Record<string, string> = { App: t('App'), Writing: t('Writing'), Models: t('Models'), About: t('About') }
+
 const BUILT_IN = new Set(['anthropic', 'ollama', 'lmstudio'])
 
 /** One-click starting points for the "Add provider" form. */
 const PRESETS = [
   { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
-  { name: t('OpenAI'), baseUrl: 'https://api.openai.com/v1' },
+  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
   { name: 'llama.cpp', baseUrl: 'http://localhost:8080/v1' },
   { name: 'vLLM', baseUrl: 'http://localhost:8000/v1' }
 ]
@@ -120,9 +123,9 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
         )}
         <div className="model-id">
           <code>{model.id}</code>
-          {model.contextWindow ? <span> {t('· {what}k context', { what: Math.round(model.contextWindow / 1000) })}</span> : null}
-          {model.options?.maxOutput ? <span> {t('· {what}k output', { what: Math.round(model.options.maxOutput / 1000) })}</span> : null}
-          {model.custom && <span> {t('· added by hand')}</span>}
+          {model.contextWindow ? <span> · {t('{size} context', { size: `${Math.round(model.contextWindow / 1000)}k` })}</span> : null}
+          {model.options?.maxOutput ? <span> · {t('{size} output', { size: `${Math.round(model.options.maxOutput / 1000)}k` })}</span> : null}
+          {model.custom && <span> · {t('added by hand')}</span>}
         </div>
         <div className="model-caps">
           {(model.capabilities ?? ['Text']).map((c) => (
@@ -132,7 +135,7 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
           ))}
           {model.options && model.options.efforts.length > 0 && (
             <span className="tw-badge cap-effort" title={model.options.effortsFromProvider ? t('Levels reported by the provider') : t('Standard level names')}>
-              {t('effort: {what}', { what: model.options.efforts.join(' · ') })}
+              {t('effort: {levels}', { levels: model.options.efforts.join(' · ') })}
             </span>
           )}
         </div>
@@ -164,11 +167,11 @@ function ProviderListItem({ provider, selected, onSelect }: { provider: Provider
         <span className="provider-name">{provider.name}</span>
         <span className="provider-item-meta">
           <span className={`provider-dot ${status ? (status.ok ? 'ok' : 'bad') : ''}`} />
-          {provider.reviewAddress ? t('Check address') : provider.enabled ? `${count} model${count === 1 ? '' : 's'}` : 'Off'}
+          {provider.reviewAddress ? t('Check address') : provider.enabled ? tn('{n} models', count, { one: '{n} model' }) : t('Off')}
         </span>
       </span>
       <label className="switch" onClick={(e) => e.stopPropagation()} title={provider.enabled ? t('On') : t('Off')}>
-        <input type="checkbox" disabled={provider.reviewAddress} checked={provider.enabled} aria-label={`${provider.name} on`} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
+        <input type="checkbox" disabled={provider.reviewAddress} checked={provider.enabled} aria-label={t('{name} on', { name: provider.name })} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
         <span className="switch-track" />
       </label>
     </div>
@@ -199,7 +202,7 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
   return (
     <div className="field provider-keys">
       <span className="field-label">
-        {keys.length > 1 ? 'API keys' : 'API key'} {!anthropic && !keys.length && t('(optional for local servers)')}
+        {keys.length > 1 ? t('API keys') : t('API key')} {!anthropic && !keys.length && t('(optional for local servers)')}
       </span>
       {keys.length > 0 && (
         <div className="key-list" role="radiogroup" aria-label={t('{name} API key in use', { name: provider.name })}>
@@ -271,7 +274,7 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
         >
           <input value={name} maxLength={40} placeholder={t('Name (optional)')} aria-label={t('Key name')} onChange={(e) => setName(e.target.value)} />
           <div className="field-inline">
-            <input type="password" value={key} autoComplete="off" aria-label="API key" placeholder={anthropic ? 'sk-ant-api…' : t('Paste key')} onChange={(e) => setKey(e.target.value)} />
+            <input type="password" value={key} autoComplete="off" aria-label={t('API key')} placeholder={anthropic ? 'sk-ant-api…' : t('Paste key')} onChange={(e) => setKey(e.target.value)} />
             <button className="tw-btn tw-btn-sm" type="submit" disabled={!key.trim()}>
               {t('Save')}
             </button>
@@ -285,8 +288,10 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
       )}
       {keys.length > 1 ? (
         <span className="field-note">
-          {t("Every chat and tool uses the key picked here. Ctrl+K switches too: type the key's name.")}
-          {anthropic && ' Accounts and workspaces keep separate caches, so after a switch the next message in a chat may be read at full price.'}
+          {sentences(
+            t("Every chat and tool uses the key picked here. Ctrl+K switches too: type the key's name."),
+            anthropic && t('Accounts and workspaces keep separate caches, so after a switch the next message in a chat may be read at full price.')
+          )}
         </span>
       ) : (
         anthropic && <span className="field-note">{t("An API key from console.anthropic.com → API keys, kept encrypted. A Claude subscription can't be used here.")}</span>
@@ -318,7 +323,7 @@ function ReviewProvider({ provider }: { provider: ProviderConfig }) {
     <div className="provider-detail">
       <section className="settings-card provider-review">
         <h3 className="t-heading">{t('Check this restored connection')}</h3>
-        <p><bdi>{provider.name}</bdi> {t('has a new or changed address. It stays off until you approve it. Check the server with your provider before sending any saved key or messages.')}</p>
+        <p>{tx('{name} has a new or changed address. It stays off until you approve it. Check the server with your provider before sending any saved key or messages.', { name: <bdi>{provider.name}</bdi> })}</p>
         {provider.id === 'thispc' ? <p>{t('Start your local model again to use its new address on this PC.')}</p> : <>
           <label className="field">
             <span className="field-label">{t('Server address')}</span>
@@ -362,16 +367,16 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
         <span className="provider-detail-icon">{providerIcon(provider)}</span>
         <div className="provider-detail-title">
           <h3 className="t-heading">{provider.name}</h3>
-          <span className="provider-kind-inline">{anthropic ? t('Claude API') : 'OpenAI-compatible'}{provider.baseUrl ? ` · ${provider.baseUrl}` : ''}</span>
+          <span className="provider-kind-inline">{anthropic ? t('Claude API') : t('OpenAI-compatible')}{provider.baseUrl ? ` · ${provider.baseUrl}` : ''}</span>
         </div>
         <span className="tw-spacer" />
         {status && (
           <span className={`provider-pill ${status.ok ? 'ok' : 'bad'}`} title={status.message}>
-            <span className="provider-dot" /> {status.ok ? 'Connected' : 'Problem'}
+            <span className="provider-dot" /> {status.ok ? t('Connected') : t('Problem')}
           </span>
         )}
         <label className="switch" title={provider.enabled ? t('On') : t('Off')}>
-          <input type="checkbox" checked={provider.enabled} aria-label={`${provider.name} on`} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
+          <input type="checkbox" checked={provider.enabled} aria-label={t('{name} on', { name: provider.name })} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
           <span className="switch-track" />
         </label>
       </header>
@@ -387,7 +392,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
         <div className="connection-grid">
           <ProviderKeys provider={provider} test={test} />
           <label className="field">
-            <span className="field-label">{anthropic ? 'Endpoint' : t('Server address')}</span>
+            <span className="field-label">{anthropic ? t('Endpoint') : t('Server address')}</span>
             <input
               value={url}
               placeholder={anthropic ? 'https://api.anthropic.com' : 'http://localhost:11434/v1'}
@@ -400,7 +405,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
         <div className="field-inline">
           <button className="tw-btn tw-btn-sm" disabled={testing} onClick={() => void test()}>
             <RefreshIcon size={14} className={testing ? 'spinning' : ''} />
-            {testing ? 'Testing…' : t('Test connection')}
+            {testing ? t('Testing…') : t('Test connection')}
           </button>
           {status && <span className={`field-note ${status.ok ? '' : 'danger-text'}`}>{status.ok ? status.message : t('See the message above.')}</span>}
           <span className="tw-spacer" />
@@ -421,8 +426,8 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
       <section className="settings-card">
         <div className="models-head">
           <h4 className="provider-section-title">
-            Models <span className="rm-heading-count">{models.length}</span>
-            <span className="field-note">{models.length - hiddenCount} in the picker</span>
+            {t('Models')} <span className="rm-heading-count">{models.length}</span>
+            <span className="field-note">{t('{n} in the picker', { n: models.length - hiddenCount })}</span>
           </h4>
           {models.length > 0 && (
             <span className="models-head-actions">
@@ -469,7 +474,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
             setNewModel('')
           }}
         >
-          <input placeholder={`Add a model id by hand, e.g. ${anthropic ? 'claude-opus-5-5' : 'llama3.3'}`} value={newModel} onChange={(e) => setNewModel(e.target.value)} />
+          <input placeholder={t('Add a model id by hand, e.g. {example}', { example: anthropic ? 'claude-opus-5-5' : 'llama3.3' })} value={newModel} onChange={(e) => setNewModel(e.target.value)} />
           <button className="tw-btn tw-btn-sm" type="submit" disabled={!newModel.trim()}>
             <PlusIcon size={14} />
             {t('Add model')}
@@ -606,7 +611,7 @@ function StartWithPicker() {
           </button>
         ))}
       </div>
-      <p className="field-note">{t('{what} The sign at the top left always brings the start page back.', { what: STARTS.find((s) => s.id === start)?.note ?? '' })}</p>
+      <p className="field-note">{sentences(STARTS.find((s) => s.id === start)?.note, t('The sign at the top left always brings the start page back.'))}</p>
     </div>
   )
 }
@@ -815,11 +820,11 @@ function LogReader() {
       <select aria-label={t('Day')} value={day ?? ''} onChange={(e) => setDay(e.target.value)}>
         {days.map((d) => (
           <option key={d.day} value={d.day}>
-            {d.day} · {d.entries} {d.entries === 1 ? 'entry' : 'entries'}
+            {d.day} · {tn('{n} entries', d.entries, { one: '{n} entry' })}
           </option>
         ))}
       </select>
-      {read && read.unreadable > 0 && <p className="field-note">{t('{unreadable} could not be read: written on another PC or Windows account, or damaged.', { unreadable: read.unreadable })}</p>}
+      {read && read.unreadable > 0 && <p className="field-note">{tn('{n} entries could not be read: written on another PC or Windows account, or damaged.', read.unreadable, { one: '{n} entry could not be read: written on another PC or Windows account, or damaged.' })}</p>}
       {read && (
         <div className="log-entries">
           {[...read.entries].reverse().map((e, i) => (
@@ -833,7 +838,7 @@ function LogReader() {
 
 function LogItem({ entry }: { entry: LogEntry }) {
   const [open, setOpen] = useState(false)
-  const when = typeof entry.time === 'string' ? new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  const when = typeof entry.time === 'string' ? date(new Date(entry.time), { hour: '2-digit', minute: '2-digit' }) : ''
   const what = [entry.kind, entry.model, entry.title].filter((x) => typeof x === 'string' && x).join(' · ')
   return (
     <details className="log-entry" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
@@ -978,13 +983,15 @@ function AboutSection() {
   return (
     <div className="settings-card">
       <h3 className="t-heading">黄昏 Tasogare {info?.local ? 'Local ' : ''}{info?.version}</h3>
-      <p className="field-note">{t('Electron {what}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.', { what: info?.electron ?? '' })}</p>
+      <p className="field-note">{t('Electron {version}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.', { version: info?.electron ?? '' })}</p>
       <p className="field-note">
-        {t("© 2026 invictus-1. Tasogare is free software under the GNU GPL, version 3, with additional terms, and comes without any warranty. The full texts are in the folder it's installed in (LICENSE.txt, ADDITIONAL-TERMS.md and Licences.txt), and the source is at")}
-        <button className="link-btn" onClick={() => void window.twilight.openExternal('https://github.com/invictus-1/Tasogare')}>
-          {t('github.com/invictus-1/Tasogare')}
-        </button>
-        {t(". If you paid someone for it, the money didn't go to the people who made it.")}
+        {tx("© 2026 invictus-1. Tasogare is free software under the GNU GPL, version 3, with additional terms, and comes without any warranty. The full texts are in the folder it's installed in (LICENSE.txt, ADDITIONAL-TERMS.md and Licences.txt), and the source is at {link}. If you paid someone for it, the money didn't go to the people who made it.", {
+          link: (
+            <button className="link-btn" onClick={() => void window.twilight.openExternal('https://github.com/invictus-1/Tasogare')}>
+              github.com/invictus-1/Tasogare
+            </button>
+          )
+        })}
       </p>
       <div className="field-inline">
         <button className="tw-btn tw-btn-sm" onClick={() => useStore.getState().setWelcomeOpen(true)}>
@@ -997,7 +1004,7 @@ function AboutSection() {
 
 function UpdateDot() {
   const latest = useStore((s) => s.updates?.latest)
-  return latest ? <span className="update-dot" title={t('Tasogare {latest} is available', { latest })} /> : null
+  return latest ? <span className="update-dot" title={t('Tasogare {version} is available', { version: latest })} /> : null
 }
 
 export function SettingsView() {
@@ -1017,7 +1024,7 @@ export function SettingsView() {
         <nav className="settings-nav" aria-label={t('Settings sections')}>
           {groups.map((g) => (
             <div key={g}>
-              <div className="side-section">{g}</div>
+              <div className="side-section">{GROUPS[g]}</div>
               {SECTIONS.filter((s) => s.group === g).map((s) => (
                 <button key={s.id} className="settings-nav-item" aria-current={s.id === section ? 'true' : undefined} onClick={() => setSection(s.id)}>
                   {s.label}

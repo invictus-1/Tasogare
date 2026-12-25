@@ -5,7 +5,7 @@ import { claudeModelOf, SUMMARIZE_AT, usesPlan, type EngineView } from '@shared/
 import { useCode } from '../codeStore'
 import { asks, focusUnlessTyping } from '../focus'
 import { modelName, useStore } from '../store'
-import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
+import { Accounts, EFFORTS, engineProblem, limitUsed, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles } from './CodeFiles'
 import { useAttached } from '../attachedFiles'
 import { ExtrasPanel } from './ExtrasPanel'
@@ -17,8 +17,9 @@ import { EmptySky } from './Sky'
 import { StoryView } from './StoryView'
 import { CopyIconButton } from './Message'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
+import { answerWords, gapWords, noteWords, outputWords, pendingNote, riskWords } from '@shared/codeWords'
 import { step } from '@shared/stepWords'
-import { date, t, tx } from '@/words'
+import { date, list, number, sentences, t, tn, tx } from '@/words'
 
 // The Code tab: one session's transcript, the agent's approvals and questions, and your messages.
 
@@ -35,7 +36,7 @@ export function Diff({ lines }: { lines: DiffLine[] }) {
       {lines.map((l, i) => (
         <span key={i} className={`diff-${l.kind}`}>
           {l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : l.kind === 'gap' ? '⋯ ' : '  '}
-          {l.text}
+          {l.kind === 'gap' ? gapWords(l.text) : l.text}
         </span>
       ))}
     </pre>
@@ -43,10 +44,10 @@ export function Diff({ lines }: { lines: DiffLine[] }) {
 }
 
 export function DecisionNote({ entry }: { entry: Extract<CodeEntry, { kind: 'note' }> }) {
-  if (!entry.decline) return <div className="code-note">{entry.text}</div>
+  if (!entry.decline) return <div className="code-note">{noteWords(entry.text)}</div>
   return (
     <details className="code-decision">
-      <summary><strong>{t('Declined')}</strong> · {entry.text} · {entry.decline.reason ? t('Your reason') : t('No reason given')}</summary>
+      <summary><strong>{t('Declined')}</strong> · {entry.decline.summary ? entry.text : step(entry.text)} · {entry.decline.reason ? t('Your reason') : t('No reason given')}</summary>
       <div tabIndex={0} role="region" aria-label={t('Your decision')} dir="auto">{entry.decline.reason || t('You declined without adding a reason.')}</div>
     </details>
   )
@@ -93,7 +94,7 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
       )}
       {open && e.status === 'declined' && <div className="code-full-decline" tabIndex={0} dir="auto">{step(e.title, e.tool)}</div>}
       {open && e.diff && <Diff lines={e.diff} />}
-      {open && e.output && <pre className="code-output">{e.output}</pre>}
+      {open && e.output && <pre className="code-output">{outputWords(e.output)}</pre>}
     </div>
   )
 }
@@ -104,7 +105,7 @@ function Tasks({ tasks }: { tasks: CodeTask[] }) {
   return (
     <div className="code-tasks" aria-label={t("The agent's tasks")}>
       <div className="code-tasks-head">
-        {t('Tasks · {done} of {length} done', { done, length: tasks.length })}
+        {t('Tasks · {done} of {all} done', { done, all: tasks.length })}
       </div>
       <ol>
         {tasks.map((t, i) => (
@@ -152,7 +153,7 @@ export function UserEntry({ text, files, at, about, index, onRewound, busy }: { 
 }
 
 /** The agent is waiting on you: approve or decline a change or command, or answer a question. */
-const WHAT: Record<CodeChange['kind'], string> = { edit: 'Change', write: t('New file'), folder: t('New folder'), rename: t('New name') }
+const WHAT: Record<CodeChange['kind'], string> = { edit: t('Change'), write: t('New file'), folder: t('New folder'), rename: t('New name') }
 const nameOfChange = (c: CodeChange): string => (c.to ? `${c.path} → ${c.to}` : c.path)
 
 /** Several changes to say yes to together. One you leave out takes along the ones that need it. */
@@ -170,7 +171,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
   return (
     <div className="code-pending code-changes" role="dialog" aria-label={t('Make these changes?')} {...asks}>
       <div className="code-pending-head">
-        {!changes.length ? t('Nothing to remember?') : changes.length === 1 ? t('Make this change?') : t('Make these {length} changes?', { length: changes.length })} <span className="code-changes-what">{step(p.title, 'propose_changes')}</span>
+        {!changes.length ? t('Nothing to remember?') : tn('Make these {n} changes?', changes.length, { one: 'Make this change?' })} <span className="code-changes-what">{step(p.title, 'propose_changes')}</span>
       </div>
       <ul>
         {changes.map((c) => {
@@ -184,7 +185,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
               </label>
               {missing.length > 0 && (
                 <p className="code-change-note" role="status">
-                  Left out too: it can't go without {missing.map(nameOfChange).join(' and ')}.
+                  {t("Left out too: it can't go without {names}.", { names: list(missing.map(nameOfChange)) })}
                 </p>
               )}
               {c.note && (
@@ -204,17 +205,23 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
       </ul>
       {p.checkpoint && (
         <p className="field-note code-checkpoint" role="status">
-          {at! > p.checkpoint.from
-            ? t("After this, the story's memory counts as up to date through section {at}{what}.", { at: at ?? '', what: at! < p.checkpoint.to ? `, not ${p.checkpoint.to}, as you left out something that comes after it` : '' })
-            : t("The story's memory stays up to date through section {from} only{what}. The sections after it come up again next time.", { from: p.checkpoint.from, what: left.size < changes.length ? ', as you left something out' : '' })}
-          {p.checkpoint.without && at! > p.checkpoint.from && ` Nothing here is about section ${p.checkpoint.without}.`}
+          {sentences(
+            at! > p.checkpoint.from
+              ? at! < p.checkpoint.to
+                ? t("After this, the story's memory counts as up to date through section {at}, not {to}, as you left out something that comes after it.", { at: String(at), to: String(p.checkpoint.to) })
+                : t("After this, the story's memory counts as up to date through section {at}.", { at: String(at) })
+              : left.size < changes.length
+                ? t("The story's memory stays up to date through section {from} only, as you left something out. The sections after it come up again next time.", { from: String(p.checkpoint.from) })
+                : t("The story's memory stays up to date through section {from} only. The sections after it come up again next time.", { from: String(p.checkpoint.from) }),
+            p.checkpoint.without && at! > p.checkpoint.from && t('Nothing here is about section {sections}.', { sections: String(p.checkpoint.without) })
+          )}
         </p>
       )}
       <p className="field-note">{t('Nothing has been changed yet. What you say yes to is done all together or not at all, and can be undone.')}</p>
       <div className="code-pending-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!left.size && changes.length > 0} onClick={() => void respond({ approve: true, chosen: [...left] })}>
           <CheckIcon size={14} />
-          {!changes.length ? 'Yes' : left.size === changes.length ? (changes.length === 1 ? t('Make the change') : t('Make all changes')) : t('Make {size} of {length}', { size: left.size, length: changes.length })}
+          {!changes.length ? t('Yes') : left.size === changes.length ? (changes.length === 1 ? t('Make the change') : t('Make all changes')) : t('Make {some} of {all}', { some: left.size, all: changes.length })}
         </button>
         <DeclineNote text={text} setText={setText} />
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void respond({ approve: false, text: text.trim() || undefined })}>
@@ -285,10 +292,10 @@ export function PendingCard({ p }: { p: CodePending }) {
       {p.command && <pre className="code-command">{p.command}</pre>}
       {p.risk && (
         <p className="code-risk" role="alert">
-          <AlertIcon size={14} /> {t('Careful: {risk}. {careful}', { risk: p.risk, careful })}
+          <AlertIcon size={14} /> {sentences(t('Careful: {risk}.', { risk: riskWords(p.risk) }), careful)}
         </p>
       )}
-      {p.note && <p className="field-note">{p.note}</p>}
+      {p.note && <p className="field-note">{pendingNote(p.note)}</p>}
       {p.kind === 'page' && <p className="field-note">{t("Its address is sent to that website, and can carry words from your project with it. Say no if it holds more than you'd expect.")}</p>}
       {p.kind === 'tool' && !p.risk && <p className="field-note">{t("It belongs to an MCP server you turned on for this folder. Tasogare can't see or undo what it does.")}</p>}
       {p.kind === 'command' && !p.risk && !p.note && (
@@ -297,7 +304,7 @@ export function PendingCard({ p }: { p: CodePending }) {
       <div className="code-pending-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm" ref={reads ? focusUnlessTyping : undefined} onClick={() => void respond({ approve: true })}>
           <CheckIcon size={14} />
-          {p.kind === 'command' ? t('Run it') : 'Approve'}
+          {p.kind === 'command' ? t('Run it') : t('Approve')}
         </button>
         {(p.kind === 'edit' || p.kind === 'write') && !p.risk && !p.once && (
           <button className="tw-btn tw-btn-sm" title={t('Approve, and let later edits in this session through without asking')} onClick={() => void respond({ approve: true, always: true })}>
@@ -340,11 +347,11 @@ export function ContextMenu({ engine, busy, onSave }: { engine: EngineView | nul
   const presets = SUMMARIZE_AT.filter((n) => !n || info && n >= info.minimum && n <= info.maximum)
   const selected = value === 'custom' ? Number(custom) : Number(value)
   const valid = value === '0' || !!info && Number.isSafeInteger(selected) && selected >= info.minimum && selected <= info.maximum
-  const fmt = (n: number) => n.toLocaleString()
+  const fmt = (n: number) => number(n)
   const used = engine?.context ?? 0
   const u = info?.usage
   const cap = info?.capacity
-  const parts: [string, number][] = u ? [[t('New input'), u.input], [t('Read from cache'), u.cacheRead], [t('Written to cache'), u.cacheWrite]] : [['Input', used]]
+  const parts: [string, number][] = u ? [[t('New input'), u.input], [t('Read from cache'), u.cacheRead], [t('Written to cache'), u.cacheWrite]] : [[t('Input'), used]]
   const open = () => {
     setValue(presets.includes(target) ? String(target) : 'custom')
     setCustom(target ? String(target) : '')
@@ -352,16 +359,16 @@ export function ContextMenu({ engine, busy, onSave }: { engine: EngineView | nul
   }
   return (
     <>
-      <button type="button" className="context-trigger" aria-haspopup="dialog" onClick={open}>{t('Context{what} ▾', { what: target ? ' · ' + fmt(target) : '' })}</button>
+      <button type="button" className="context-trigger" aria-haspopup="dialog" onClick={open}>{t('Context')}{target ? ` · ${fmt(target)}` : ''} ▾</button>
       <dialog className="code-context" ref={dialog} aria-label={t('Context')}>
         <header><strong>{t('Context')}</strong><button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label={t('Close context')} onClick={() => dialog.current?.close()}><CloseIcon size={16} /></button></header>
         {engine && <>
-          <div className="context-numbers"><span>{t('Last request')}</span><b>{t('{used}{what} tokens', { used: fmt(used), what: cap ? ' / ' + fmt(cap) : '' })}</b></div>
+          <div className="context-numbers"><span>{t('Last request')}</span><b>{cap ? t('{used} / {all} tokens', { used, all: cap }) : tn('{n} tokens', used, { one: '{n} token' })}</b></div>
           {used > 0 && <>
             <div className="context-track" aria-hidden="true">{parts.map(([key, n]) => <i key={key} style={{ width: 100 * n / Math.max(cap ?? used, used) + '%' }} />)}</div>
-            <dl>{parts.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{fmt(n)} · {Math.round(n * 1000 / used) / 10}%</dd></div>)}</dl>
+            <dl>{parts.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{fmt(n)} · {number(Math.round(n * 1000 / used) / 1000, { style: 'percent', maximumFractionDigits: 1 })}</dd></div>)}</dl>
           </>}
-          <p>{cap ? 'Window from the selected model. ' : 'Model window unavailable. '}Percentages refer to input on the last request. Tool and message counts are combined.</p>
+          <p>{sentences(cap ? t('Window from the selected model.') : t('Model window unavailable.'), t('Percentages refer to input on the last request. Tool and message counts are combined.'))}</p>
           {info?.compactedAt && <p>{t('Last compacted {when}', { when: date(info.compactedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
         </>}
         {info?.adjustable ? <form onSubmit={(e) => {
@@ -375,12 +382,17 @@ export function ContextMenu({ engine, busy, onSave }: { engine: EngineView | nul
         }}>
           <label>{t('Auto-compact at')}
             <select value={value} disabled={busy} onChange={(e) => setValue(e.target.value)}>
-              {presets.map((n) => <option key={n} value={n}>{n ? fmt(n) + ' tokens' : 'Auto'}</option>)}
+              {presets.map((n) => <option key={n} value={n}>{n ? tn('{n} tokens', n, { one: '{n} token' }) : t('Auto')}</option>)}
               <option value="custom">{t('Custom…')}</option>
             </select>
           </label>
           {value === 'custom' && <label>{t('Tokens')}<input type="number" inputMode="numeric" min={info.minimum} max={info.maximum} step={1} required disabled={busy} value={custom} onChange={(e) => setCustom(e.target.value)} /></label>}
-          <p>{busy ? 'Wait for this turn to finish before making changes.' : value === 'custom' ? 'Choose ' + fmt(info.minimum) + ' to ' + fmt(info.maximum) + ' tokens.' : 'Auto lets the engine decide. A lower target summarizes older messages sooner.'} {onSave ? 'Applies to every conversation on this story from its next turn' : 'Applies to the next turn in this session'}. The engine may compact earlier.</p>
+          <p>
+            {sentences(
+              busy ? t('Wait for this turn to finish before making changes.') : value === 'custom' ? t('Choose {least} to {most} tokens.', { least: info.minimum, most: info.maximum }) : t('Auto lets the engine decide. A lower target summarizes older messages sooner.'),
+              onSave ? t('Applies to every conversation on this story from its next turn. The engine may compact earlier.') : t('Applies to the next turn in this session. The engine may compact earlier.')
+            )}
+          </p>
           <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={busy || !valid}>{t('Save')}</button>
         </form> : <p>{!engine ? t('Tasogare’s own agent shows session totals and has no automatic summary setting. Choose Claude Code or a supported OpenCode provider for a context target.') : t('This model or connection controls its own context window. A custom threshold is unavailable.')}</p>}
       </dialog>
@@ -495,8 +507,8 @@ function CodingView() {
     const patch = to === 'opencode' ? { agent: 'opencode' as const } : { agent: 'claude' as const, billing: to as 'plan' | 'api' }
     if (!engine) void useCode.getState().setAgent(patch)
     // Each engine keeps its own copy of the conversation, unlike a change of payer.
-    else if (byOpenCode !== (to === 'opencode')) choose(to === 'opencode' ? 'OpenCode' : t('Claude Agent'), patch, `${to === 'opencode' ? 'OpenCode' : 'Claude Code'} keeps its own copy of the conversation, so the session goes on there from the recent part.`)
-    else choose(to === 'plan' ? 'your Claude plan' : 'your API key', patch)
+    else if (byOpenCode !== (to === 'opencode')) choose(to === 'opencode' ? 'OpenCode' : 'Claude Agent', patch, t('{engine} keeps its own copy of the conversation, so the session goes on there from the recent part.', { engine: to === 'opencode' ? 'OpenCode' : 'Claude Code' }))
+    else choose(to === 'plan' ? t('your Claude plan') : t('your API key'), patch)
   }
   const send = (): void => {
     if (!(text.trim() || attached.files.length) || current.running || problem) return
@@ -598,7 +610,7 @@ function CodingView() {
             <p>
               {tx('Ask for something in <b>{folder}</b>: fix a bug, explain a file, add a feature, run the tests.', { b: (s) => <b>{s}</b>, folder: current.folder.split(/[\\/]/).pop() })}
             </p>
-            <p className="field-note">{t('{note} Every change is snapshotted first, so Undo puts it back.', { note: MODES.find((m) => m.id === current.mode)!.note })}</p>
+            <p className="field-note">{sentences(MODES.find((m) => m.id === current.mode)!.note, t('Every change is snapshotted first, so Undo puts it back.'))}</p>
           </div>
         )}
         {current.entries.map((e, i) =>
@@ -625,7 +637,7 @@ function CodingView() {
           ) : e.kind === 'question' ? (
             <div key={i} className="code-asked">
               <span>{t('Asked: {question}', { question: e.question })}</span>
-              {e.answer && <span className="code-asked-answer">{t('You: {answer}', { answer: e.answer })}</span>}
+              {e.answer && <span className="code-asked-answer">{t('You: {answer}', { answer: answerWords(e.answer) })}</span>}
             </div>
           ) : (
             e.kind === 'note' ? <DecisionNote key={e.decline?.id ?? i} entry={e} /> : <div key={i} className="code-note">{e.text}</div>
@@ -634,7 +646,7 @@ function CodingView() {
         {current.pending && <PendingCard key={current.pending.id} p={current.pending} />}
         {current.running && !current.pending && (
           <div className="code-working">
-            <span className="tw-spin" /> Working
+            <span className="tw-spin" /> {t('Working')}
           </div>
         )}
         {current.error && (
@@ -689,7 +701,7 @@ function CodingView() {
         )}
         {panel && !current.running && (
           <OpenCodePanel
-            about={`Another agent to code with, using any provider in Settings${plans ? ', the models on this PC, a Claude plan, or a sign-in below' : ' or the models on this PC'}. It brings its own tools; what it does goes through the same checks, and asks you the same way.`}
+            about={plans ? t('Another agent to code with, using any provider in Settings, the models on this PC, a Claude plan, or a sign-in below. It brings its own tools; what it does goes through the same checks, and asks you the same way.') : t('Another agent to code with, using any provider in Settings or the models on this PC. It brings its own tools; what it does goes through the same checks, and asks you the same way.')}
             state={openCode}
             inUse={byOpenCode}
             onClose={() => setPanel(false)}
@@ -749,35 +761,35 @@ function CodingView() {
                   className={`code-chip story-paid story-paid-${engine.paidBy ?? 'plan'}`}
                   disabled={current.running}
                   aria-expanded={choosing}
-                  title={`${accounts.length > 1 && accountName ? `${accountName}. ` : ''}${engine.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${signedIn?.email ? `. Signed in as ${signedIn.email}` : ''}. Click to choose another Claude account.`}
+                  title={sentences(accounts.length > 1 && accountName && `${accountName}.`, engine.paidBy ? t('What Claude Code says it used for the last reply.') : t('Checked with Claude Code before anything is sent.'), signedIn?.email && t('Signed in as {email}.', { email: signedIn.email }), t('Click to choose another Claude account.'))}
                   onClick={() => setChoosing(!choosing)}
                 >
                   <span className="chip-text">
-                    {accounts.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : 'Choose an account · ')}
+                    {accounts.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : `${t('Choose an account')} · `)}
                     {signedIn?.plan ?? engine.plan ?? t('Claude plan')}
                   </span>
                 </button>
               )}
               {byOpenCode && !plan && engine.open && (
                 <span className={`code-chip story-paid story-paid-${openModel?.local || signIn ? 'plan' : 'api'}`} title={signIn ? t("Uses your {name} plan, through OpenCode's own sign-in", { name: signIn.name }) : openModel?.local ? t('It runs on this PC, so it costs nothing') : t('Billed to your key for this provider')}>
-                  {signIn ? `${signIn.name} plan` : openModel?.local ? t('This PC') : 'API key'}
+                  {signIn ? t('{name} plan', { name: signIn.name }) : openModel?.local ? t('This PC') : t('API key')}
                 </span>
               )}
               {byOpenCode && (
                 <button className="code-chip" disabled={current.running} aria-expanded={panel} title={t('The copy of OpenCode Tasogare runs this session on')} onClick={() => setPanel(!panel)}>
-                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : t('Get OpenCode')}
+                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ` · ${t('update||there is a newer one')}` : ''}` : t('Get OpenCode')}
                 </button>
               )}
               {engine && (
                 <button className="code-chip" disabled={current.running} aria-expanded={extrasOpen} title={t('Skills, helpers, MCP servers and more for this folder, each off until you turn it on')} onClick={() => setExtrasOpen(!extrasOpen)}>
-                  {['Extras', extrasOnCount > 0 && `${extrasOnCount} on`, extras?.some((x) => x.state === 'changed') && 'one changed'].filter(Boolean).join(' · ')}
+                  {[t('Extras'), extrasOnCount > 0 && tn('{n} on', extrasOnCount, { one: '{n} on' }), extras?.some((x) => x.state === 'changed') && t('one changed')].filter(Boolean).join(' · ')}
                 </button>
               )}
             </span>
             {/* Beside the rest while there's room; otherwise a second row that starts at the left as well. */}
             <span className="composer-end">
               {engine && efforts.length > 0 && (
-                <select className="code-model story-effort" aria-label={t('Effort')} title={t('How much the model thinks before it acts')} disabled={current.running} value={byOpenCode ? (engine.open?.effort ?? '') : engine.effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
+                <select className="code-model story-effort" aria-label={t('Effort')} title={t('How much the model thinks before it acts')} disabled={current.running} value={byOpenCode ? (engine.open?.effort ?? '') : engine.effort} onChange={(e) => choose(e.target.value ? t('{level} effort', { level: EFFORTS[e.target.value] ?? e.target.value }) : t('Default effort'), byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
                   <option value="">{t('Default effort')}</option>
                   {efforts.map((x) => (
                     <option key={x} value={x}>
@@ -802,15 +814,15 @@ function CodingView() {
           <ContextMenu key={id} engine={engine} busy={current.running} />
           {engine
             ? [
-                plan && engine.limit && engine.limit.percent >= 75 && `${engine.limit.percent}% of your ${engine.limit.window} limit used`,
-                !plan && engine.cost > 0 && `$${engine.cost.toFixed(2)}`,
+                plan && engine.limit && engine.limit.percent >= 75 && limitUsed(engine.limit),
+                !plan && engine.cost > 0 && `$${number(engine.cost, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
                 engine.context > 0 && t('{context} tokens in view', { context: tokens(engine.context) }),
-                engine.cached !== null && `${Math.round(engine.cached * 100)}% cached`
+                engine.cached !== null && t('{percent}% cached', { percent: Math.round(engine.cached * 100) })
               ]
                 .filter(Boolean)
                 .join(' · ')
             : current.tokens.input + current.tokens.cacheRead > 0 &&
-            `${tokens(current.tokens.input + current.tokens.cacheRead)} in · ${tokens(current.tokens.output)} out · ${Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100)}% cached`}
+            t('{input} in · {output} out · {percent}% cached', { input: tokens(current.tokens.input + current.tokens.cacheRead), output: tokens(current.tokens.output), percent: Math.round((current.tokens.cacheRead / Math.max(1, current.tokens.input + current.tokens.cacheRead)) * 100) })}
         </div>
       </div>
     </main>

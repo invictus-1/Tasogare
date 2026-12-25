@@ -11,7 +11,7 @@ import { buildPrompt } from './storyFolder'
 import { failedRestore, restoreStep } from './restoreReview'
 import { copyTo } from './storyTools'
 import * as ws from './workspace'
-import { t } from '@shared/words'
+import { key, list as listed, sentences, t } from '@shared/words'
 
 // Versions of a story. When you change an earlier message, ask for another version of a reply, or
 // go back, what followed is set aside whole: its part of the conversation, where the engine's copy
@@ -58,6 +58,9 @@ const copies = (session: string, id: string): string => join(app.getPath('userDa
 const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const hashOf = async (full: string): Promise<string | null> => (existsSync(full) ? hash(await fs.readFile(full)) : null)
 
+/** What the secret notes are called where they aren't named. */
+const SECRET = key('the secret notes')
+
 interface Change {
   root: string
   path: string
@@ -86,7 +89,7 @@ async function change(id: string, list: Change[]): Promise<void> {
         return { before, after, resolved: ws.shown(c.root, full) }
       }
     })))
-    throw failedRestore(missed, err, true)
+    throw failedRestore(missed, err)
   }
 }
 
@@ -199,7 +202,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
     if (now && now !== f.was && now !== (from && (await hashOf(from)))) {
       const sealed = sealedFile(f.path)
       await copyTo(s.folder, full, sealed ? 'state/archive' : 'backups')
-      yours.push(sealed ? t('the secret notes') : f.path)
+      yours.push(sealed ? SECRET : f.path)
     }
     const back = now ? join(hold, String(list.length)) : null
     if (back) await fs.copyFile(full, back)
@@ -219,7 +222,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
   const { prompt, ...engine } = take.engine
   Object.assign(st, engine, { completing: undefined, section: undefined, unsent: null, unsentFiles: [] })
   useEra(st, prompt ?? 0)
-  if (yours.length) s.entries.push({ kind: 'note', text: `You had changed ${yours.join(' and ')} since. A copy from just before this is in the backups folder${yours.includes('the secret notes') ? ' (the secret notes: state/archive)' : ''}.` })
+  if (yours.length) s.entries.push({ kind: 'note', text: sentences(t('You had changed {names} since.', { names: listed(yours.map((x) => (x === SECRET ? t(SECRET) : x))) }), yours.includes(SECRET) ? t('A copy from just before this is in the backups folder (the secret notes: state/archive).') : t('A copy from just before this is in the backups folder.')) })
   s.takes = s.takes?.filter((x) => x !== id)
   save()
   // It is on the page and in your folder again, so what was kept of it can go.
@@ -227,7 +230,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
   await fs.rm(dir, { recursive: true, force: true })
 }
 
-/** Copies of the files that are no longer as this change left them, before it is undone. Their names, as you may see them. */
+/** Copies of the files that are no longer as this change left them, before it is undone. Their names, as you may see them, in English. */
 export async function keepNewer(s: Stored, snap: Stored['snapshots'][number]): Promise<string[]> {
   const kept: string[] = []
   for (const [path, left] of Object.entries(snap.after ?? {})) {
@@ -236,7 +239,7 @@ export async function keepNewer(s: Stored, snap: Stored['snapshots'][number]): P
     if (!now || now === left) continue
     const sealed = sealedFile(path)
     await copyTo(s.folder, full, sealed ? 'state/archive' : 'backups')
-    kept.push(sealed ? t('the secret notes') : path)
+    kept.push(sealed ? SECRET : path)
   }
   return kept
 }

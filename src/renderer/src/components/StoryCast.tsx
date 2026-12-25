@@ -2,18 +2,18 @@ import { useEffect, useState } from 'react'
 import { CAST_ACTING, castOf, claudeModelOf, HELPER_TIMES, timeName, timesWith, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 import { panelDrafts, usePanelDraft } from '../typed'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 // Characters that act for themselves: who, how many at once, and on which model.
 
 const MODES: [CastMode, string, string][] = [
-  ['standard', 'Standard', t('One writer decides for everyone.')],
-  ['dynamic', 'Dynamic', t('The writer lets characters decide for themselves when a scene gains by it.')],
-  ['ensemble', 'Ensemble', t('Only the ones you set up below act, whenever they matter.')],
-  ['adventure', 'Adventure', t('An arc is played through like a world that goes on by itself, with its values, rolls and consequences.')]
+  ['standard', t('Standard||how a story is written'), t('One writer decides for everyone.')],
+  ['dynamic', t('Dynamic||how a story is written'), t('The writer lets characters decide for themselves when a scene gains by it.')],
+  ['ensemble', t('Ensemble||how a story is written'), t('Only the ones you set up below act, whenever they matter.')],
+  ['adventure', t('Adventure||how a story is written'), t('An arc is played through like a world that goes on by itself, with its values, rolls and consequences.')]
 ]
 export const modeName = (mode: CastMode): string => MODES.find(([m]) => m === mode)![1]
-const SIZES: Record<SceneSize, string> = { ordinary: t('Ordinary scene'), involved: t('Involved scene'), major: t('Major scene') }
+const SIZES: Record<SceneSize, string> = { ordinary: t('Ordinary scene, at most'), involved: t('Involved scene, at most'), major: t('Major scene, at most') }
 
 const memberDraft = (session: string, member: CastMember | null): string => `cast:${session}:${member?.name ?? ''}`
 
@@ -21,7 +21,7 @@ function Member({ session, member, files, taken, onSave, onClose }: { session: s
   const [draft, setDraft, forget] = usePanelDraft(memberDraft(session, member), { name: member?.name ?? '', documents: member?.documents ?? [], unknown: member?.unknown ?? '' })
   const { name, documents, unknown } = draft
   const setDocuments = (to: CastMember['documents']): void => setDraft({ ...draft, documents: to })
-  const again = taken.some((t) => t.toLowerCase() === name.trim().toLowerCase())
+  const again = taken.some((other) => other.toLowerCase() === name.trim().toLowerCase())
   return (
     <form
       className="story-member"
@@ -62,7 +62,7 @@ function Member({ session, member, files, taken, onSave, onClose }: { session: s
       </label>
       <div className="story-account-row">
         <button className="tw-btn tw-btn-primary tw-btn-sm" type="submit" disabled={!name.trim() || again}>
-          {member ? t('Keep the changes') : 'Add'}
+          {member ? t('Keep the changes') : t('Add||a character')}
         </button>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" type="button" onClick={() => (forget(), onClose())}>
           {t('Cancel')}
@@ -95,7 +95,7 @@ function Acting({ session, house }: { session: string; house?: string }) {
   }
   return (
     <details className="cast-acting">
-      <summary>{t('How characters act{what}', { what: house ? ' · your own words' : '' })}</summary>
+      <summary>{house ? t('How characters act · your own words') : t('How characters act')}</summary>
       <p className="field-note">{t("Each character gets this when it is asked what it does. Change it for this story; Reset puts Tasogare's back.")}</p>
       <textarea aria-label={t('How characters act')} rows={10} maxLength={MOST_HOUSE} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="story-account-row">
@@ -189,7 +189,7 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
           <div className="story-cast-set">
             {SCENES.map((size) => (
               <label key={size}>
-                {t('{size}, at most', { size: SIZES[size] })}
+                {SIZES[size]}
                 <select className="code-model" value={cast.limits[size]} onChange={(e) => set({ limits: { ...cast.limits, [size]: Number(e.target.value) } })}>
                   {Array.from({ length: MOST_AT_ONCE + 1 }, (_, n) => (
                     <option key={n} value={n}>
@@ -232,7 +232,7 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
                 <div key={m.name} className="story-place">
                   <span className="story-place-name">
                     <b>{m.name}</b>
-                    <span className="field-note">{m.documents.length === 1 ? '1 document' : m.documents.length ? `${m.documents.length} documents` : t('the writer picks the documents')}</span>
+                    <span className="field-note">{m.documents.length ? tn('{n} documents', m.documents.length, { one: '{n} document' }) : t('the writer picks the documents')}</span>
                   </span>
                   <span>
                     <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label={t('Change {name}', { name: m.name })} onClick={() => setOpen(i)}>

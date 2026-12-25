@@ -9,6 +9,7 @@ import { archiveTexts, chapterDone, chapterNote, goneLines, inArchive, isMemory,
 import { OPEN, openOf, openWith } from './storyOpen'
 import { act } from './storyCast'
 import { mustReview, review, type ReviewHost } from './storyReview'
+import { inEnglish, key, sentences, t, tn } from '@shared/words'
 import * as ws from './workspace'
 
 // The only things a model can do in Story mode, whichever engine runs it. There is no command
@@ -30,7 +31,7 @@ const DRAFT = 'scenes/current.md'
 const ROLLS = 'state/rolls.log'
 /** What a story is kept in. Programs, settings and files that hold keys are none of the model's business. */
 const DOCUMENT = /\.(md|markdown|txt|log)$/i
-import { failedRestore, restoreStep } from './restoreReview'
+import { failedStep, restoreStep } from './restoreReview'
 
 const BREAK = '\n\n---\n\n'
 
@@ -290,7 +291,8 @@ const count = (n: number, one: string): string => `${n.toLocaleString('en-US')} 
 
 export { storyWords }
 
-const ASKED = "The author is asked before this file changes."
+// What stands on the cards you answer.
+const ASKED = key('The author is asked before this file changes.')
 const ONLY_ADD = 'can only be added to: every line that is there has to stay as it is. Put new text before, between or after them.'
 const AT_END = 'is changed only while the author completes a session, which they start themselves. Leave it as it is for now.'
 const SHOWN = 'is changed through propose_changes, so the author sees it with the rest of the session.'
@@ -299,8 +301,8 @@ const short = (s: string): string => `"${s.replace(/\s+/g, ' ').slice(0, 200)}${
 const goneFrom = (rel: string, before: string, gone: string[], archived: boolean): string =>
   `These lines of ${rel} are taken out, or changed, ${archived ? "and aren't in the archive word for word" : 'and the author has chosen no archive to keep them in'}:\n${goneLines(before, gone)}\n${archived ? 'Put each in the archive in the same proposal, exactly as it stands; lines that go together stay together there. Lines moved elsewhere in the file, added lines and blank lines are fine.' : 'Only add to the memory file, or move lines within it.'}`
 const closed = (rel: string): string => `${rel} is locked. The author can open it under "What it may change". Give them the new text in your reply instead, or say what you would change.`
-const IN_ARC = 'An arc is on. Its rules hold only while it lasts, so look whether this is to outlast it.'
-const RULES = "The model works by this file as if you had said it yourself. You will be asked to agree to it again."
+const IN_ARC = key('An arc is on. Its rules hold only while it lasts, so look whether this is to outlast it.')
+const RULES = key('The model works by this file as if you had said it yourself. You will be asked to agree to it again.')
 const MOST_CHANGES = 60
 
 /** A change keeps the line ends the file had. */
@@ -680,8 +682,8 @@ ${got.content}`)
           title: `Change ${name}`,
           path: name,
           diff,
-          ...(area === 'chapters' ? { risk: 'it changes a chapter that is already finished' } : ruleFile(rel) ? { risk: 'the model works by this file as if you had said it yourself, and you will be asked to agree to it again' } : must ? { once: true, note: lasting ? IN_ARC : level === 'small' ? 'Small changes to this file go through by themselves. This one is larger.' : ASKED } : {}),
-          ...(sealed ? { note: 'What it says is kept from you, so the story can still surprise you.' } : {})
+          ...(area === 'chapters' ? { risk: t('it changes a chapter that is already finished') } : ruleFile(rel) ? { risk: t('the model works by this file as if you had said it yourself, and you will be asked to agree to it again') } : must ? { once: true, note: lasting ? t(IN_ARC) : level === 'small' ? t('Small changes to this file go through by themselves. This one is larger.') : t(ASKED) } : {}),
+          ...(sealed ? { note: t('What it says is kept from you, so the story can still surprise you.') } : {})
         })
         if (no) return end(no, 'declined')
         await inTurn(host.folder, async () => {
@@ -830,7 +832,7 @@ ${got.content}`)
         // Where the story stands is kept with the section, so whatever becomes of this conversation, the next one knows.
         const standing = stripHidden(str(i.now)).replace(/\r\n/g, '\n').trim()
         const keeps = standing && standing.length <= MOST_NOW && levelOf(NOW, permissionsOf(storySettings(host.folder))) === 'open'
-        const no = await approve(false, { kind: before ? 'edit' : 'write', title: `Add to ${name}`, path: rel, note: `The draft above (${count(storyWords(draft), 'word')}) goes at the end.${keeps ? ` Where the story stands is kept with it: ${standing}` : ''}` })
+        const no = await approve(false, { kind: before ? 'edit' : 'write', title: `Add to ${name}`, path: rel, note: sentences(tn('The draft above ({n} words) goes at the end.', storyWords(draft), { one: 'The draft above ({n} word) goes at the end.' }), keeps && t('Where the story stands is kept with it: {text}', { text: standing })) })
         if (no) return end(no, 'declined')
         await inTurn(host.folder, async () => {
           await same(full, rel, stood)
@@ -842,7 +844,7 @@ ${got.content}`)
           try {
             numbers = ledgerWith(host.folder, basename(full), content)
           } catch (err) {
-            unnumbered = ` ${err instanceof Error ? err.message : String(err)} Tell the author.`
+            unnumbered = ` ${whatFailed(err)} Tell the author.`
           }
           const n = host.nextSnapshot()
           const note = keeps ? `# Where the story stands\n\n${standing}\n\n(At the end of ${name}${numbers ? `, section ${numbers.n}` : ''}.)\n` : null
@@ -932,7 +934,7 @@ ${got.content}`)
         } catch (err) {
           if (!host.entries.includes(entry)) show('No character acted')
           else entry.title = 'No character acted'
-          return end(`${err instanceof Error ? err.message : String(err)}`, 'error')
+          return end(whatFailed(err), 'error')
         }
       }
 
@@ -979,10 +981,13 @@ ${got.content}`)
     }
   } catch (err) {
     if (!host.entries.includes(entry)) host.entries.push(entry)
-    entry.output = err instanceof Error ? err.message : String(err)
+    entry.output = whatFailed(err)
     return end(entry.output, 'error')
   }
 }
+
+/** What went wrong, as the model is told it: in English, whatever you read. */
+const whatFailed = (err: unknown): string => (err instanceof Error ? inEnglish(err.message) : String(err))
 
 /** A file or folder as a proposal would leave it. */
 interface Proposed {
@@ -1074,16 +1079,16 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
       if (Array.isArray(c.sections)) for (const n of c.sections.map((x) => Math.floor(Number(x)))) if (n > 0 && !item.sections.includes(n)) item.sections.push(n)
       wants.push([item, Array.isArray(c.needs) ? c.needs.map(String) : []])
     } catch (err) {
-      throw new Error(`${where}${err instanceof Error ? err.message : String(err)} Nothing was put to the author.`)
+      throw new Error(`${where}${whatFailed(err)} Nothing was put to the author.`)
     }
   }
   for (const item of items) {
     if (item.folder) continue
     if (item.before !== null && item.before === item.after && item.from === item.to) throw new Error(`${item.from} would stay as it is. Leave it out. Nothing was put to the author.`)
     if (item.before !== null && levelOf(item.from, permissions) === 'add' && !onlyAdds(lf(item.before), lf(item.after))) throw new Error(`${item.from} ${ONLY_ADD} Nothing was put to the author.`)
-    if (ruleFile(item.to)) item.note = arcFile(item.to) ? 'An arc changes nothing by itself. You start it under "Arcs", after reading it.' : RULES
-    else if (storyArea(item.to) === 'chapters') item.note = 'This changes a chapter that is already finished.'
-    else if (storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = IN_ARC
+    if (ruleFile(item.to)) item.note = arcFile(item.to) ? t('An arc changes nothing by itself. You start it under "Arcs", after reading it.') : t(RULES)
+    else if (storyArea(item.to) === 'chapters') item.note = t('This changes a chapter that is already finished.')
+    else if (storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = t(IN_ARC)
   }
   for (const [item, needs] of wants)
     for (const name of needs) {
@@ -1135,9 +1140,9 @@ async function putBack(host: StoryHost, n: number, err: unknown): Promise<Error 
         return { before, after, resolved: rel }
       }
     })))
-    return missed.length ? failedRestore(missed, err, false) : null
+    return missed.length ? failedStep(missed, err) : null
   } catch {
-    return failedRestore(['the files of this step'], err, false)
+    return failedStep(['the files of this step'], err)
   }
 }
 
@@ -1180,7 +1185,7 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
     const unsure = await putBack(host, n, err)
     // Only the folders this made, and only empty ones. One left behind is only an empty folder, so it isn't worth a warning.
     for (const dir of made.reverse()) await fs.rmdir(dir).catch(() => undefined)
-    throw unsure ?? failedRestore([], err, false)
+    throw unsure ?? failedStep([], err)
   }
   host.snapshots.push({ n, label, undone: false, after: Object.fromEntries(files.map((x) => [x.to, hash(x.after)])) })
   return n

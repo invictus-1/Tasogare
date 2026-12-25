@@ -27,7 +27,7 @@ function read(folder: string): string[] {
       .slice(0, MOST)
       .map((i) => i.slice(0, LONGEST))
   } catch {
-    throw new Error(`${OPEN}, where your open instructions are kept, can't be read any more. Put back a copy of it, or take it away to begin a new list.`)
+    throw new Error(t("{path}, where your open instructions are kept, can't be read any more. Put back a copy of it, or take it away to begin a new list.", { path: OPEN }))
   }
 }
 

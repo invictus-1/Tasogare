@@ -327,6 +327,7 @@
   "Wait for the reply to finish before putting a file back.": "请等回复完成后再放回文件。",
   "Wait for the reply to finish before removing a file.": "请等回复完成后再移除文件。",
   "Wait for the reply to finish before restoring.": "请等回复完成后再还原。",
+  "Waiting for {who}": "正在等待 {who}",
   "Where your data is": "你的数据所在位置",
   "Windows couldn't unlock a saved key.": "Windows 无法解锁某个已保存的密钥。",
   "Windows error {code}": "Windows 错误 {code}",
@@ -337,6 +338,7 @@
   "Your chats and settings can't be read.": "无法读取你的聊天和设置。",
   "Your data couldn't be moved, so it stayed where it was.": "无法移动你的数据，因此它们仍在原处。",
   "Your data wasn't moved": "你的数据没有移动",
+  "a character": "一个角色",
   "files: {count}": "文件：{count}",
   "just now": "刚刚",
   "llama.cpp couldn't be fetched, or didn't run once it was here.": "无法获取 llama.cpp，或获取后无法运行。",
@@ -359,10 +361,14 @@
   "{name} stopped the reply: {what}": "{name} 停止了回复：{what}",
   "{n} attached files couldn't be brought back: they are damaged or missing in the backup.": ["有 {n} 个附件无法恢复：它们在备份中已损坏或缺失。"],
   "{n} attached files were damaged, missing or too many, so they aren't in it.": ["有 {n} 个附件已损坏、缺失或超出上限，因此未包含在内。"],
+  "{n} characters": ["{n} 个角色"],
   "{n} hours ago": ["{n} 小时前"],
   "{n} min ago": "{n} 分钟前",
+  "{n} others": ["另外 {n} 个"],
   "{n} replies or sessions": ["{n} 条回复或会话"],
   "{summary} · {n} changes": ["{summary} · {n} 处更改"],
   "{summary} · {n} changes, {left} left out": ["{summary} · {n} 处更改，略去 {left} 处"],
-  "{to} answered instead of {from}, and Anthropic didn't say why.": "{to} 代替 {from} 作了回答，Anthropic 没有说明原因。"
+  "{to} answered instead of {from}, and Anthropic didn't say why.": "{to} 代替 {from} 作了回答，Anthropic 没有说明原因。",
+  "{who} acted for themselves": "自主行动：{who}",
+  "{who} acted for themselves, {n} couldn't": ["自主行动：{who}，{n} 个未能行动"]
 }

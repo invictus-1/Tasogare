@@ -13,10 +13,10 @@ LangString tWelcomeTitle ${LANG_KOREAN} "Tasogare에 오신 것을 환영해요"
 LangString tWelcomeText ${LANG_ENGLISH} "A quiet place to write with language models.$\r$\n$\r$\nThis installs Tasogare ${VERSION}. Your chats, documents and settings stay on your computer; installing or updating never touches them.$\r$\n$\r$\nClick Next to begin."
 LangString tWelcomeText ${LANG_GERMAN} "Ein ruhiger Ort zum Schreiben mit Sprachmodellen.$\r$\n$\r$\nHiermit wird Tasogare ${VERSION} installiert. Deine Chats, Dokumente und Einstellungen bleiben auf deinem Computer; beim Installieren und Aktualisieren werden sie nie angerührt.$\r$\n$\r$\nKlick auf „Weiter“, um zu beginnen."
 LangString tWelcomeText ${LANG_SPANISHINTERNATIONAL} "Un lugar tranquilo para escribir con modelos de lenguaje.$\r$\n$\r$\nSe instalará Tasogare ${VERSION}. Tus chats, documentos y ajustes se quedan en tu equipo; instalar o actualizar no los toca nunca.$\r$\n$\r$\nHaz clic en Siguiente para empezar."
-LangString tWelcomeText ${LANG_RUSSIAN} "Тихое место, где можно писать вместе с языковыми моделями.$\r$\n$\r$\nБудет установлен Tasogare ${VERSION}. Ваши чаты, документы и настройки остаются на вашем компьютере; установка и обновление их не затрагивают.$\r$\n$\r$\nНажмите «Далее», чтобы начать."
+LangString tWelcomeText ${LANG_RUSSIAN} "Тихое место, где можно писать вместе с языковыми моделями.$\r$\n$\r$\nБудет установлен Tasogare ${VERSION}. Ваши чаты, документы и настройки остаются на вашем компьютере; установка и обновление их никогда не затрагивают.$\r$\n$\r$\nНажмите «Далее», чтобы начать."
 LangString tWelcomeText ${LANG_SIMPCHINESE} "与语言模型一起写作的安静之地。$\r$\n$\r$\n即将安装 Tasogare ${VERSION}。你的聊天、文档和设置都留在你的电脑上，安装或更新绝不会改动它们。$\r$\n$\r$\n单击“下一步”开始。"
 LangString tWelcomeText ${LANG_JAPANESE} "言語モデルと一緒に書くための、静かな場所です。$\r$\n$\r$\nTasogare ${VERSION}をインストールします。チャット、文書、設定はこのコンピューターに残り、インストールや更新で触れることはありません。$\r$\n$\r$\n「次へ」をクリックして始めてください。"
-LangString tWelcomeText ${LANG_KOREAN} "언어 모델과 함께 글을 쓰는 조용한 공간이에요.$\r$\n$\r$\nTasogare ${VERSION}을(를) 설치할게요. 채팅, 문서, 설정은 컴퓨터에 그대로 남고, 설치나 업데이트로 바뀌지 않아요.$\r$\n$\r$\n시작하려면 [다음]을 누르세요."
+LangString tWelcomeText ${LANG_KOREAN} "언어 모델과 함께 글을 쓰는 조용한 공간이에요.$\r$\n$\r$\nTasogare ${VERSION}을(를) 설치할게요. 채팅, 문서, 설정은 컴퓨터에 그대로 남고, 설치나 업데이트로 바뀌지 않아요.$\r$\n$\r$\n시작하려면 ‘다음’을 누르세요."
 !endif
 !ifndef BUILD_UNINSTALLER
 LangString tFinishTitle ${LANG_ENGLISH} "Tasogare is ready"

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { StoryConflicts, StoryReady } from '@shared/story'
 import { useCode } from '../codeStore'
 import { AlertIcon } from './Icons'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 const said = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
@@ -57,7 +57,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
       }}
     >
       <div className="story-accounts-head">
-        <b>{!ready ? t('Preparing the writing session') : concerns.length ? `Prepared, with ${concerns.length === 1 ? 'one thing' : `${concerns.length} things`} to look at` : t('Writing session prepared')}</b>
+        <b>{!ready ? t('Preparing the writing session') : concerns.length === 1 ? t('Prepared, with one thing to look at') : concerns.length ? tn('Prepared, with {n} things to look at', concerns.length, { one: 'Prepared, with {n} thing to look at' }) : t('Writing session prepared')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
           {t('Done')}
         </button>
@@ -110,7 +110,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
       )}
       {conflicts && (
         <div className="story-conflicts" role="status">
-          <b>{conflicts.found.length ? `${conflicts.found.length} possible ${conflicts.found.length === 1 ? 'contradiction' : 'contradictions'} in ${conflicts.compared} texts` : t('No contradictions found in {compared} texts', { compared: conflicts.compared })}</b>
+          <b>{conflicts.found.length ? tn('{n} possible contradictions in {compared} texts', conflicts.found.length, { one: '{n} possible contradiction in {compared} texts', compared: conflicts.compared }) : t('No contradictions found in {compared} texts', { compared: conflicts.compared })}</b>
           {conflicts.found.map((c, i) => (
             <div key={i}>
               <span>
@@ -118,7 +118,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
               </span>
               {c.quotes.map((q, n) => (
                 <span key={n} className="field-note">
-                  {q.file}: "{q.text}"
+                  {t('{file}: "{text}"', q)}
                 </span>
               ))}
             </div>

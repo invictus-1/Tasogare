@@ -12,7 +12,7 @@ import { cannotComplete, chapterDone, chapterNote, completeNote } from './storyM
 import { continueNote, openChanged, openNote, openOf } from './storyOpen'
 import { REVIEW_OFF, reviewNote } from './storyReview'
 import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './storyTools'
-import { t } from '@shared/words'
+import { key, sentences, t } from '@shared/words'
 
 // A Story mode session: a Code session whose agent writes a story. It shares the session list, the
 // transcript, approvals, undo and rewind with the Code tab (agent.ts); what differs is here: the
@@ -186,6 +186,9 @@ export function restartStory(s: Stored): void {
   s.story.fork = false
 }
 
+/** How the engine calls an account that isn't named. */
+const OTHER_ACCOUNT = key('another Claude account')
+
 /**
  * Runs the engine on your message. `before` is the transcript as it stood without it. Says whether
  * the message was sent.
@@ -339,7 +342,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
         stale = true
       },
       words: {
-        moved: (where) => t('This story now goes on in {where}, which was given the recent part.', { where }),
+        moved: (where) => t('This story now goes on in {where}, which was given the recent part.', { where: where === OTHER_ACCOUNT ? t(OTHER_ACCOUNT) : where }),
         summed: t('The conversation grew long, so its earlier part was summarized. Your rules and loaded documents are still there in full.')
       }
     })
@@ -357,7 +360,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     if (sent && st.completing?.done) {
       st.completing = undefined
       const next = chapterDone(s.folder)
-      s.entries.push({ kind: 'note', text: `The session is complete. What is kept for that is closed again.${next ? ` The next section begins ${next.next}.` : ''}` })
+      s.entries.push({ kind: 'note', text: sentences(t('The session is complete. What is kept for that is closed again.'), next && t('The next section begins {chapter}.', { chapter: next.next })) })
     }
     return sent
   } finally {

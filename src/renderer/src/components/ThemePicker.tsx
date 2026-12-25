@@ -26,15 +26,15 @@ const scene = (sky: string, ground: string, dots: readonly string[]): CSSPropert
 export function ThemePicker({ value, onPick, className = '', custom = false }: { value: Theme; onPick: (theme: Theme) => void; className?: string; custom?: boolean }) {
   const mine = loadCustom()
   const { pixelArt } = useExtras()
-  const card = (t: ThemeInfo & { id: Theme }): React.JSX.Element => (
-    <button key={t.id} className="theme-option" data-theme-id={t.id} aria-pressed={value === t.id} onClick={() => onPick(t.id)}>
-      <span className="theme-swatch" style={scene(t.swatch, t.night, t.dots)}>
-        {t.dots.map((d) => (
+  const card = (one: ThemeInfo & { id: Theme }): React.JSX.Element => (
+    <button key={one.id} className="theme-option" data-theme-id={one.id} aria-pressed={value === one.id} onClick={() => onPick(one.id)}>
+      <span className="theme-swatch" style={scene(one.swatch, one.night, one.dots)}>
+        {one.dots.map((d) => (
           <span key={d} style={{ background: d }} />
         ))}
       </span>
-      <b>{t.name}</b>
-      <small>{t.note}</small>
+      <b>{t(one.name)}</b>
+      <small>{t(one.note)}</small>
     </button>
   )
   const all: readonly (ThemeInfo & { id: Theme })[] = THEMES

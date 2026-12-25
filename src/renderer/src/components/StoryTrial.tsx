@@ -7,7 +7,8 @@ import { useStore } from '../store'
 import { CLAUDE_AGENT, EFFORTS, engineProblem, openModelOf, OpenModelSelect, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { CopyIconButton } from './Message'
 import { UsedLine } from './SessionThread'
-import { t } from '@/words'
+import { step as stepShown } from '@shared/stepWords'
+import { sentences, t, tn } from '@/words'
 
 // One of your messages, answered by another model: choosing which, and then both answers side by
 // side. The other model works in a copy of the story with a session of its own (code/trial.ts),
@@ -16,7 +17,7 @@ import { t } from '@/words'
 /** Between an answer that stays in view and the edge of the page. */
 const EDGE = 12
 
-const WAYS = { plan: t('Claude plan'), api: 'API key', opencode: 'OpenCode' } as const
+const WAYS = { plan: t('Claude plan'), api: t('API key'), opencode: 'OpenCode' } as const
 type Way = keyof typeof WAYS
 
 /** Choosing the model that gets the message too. */
@@ -56,7 +57,7 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
           {t('Close')}
         </button>
       </div>
-      <p className="story-try-words">“{entry.text.length > 160 ? `${entry.text.slice(0, 160)}…` : entry.text}”</p>
+      <p className="story-try-words">{t('“{text}”', { text: entry.text.length > 160 ? `${entry.text.slice(0, 160)}…` : entry.text })}</p>
       <div className="story-try-row">
         <div className="tw-seg" role="radiogroup" aria-label={t('How the other model is reached')}>
           {(['plan', 'api', 'opencode'] as const)
@@ -103,10 +104,12 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
         </button>
       </div>
       <p className="field-note">
-        It gets this message in a copy of the story, as it was just before it. Your story, its documents and this session stay as they are.{' '}
-        {recent
-          ? `${byOpenCode ? 'OpenCode' : 'Claude Code'} doesn't have this conversation, so it is told the recent part: not quite the same start.`
-          : size > 0 && `It reads the conversation new, about ${tokens(size)} tokens${price ? `, roughly ${formatCost(price)}` : ''}, before it writes.`}
+        {sentences(
+          t('It gets this message in a copy of the story, as it was just before it. Your story, its documents and this session stay as they are.'),
+          recent
+            ? t("{engine} doesn't have this conversation, so it is told the recent part: not quite the same start.", { engine: byOpenCode ? 'OpenCode' : 'Claude Code' })
+            : size > 0 && (price ? t('It reads the conversation new, about {n} tokens, roughly {cost}, before it writes.', { n: tokens(size), cost: formatCost(price) }) : t('It reads the conversation new, about {n} tokens, before it writes.', { n: tokens(size) }))
+        )}
       </p>
       {problem && (
         <p className="field-note story-engine-note" role="status">
@@ -155,8 +158,8 @@ function Steps({ steps, children }: { steps: Extract<CodeEntry, { kind: 'tool' }
   return (
     <details className="story-trial-steps">
       <summary>
-        {[`${steps.length} steps`, failed && `${failed} failed`, declined && `${declined} declined`].filter(Boolean).join(', ')}
-        {now && <span> · {now.title}</span>}
+        {[tn('{n} steps', steps.length, { one: '{n} step' }), failed && tn('{n} failed', failed, { one: '{n} failed' }), declined && tn('{n} declined', declined, { one: '{n} declined' })].filter(Boolean).join(', ')}
+        {now && <span> · {stepShown(now.title, now.tool)}</span>}
       </summary>
       {children}
     </details>
@@ -234,7 +237,7 @@ export function TrialPage({ current, trial, modelName, drawn }: { current: CodeS
         </details>
       )}
       {own.map((one, n) => (
-        <section key={n} className="story-trial-turn" aria-label={t('Message {what}, both answers', { what: n + 1 })}>
+        <section key={n} className="story-trial-turn" aria-label={t('Message {n}, both answers', { n: n + 1 })}>
           <div className="code-user-row">
             <div className="code-user tw-msg-user">{one.yours.text}</div>
           </div>
@@ -287,7 +290,7 @@ export function TrialBar({ current, trial, canSend }: { current: CodeSessionView
     <div className="code-plan-bar story-trial-bar" role="group" aria-label={t('This is a test')}>
       <span>{kept ? t('Added to “{title}” as a version of the message. The arrows beside it there show it, with its files.', { title }) : t('A test in a copy of “{title}”. Nothing here reaches your story.', { title })}</span>
       {next !== null && (
-        <button className="tw-btn tw-btn-sm" disabled={!canSend} title={t('Sends what you wrote next in your story: “{what}”', { what: next.slice(0, 120) })} onClick={() => void nextInTrial()}>
+        <button className="tw-btn tw-btn-sm" disabled={!canSend} title={t('Sends what you wrote next in your story: “{text}”', { text: next.slice(0, 120) })} onClick={() => void nextInTrial()}>
           {t('Send my next message too')}
         </button>
       )}

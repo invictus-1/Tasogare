@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ImageConfig, McpServerInput, McpServerView } from '@shared/mcp'
 import { useStore } from '../store'
 import { PlusIcon, RefreshIcon, TrashIcon } from './Icons'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 // Settings → Tools: the MCP servers chats can use, and where pictures come from. Each server is
 // switched on per chat in the composer's Tools menu; here it's added, tested and told whether to
@@ -89,9 +89,9 @@ function ServerForm({ server, onDone }: { server: McpServerInput; onDone: () => 
         </label>
       )}
       <label className="field">
-        <span className="field-label">{draft.kind === 'stdio' ? 'Environment variables' : 'Headers'}, one per line as NAME=value (optional)</span>
-        <textarea rows={2} value={secrets} placeholder={draft.kind === 'stdio' ? 'API_TOKEN=…' : t('Authorization=Bearer …')} onChange={(e) => setSecrets(e.target.value)} />
-        <span className="field-note">{t('Kept encrypted on this PC, like API keys. A saved value shows as {KEEP}; leave it to keep it.', { KEEP })}</span>
+        <span className="field-label">{draft.kind === 'stdio' ? t('Environment variables, one per line as NAME=value (optional)') : t('Headers, one per line as NAME=value (optional)')}</span>
+        <textarea rows={2} value={secrets} placeholder={draft.kind === 'stdio' ? 'API_TOKEN=…' : 'Authorization=Bearer …'} onChange={(e) => setSecrets(e.target.value)} />
+        <span className="field-note">{t('Kept encrypted on this PC, like API keys. A saved value shows as {dots}; leave it to keep it.', { dots: KEEP })}</span>
       </label>
       <label className="check">
         <input type="checkbox" checked={draft.approval === 'ask'} onChange={(e) => set({ approval: e.target.checked ? 'ask' : 'allow' })} />
@@ -115,7 +115,7 @@ function ServerForm({ server, onDone }: { server: McpServerInput; onDone: () => 
   )
 }
 
-const STATE = { idle: t('Not connected yet'), connecting: 'Connecting…', ready: 'Connected', error: t('Problem') } as const
+const STATE = { idle: t('Not connected yet'), connecting: t('Connecting…'), ready: t('Connected'), error: t('Problem') } as const
 
 function ServerRow({ server, onEdit }: { server: McpServerView; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
@@ -126,14 +126,14 @@ function ServerRow({ server, onEdit }: { server: McpServerView; onEdit: () => vo
       <div className="mcp-server-head">
         <span className={`mcp-dot mcp-${s.state}`} aria-hidden="true" />
         <span className="mcp-name">{server.name}</span>
-        <span className="tw-badge">{server.kind === 'stdio' ? 'program' : 'HTTP'}</span>
+        <span className="tw-badge">{server.kind === 'stdio' ? t('program') : 'HTTP'}</span>
         <span className="mcp-state">
           {STATE[s.state]}
-          {s.state === 'ready' && ` · ${s.tools.length} tool${s.tools.length === 1 ? '' : 's'}`}
+          {s.state === 'ready' && ` · ${tn('{n} tools', s.tools.length, { one: '{n} tool' })}`}
         </span>
         <span className="tw-spacer" />
         <label className="switch mcp-enabled" title={server.enabled ? t('On') : t('Off: no chat can use it')}>
-          <input type="checkbox" checked={server.enabled} aria-label={`${server.name} on`} onChange={(e) => void api.saveMcpServer({ ...server, enabled: e.target.checked }).then(update)} />
+          <input type="checkbox" checked={server.enabled} aria-label={t('{name} on', { name: server.name })} onChange={(e) => void api.saveMcpServer({ ...server, enabled: e.target.checked }).then(update)} />
           <span className="switch-track" />
         </label>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('Connect again and list its tools')} onClick={() => void api.testMcpServer(server.id).then(update)}>
@@ -151,7 +151,7 @@ function ServerRow({ server, onEdit }: { server: McpServerView; onEdit: () => vo
         {server.kind === 'stdio' ? [server.command, ...server.args].join(' ') : server.url}
         {s.info && ` · ${s.info}`}
         {` · ${server.approval === 'ask' ? t('asks before each call') : t('runs calls without asking')}`}
-        {server.allowedTools.length > 0 && ` · always allowed: ${server.allowedTools.join(', ')}`}
+        {server.allowedTools.length > 0 && ` · ${t('always allowed: {tools}', { tools: server.allowedTools.join(', ') })}`}
       </div>
       {s.state === 'error' && <p className="form-error mcp-error">{s.error}</p>}
       {s.tools.length > 0 && (
@@ -199,7 +199,7 @@ function ImagePicker() {
               save({ providerId, modelId, size: config?.size ?? '1024x1024' })
             }}
           >
-            <option value="">{t('None')}</option>
+            <option value="">{t('None||no model')}</option>
             {config && !choices.some((m) => `${m.providerId}::${m.id}` === value) && <option value={value}>{config.modelId}</option>}
             {choices.map((m) => (
               <option key={`${m.providerId}::${m.id}`} value={`${m.providerId}::${m.id}`}>

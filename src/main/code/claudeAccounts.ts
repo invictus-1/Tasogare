@@ -37,7 +37,7 @@ export function accountFolder(id: string): string | null {
 
 export function listAccounts(): StoryLogin[] {
   return [
-    { id: MAIN, name: t('Main account'), signIn: t('claude auth login') },
+    { id: MAIN, name: t('Main account'), signIn: 'claude auth login' },
     // For PowerShell; the variable is cleared again so the terminal goes back to the usual account.
     ...saved().map((a) => ({ id: a.id, name: a.name, signIn: `$env:CLAUDE_CONFIG_DIR = '${folderOf(a.id).replace(/'/g, "''")}'; claude auth login; $env:CLAUDE_CONFIG_DIR = $null` }))
   ]

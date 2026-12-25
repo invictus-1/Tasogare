@@ -63,7 +63,7 @@ function readLedger(folder: string): Ledger | null {
     if (!whole(x.next) || !whole(x.checkpoint)) throw new Error('not numbers')
     return { next: Math.max(x.next, 1, ...sections.map((s) => s.n + 1)), checkpoint: x.checkpoint, sections }
   } catch {
-    throw new Error(`${LEDGER}, where the sections' numbers are kept, can't be read any more. Put back a copy of it, or take it away to number the story afresh.`)
+    throw new Error(t("{path}, where the sections' numbers are kept, can't be read any more. Put back a copy of it, or take it away to number the story afresh.", { path: LEDGER }))
   }
 }
 
@@ -325,7 +325,7 @@ function stateOf(folder: string, text: string | null): StoryMemory['workflow'] {
 /** You read the workflow and agree to it, as it was shown to you. */
 export function agreeToWorkflow(folder: string, shown: string): void {
   const text = workflowText(folder)
-  if (!text || text !== shown) throw new Error(t('{COMPLETE_FILE} changed while you were reading it. Look at it again.', { COMPLETE_FILE }))
+  if (!text || text !== shown) throw new Error(t('{file} changed while you were reading it. Look at it again.', { file: COMPLETE_FILE }))
   kvSet('story.complete', { ...kvGet<Agreed>('story.complete'), [place(folder)]: hash(text) })
 }
 
@@ -340,8 +340,8 @@ export async function memoryView(folder: string): Promise<StoryMemory> {
 /** Why a session can't be completed yet, or null. */
 export function cannotComplete(folder: string): string | null {
   const state = stateOf(folder, workflowText(folder))
-  if (state === 'missing') return t('There is no {COMPLETE_FILE} in the story\'s folder yet. It says what to do when a session is completed. Open "Complete session" to have one proposed.', { COMPLETE_FILE })
-  if (state !== 'same') return t('Read {COMPLETE_FILE} and agree to it first: open "Complete session".', { COMPLETE_FILE })
+  if (state === 'missing') return t('There is no {file} in the story\'s folder yet. It says what to do when a session is completed. Open "Complete session" to have one proposed.', { file: COMPLETE_FILE })
+  if (state !== 'same') return t('Read {file} and agree to it first: open "Complete session".', { file: COMPLETE_FILE })
   return null
 }
 

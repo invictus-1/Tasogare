@@ -4,21 +4,20 @@ import type { UsageRange, UsageStats, UsageTotals } from '@shared/types'
 import { useStore } from '../store'
 import { Bars, Stat } from './InsightsView'
 import { BoltIcon, PulseIcon, ScaleIcon, SendIcon } from './Icons'
-import { t, tx } from '@/words'
+import { date, number, t, tn, tnx, tx } from '@/words'
 
 // Settings → Usage: tokens and spend over a range, from every reply's stored usage and the
 // Judge's runs. The main process does the counting (and the pricing, with your own prices).
 
 const RANGES: { id: UsageRange; label: string }[] = [
-  { id: '7d', label: '7 days' },
-  { id: '30d', label: '30 days' },
-  { id: '12m', label: '12 months' },
+  { id: '7d', label: t('7 days') },
+  { id: '30d', label: t('30 days') },
+  { id: '12m', label: t('12 months') },
   { id: 'all', label: t('All time') }
 ]
 
 // Millions as "3.4M" rather than formatTokens' "3400k": totals here run far past one reply's.
 const tokens = (v: number): string => (v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : formatTokens(Math.round(v)))
-const plural = (n: number, word: string): string => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 const dateOf = (key: string): Date => {
   const [y, m, d] = key.split('-').map(Number)
@@ -30,8 +29,8 @@ function barLabel(key: string, i: number, count: number, unit: 'day' | 'month'):
   const every = Math.ceil(count / (unit === 'day' && count <= 7 ? 7 : 12))
   if (i % every !== 0) return ''
   const d = dateOf(key)
-  if (unit === 'month') return d.toLocaleDateString(undefined, count > 12 ? { month: 'short', year: '2-digit' } : { month: 'short' })
-  return count <= 7 ? d.toLocaleDateString(undefined, { weekday: 'short' }) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (unit === 'month') return date(d, count > 12 ? { month: 'short', year: '2-digit' } : { month: 'short' })
+  return count <= 7 ? date(d, { weekday: 'short' }) : date(d, { month: 'short', day: 'numeric' })
 }
 
 const spend = (one: UsageTotals): string => (one.requests > 0 && one.unpriced === one.requests ? t('No price') : formatCost(one.cost))
@@ -80,38 +79,41 @@ export function UsageSection() {
         <>
           {item.unpriced > 0 && (
             <p className="usage-unpriced">
-              {plural(item.unpriced, 'request')} {item.unpriced === 1 ? 'has' : 'have'} no price: add one in{' '}
-              <button className="link-btn" onClick={() => useStore.getState().setSettingsOpen(true, 'prices')}>
-                {t('Prices')}
-              </button>
-              .
+              {tnx('{n} requests have no price: add one in {prices}.', item.unpriced, {
+                one: '{n} request has no price: add one in {prices}.',
+                prices: (
+                  <button className="link-btn" onClick={() => useStore.getState().setSettingsOpen(true, 'prices')}>
+                    {t('Prices')}
+                  </button>
+                )
+              })}
             </p>
           )}
           <div className="ins-grid4 usage-stats">
-            <Stat index={0} label={t('Spend')} value={item.cost} format={formatCost} sub={item.unpriced ? `${plural(item.unpriced, 'request')} not priced` : t('every request priced')} icon={<ScaleIcon />} tone="var(--horizon)" />
-            <Stat index={1} label={t('Requests')} value={item.requests} sub={stats.judge.requests ? `${plural(stats.judge.requests, t('Judge run'))} among them` : t('replies in chats')} icon={<SendIcon />} tone="var(--iris)" />
+            <Stat index={0} label={t('Spend')} value={item.cost} format={formatCost} sub={item.unpriced ? tn('{n} requests not priced', item.unpriced, { one: '{n} request not priced' }) : t('every request priced')} icon={<ScaleIcon />} tone="var(--horizon)" />
+            <Stat index={1} label={t('Requests')} value={item.requests} sub={stats.judge.requests ? tn('{n} Judge runs among them', stats.judge.requests, { one: '{n} Judge run among them' }) : t('replies in chats')} icon={<SendIcon />} tone="var(--iris)" />
             <Stat
               index={2}
               label={t('Input tokens')}
               value={item.input}
               format={tokens}
-              sub={item.input ? t('{what}% read from cache', { what: Math.round((item.cacheRead / item.input) * 100) }) : t('nothing sent yet')}
+              sub={item.input ? t('{share}% read from cache', { share: Math.round((item.cacheRead / item.input) * 100) }) : t('nothing sent yet')}
               icon={<PulseIcon />}
               tone="var(--dusk)"
             />
-            <Stat index={3} label={t('Output tokens')} value={item.output} format={tokens} sub={item.requests ? `${tokens(item.output / item.requests)} a reply` : t('nothing back yet')} icon={<BoltIcon />} tone="var(--success)" />
+            <Stat index={3} label={t('Output tokens')} value={item.output} format={tokens} sub={item.requests ? t('{tokens} a reply', { tokens: tokens(item.output / item.requests) }) : t('nothing back yet')} icon={<BoltIcon />} tone="var(--success)" />
           </div>
 
           {item.saved > 0.005 && (
             <p className="usage-saved" data-saved={item.saved.toFixed(4)}>
-              {tx('Prompt caching saved <strong>{saved}</strong> in this range. Without it, these requests would have cost {what}.', { strong: (s) => <strong>{s}</strong>, saved: formatCost(item.saved), what: formatCost(item.cost + item.saved) })}
+              {tx('Prompt caching saved <strong>{saved}</strong> in this range. Without it, these requests would have cost {cost}.', { strong: (s) => <strong>{s}</strong>, saved: formatCost(item.saved), cost: formatCost(item.cost + item.saved) })}
             </p>
           )}
 
           <section className="ins-card">
             <div className="panel-head">
               <h3 className="ins-card-title">
-                {measure === 'tokens' ? 'Tokens' : 'Spend'} per {stats.unit}
+                {stats.unit === 'month' ? (measure === 'tokens' ? t('Tokens per month') : t('Spend per month')) : measure === 'tokens' ? t('Tokens per day') : t('Spend per day')}
               </h3>
               <div className="tw-seg" role="group" aria-label={t('Chart shows')}>
                 <button aria-pressed={measure === 'tokens'} onClick={() => setMeasure('tokens')}>
@@ -124,17 +126,17 @@ export function UsageSection() {
             </div>
             <Bars
               key={`${range}:${measure}`}
-              label={`${measure === 'tokens' ? 'Tokens' : 'Spend'} each ${stats.unit}`}
+              label={stats.unit === 'month' ? (measure === 'tokens' ? t('Tokens each month') : t('Spend each month')) : measure === 'tokens' ? t('Tokens each day') : t('Spend each day')}
               highlight={current}
               format={measure === 'tokens' ? tokens : formatCost}
               floor={measure === 'tokens' ? 1000 : 0.01}
               data={stats.series.map((b, i) => {
-                const when = dateOf(b.key).toLocaleDateString(undefined, stats.unit === 'month' ? { month: 'long', year: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' })
+                const when = date(dateOf(b.key), stats.unit === 'month' ? { month: 'long', year: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' })
                 return {
                   key: b.key,
                   label: barLabel(b.key, i, stats.series.length, stats.unit),
                   value: measure === 'tokens' ? b.tokens : b.cost,
-                  title: `${when}|${tokens(b.tokens)} tokens · ${formatCost(b.cost)} · ${plural(b.requests, 'request')}`
+                  title: `${when}|${t('{tokens} tokens', { tokens: tokens(b.tokens) })} · ${formatCost(b.cost)} · ${tn('{n} requests', b.requests, { one: '{n} request' })}`
                 }
               })}
             />
@@ -163,10 +165,10 @@ export function UsageSection() {
                           {modelName(m.providerId, m.modelId)}
                           <span className="usage-provider">{providerName(m.providerId)}</span>
                         </td>
-                        <td>{m.requests.toLocaleString()}</td>
-                        <td title={t('{cacheRead} read from cache', { cacheRead: tokens(m.cacheRead) })}>{tokens(m.input)}</td>
+                        <td>{number(m.requests)}</td>
+                        <td title={t('{tokens} read from cache', { tokens: tokens(m.cacheRead) })}>{tokens(m.input)}</td>
                         <td>{tokens(m.output)}</td>
-                        <td className={m.unpriced ? 'usage-nocost' : ''} title={m.unpriced ? `${plural(m.unpriced, 'request')} with no price` : undefined}>
+                        <td className={m.unpriced ? 'usage-nocost' : ''} title={m.unpriced ? tn('{n} requests with no price', m.unpriced, { one: '{n} request with no price' }) : undefined}>
                           {spend(m)}
                         </td>
                       </tr>
@@ -207,7 +209,7 @@ export function UsageSection() {
                       <tr data-chat="judge">
                         <td className="ins-table-file">
                           <span className="usage-chat-trashed">
-                            The Judge <span className="usage-provider">{plural(stats.judge.requests, 'run')}</span>
+                            {t('The Judge')} <span className="usage-provider">{tn('{n} runs', stats.judge.requests, { one: '{n} run' })}</span>
                           </span>
                         </td>
                         <td>{tokens(stats.judge.input + stats.judge.output)}</td>

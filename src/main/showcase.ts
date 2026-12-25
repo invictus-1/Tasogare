@@ -411,14 +411,14 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['code', `${TO_CODE}; await wait(400);
       [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
-    ['story', `[...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(600);
+    ['story', `document.querySelectorAll('.code-kind button')[1]?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
     ['storytop', `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = 0; await wait(300)`],
     ['split', `${TO_CHAT}; await wait(300);
       [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('Two takes on the storm'))?.click(); await wait(600)`],
     ['judge', `document.querySelector('[data-mode="judge"]').click(); await wait(400); [...document.querySelectorAll('.judgment-item')][0]?.click(); await wait(500)`],
     ['settings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
-      [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.includes('Appearance'))?.click(); await wait(400)`],
+      document.querySelectorAll('.settings-nav-item')[1]?.click(); await wait(400)`],
     ['insights', `document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(500); ${INSIGHTS_PAGE('Dashboard')}`],
     ['heatmap', INSIGHTS_PAGE('Heatmap')],
     ['trends', INSIGHTS_PAGE('Trends')],
@@ -434,8 +434,8 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['picker', `${TO_CHAT}; await wait(400); ${typed}; document.querySelector('.tw-chip[aria-haspopup="listbox"]')?.click(); await wait(400)`],
     ['panel', `${TO_CHAT}; await wait(400); [...document.querySelectorAll('.chat-head [aria-expanded]')].at(-1)?.click(); await wait(500)`],
     ['codebox', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600); ${typed}`],
-    ['storysheet', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(700); ${typed};
-      [...document.querySelectorAll('.story-finish')].find((b) => /Prepare/.test(b.textContent))?.click(); await wait(700)`],
+    ['storysheet', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[1]?.click(); await wait(700); ${typed};
+      [...document.querySelectorAll('.story-finish')].find((b) => b.title.includes('/prepare'))?.click(); await wait(700)`],
     ['command', `${TO_CHAT}; await wait(400); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await wait(400)`],
     ['shortcuts', `window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true })); await wait(400)`],
     ['rubrics', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[7]?.click(); await wait(500)`],
@@ -487,6 +487,25 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       await js(go)
       await look(name)
       await escape()
+    }
+    // Only when named: every Settings page by its place in the list, and every step of the first start.
+    if (pages?.includes('settingsall')) {
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400)`)
+      const count = (await js(`return document.querySelectorAll('.settings-nav-item').length`)) as number
+      for (let i = 0; i < count; i++) {
+        await js(`document.querySelectorAll('.settings-nav-item')[${i}].click(); await wait(${i === 11 ? 8000 : 700})`)
+        await look(`settings${String(i).padStart(2, '0')}`)
+      }
+    }
+    if (pages?.includes('welcome')) {
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
+        [...document.querySelectorAll('.settings-nav-item')].at(-1).click(); await wait(400); [...document.querySelectorAll('.settings-content .field-inline .tw-btn')].at(-1)?.click(); await wait(3600)`)
+      await look('welcome0')
+      await js(`document.querySelector('.wl-begin')?.click(); await wait(900)`)
+      for (let i = 1; i <= 4; i++) {
+        await look(`welcome${i}`)
+        await js(`document.querySelector('.wl-foot .tw-btn-primary')?.click(); await wait(900)`)
+      }
     }
     if (wanted('sky') || wanted('empty')) {
       // The Chats button shows the sky by itself; then an empty chat under it.

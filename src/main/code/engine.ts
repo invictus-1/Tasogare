@@ -16,11 +16,15 @@ import { KEEPS_FREE, engineStatus, limitOf, LostConversation, noteLimit, planNow
 import { CLAUDE_AGENT, roomOf, forgetConversations, runOpenCode, SignedOut, type OpenSource } from './openCode'
 import { openCodeProgram } from './openCodeSetup'
 import { noteSignedOut, signInOf } from './openCodeSignIns'
+import { engineWords } from '@shared/codeWords'
 import { t } from '@shared/words'
 
 // A session that another program runs: Claude Code, or OpenCode. Story mode (story.ts) and the
 // Code tab (coder.ts) both have them, and what they share is here: which engine, who pays, which
 // account and model, and keeping the conversation going in the engine's own copy of it.
+//
+// What goes wrong in here is said in English: a question beside the conversation (askAside) can have
+// its error passed on to the model. It is put into your language where you are shown it (codeWords.ts).
 
 export interface EngineState {
   /** What runs it; none means Claude Code, as in sessions from before there was a choice. */
@@ -64,7 +68,10 @@ export interface SessionHost {
 const CLAUDE = 'anthropic'
 
 const hasKey = (): boolean => !!getApiKey(CLAUDE)
-export const storyStatus = async (refresh: boolean, account = MAIN): Promise<StoryEngineStatus> => engineStatus(hasKey() ? getApiKey(CLAUDE) : undefined, refresh, account, accountFolder(account))
+export async function storyStatus(refresh: boolean, account = MAIN): Promise<StoryEngineStatus> {
+  const status = await engineStatus(hasKey() ? getApiKey(CLAUDE) : undefined, refresh, account, accountFolder(account))
+  return status.problem ? { ...status, problem: engineWords(status.problem) } : status
+}
 const hasAccount = (id: string): boolean => listAccounts().some((a) => a.id === id)
 
 export interface EngineChoices {
@@ -208,7 +215,7 @@ const NAMES: Record<StoryRunner, string> = { claude: 'Claude Code', opencode: 'O
 /** What OpenCode is run with. For a Claude plan, how Claude Code is signed in is settled first, as OpenCode doesn't say. */
 async function openSource(st: EngineState, account: string, folder: string | null): Promise<{ source: OpenSource; effort: string }> {
   const choice = openChoice(st.open)
-  if (!choice) throw new NotSent(t('Choose a model for OpenCode first.'))
+  if (!choice) throw new NotSent('Choose a model for OpenCode first.')
   const { provider, model, effort } = choice
   if (provider === CLAUDE_AGENT) {
     const { plan, problem } = await planNow(account, folder)
@@ -219,9 +226,9 @@ async function openSource(st: EngineState, account: string, folder: string | nul
   const signedIn = signInOf(provider)
   if (signedIn) {
     const { service, name, models } = signedIn
-    if (!models) throw new NotSent(t("You're signed out of {name}, so nothing was sent. Sign in again from the OpenCode button.", { name }))
+    if (!models) throw new NotSent(`You're signed out of ${name}, so nothing was sent. Sign in again from the OpenCode button.`)
     const known = models.find((m) => m.value === model)
-    if (!known) throw new NotSent(t('{name} no longer lists {model}, so nothing was sent. Choose another model at the top.', { name, model }))
+    if (!known) throw new NotSent(`${name} no longer lists ${model}, so nothing was sent. Choose another model at the top.`)
     return { source: { kind: 'signin', service, name, model }, effort: known.efforts.includes(effort) ? effort : '' }
   }
   const config = getProvider(provider)
@@ -340,7 +347,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
   // Without Claude there is no account to find, so one taken off the list is in nobody's way.
   const folder = runner === 'opencode' && st.open?.provider !== CLAUDE_AGENT ? null : accountFolder(account)
   const program = openCodeProgram()
-  if (runner === 'opencode' && !program) throw new Error(t("OpenCode isn't on this PC. Get it again, or switch this session to Claude Code."))
+  if (runner === 'opencode' && !program) throw new Error("OpenCode isn't on this PC. Get it again, or switch this session to Claude Code.")
 
   const attempt = async (): Promise<void> => {
     // An engine only has the conversations held with it, and with Claude Code so does an account.
@@ -438,7 +445,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
       if (st.engine && reported) st.billedTokens = Object.fromEntries([...Object.entries(st.billedTokens ?? {}), [st.engine.at, reported] as const].slice(-300))
       if (st.engine && now) st.billed = Object.fromEntries([...Object.entries(st.billed ?? {}), [st.engine.at, now] as const].slice(-300))
     }
-    if (error) s.error = signInAdvice(error, account)
+    if (error) s.error = engineWords(signInAdvice(error, account))
   }
 
   // Being signed out, having no model chosen, or stopped, isn't something that went wrong.
@@ -454,7 +461,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     // bring an engine's copies along. The work itself is in the folder's files.
     st.engine = null
     st.fork = false
-    aside = t('{runner} no longer had its copy of this conversation, so it was given the recent part again.', { runner: NAMES[runner] })
+    aside = `${NAMES[runner]} no longer had its copy of this conversation, so it was given the recent part again.`
     await attempt().catch(failed)
   } finally {
     s.entries.splice(0, s.entries.length, ...s.entries.filter((e) => !(e.kind === 'assistant' && !e.text)))

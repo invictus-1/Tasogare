@@ -19,7 +19,6 @@ import plugin from './openCodePlugin.js?raw'
 import { commandEnv } from './workspace'
 import { POWERSHELL } from '../winTools'
 import { because, note, NotSent, Problem, web } from '../problems'
-import { key, t } from '@shared/words'
 
 // Runs Story mode on OpenCode, the other engine beside Claude Code (claudeCode.ts). It works with
 // any provider set up in Tasogare, the models on this PC among them, or with a Claude plan through
@@ -667,7 +666,7 @@ function reason(said: string): string {
   return said.slice(0, 300)
 }
 
-const REFUSED = key('The model declined to write this. Change your message and send it again, or use another model.')
+const REFUSED = 'The model declined to write this. Change your message and send it again, or use another model.'
 type ReadState = { failure: string | null; spent: number | null }
 
 /** Follows a call from its first piece, so a scene is on the page while it is being written. */
@@ -787,7 +786,7 @@ async function start(program: string, configFile: string, claude: { accountFolde
   const url = await new Promise<string>((done, fail) => {
     const timer = setTimeout(() => {
       stop()
-      fail(new Error(t("OpenCode didn't start in time. Try again.")))
+      fail(new Error("OpenCode didn't start in time. Try again."))
     }, 60_000)
     child.stdout.setEncoding('utf8').on('data', (text: string) => {
       out = (out + text).slice(-4000)
@@ -804,7 +803,7 @@ async function start(program: string, configFile: string, claude: { accountFolde
       clearTimeout(timer)
       const lines = said.trim().split('\n')
       const last = lines.find((l) => /error/i.test(l)) ?? lines.at(-1)
-      fail(Object.assign(new Error(t('OpenCode stopped as it started{what}', { what: last ? `: ${last.slice(0, 300)}` : '.' })), { exitCode: code }))
+      fail(Object.assign(new Error(`OpenCode stopped as it started${last ? `: ${last.slice(0, 300)}` : '.'}`), { exitCode: code }))
     })
   })
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
@@ -866,7 +865,7 @@ async function nextAfter(running: Running, session: string, point: string): Prom
       if (m.id === point) passed = true
     }
     if (!page.cursor?.next || !page.data.length) {
-      if (!passed) throw new LostConversation(t('OpenCode no longer has that point in the conversation.'))
+      if (!passed) throw new LostConversation('OpenCode no longer has that point in the conversation.')
       return null
     }
     cursor = page.cursor.next
@@ -934,17 +933,17 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
       if (turn.signal.aborted) return { cost: 0, error: null }
       for (const [n, p] of (turn.coding?.plugins ?? []).entries()) {
         const there = of(pluginPackage(p.path, pluginFolder, n))
-        if (there?.state.status !== 'active') return { cost: 0, error: t("OpenCode couldn't load the plugin {name}{what} Turn it off under Extras to go on without it.", { name: p.name, what: there?.state.error ? `: ${there.state.error}` : '.' }) }
+        if (there?.state.status !== 'active') return { cost: 0, error: `OpenCode couldn't load the plugin ${p.name}${there?.state.error ? `: ${there.state.error}` : '.'} Turn it off under Extras to go on without it.` }
       }
       if (source.kind === 'signin') {
         // Nothing else stands between OpenCode and the service.
-        if (of(pluginFolder)?.state.status !== 'active') throw new Error(t("OpenCode couldn't load Tasogare's part of it, so nothing was sent. Try again."))
+        if (of(pluginFolder)?.state.status !== 'active') throw new Error("OpenCode couldn't load Tasogare's part of it, so nothing was sent. Try again.")
         let known: Integration[] = []
         // Listed a moment after it is loaded, and one that isn't listed yet isn't one you are out of.
         for (const end = Date.now() + 10_000; Date.now() < end && !turn.signal.aborted && !known.some((i) => i.id === source.service); await new Promise((r) => setTimeout(r, 50))) known = (await live.call<{ data: Integration[] }>('GET', '/api/integration')).data
         if (turn.signal.aborted) return { cost: 0, error: null }
-        if (!known.some((i) => i.id === source.service)) throw new Error(t("OpenCode didn't find its way to {name}, so nothing was sent. Try again.", { name: source.name }))
-        if (!signedInTo(known, source.service)) throw new SignedOut(t("You're signed out of {name}, so nothing was sent. Sign in again from the OpenCode button.", { name: source.name }))
+        if (!known.some((i) => i.id === source.service)) throw new Error(`OpenCode didn't find its way to ${source.name}, so nothing was sent. Try again.`)
+        if (!signedInTo(known, source.service)) throw new SignedOut(`You're signed out of ${source.name}, so nothing was sent. Sign in again from the OpenCode button.`)
       }
     }
 
@@ -1001,7 +1000,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
           if (source.kind === 'provider') cost += costOf(source.model, { input: t.input, output: t.output + t.reasoning, cacheRead: t.cache.read, cacheWrite: t.cache.write, ms: 0, cacheTtl: '1h' }, isLocal(source.config.baseUrl ?? '')) ?? 0
         } else if (e.type === 'session.compaction.ended') on.compacted()
         else if (e.type === 'session.execution.failed') {
-          failed = (d.error as { message?: string } | undefined)?.message ?? t('OpenCode stopped before it finished.')
+          failed = (d.error as { message?: string } | undefined)?.message ?? 'OpenCode stopped before it finished.'
           if (failed.startsWith('Provider blocked the response')) failed = REFUSED
           finish('failed')
         } else if (e.type === 'session.execution.succeeded' || e.type === 'session.execution.interrupted') finish(e.type.split('.').pop()!)
@@ -1056,7 +1055,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
     const how = await finished
     if (turn.signal.aborted) return { cost: door.spent() ?? cost, error: null }
     if (how === 'closed') note(__HERE__, Problem.OpenCode)
-    const error = how === 'succeeded' ? (door.failure() === REFUSED ? REFUSED : cutShort ? t('The reply ran out of room before it finished.') : null) : how === 'closed' ? t('OpenCode closed before it finished.') : (door.failure() ?? failed ?? t('OpenCode stopped before it finished.'))
+    const error = how === 'succeeded' ? (door.failure() === REFUSED ? REFUSED : cutShort ? 'The reply ran out of room before it finished.' : null) : how === 'closed' ? 'OpenCode closed before it finished.' : (door.failure() ?? failed ?? 'OpenCode stopped before it finished.')
     return { cost: door.spent() ?? cost, error }
   } catch (err) {
     if (turn.signal.aborted) return { cost: 0, error: null }

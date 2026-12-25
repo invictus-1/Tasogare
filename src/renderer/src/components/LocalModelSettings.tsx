@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CONTEXT_CHOICES, suggestFor, type Hardware, type LocalModel, type LocalModelOptions, type Suggestion } from '@shared/localModels'
 import { modal } from '../focus'
 import { BoltIcon, CloseIcon, InfoIcon } from './Icons'
-import { t, tn } from '@/words'
+import { t, tn, tx } from '@/words'
 
 // One downloaded model's settings in Models on this PC: how llama.cpp runs it. Each setting says
 // what it does in a line, and where something would make it faster on this PC, says so with a
@@ -24,10 +24,10 @@ const KV_LABEL = { f16: t('Full: the most exact'), q8_0: t('Compressed: half the
 function describe(patch: Partial<LocalModelOptions>): string {
   const parts: string[] = []
   if (patch.gpu) parts.push(GPU_LABEL[patch.gpu])
-  if (patch.flash) parts.push(patch.flash === 'on' ? 'On' : 'Off')
+  if (patch.flash) parts.push(patch.flash === 'on' ? t('On') : t('Off'))
   if (patch.kv) parts.push(KV_LABEL[patch.kv])
-  if (patch.batch) parts.push(`${patch.batch.toLocaleString()} and ${(patch.ubatch ?? patch.batch).toLocaleString()} tokens`)
-  if (patch.threads) parts.push(`${patch.threads} threads`)
+  if (patch.batch) parts.push(t('{batch} and {step} tokens', { batch: patch.batch, step: patch.ubatch ?? patch.batch }))
+  if (patch.threads) parts.push(tn('{n} threads', patch.threads, { one: '{n} thread' }))
   if (patch.draft) parts.push(patch.draft.replace(/\.gguf$/i, ''))
   return parts.join(', ')
 }
@@ -52,7 +52,7 @@ function Row({ label, tip, suggestion, o, onUse, children }: { label: string; ti
         <p className="local-suggest">
           <BoltIcon size={13} />
           <span>
-            <b>{t('For your PC: {patch}.', { patch: describe(suggest.patch) })}</b> {suggest.why}
+            <b>{t('For your PC: {settings}.', { settings: describe(suggest.patch) })}</b> {suggest.why}
           </span>
           <button className="link-btn local-suggest-use" onClick={() => onUse(suggest.patch)}>
             {t('Use')}
@@ -124,16 +124,16 @@ export function LocalModelSettings({ model, models, hw, onClose }: { model: Loca
           </button>
         </div>
         <p className="field-note">
-          {t("How llama.cpp runs this model. A blank or automatic setting is llama.cpp's own choice. Point at")} <InfoIcon size={12} /> {t('to see what a setting does.')}
+          {tx("How llama.cpp runs this model. A blank or automatic setting is llama.cpp's own choice. Point at {icon} to see what a setting does.", { icon: <InfoIcon size={12} /> })}
         </p>
         {waiting.length > 0 && (
           <div className="local-suggest-all">
             <BoltIcon size={14} />
             <span>
-              {waiting.length === 1 ? 'One setting' : `${waiting.length} settings`} could make it faster on this PC.
+              {waiting.length === 1 ? t('One setting could make it faster on this PC.') : tn('{n} settings could make it faster on this PC.', waiting.length, { one: '{n} setting could make it faster on this PC.' })}
             </span>
             <button className="tw-btn tw-btn-sm" onClick={() => waiting.forEach((s) => set(s.patch))}>
-              {tn('Use them all', waiting.length, { one: 'Use it' })}
+              {waiting.length === 1 ? t('Use it') : t('Use them all')}
             </button>
           </div>
         )}
@@ -151,7 +151,7 @@ export function LocalModelSettings({ model, models, hw, onClose }: { model: Loca
             <option value="">{t('The most that fits')}</option>
             {CONTEXT_CHOICES.map((n) => (
               <option key={n} value={n}>
-                {t('{what} tokens', { what: n })}
+                {tn('{n} tokens', n, { one: '{n} token' })}
               </option>
             ))}
             <option value="own">{t('Another size…')}</option>
@@ -230,7 +230,7 @@ export function LocalModelSettings({ model, models, hw, onClose }: { model: Loca
         <h3 className="local-settings-section">{t('Speculative decoding')}</h3>
         <Row label={t('Draft model')} tip={t('A small model of the same family guesses the next few words and this one only checks them, often making replies one and a half to two times faster. It needs memory of its own.')} suggestion={tips.draft} {...row}>
           <select className="local-draft" value={o.draft ?? ''} onChange={(e) => set({ draft: e.target.value || undefined })} disabled={!others.length}>
-            <option value="">{others.length ? 'None' : t('None: download a smaller model first')}</option>
+            <option value="">{others.length ? t('None||no model') : t('None: download a smaller model first')}</option>
             {others.map((m) => (
               <option key={m.name} value={m.name}>
                 {m.name.replace(/\.gguf$/i, '')}
@@ -263,7 +263,7 @@ export function LocalModelSettings({ model, models, hw, onClose }: { model: Loca
             {t("llama.cpp's own choices")}
           </button>
           <button className="tw-btn tw-btn-primary local-settings-apply" disabled={saving} onClick={() => void apply()}>
-            {saving ? 'Applying…' : 'Apply'}
+            {saving ? t('Applying…') : t('Apply')}
           </button>
         </div>
       </div>

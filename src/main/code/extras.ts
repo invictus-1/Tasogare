@@ -9,7 +9,8 @@ import { kvGet, kvSet } from '../db'
 import { how, servers } from '../mcp'
 import type { HttpOptions, StdioOptions } from '../mcp/client'
 import * as ws from './workspace'
-import { key, t } from '@shared/words'
+import { extraName } from '@shared/codeWords'
+import { again, key, t, tn } from '@shared/words'
 
 // What a project, your user folder or Tasogare's Settings have for a coding session besides the
 // engine's own tools (extrasRun.ts puts them to work). Claude Code and OpenCode would each load
@@ -43,6 +44,8 @@ export interface Extra {
   name: string
   description: string
   from: string
+  /** What you are shown in its place, where Tasogare named it. The name itself is kept, and the description goes to the model. */
+  shown?: { name?: string; description?: string }
   seen: string
   parts: { name: string; text: string }[]
   problem?: string
@@ -198,7 +201,7 @@ function skills(place: Place, dir: string): Extra[] {
         description: line(str(fields.description) || body, 600),
         parts: (files ?? [{ name: 'SKILL.md', text: source }]).map((f) => ({ name: f.name, text: f.text ?? t('(not text)') })),
         mark: files?.map((f) => [f.name, f.mark]) ?? source,
-        ...(files ? {} : { problem: BIG }),
+        ...(files ? {} : { problem: t(BIG) }),
         use: { kind: 'skill', folder: path, body, files: new Map((files ?? []).flatMap((f) => (f.text === null || f.name === 'SKILL.md' ? [] : [[f.name, f.text]]))), asked: fields['disable-model-invocation'] === true }
       })
     ]
@@ -262,7 +265,9 @@ function helpers(place: Place, dir: string): Extra[] {
     return [
       made('helper', place, `${dir}/${entry}`, {
         name: name || entry,
-        description: line(str(fields.description) || t('A helper called {name}', { name }), 600),
+        // In English for the model, which is told of its helpers by this.
+        description: line(str(fields.description) || `A helper called ${name}`, 600),
+        ...(str(fields.description) ? {} : { shown: { description: line(t('A helper called {name}', { name }), 600) } }),
         parts: [{ name: entry, text: source }],
         ...(none ? { problem: none } : {}),
         use: { kind: 'helper', system, tools: heldTo(fields), model: /^(opus|sonnet|haiku|fable)$/.exec(str(fields.model))?.[0] }
@@ -338,7 +343,7 @@ const ownServers = (): Extra[] =>
 
 /** The moments of a session Tasogare runs a hook at. */
 export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']
-const WHEN: Record<string, string> = { SessionStart: key('When a conversation begins'), UserPromptSubmit: key('With each message you send'), PreToolUse: 'Before', PostToolUse: 'After', Stop: key('When the agent is done') }
+const WHEN: Record<string, string> = { SessionStart: key('When a conversation begins'), UserPromptSubmit: key('With each message you send'), Stop: key('When the agent is done') }
 
 /** Files that hold code a command can run. */
 const CODE_FILE = /\.(ps1|psm1|psd1|bat|cmd|exe|com|sh|bash|zsh|js|cjs|mjs|ts|cts|mts|py|pyw|rb|pl|php|lua|jar|vbs|wsf|dll)$/i
@@ -383,14 +388,21 @@ function hooks(place: Place, root: string, file: string, config: Record<string, 
         found.push({ event, matcher: str(group.matcher), command, shell: h.shell === 'powershell' ? 'powershell' : 'bash', seconds: seconds > 0 ? Math.min(600, seconds) : 60, ...(place.plugin ? { plugin: place.plugin } : {}) })
       }
   if (!found.length && !left.length) return []
-  const when = (h: Hook): string => (h.event === 'PreToolUse' || h.event === 'PostToolUse' ? `${WHEN[h.event]} ${h.matcher && h.matcher !== '*' ? h.matcher : 'every tool'}` : WHEN[h.event])
+  const when = (h: Hook): string => {
+    const tool = h.matcher && h.matcher !== '*' ? h.matcher : ''
+    if (h.event === 'PreToolUse') return tool ? t('Before {tool}', { tool }) : t('Before every tool')
+    if (h.event === 'PostToolUse') return tool ? t('After {tool}', { tool }) : t('After every tool')
+    return t(WHEN[h.event])
+  }
   const used = found.flatMap((h) => scripts(place, root, h.command)).filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
   return [
     made('hooks', place, file, {
-      name: t('Hooks in {file}', { file }),
+      // Kept with the session when it changes, so English here.
+      name: `Hooks in ${file}`,
+      shown: { name: extraName(`Hooks in ${file}`) },
       description: found.length ? line([...new Set(found.map(when))].join(', '), 200) : t('Nothing in it is for a moment Tasogare knows'),
       parts: [
-        { name: t('What it runs'), text: found.map((h) => `${when(h)}:\n  ${h.command}`).join('\n\n') || '(nothing)' },
+        { name: t('What it runs'), text: found.map((h) => `${when(h)}:\n  ${h.command}`).join('\n\n') || t('(nothing)') },
         ...(left.length ? [{ name: t('Left out'), text: t("Tasogare doesn't run these: {what}", { what: [...new Set(left)].join(', ') }) }] : []),
         ...used
       ],
@@ -414,7 +426,7 @@ function plugins(place: Place, dir: string): Extra[] {
         description: t('An OpenCode plugin'),
         parts: (files ?? []).map((f) => ({ name: f.name, text: f.text ?? t('(not text)') })),
         mark: files?.map((f) => [f.name, f.mark]) ?? 'big',
-        ...(files ? {} : { problem: BIG }),
+        ...(files ? {} : { problem: t(BIG) }),
         only: 'opencode',
         use: { kind: 'plugin', path }
       })
@@ -429,7 +441,7 @@ function installed(user: string): Place[] {
     const path = str(object(Array.isArray(entries) ? entries[0] : entries).installPath)
     // Only where Claude Code keeps them, whatever the list says.
     if (!path || !resolve(path).toLowerCase().startsWith(join(user, '.claude', 'plugins').toLowerCase() + sep) || !existsSync(path)) return []
-    return [{ root: path, label: `The ${line(name.split('@')[0], 40)} plugin`, shown: t('The {what} plugin', { what: line(name.split('@')[0], 40) }), project: false, plugin: path }]
+    return [{ root: path, label: `The ${line(name.split('@')[0], 40)} plugin`, shown: t('The {name} plugin', { name: line(name.split('@')[0], 40) }), project: false, plugin: path }]
   })
 }
 
@@ -485,7 +497,7 @@ const stateOf = (x: Extra, on: On[string]): ExtraView['state'] => (!on[x.id] ? '
 
 export function listExtras(folder: string): ExtraView[] {
   const on = onIn(folder)
-  return findExtras(folder).map((x) => ({ id: x.id, kind: x.kind, name: x.name, description: x.description, from: x.from, state: stateOf(x, on), ...(x.problem ? { problem: x.problem } : {}), ...(x.only ? { only: x.only } : {}) }))
+  return findExtras(folder).map((x) => ({ id: x.id, kind: x.kind, name: x.shown?.name ?? x.name, description: x.shown?.description ?? x.description, from: x.from, state: stateOf(x, on), ...(x.problem ? { problem: x.problem } : {}), ...(x.only ? { only: x.only } : {}) }))
 }
 
 const MEANS: Record<ExtraKind, string> = {
@@ -512,9 +524,9 @@ export function showExtra(folder: string, id: string): ExtraDetail {
     const plain = stripHidden(p.text)
     const shown = plain.slice(0, Math.max(0, room))
     room -= shown.length
-    return { name: stripHidden(p.name), text: [plain !== p.text && t('(It holds invisible characters. They are taken out before the agent reads it.)'), shown, shown.length < plain.length && t("({what} more characters aren't shown.)", { what: plain.length - shown.length })].filter(Boolean).join('\n\n') }
+    return { name: stripHidden(p.name), text: [plain !== p.text && t('(It holds invisible characters. They are taken out before the agent reads it.)'), again(shown, [key('(Too big to show. {fingerprint})')]), shown.length < plain.length && tn("({n} more characters aren't shown.)", plain.length - shown.length, { one: "({n} more character isn't shown.)" })].filter(Boolean).join('\n\n') }
   })
-  return { id, seen: x.seen, parts, means: MEANS[x.kind] }
+  return { id, seen: x.seen, parts, means: t(MEANS[x.kind]) }
 }
 
 /** Turns one on as you saw it, or off. */

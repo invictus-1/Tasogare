@@ -6,7 +6,7 @@ import { complain, type Attached } from '../attachedFiles'
 import { AttachChips, NotKept } from './Composer'
 import { tokens } from './EngineControls'
 import { CloseIcon, DocIcon, FolderIcon, FolderPlusIcon, ImageIcon, PaperclipIcon } from './Icons'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 // What goes with a message in the Code tab and Story mode: files, for the next one, and the
 // folders a coding session can work in besides its own.
@@ -50,10 +50,10 @@ export function CodeBox({ attached, folders, busy, children }: { attached: Attac
       {!!folders?.length && (
         <div className="tw-attach code-folders" role="group" aria-label={t('Added folders')}>
           {folders.map((f) => (
-            <span key={f} className="tw-badge attach-chip" title={t('The agent can work in {f} too, with the same approvals', { f })}>
+            <span key={f} className="tw-badge attach-chip" title={t('The agent can work in {folder} too, with the same approvals', { folder: f })}>
               <FolderIcon size={13} />
               <span>{f.split(/[\\/]/).filter(Boolean).pop()}</span>
-              <button className="attach-remove" aria-label={t('Take the folder {f} off this session', { f })} title={t('Take it off this session; nothing in it is deleted')} disabled={busy} onClick={() => void useCode.getState().removeFolder(f)}>
+              <button className="attach-remove" aria-label={t('Take the folder {folder} off this session', { folder: f })} title={t('Take it off this session; nothing in it is deleted')} disabled={busy} onClick={() => void useCode.getState().removeFolder(f)}>
                 <CloseIcon size={11} />
               </button>
             </span>
@@ -89,7 +89,7 @@ export function SentFiles({ files }: { files?: CodeFile[] }) {
   return (
     <div className="msg-attachments">
       {files.map((f, i) => (
-        <span key={`${f.id}-${i}`} className="tw-badge attach-chip" title={f.kind === 'text' ? t('{size} characters, sent in full', { size: f.size }) : f.kind === 'pdf' ? t('Sent as a PDF') : t('Sent as an image')}>
+        <span key={`${f.id}-${i}`} className="tw-badge attach-chip" title={f.kind === 'text' ? tn('{n} characters, sent in full', f.size, { one: '{n} character, sent in full' }) : f.kind === 'pdf' ? t('Sent as a PDF') : t('Sent as an image')}>
           {f.kind === 'image' ? <ImageIcon size={13} /> : f.kind === 'pdf' ? <DocIcon size={13} /> : <PaperclipIcon size={13} />}
           <span>{f.name}</span>
           <span className="attach-size">{f.kind === 'text' ? `~${tokens(Math.round(f.size / 4))}` : formatBytes(f.size)}</span>

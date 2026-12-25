@@ -1,5 +1,5 @@
 {
-  "A quiet place to write with language models.\n\nThis installs Tasogare {version}. Your chats, documents and settings stay on your computer; installing or updating never touches them.\n\nClick Next to begin.": "언어 모델과 함께 글을 쓰는 조용한 공간이에요.\n\nTasogare {version}을(를) 설치할게요. 채팅, 문서, 설정은 컴퓨터에 그대로 남고, 설치나 업데이트로 바뀌지 않아요.\n\n시작하려면 [다음]을 누르세요.",
+  "A quiet place to write with language models.\n\nThis installs Tasogare {version}. Your chats, documents and settings stay on your computer; installing or updating never touches them.\n\nClick Next to begin.": "언어 모델과 함께 글을 쓰는 조용한 공간이에요.\n\nTasogare {version}을(를) 설치할게요. 채팅, 문서, 설정은 컴퓨터에 그대로 남고, 설치나 업데이트로 바뀌지 않아요.\n\n시작하려면 ‘다음’을 누르세요.",
   "Clearing the old version": "이전 버전을 지우는 중",
   "Closing Tasogare": "Tasogare를 닫는 중",
   "Couldn't unpack the installer. Check there's free space on this drive and try again.": "설치 프로그램의 압축을 풀지 못했어요. 이 드라이브에 빈 공간이 있는지 확인하고 다시 시도하세요.",

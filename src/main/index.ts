@@ -56,7 +56,7 @@ import { ruleText } from './code/storyFolder'
 import { extraMarks, keepKnownExtras, listExtras, setExtra, showExtra } from './code/extras'
 import { closeExtra, closeExtras } from './code/extrasRun'
 import { cancelOpenCodeSignIn, checkOpenCode, goBackOpenCode, installOpenCode, openCodeState, refreshSignIns, signInOpenCode, signOutOpenCode } from './code/openCodeSetup'
-import { applyPendingRestore, attachedMissing, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, forgetRestoredWindowSettings, restoredWindowSettings, restoreProblem } from './backups'
+import { applyPendingRestore, attachedMissing, backupFolder, backupSettings, chooseBackupFolder, createBackup, inWords, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, forgetRestoredWindowSettings, restoredWindowSettings, restoreProblem } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { languageSetting, setLanguage, speakAtStart, windowWords } from './language'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
@@ -66,7 +66,7 @@ import { parseScoutCases, scout, testScout } from './scout'
 import * as local from './localModels'
 import type { HubVariant, LocalModelOptions } from '@shared/localModels'
 import type { LibrarySettings } from '@shared/docLibrary'
-import { checkTarget, isMoved, lastLocationChange, stageMove, standardFolder, startFolder } from './location'
+import { checkTarget, isMoved, lastLocationChange, moveInWords, stageMove, standardFolder, startFolder } from './location'
 import { settle } from './settle'
 import { saveAtOnce, savesLeft, settleSaves } from './closing'
 import { openData } from './openData'
@@ -206,12 +206,13 @@ function restart(): void {
 
 function dataInfo(): DataInfo {
   const err = db.kvGet<{ message: string }>('backups.error')
+  const last = db.kvGet<DataInfo['lastChange']>('data.lastRestore') ?? lastLocationChange() ?? null
   return {
     folder: app.getPath('userData'),
     moved: isMoved(),
     standard: standardFolder(),
-    lastChange: db.kvGet<DataInfo['lastChange']>('data.lastRestore') ?? lastLocationChange() ?? null,
-    backups: { ...backupSettings(), resolvedFolder: backupFolder(), last: db.kvGet<number>('backups.last') ?? null, lastError: err?.message ?? null }
+    lastChange: last && { ...last, detail: last.kind === 'restore-failed' ? inWords(last.detail) : last.kind === 'restored' ? last.detail : moveInWords(last.detail) },
+    backups: { ...backupSettings(), resolvedFolder: backupFolder(), last: db.kvGet<number>('backups.last') ?? null, lastError: err ? inWords(err.message) : null }
   }
 }
 
