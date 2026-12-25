@@ -151,7 +151,7 @@ export function MotionPicker() {
 
 const CHAT_TEXTS: { id: ChatText; label: string }[] = [
   { id: 'small', label: t('Small') },
-  { id: 'medium', label: t('Medium') },
+  { id: 'medium', label: t('Medium||text size') },
   { id: 'large', label: t('Large') }
 ]
 
