@@ -161,7 +161,9 @@ export function riskWords(risk: string): string {
     said.push(t(known))
     left = left.slice(known.length).replace(/^(, | and )/, '')
   }
-  return said.length > 1 ? list(said) : (said[0] ?? '')
+  // Whole clauses with commas of their own: in Chinese, Japanese and Korean the word for "and" joins only names.
+  const between: Partial<Record<string, string>> = { zh: '；', ja: '。', ko: '; ' }
+  return said.length < 2 ? (said[0] ?? '') : between[lang()] !== undefined ? said.join(between[lang()]) : list(said)
 }
 
 export const pendingNote = (note: string): string => again(note, [key('Files have been changed without asking since you allowed this command, and it may run them.')])
