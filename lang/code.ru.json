@@ -326,7 +326,7 @@
   "The agent asks": "Агент спрашивает",
   "The agent can already work in that folder.": "Агент уже может работать в этой папке.",
   "The agent can hand work to it. What the helper does goes through the same checks and asks you the same way.": "Агент может передавать ему работу. Действия помощника проходят те же проверки, и вас спрашивают так же.",
-  "The agent can look but not change anything or run commands.": "Агент может смотреть, но не может ничего менять и запускать команды.",
+  "The agent can look but not change anything or run commands.": "Агент может смотреть, но не может ничего менять или запускать команды.",
   "The agent can read this and work the way it says. What it does still goes through the usual checks.": "Агент может прочитать это и работать так, как там сказано. Его действия по-прежнему проходят обычные проверки.",
   "The agent can work in {folder} too, with the same approvals": "Агент может работать и в {folder}, с теми же подтверждениями",
   "The agent is still working. Stop it first, or wait.": "Агент ещё работает. Сначала остановите его или подождите.",
