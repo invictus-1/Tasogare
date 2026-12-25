@@ -353,7 +353,7 @@
   "Previous match (Shift+Enter)": "이전 결과(Shift+Enter)",
   "Problem: {error}": "문제: {error}",
   "Prompt caching is off for this chat, so the whole chat is sent at full price.": "이 채팅은 프롬프트 캐시가 꺼져 있어서 채팅 전체를 정가로 보내요.",
-  "Prompt caching is off: every message pays full price for the whole conversation": "프롬프트 캐시가 꺼져 있어요: 메시지마다 대화 전체를 정가로 내요",
+  "Prompt caching is off: every message pays full price for the whole conversation": "프롬프트 캐시가 꺼져 있어요: 메시지마다 대화 전체에 정가가 들어요",
   "Prompt caching on (1 hour); status shows after the first reply": "프롬프트 캐시 켜짐(1시간). 첫 답변 뒤에 상태가 보여요",
   "Prompt caching on (5 minutes); status shows after the first reply": "프롬프트 캐시 켜짐(5분). 첫 답변 뒤에 상태가 보여요",
   "Prompt “{name}” deleted": "프롬프트 ‘{name}’ 삭제됨",

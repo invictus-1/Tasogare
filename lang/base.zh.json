@@ -325,7 +325,7 @@
   "Wait for the reply to finish before putting a file back.": "请等回复完成后再放回文件。",
   "Wait for the reply to finish before removing a file.": "请等回复完成后再移除文件。",
   "Wait for the reply to finish before restoring.": "请等回复完成后再还原。",
-  "Waiting for {who}": "正在等待{who}",
+  "Waiting for {who}": "正在等待 {who}",
   "Where your data is": "你的数据所在位置",
   "Windows couldn't unlock a saved key.": "Windows 无法解锁某个已保存的密钥。",
   "Windows error {code}": "Windows 错误 {code}",
