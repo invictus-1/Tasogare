@@ -5,6 +5,7 @@ import { modelKey, type ModelDefaults } from '@shared/modelDefaults'
 import { fallbackText } from '@shared/fallback'
 import { formatTokens } from '@shared/pricing'
 import type { CacheTtl } from '@shared/types'
+import { modal } from '../focus'
 import { useJudge } from '../judgeStore'
 import { together } from '../typed'
 import { useLibrary } from '../libraryStore'
@@ -64,7 +65,7 @@ function WriterSettingsDialog({ index, modelDefaults, onClose }: { index: number
   })()
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog writer-settings" role="dialog" aria-modal="true" aria-label={t('Settings for writer {letter}', { letter: LETTERS[index] })}>
+      <div className="dialog writer-settings" role="dialog" aria-modal="true" {...modal} aria-label={t('Settings for writer {letter}', { letter: LETTERS[index] })}>
         <div className="panel-head">
           <h2 className="t-title">
             {t('Writer {letter} · {model}', { letter: LETTERS[index], model: modelName(models, writer.modelId) })}

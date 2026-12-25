@@ -3,7 +3,7 @@ import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
-import { focusUnlessTyping } from '../focus'
+import { asks } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles } from './CodeFiles'
@@ -203,7 +203,7 @@ function Rules({ story }: { story: Story }) {
     setOpen({ file, text: text ?? t('This file can no longer be read.') })
   }
   return (
-    <section className="code-pending story-rules" aria-label={t("The folder's rules")}>
+    <section className="code-pending story-rules" aria-label={t("The folder's rules")} {...asks}>
       <div className="code-pending-head">{fresh.some((r) => r.state === 'changed') ? t("The folder's rules have changed") : t('Use the rules in this folder?')}</div>
       <p className="field-note">{t('The model will follow these files as if you had said them yourself. Read them first if the folder came from someone else.')}</p>
       <ul className="story-rule-list">
@@ -220,7 +220,7 @@ function Rules({ story }: { story: Story }) {
         ))}
       </ul>
       <div className="code-pending-actions">
-        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} onClick={() => void useCode.getState().agreeToRules()}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void useCode.getState().agreeToRules()}>
           {t('Use these rules')}
         </button>
       </div>

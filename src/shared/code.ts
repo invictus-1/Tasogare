@@ -129,6 +129,8 @@ export interface CodePending {
   command?: string
   /** Why this deserves a second look (a command that can delete, an edit to a file tools run by themselves, a file that holds keys); "always allow" is off then. */
   risk?: string
+  /** A server's tool that its server says only reads. Anything else counts as able to change something. */
+  readOnly?: boolean
   /** Why an allowed command is asking again. */
   note?: string
   question?: string

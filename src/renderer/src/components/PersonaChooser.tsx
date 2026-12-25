@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { modal } from '../focus'
 import { fuzzyScore, openMode } from '../commands'
 import { useLibrary } from '../libraryStore'
 import { modelName, useStore } from '../store'
@@ -39,7 +40,7 @@ export function PersonaChooser() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette persona-chooser" role="dialog" aria-modal="true" aria-label={t('New chat from a persona')}>
+      <div className="palette persona-chooser" role="dialog" aria-modal="true" {...modal} aria-label={t('New chat from a persona')}>
         <div className="palette-input">
           <PeopleIcon size={16} />
           <input

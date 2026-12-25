@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { storyOrder } from '@shared/order'
 import type { ChatFolder, ConversationSummary, DocEntry } from '@shared/types'
 import { modelName, useStore } from '../store'
@@ -154,6 +154,33 @@ function NameInput({ initial, placeholder, onDone }: { initial: string; placehol
   )
 }
 
+/** A row's title is what the keyboard opens it by: a press goes to the row, as a click on it does. */
+const opens = {
+  role: 'button',
+  tabIndex: 0,
+  // The mouse leaves the keyboard to the page, whose own keys (a choice card's numbers) go on working.
+  onClick: (e: MouseEvent<HTMLElement>): void => void (e.detail > 0 && e.currentTarget.blur()),
+  onKeyDown: (e: KeyboardEvent<HTMLElement>): void => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    e.currentTarget.click()
+  },
+  // The row shows its buttons until the keyboard has left all of it: hidden at the step from the title
+  // to the first of them, that one couldn't take the focus.
+  onFocus: (e: FocusEvent<HTMLElement>): void => {
+    const row = e.currentTarget.parentElement
+    if (!row || row.dataset.keys || !e.currentTarget.matches(':focus-visible')) return
+    row.dataset.keys = 'in'
+    const left = (): void =>
+      void requestAnimationFrame(() => {
+        if (row.contains(document.activeElement)) return
+        delete row.dataset.keys
+        row.removeEventListener('focusout', left)
+      })
+    row.addEventListener('focusout', left)
+  }
+}
+
 function SectionHeader({ title, children, drop }: { title: string; children?: ReactNode; drop?: ReturnType<typeof useDrop> }) {
   return (
     <div className={`side-section ${drop?.over ? 'drop-over' : ''}`} {...drop?.props}>
@@ -191,7 +218,7 @@ const ChatRow = memo(function ChatRow({ c, active, model, depth }: { c: Conversa
           }}
         />
       ) : (
-        <span className="tw-conv-title">
+        <span className="tw-conv-title" {...opens} aria-current={active ? 'true' : undefined} aria-description={`${model} · ${relativeTime(c.updatedAt)}`}>
           {c.pinned && <PinIcon size={12} className="pinned-mark" />}
           {c.title}
         </span>
@@ -266,7 +293,7 @@ function ChatFolderGroup({ folder, chats }: { folder: ChatFolder; chats: Convers
             }}
           />
         ) : (
-          <span className="folder-name">{folder.name}</span>
+          <span className="folder-name" {...opens} aria-expanded={!folder.collapsed}>{folder.name}</span>
         )}
         <span className="folder-count">{chats.length || ''}</span>
         <span className="row-actions">
@@ -382,7 +409,7 @@ function Trash() {
       <div className="folder-head" onClick={() => setOpen((o) => !o)}>
         {open ? <ChevronDown size={14} className="folder-chevron" /> : <ChevronRight size={14} className="folder-chevron" />}
         <TrashIcon size={15} className="folder-icon" />
-        <span className="folder-name">{t('Trash')}</span>
+        <span className="folder-name" {...opens} aria-expanded={open}>{t('Trash')}</span>
         <span className="folder-count">{trash.length}</span>
       </div>
       {open && (
@@ -484,7 +511,7 @@ function DocRow({ d, depth }: { d: DocEntry; depth: number }) {
         />
       ) : (
         <>
-          <span className="tw-conv-title">{d.name}</span>
+          <span className="tw-conv-title" {...opens} aria-current={active ? 'true' : undefined}>{d.name}</span>
           <span className="tw-conv-meta">{relativeTime(d.mtime)}</span>
           <DocActions path={d.path} kind="doc" onRename={() => setRenaming(true)} />
         </>
@@ -520,7 +547,7 @@ function DocFolder({ path, depth }: { path: string; depth: number }) {
           />
         ) : (
           <>
-            <span className="folder-name">{name}</span>
+            <span className="folder-name" {...opens} aria-expanded={!collapsed}>{name}</span>
             <span className="folder-count">{count || ''}</span>
             <DocActions path={path} kind="folder" onRename={() => setRenaming(true)}>
               <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('New document in {path}', { path })} title={t('New document in this folder')} onClick={() => void w.newDoc(path)}>
@@ -620,7 +647,7 @@ function JudgeList() {
       </button>
       {battles.map((b) => (
         <div key={b.id} className="tw-conv battle-item" aria-current={b.id === battleId ? 'true' : undefined} onClick={() => void useJudge.getState().openBattle(b.id)}>
-          <span className="tw-conv-title">{b.title}</span>
+          <span className="tw-conv-title" {...opens} aria-current={b.id === battleId ? 'true' : undefined}>{b.title}</span>
           <span className="tw-conv-meta">
             {battleState(b)} · {relativeTime(b.createdAt)}
           </span>
@@ -633,7 +660,7 @@ function JudgeList() {
           aria-current={j.id === currentId ? 'true' : undefined}
           onClick={() => void useJudge.getState().open(j.id)}
         >
-          <span className="tw-conv-title">{j.title}</span>
+          <span className="tw-conv-title" {...opens} aria-current={j.id === currentId ? 'true' : undefined}>{j.title}</span>
           <span className="tw-conv-meta">
             {judgmentState(j)} · {relativeTime(j.createdAt)}
           </span>
@@ -656,7 +683,7 @@ function CodeTrash({ story }: { story: boolean }) {
       <div className="folder-head" onClick={() => setOpen((o) => !o)}>
         {open ? <ChevronDown size={14} className="folder-chevron" /> : <ChevronRight size={14} className="folder-chevron" />}
         <TrashIcon size={15} className="folder-icon" />
-        <span className="folder-name">{t('Trash')}</span>
+        <span className="folder-name" {...opens} aria-expanded={open}>{t('Trash')}</span>
         <span className="folder-count">{trash.length}</span>
       </div>
       {open && (
@@ -746,7 +773,7 @@ function CodeList() {
           aria-current={c.id === currentId ? 'true' : undefined}
           onClick={() => void useCode.getState().open(c.id)}
         >
-          <span className="tw-conv-title">{c.title}</span>
+          <span className="tw-conv-title" {...opens} aria-current={c.id === currentId ? 'true' : undefined} aria-description={c.waiting ? t('Waiting for you') : c.running ? t('Working…') : undefined}>{c.title}</span>
           <span className="tw-conv-meta">
             {c.waiting ? t('Waiting for you') : c.running ? t('Working…') : c.folder.split(/[\\/]/).pop()} · {relativeTime(c.updatedAt)}
           </span>

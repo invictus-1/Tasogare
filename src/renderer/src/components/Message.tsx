@@ -7,7 +7,7 @@ import type { GeneratedImage, ToolApproval, ToolStep } from '@shared/mcp'
 import { domainOf } from '@shared/webTools'
 import { renderMarkdown } from '../markdown'
 import { usePane } from '../pane'
-import { focusUnlessTyping } from '../focus'
+import { asks, focusUnlessTyping } from '../focus'
 import { EarlierPrompt } from './ChatTop'
 import { CompactionMarker } from './Compaction'
 import { toggleBookmark, useBookmarks } from '../bookmarks'
@@ -450,13 +450,13 @@ function ApprovalCard({ approval }: { approval: ToolApproval }) {
     void window.twilight.respondToolApproval(approval.id, { approve, always })
   }
   return (
-    <div className="tool-approval" role="dialog" aria-label={t('Allow this tool call?')}>
+    <div className="tool-approval" role="dialog" aria-label={t('Allow this tool call?')} {...(approval.readOnly ? {} : asks)}>
       <div className="tool-approval-head">
         {tx('Allow <code>{tool}</code> from {server}?', { code: (s) => <code>{s}</code>, tool: approval.tool, server: approval.server })}{approval.readOnly && <span className="tw-badge">{t('read-only')}</span>}
       </div>
       <pre className="tool-approval-input">{approval.input}</pre>
       <div className="tool-approval-actions">
-        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} disabled={sent} onClick={() => answer(true)}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={approval.readOnly ? focusUnlessTyping : undefined} disabled={sent} onClick={() => answer(true)}>
           {t('Allow once')}
         </button>
         <button className="tw-btn tw-btn-sm" disabled={sent} title={t('Run {tool} without asking from now on (Settings → Tools)', { tool: approval.tool })} onClick={() => answer(true, true)}>

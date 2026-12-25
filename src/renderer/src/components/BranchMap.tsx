@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BranchMap, MapNode } from '@shared/branchMap'
+import { modal } from '../focus'
 import { useStore } from '../store'
 import { BranchIcon, CloseIcon } from './Icons'
 import { date, t, tn } from '@/words'
@@ -58,7 +59,7 @@ export function BranchMapPanel() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette branch-panel" role="dialog" aria-modal="true" aria-label={t('Branch map')}>
+      <div className="palette branch-panel" role="dialog" aria-modal="true" {...modal} aria-label={t('Branch map')}>
         <div className="branch-head">
           <BranchIcon size={16} />
           <span className="branch-title">{t('Branch map')}</span>

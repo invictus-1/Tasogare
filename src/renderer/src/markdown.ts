@@ -31,6 +31,13 @@ md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
 // computer, which tells its owner what the name says and can hand over your sign-in. Its words stay.
 md.renderer.rules.image = (tokens, idx) => escapeHtml(tokens[idx].content)
 
+// A footnote's number and the arrow back from it say where they lead.
+const named = (html: string, name: string): string => html.replace('<a ', `<a aria-label="${escapeHtml(name)}" `)
+const footnoteRef = md.renderer.rules.footnote_ref!
+const footnoteAnchor = md.renderer.rules.footnote_anchor!
+md.renderer.rules.footnote_ref = (tokens, idx, options, env, self) => named(footnoteRef(tokens, idx, options, env, self), t('Footnote {n}', { n: Number(tokens[idx].meta.id) + 1 }))
+md.renderer.rules.footnote_anchor = (tokens, idx, options, env, self) => named(footnoteAnchor(tokens, idx, options, env, self), t('Back from footnote {n}', { n: Number(tokens[idx].meta.id) + 1 }))
+
 // A code block of this page's own carries a mark made fresh for each render, which text in the
 // message can't know. Only inside one are the code block's classes and its Copy and Collapse kept, so
 // raw HTML can't build a block whose Copy takes text you don't see.
@@ -92,6 +99,9 @@ function clean(node: Element, own: string, inOwn = false): void {
       if (!keep) child.removeAttribute(attr.name)
     }
     if (tag === 'input') child.setAttribute('disabled', '')
+    // Footnotes keep their names, made here again: a message can't give a link of its own another name.
+    const note = tag === 'a' ? /^#fn(ref)?(\d+)(?::\d+)?$/.exec(child.getAttribute('href') ?? '') : null
+    if (note) child.setAttribute('aria-label', note[1] ? t('Back from footnote {n}', { n: Number(note[2]) }) : t('Footnote {n}', { n: Number(note[2]) }))
     // The same for a link written as HTML: its title is its address.
     if (tag === 'a' && /^https?:/i.test(child.getAttribute('href') ?? '')) child.setAttribute('title', child.getAttribute('href')!)
     clean(child, own, mine)

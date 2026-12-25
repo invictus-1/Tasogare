@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { modal } from '../focus'
 import { COMMANDS, FIXED_KEYS, fuzzyScore, GROUP_NAMES, keyName, keysFor, useBindings, type Command } from '../commands'
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
@@ -123,7 +124,7 @@ export function CommandMenu() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label={t('Command menu')}>
+      <div className="palette" role="dialog" aria-modal="true" {...modal} aria-label={t('Command menu')}>
         <div className="palette-input">
           <SearchIcon size={16} />
           <input
@@ -186,7 +187,7 @@ export function ShortcutSheet() {
   for (const [keys, what, group] of FIXED_KEYS) add(group, keys, what)
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog shortcut-sheet" role="dialog" aria-modal="true" aria-label={t('Keyboard shortcuts')}>
+      <div className="dialog shortcut-sheet" role="dialog" aria-modal="true" {...modal} aria-label={t('Keyboard shortcuts')}>
         <div className="panel-head">
           <h2 className="t-title">{t('Keyboard shortcuts')}</h2>
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => (close(), useStore.getState().setSettingsOpen(true, 'shortcuts'))}>

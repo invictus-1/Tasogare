@@ -11,6 +11,9 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **A softer look in every theme, in its own colours:** rounder corners, soft shadows in place of thin bright lines, more room and calmer movement. High contrast stays sharp, and Phosphor and Synthwave keep their glow.
 - **Shortcuts are shown as keys again.** In the list of shortcuts and the command menu, "Ctrl", "Shift" and "N" ran together into one word.
 - **Tasogare in seven languages:** English, German, Spanish, Russian, Chinese, Japanese and Korean. It begins in the language of Windows, setup included, and Settings → General has the choice. What you write and what models answer stays as it is, and nothing a model is sent changes with the language, so no chat loses its cache by it.
+- **Allowing takes a choice of yours.** When a tool, a command, an edit or a story's rules wait for your yes, Enter and Space no longer give it by themselves: Tab goes to the buttons. Only a tool that just reads still has "Allow once" ready.
+- **Backups hold the files you attached in Code and Story,** and a restore brings them back. A file several backups have takes room only once on most drives. Older backups restore as before.
+- **By keyboard and with a screen reader:** chats, sessions, documents and workspaces in the sidebar can be reached and opened. Windows such as the command menu keep Tab inside and give the keyboard back when they close. The edges you drag move with the arrow keys. That an answer is finished is said once, and footnotes and a workspace's colors have names.
 
 ## 3.5.0
 

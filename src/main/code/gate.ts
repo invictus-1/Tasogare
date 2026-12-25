@@ -133,7 +133,7 @@ export async function toolGate(s: Stored, call: { server: string; tool: string; 
   // With a key in the conversation, a server is a way out for it.
   const risk = s.secretsRead?.length ? t('the agent has read a file that holds keys, and a server can send on whatever it is given') : undefined
   if (call.always && !risk) return null
-  const r = await ask({ kind: 'tool', title: `Use ${call.tool}`, path: `${call.server}: ${call.tool}`, command: given === '{}' ? undefined : given, risk })
+  const r = await ask({ kind: 'tool', title: `Use ${call.tool}`, path: `${call.server}: ${call.tool}`, command: given === '{}' ? undefined : given, risk, ...(call.readOnly ? { readOnly: true } : {}) })
   if (!r.approve) return { content: declined(r) }
   if (r.always && !risk) call.allow()
   return null

@@ -81,6 +81,10 @@ h1, h2, h3 { margin: 0; }
 /* Conversation rows */
 .tw-conv { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 52px; }
 .tw-conv:hover { background: var(--surface-hover); }
+/* By keyboard a row is opened with its title (Sidebar: opens), and shows its buttons as under the pointer. */
+:is(.tw-conv-title, .folder-name):focus-visible { outline: none; }
+.tw-conv:has(> .tw-conv-title:focus-visible), .folder-head:has(> .folder-name:focus-visible) { background: var(--surface-hover); box-shadow: var(--focus-ring); }
+[data-keys] > .row-actions { display: inline-flex; }
 .tw-conv[aria-current='true'] { background: var(--iris-soft); box-shadow: inset 2px 0 0 var(--iris); }
 .tw-conv-title { font-size: 13px; line-height: 18px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tw-conv-meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -364,7 +368,8 @@ h1, h2, h3 { margin: 0; }
 .sidebar-handle { position: absolute; top: 0; bottom: 0; width: 6px; }
 .split-handle { background: var(--night); position: relative; }
 .resize-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: background-color 120ms ease; }
-.resize-handle:hover::after, body.resizing .resize-handle::after { background: var(--iris); }
+.resize-handle:focus-visible { outline: none; }
+.resize-handle:hover::after, .resize-handle:focus-visible::after, body.resizing .resize-handle::after { background: var(--iris); }
 /* Invisible in the reading area. Keep a cue for keyboard focus and the active drag. */
 .column-edge { position: absolute; top: 0; bottom: 0; width: 8px; outline: none; }
 .column-edge-left { left: max(0px, calc(50% - var(--thread) / 2 - 4px)); }
@@ -717,6 +722,9 @@ body.resizing .resize-handle { pointer-events: auto; }
 /* Panels, dialogs and fields */
 .panel { position: absolute; top: calc(var(--titlebar) + var(--space-2)); right: var(--space-4); width: 380px; z-index: 15; background: var(--surface-overlay); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; }
+[aria-modal='true']:focus-visible { outline: none; }
+/* Only for a screen reader. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dialog-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--night) 80%, transparent); display: flex; align-items: flex-start; justify-content: center; padding-top: 72px; z-index: 30; }
 .dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow-y: auto; background: var(--surface-overlay); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
 .section { margin-top: var(--space-2); }
@@ -1779,6 +1787,7 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-diff .diff-same { display: block; color: var(--ink-muted); }
 .code-diff .diff-gap { display: block; color: var(--ink-faint); }
 .code-pending { border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-sm); overflow: hidden; }
+.code-pending:focus-visible, .tool-approval:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .code-pending > .code-diff, .code-pending > .code-command { border-top: 1px solid var(--line); }
 .code-pending-head { padding: var(--space-2) var(--space-3); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .code-pending-head code { font-family: var(--font-mono); font-weight: 400; font-size: 12px; color: var(--ink-muted); }

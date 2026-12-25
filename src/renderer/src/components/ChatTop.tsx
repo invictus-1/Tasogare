@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { CHOICES_INSTRUCTION, CHOICES_TOOL_INSTRUCTION } from '@shared/choices'
 import { paneOf, useStore } from '../store'
 import { keptMap } from '../typed'
@@ -83,7 +83,23 @@ export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
       </div>
       {draft === null ? (
         prompt ? (
-          <div className={`chat-prompt-text ${open ? '' : 'is-clamped'}`} onClick={() => setOpen(true)} title={open ? undefined : t('Show all')}>
+          <div
+            className={`chat-prompt-text ${open ? '' : 'is-clamped'}`}
+            onClick={() => setOpen(true)}
+            title={open ? undefined : t('Show all')}
+            {...(open
+              ? { tabIndex: -1 }
+              : {
+                  role: 'button',
+                  tabIndex: 0,
+                  'aria-expanded': false,
+                  onKeyDown: (e: KeyboardEvent) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault()
+                    setOpen(true)
+                  }
+                })}
+          >
             {prompt}
           </div>
         ) : (

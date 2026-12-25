@@ -27,6 +27,8 @@ import { bestStarter, fitFor, moeOf, parseExtra, quantOf, suggestFor, type Hardw
 // A PC for the fit checks: 32 GB of memory and an 8 GB graphics card.
 const HW49: Hardware = { memory: 32 * 1024 ** 3, gpu: { name: 'Test card', memory: 8 * 1024 ** 3 }, cpus: 8 }
 import Database from 'better-sqlite3'
+import { reachChecks } from './reachChecks'
+import { attachedBackupChecks } from './attachedBackupChecks'
 import { applyPendingRestore, backupDue, backupSettings, createBackup, knownBeforeRestore, listBackups, pruneBackups, setBackupSettings, stageRestore, forgetRestoredWindowSettings, restoredWindowSettings } from './backups'
 import { checkTarget, forgetMoved, lastLocationChange, moveData, stageMove, startFolder } from './location'
 import { settle } from './settle'
@@ -7528,6 +7530,18 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('nothing is written before you approve', (await fileText('notes.txt')) === notes0)
       check('reading a file needs no approval', toolEntries(w42.v)[0]?.tool === 'read_file' && toolEntries(w42.v)[0]?.status === 'done', toolEntries(w42.v))
       await shot('e2e-code-approval.png')
+      // Whatever could change something has no yes under the keyboard; the question has it.
+      const asked42 = async (): Promise<string> => {
+        await js(`(document.activeElement?.blur(), document.querySelector('.code-pending')?.focus())`)
+        await key('Return')
+        await key('Space')
+        const at = await js<string>(`document.activeElement === document.querySelector('.code-pending') ? 'question' : document.activeElement?.textContent ?? ''`)
+        await key('Tab')
+        return `${at}, ${await js<string>(`document.activeElement?.closest('.code-pending') ? 'inside' : 'outside'`)}`
+      }
+      const editAsked = [await js<string>(`document.activeElement?.tagName`), await asked42()]
+      check('Enter and Space do not approve an edit, and Tab reaches its buttons', editAsked[1] === 'question, inside' && w42.v.pending?.id === code.openSession(cs.id).pending?.id, editAsked)
+      await js(`document.activeElement?.blur()`)
       await click42('Approve')
       w42 = await codeWait('pending')
       check('the approved edit is written and can be undone', (await fileText('notes.txt')) === notes0.replace('lamps: 9', 'lamps: 12') && w42.v.undoable.length === 1, w42.v.undoable)
@@ -7538,6 +7552,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         w42.v.pending?.kind === 'command' && cmdCard?.command === 'Get-Content notes.txt' && cmdCard.risk === null && cmdCard.buttons.includes('Always allow this command'),
         cmdCard
       )
+      const cmdFocus = await js<string>(`document.activeElement?.classList.contains('code-pending') ? 'question' : document.activeElement?.textContent ?? ''`)
+      check('a command that waits puts the keyboard on the question, never on Run it', cmdFocus === 'question', cmdFocus)
+      check('and Enter and Space do not run it', (await asked42()) === 'question, inside' && code.openSession(cs.id).pending?.kind === 'command')
       await click42('Run it')
       w42 = await codeWait('pending')
       const ran42 = toolEntries(w42.v).find((e) => e.tool === 'run_command')
@@ -7545,8 +7562,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await untilUi(`!!document.querySelector('.code-question')`)
       const qCard = await js<{ question: string | null; buttons: string[] } | null>(card42)
       check('the agent can ask, with suggested answers', qCard?.question === 'Which colour should the lamps be?' && qCard.buttons.includes('Amber') && qCard.buttons.includes('Blue'), qCard)
+      await js(`(() => { window.__said = []; const box = document.querySelector('.unseen[role="status"]'); new MutationObserver(() => box.textContent.trim() && window.__said.push(box.textContent.trim())).observe(box, { childList: true, characterData: true, subtree: true }) })()`)
       await click42('Amber')
       w42 = await codeWait('done')
+      check('a session that is done says once that its answer is finished', (await untilUi(`window.__said.length > 0`), await js<string[]>(`window.__said`)).join() === 'Answer finished')
+      const row42 = await js<string>(`(() => { const t = document.querySelector('.code-session-item .tw-conv-title'); t?.focus(); return [t?.getAttribute('role'), document.activeElement === t].join() })()`)
+      check('a session in the list can be reached by keyboard', row42 === 'button,true', row42)
       check('your answer goes back to the agent', lastText42(w42.v).includes('The user answered: Amber'), lastText42(w42.v))
       const steps42 = log.slice(before42).filter((r) => String(r.messages[0]?.content ?? '').startsWith('You are a careful coding agent'))
       check(
@@ -8089,11 +8110,32 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         // Hands off the keyboard while the reply starts.
         for (let end = Date.now() + 8000; Date.now() < end && !document.querySelector('.tool-approval'); ) { document.activeElement?.blur(); await wait(10) }
         await wait(60)
+        return document.activeElement?.className ?? ''
+      })()`)
+      check('a tool waiting for an answer leaves the keyboard with the message box, and takes it when nothing has it', typing45 === 'TEXTAREA' && handsOff45 === 'tool-approval', { typing45, handsOff45 })
+      // What could change something has no answer under Enter or Space: the question has the keyboard.
+      await key('Return')
+      await key('Space')
+      const still45 = await js<boolean>(`document.activeElement === document.querySelector('.tool-approval') && ![...document.querySelectorAll('.tool-approval button')].some((b) => b.disabled)`)
+      await key('Tab')
+      const next45 = await js<string>(`document.activeElement?.textContent?.trim() ?? ''`)
+      check('Enter and Space answer nothing on such a question, and Tab goes to its buttons', still45 && next45 === 'Allow once', { still45, next45 })
+      await clickApproval('Decline')
+      await idle(c45)
+      // A tool that only reads keeps its yes ready.
+      await js(`document.querySelector('.tw-composer textarea')?.focus()`)
+      await win.webContents.insertText('MCPCALL lamp_tools__count_lamps {"street":"Quay"}')
+      const reads45 = await js<string>(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        for (let end = Date.now() + 2000; Date.now() < end && document.querySelector('.tw-composer .tw-send')?.disabled; ) await wait(30)
+        document.querySelector('.tw-composer .tw-send')?.click()
+        for (let end = Date.now() + 8000; Date.now() < end && !document.querySelector('.tool-approval'); ) { document.activeElement?.blur(); await wait(10) }
+        await wait(60)
         return document.activeElement?.textContent?.trim() ?? ''
       })()`)
       await clickApproval('Decline')
       await idle(c45)
-      check('a tool waiting for an answer leaves the keyboard with the message box, and takes it when nothing has it', typing45 === 'TEXTAREA' && handsOff45 === 'Allow once', { typing45, handsOff45 })
+      check('a tool known to be read-only has its yes ready', reads45 === 'Allow once', reads45)
 
       // A server at an address, with a header it needs.
       let http45 = mcp.saveServer({ id: '', name: 'Library', kind: 'http', command: '', args: [], cwd: '', url: `http://127.0.0.1:${port}/mcp`, enabled: true, approval: 'allow', allowedTools: [], envKeys: [], headerKeys: [], headers: { 'x-token': 'wrong' } })
@@ -8806,6 +8848,9 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         else db.kvDelete('providers')
       }
 
+      // With the files attached in Code and Story (attachedBackupChecks.ts).
+      await attachedBackupChecks({ check, outDir })
+
       // A move: copied and checked at start; caches left behind, the old copy kept.
       const std46 = join(outDir, 'move-standard')
       const to46 = join(outDir, 'move-target')
@@ -9197,7 +9242,8 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         [now52 - 20_000, now52 - 5 * 60_000, now52 - 3600_000, now52 - 3 * 3600_000].map((t) => sentLabel(t, now52))
       )
 
-
+      // 52b. Everything by keyboard, and what a screen reader is told (reachChecks.ts).
+      await reachChecks({ check, js, key, send: uiSend })
       }
       if (part(7)) {
       // 55. Offline voice: Windows' voices read aloud; whisper.cpp (a stand-in) for dictation.

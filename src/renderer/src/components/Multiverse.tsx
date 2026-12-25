@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { NodeView } from '@shared/types'
+import { modal } from '../focus'
 import { renderMarkdown, renderMarkdownLive } from '../markdown'
 import { readStream, subscribeStream } from '../stream'
 import { modelName, useStore } from '../store'
@@ -160,7 +161,7 @@ export function MultiversePanel() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop multiverse-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette multiverse-panel" role="dialog" aria-modal="true" aria-label={t('Multiverse drafts')}>
+      <div className="palette multiverse-panel" role="dialog" aria-modal="true" {...modal} aria-label={t('Multiverse drafts')}>
         <div className="branch-head">
           <GridIcon size={16} />
           <span className="branch-title">{t('Multiverse drafts')}</span>

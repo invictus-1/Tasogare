@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { achievementName, percent, saidAgain, tenth, timingOf, type AiState } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
 import { NOVEL_WORDS, type Wrapped } from '@shared/wrapped'
+import { modal } from '../focus'
 import { useInsights } from '../insightsStore'
 import { modelName, useStore } from '../store'
 import { ChevronRight, CloseIcon, SparkIcon, TrophyIcon } from './Icons'
@@ -416,7 +417,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
 
   const slide = slides[Math.min(at, last)]
   return (
-    <div className="wrapped" role="dialog" aria-modal="true" aria-label={t('Wrapped {year}', { year })}>
+    <div className="wrapped" role="dialog" aria-modal="true" {...modal} aria-label={t('Wrapped {year}', { year })}>
       {/* A little motion in the theme's own manner behind the slides: stars, embers, an aurora, a grid. */}
       <div className="wrapped-fx" aria-hidden="true">
         <i className="fx-a" />

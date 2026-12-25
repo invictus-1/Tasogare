@@ -91,7 +91,8 @@ export function SplitView() {
       const rect = box.current?.getBoundingClientRect()
       if (rect) setShare(Math.min(0.8, Math.max(0.2, (x - rect.left) / rect.width)))
     },
-    onReset: () => setShare(0.5)
+    onReset: () => setShare(0.5),
+    value: share * 100
   })
   return (
     <div className="tw-split" ref={box} style={{ gridTemplateColumns: `minmax(0, ${share}fr) 6px minmax(0, ${1 - share}fr)` }}>

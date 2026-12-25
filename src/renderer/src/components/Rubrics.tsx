@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { criteriaOf, shownText, type Rubric, type RubricCriterion } from '@shared/judge'
+import { modal } from '../focus'
 import { useJudge } from '../judgeStore'
 import { useStore } from '../store'
 import { usePanelDraft } from '../typed'
@@ -49,7 +50,7 @@ export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubri
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && draft === start && onClose()}>
-      <div className="dialog rubric-dialog" role="dialog" aria-modal="true" aria-label={t('Rubric')}>
+      <div className="dialog rubric-dialog" role="dialog" aria-modal="true" {...modal} aria-label={t('Rubric')}>
         <div className="panel-head">
           <h2 className="t-title">{copy ? t('Copy rubric') : isNew ? t('New rubric') : t('Edit rubric')}</h2>
           <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>

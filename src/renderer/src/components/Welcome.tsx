@@ -1,3 +1,4 @@
+import { modal } from '../focus'
 import { ThemePicker } from './ThemePicker'
 import { useEffect, useMemo, useState } from 'react'
 import type { ProviderConfig } from '@shared/types'
@@ -216,7 +217,7 @@ export function Welcome() {
   const go = (delta: number): void => setStep(STEPS[Math.min(STEPS.length - 1, Math.max(0, index + delta))])
 
   return (
-    <div className={`welcome ${step === 'intro' ? 'is-intro' : ''}`} role="dialog" aria-modal="true" aria-label={t('Welcome to Tasogare')}>
+    <div className={`welcome ${step === 'intro' ? 'is-intro' : ''}`} role="dialog" aria-modal="true" {...modal} aria-label={t('Welcome to Tasogare')}>
       <div className="wl-drag drag" />
       <Sky settled={settled || step !== 'intro'} />
       {step === 'intro' ? (

@@ -1,11 +1,24 @@
 import { useState } from 'react'
 import type { ChatFolder } from '@shared/types'
+import { modal } from '../focus'
 import { modelName, useStore } from '../store'
 import { CloseIcon } from './Icons'
 import { t } from '@/words'
 
 /** Accent tokens a workspace can be tagged with (the design system's own hues). */
 export const WORKSPACE_COLORS = ['', 'iris', 'dusk', 'horizon', 'success', 'warning', 'danger', 'ink-muted']
+
+// Said by a screen reader. Each theme has accents of its own; the rest keep their colour in all of them.
+const COLOR_NAMES: Record<string, string> = {
+  '': t('No color'),
+  iris: t('Accent color'),
+  dusk: t('Second accent color'),
+  horizon: t('Third accent color'),
+  success: t('Green'),
+  warning: t('Yellow'),
+  danger: t('Red'),
+  'ink-muted': t('Muted')
+}
 
 /** Edit a workspace: its name and look, and the defaults new chats in it start with. */
 export function WorkspaceDialog({ workspace, onClose }: { workspace: ChatFolder; onClose: () => void }) {
@@ -27,7 +40,7 @@ export function WorkspaceDialog({ workspace, onClose }: { workspace: ChatFolder;
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && draft === workspace && onClose()}>
-      <div className="dialog workspace-dialog" role="dialog" aria-modal="true" aria-label={t('Edit workspace')}>
+      <div className="dialog workspace-dialog" role="dialog" aria-modal="true" {...modal} aria-label={t('Edit workspace')}>
         <div className="panel-head">
           <h2 className="t-title">{t('Edit workspace')}</h2>
           <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
@@ -48,7 +61,7 @@ export function WorkspaceDialog({ workspace, onClose }: { workspace: ChatFolder;
                 key={c || 'none'}
                 role="radio"
                 aria-checked={draft.color === c}
-                aria-label={c || t('No color')}
+                aria-label={COLOR_NAMES[c]}
                 className={`swatch ${c ? '' : 'swatch-none'}`}
                 style={c ? { background: `var(--${c})` } : undefined}
                 onClick={() => set({ color: c })}

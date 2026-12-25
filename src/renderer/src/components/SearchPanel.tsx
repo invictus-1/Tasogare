@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SearchHit, SearchResults, Snippet } from '@shared/types'
+import { modal } from '../focus'
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { Keys } from './CommandMenu'
@@ -68,7 +69,7 @@ export function SearchPanel() {
   let lastTitle = ''
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette search-panel" role="dialog" aria-modal="true" aria-label={t('Search everything')}>
+      <div className="palette search-panel" role="dialog" aria-modal="true" {...modal} aria-label={t('Search everything')}>
         <div className="palette-input">
           <SearchIcon size={16} />
           <input

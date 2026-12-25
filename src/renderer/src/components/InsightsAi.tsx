@@ -3,6 +3,7 @@ import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags,
 import { modelKey } from '@shared/modelDefaults'
 import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagSection, TagStyle } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
+import { modal } from '../focus'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { modelName, optionsFor, useStore } from '../store'
 import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
@@ -79,7 +80,7 @@ function AiSettingsDialog({ ai, onClose }: { ai: AiState; onClose: () => void })
   const samplers = own.samplers ?? usual?.samplers
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog writer-settings ai-settings" role="dialog" aria-modal="true" aria-label={t('Model settings for Writer insights')}>
+      <div className="dialog writer-settings ai-settings" role="dialog" aria-modal="true" {...modal} aria-label={t('Model settings for Writer insights')}>
         <div className="panel-head">
           <h2 className="t-title">{modelName(models, ai.config.modelId)}</h2>
           <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>

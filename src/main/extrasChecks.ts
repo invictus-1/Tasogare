@@ -360,10 +360,12 @@ export async function extrasChecks({ check, js, shot, reload, widen, outDir, nod
       await until(() => !!view().pending || !view().running, 'the question')
       const card = !view().pending || (await ui(`/Let the agent use this tool\\?/.test(document.querySelector('.code-pending')?.textContent ?? '')`))
       await new Promise((r) => setTimeout(r, 300))
+      const under = await js<string>(`document.activeElement?.tagName === 'BUTTON' ? document.activeElement.textContent.trim() : ''`)
       await shot('e2e-extras-tool.png')
       if (view().pending) code.respond(id, view().pending!.id, { approve: false })
       await until(() => !view().running, 'the end')
       check('extras: a tool waiting for you is asked about on the page', card)
+      check('extras: one that could change something has no yes under the keyboard', under !== 'Approve', under)
 
       // ——— After a restore ———
       const marks = extraMarks(kvGet('code.extras'))

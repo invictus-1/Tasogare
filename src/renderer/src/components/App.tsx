@@ -1,3 +1,4 @@
+import { Announce } from './Announce'
 import { Constellation, WritingGlow } from './Delights'
 import { useExtras } from '../extras'
 import { FindBar } from './FindBar'
@@ -145,7 +146,8 @@ export function App() {
   const sidebarWidth = Math.max(SIDEBAR_MIN, savedSidebarWidth)
   const sidebarDrag = useDragResize({
     onMove: (x) => setSidebarWidth(Math.round(Math.min(560, Math.max(SIDEBAR_MIN, x - RAIL)))),
-    onReset: () => setSidebarWidth(264)
+    onReset: () => setSidebarWidth(264),
+    value: (100 * sidebarWidth) / window.innerWidth
   })
 
   useEffect(() => {
@@ -253,6 +255,7 @@ export function App() {
       )}
       {wrappedShowing && <WrappedView year={wrappedShowing} onClose={() => useInsights.getState().showWrapped(null)} />}
       <FindBar />
+      <Announce />
       <WritingGlow />
       {overlay === 'commands' && <CommandMenu />}
       {overlay === 'shortcuts' && <ShortcutSheet />}

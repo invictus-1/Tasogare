@@ -499,6 +499,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     await ui(`!!document.querySelector('.code-session-item')`)
     await js(`document.querySelector('.code-session-item')?.click()`)
     await ui(`!!document.querySelector('.story-rules')`)
+    check('story: the question about the rules has the keyboard, not its yes', await ui(`document.activeElement?.classList.contains('story-rules') || document.activeElement?.tagName === 'TEXTAREA'`), await js(`document.activeElement?.outerHTML.slice(0, 120)`))
     const refused = ((): string => {
       try {
         code.send(id, 'Begin.')

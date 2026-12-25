@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { CONTEXT_CHOICES, suggestFor, type Hardware, type LocalModel, type LocalModelOptions, type Suggestion } from '@shared/localModels'
+import { modal } from '../focus'
 import { BoltIcon, CloseIcon, InfoIcon } from './Icons'
 import { t, tn } from '@/words'
 
@@ -107,6 +108,7 @@ export function LocalModelSettings({ model, models, hw, onClose }: { model: Loca
         className="dialog local-settings"
         role="dialog"
         aria-modal="true"
+        {...modal}
         aria-label={t('Settings for {name}', { name: model.name })}
         onKeyDown={(e) => {
           // Escape closes this window only, not Settings behind it.

@@ -64,7 +64,7 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
     void useCode.getState().setStorySettings({ tabs: next })
   }
   const change = (patch: Partial<StoryTab>): void => keep(tabs.map((t, i) => (i === at ? { ...t, ...patch } : t)))
-  const drag = useDragResize({ onMove: (x) => setWidth(Math.max(LEAST, window.innerWidth - x)), onReset: () => setWidth(WIDTH) })
+  const drag = useDragResize({ onMove: (x) => setWidth(Math.max(LEAST, window.innerWidth - x)), onReset: () => setWidth(WIDTH), value: (100 * (width ?? WIDTH)) / window.innerWidth })
   return (
     <aside
       className={`story-panel${width === null ? ' story-panel-over' : ''}`}

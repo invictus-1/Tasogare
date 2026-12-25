@@ -3,7 +3,7 @@ import { changesLeft, checkpointLeft, type CodeChange } from '@shared/code'
 import type { CodeEntry, CodeFile, CodeMode, CodePending, CodeTask, DiffLine } from '@shared/code'
 import { claudeModelOf, SUMMARIZE_AT, usesPlan, type EngineView } from '@shared/story'
 import { useCode } from '../codeStore'
-import { focusUnlessTyping } from '../focus'
+import { asks, focusUnlessTyping } from '../focus'
 import { modelName, useStore } from '../store'
 import { Accounts, EFFORTS, engineProblem, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles } from './CodeFiles'
@@ -168,7 +168,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
     setOut(next)
   }
   return (
-    <div className="code-pending code-changes" role="dialog" aria-label={t('Make these changes?')}>
+    <div className="code-pending code-changes" role="dialog" aria-label={t('Make these changes?')} {...asks}>
       <div className="code-pending-head">
         {!changes.length ? t('Nothing to remember?') : changes.length === 1 ? t('Make this change?') : t('Make these {length} changes?', { length: changes.length })} <span className="code-changes-what">{step(p.title, 'propose_changes')}</span>
       </div>
@@ -212,7 +212,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
       )}
       <p className="field-note">{t('Nothing has been changed yet. What you say yes to is done all together or not at all, and can be undone.')}</p>
       <div className="code-pending-actions">
-        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} disabled={!left.size && changes.length > 0} onClick={() => void respond({ approve: true, chosen: [...left] })}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!left.size && changes.length > 0} onClick={() => void respond({ approve: true, chosen: [...left] })}>
           <CheckIcon size={14} />
           {!changes.length ? 'Yes' : left.size === changes.length ? (changes.length === 1 ? t('Make the change') : t('Make all changes')) : t('Make {size} of {length}', { size: left.size, length: changes.length })}
         </button>
@@ -274,8 +274,10 @@ export function PendingCard({ p }: { p: CodePending }) {
                 ? t('Create this file?')
                 : t('Make this change?')
   const careful = p.kind === 'command' ? t("Read it before you approve; Tasogare can't undo what a command does.") : p.kind === 'read' ? t('Say no unless the work needs it.') : t('Read it before you approve.')
+  // Only a tool that just reads, with nothing to be careful about, has its yes ready under Enter.
+  const reads = !!p.readOnly && !p.risk
   return (
-    <div className={`code-pending ${p.risk ? 'code-risky' : ''}`} role="dialog" aria-label={what}>
+    <div className={`code-pending ${p.risk ? 'code-risky' : ''}`} role="dialog" aria-label={what} {...(reads ? {} : asks)}>
       <div className="code-pending-head">
         {what} {p.path && <code>{p.path}</code>}
       </div>
@@ -293,7 +295,7 @@ export function PendingCard({ p }: { p: CodePending }) {
         <p className="field-note">{t('Commands run in the project folder but can reach outside it, and only file edits can be undone. They are not given environment values that look like keys or passwords.')}</p>
       )}
       <div className="code-pending-actions">
-        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} onClick={() => void respond({ approve: true })}>
+        <button className="tw-btn tw-btn-primary tw-btn-sm" ref={reads ? focusUnlessTyping : undefined} onClick={() => void respond({ approve: true })}>
           <CheckIcon size={14} />
           {p.kind === 'command' ? t('Run it') : 'Approve'}
         </button>
