@@ -302,7 +302,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
             {(w.judge.judgments > 0 || w.judge.battles > 0) && (
               <p className="wrapped-sub">
                 {t('And {passages} put before the Judge, {battles}.', {
-                  passages: tn('{n} passages', w.judge.judgments, { one: '{n} passage' }),
+                  passages: tn('{n} passages||judged texts', w.judge.judgments, { one: '{n} passage' }),
                   battles: tn('{n} battles', w.judge.battles, { one: '{n} battle' })
                 })}
               </p>
