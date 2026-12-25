@@ -298,10 +298,7 @@
   "Installed": "Installiert",
   "It ended with error {code}.": "Es endete mit dem Fehler {code}.",
   "It fits on your card, and all of it there is fastest.": "Es passt auf deine Karte, und ganz dort ist es am schnellsten.",
-  "It hadn't answered after {n} seconds.": [
-    "Nach {n} Sekunde kam noch keine Antwort.",
-    "Nach {n} Sekunden kam noch keine Antwort."
-  ],
+  "It hadn't answered after {n} seconds.": ["Nach {n} Sekunde kam noch keine Antwort.", "Nach {n} Sekunden kam noch keine Antwort."],
   "It holds something Tasogare never puts in a backup, so it wasn't used.": "Sie enthält etwas, das Tasogare nie in eine Sicherung legt, daher wurde sie nicht verwendet.",
   "It's tried on this PC before it's used, and the one you have is kept so you can go back.": "Es wird auf diesem PC ausprobiert, bevor es verwendet wird, und das jetzige bleibt, damit du zurückkannst.",
   "It's tried on this PC before it's used, and {version} is kept so you can go back.": "Es wird auf diesem PC ausprobiert, bevor es verwendet wird, und {version} bleibt, damit du zurückkannst.",
@@ -349,6 +346,7 @@
   "Long chats": "Lange Chats",
   "Look for local servers": "Lokale Server suchen",
   "Looking for a newer llama.cpp…": "Neueres llama.cpp wird gesucht …",
+  "Look||roadmap area": "Aussehen",
   "MCP servers": "MCP-Server",
   "MCP servers that give chats tools, and the model that makes pictures. Each is switched on per chat in the Tools menu.": "MCP-Server, die Chats Werkzeuge geben, und das Modell, das Bilder macht. Beides schaltest du für jeden Chat im Werkzeugmenü ein.",
   "Makes words already used less likely.": "Macht schon verwendete Wörter unwahrscheinlicher.",
@@ -370,10 +368,7 @@
   "Move back to the standard place": "Zurück an den üblichen Ort",
   "Move to another folder…": "In einen anderen Ordner verschieben …",
   "Move {name} to the Recycle Bin": "{name} in den Papierkorb verschieben",
-  "Move {n} copies to the Recycle Bin": [
-    "{n} Kopie in den Papierkorb verschieben",
-    "{n} Kopien in den Papierkorb verschieben"
-  ],
+  "Move {n} copies to the Recycle Bin": ["{n} Kopie in den Papierkorb verschieben", "{n} Kopien in den Papierkorb verschieben"],
   "Moved here: {detail}": "Hierher verschoben: {detail}",
   "Name (optional)": "Name (freiwillig)",
   "Name for {name}": "Name für {name}",
@@ -429,10 +424,7 @@
   "On": "An",
   "On the card": "Auf der Karte",
   "On this computer": "Auf diesem Computer",
-  "One for each of your processor's {n} cores, for the parts in system memory.": [
-    "Einer für den {n} Kern deines Prozessors, für die Teile im Arbeitsspeicher.",
-    "Einer für jeden der {n} Kerne deines Prozessors, für die Teile im Arbeitsspeicher."
-  ],
+  "One for each of your processor's {n} cores, for the parts in system memory.": ["Einer für den {n} Kern deines Prozessors, für die Teile im Arbeitsspeicher.", "Einer für jeden der {n} Kerne deines Prozessors, für die Teile im Arbeitsspeicher."],
   "One key for hundreds of models": "Ein Schlüssel für Hunderte Modelle",
   "One line on what it's for": "Eine Zeile dazu, wofür sie da ist",
   "One setting could make it faster on this PC.": "Eine Einstellung könnte es auf diesem PC schneller machen.",
@@ -532,10 +524,7 @@
   "Save as this model's defaults": "Als Vorgabe für dieses Modell speichern",
   "Save to a file": "In einer Datei speichern",
   "Saved points in the chat's memory, so a changed or shorter prompt starts again from one instead of reading everything again. Helps models like Gemma. Blank is llama.cpp's 32.": "Gespeicherte Punkte im Speicher des Chats, damit ein geänderter oder kürzerer Prompt von dort weitergeht, statt alles neu zu lesen. Hilft Modellen wie Gemma. Leer heißt 32, wie bei llama.cpp.",
-  "Saved {n} entries.": [
-    "{n} Eintrag gespeichert.",
-    "{n} Einträge gespeichert."
-  ],
+  "Saved {n} entries.": ["{n} Eintrag gespeichert.", "{n} Einträge gespeichert."],
   "Sea of stars": "Sternenmeer",
   "Search Hugging Face, like qwen, gemma or mistral": "Hugging Face durchsuchen, etwa qwen, gemma oder mistral",
   "Search providers and models": "Anbieter und Modelle suchen",
@@ -569,11 +558,11 @@
   "Speech model": "Sprachmodell",
   "Speed": "Tempo",
   "Spelling": "Rechtschreibung",
-  "Spend": "Ausgaben",
-  "Spend each day": "Ausgaben an jedem Tag",
-  "Spend each month": "Ausgaben in jedem Monat",
-  "Spend per day": "Ausgaben pro Tag",
-  "Spend per month": "Ausgaben pro Monat",
+  "Spend": "Kosten",
+  "Spend each day": "Kosten an jedem Tag",
+  "Spend each month": "Kosten in jedem Monat",
+  "Spend per day": "Kosten pro Tag",
+  "Spend per month": "Kosten pro Monat",
   "Split": "Teilen",
   "Square": "Quadrat",
   "Stable releases": "Stabile Versionen",
@@ -592,6 +581,7 @@
   "Starts in (optional)": "Startet in (freiwillig)",
   "Step {step} of {steps}": "Schritt {step} von {steps}",
   "Stopped": "Angehalten",
+  "Story": "Geschichte",
   "Summarized (readable)": "Zusammengefasst (lesbar)",
   "Summary instructions": "Anweisungen für die Zusammenfassung",
   "Sunset on the open water below the glass towers.": "Sonnenuntergang über dem offenen Wasser unter den Glastürmen.",
@@ -670,7 +660,7 @@
   "Tick the models you want in the picker (you can change this any time in Settings).": "Setz Häkchen bei den Modellen, die du in der Auswahl haben willst (das kannst du jederzeit in den Einstellungen ändern).",
   "Tidy up…": "Aufräumen …",
   "Titles (short lines while it thinks)": "Titel (kurze Zeilen, während es denkt)",
-  "Tokens and spend over time, by model and by chat, counted from every reply and Judge run.": "Token und Ausgaben im Lauf der Zeit, nach Modell und nach Chat, gezählt aus jeder Antwort und jedem Durchlauf des Urteils.",
+  "Tokens and spend over time, by model and by chat, counted from every reply and Judge run.": "Token und Kosten im Lauf der Zeit, nach Modell und nach Chat, gezählt aus jeder Antwort und jedem Durchlauf des Urteils.",
   "Tokens each day": "Token an jedem Tag",
   "Tokens each month": "Token in jedem Monat",
   "Tokens per day": "Token pro Tag",
@@ -801,10 +791,7 @@
   "the final pass": "der letzte Durchgang",
   "tokens (for example 250000; empty never offers)": "Token (zum Beispiel 250000; leer heißt nie)",
   "{batch} and {step} tokens": "{batch} und {step} Token",
-  "{count} downloads": [
-    "{count} Download",
-    "{count} Downloads"
-  ],
+  "{count} downloads": ["{count} Download", "{count} Downloads"],
   "{done} of {total}": "{done} von {total}",
   "{file} didn't copy whole.": "{file} wurde nicht vollständig kopiert.",
   "{keys} moved here from “{command}”, which now has no shortcut.": "{keys} wurde von „{command}“ hierher übernommen; dort gibt es jetzt kein Tastenkürzel mehr.",
@@ -818,103 +805,40 @@
   "{name} is set by Tasogare itself.": "{name} legt Tasogare selbst fest.",
   "{name} on": "{name} ein",
   "{name} says:": "{name} meldet:",
-  "{n} Judge runs among them": [
-    "darunter {n} Durchlauf des Urteils",
-    "darunter {n} Durchläufe des Urteils"
-  ],
-  "{n} copies ({size}) of files you attached to messages you never sent. Your own files aren't touched, and nothing is moved unless you say so.": [
-    "{n} Kopie ({size}) einer Datei, die du an eine nie gesendete Nachricht angehängt hast. Deine eigenen Dateien werden nicht angerührt, und nichts wird verschoben, wenn du es nicht sagst.",
-    "{n} Kopien ({size}) von Dateien, die du an nie gesendete Nachrichten angehängt hast. Deine eigenen Dateien werden nicht angerührt, und nichts wird verschoben, wenn du es nicht sagst."
-  ],
-  "{n} days": [
-    "{n} Tag",
-    "{n} Tage"
-  ],
+  "{n} Judge runs among them": ["darunter {n} Durchlauf des Urteils", "darunter {n} Durchläufe des Urteils"],
+  "{n} copies ({size}) of files you attached to messages you never sent. Your own files aren't touched, and nothing is moved unless you say so.": ["{n} Kopie ({size}) einer Datei, die du an eine nie gesendete Nachricht angehängt hast. Deine eigenen Dateien werden nicht angerührt, und nichts wird verschoben, wenn du es nicht sagst.", "{n} Kopien ({size}) von Dateien, die du an nie gesendete Nachrichten angehängt hast. Deine eigenen Dateien werden nicht angerührt, und nichts wird verschoben, wenn du es nicht sagst."],
+  "{n} days": ["{n} Tag", "{n} Tage"],
   "{n} done": "{n} erledigt",
-  "{n} entries": [
-    "{n} Eintrag",
-    "{n} Einträge"
-  ],
-  "{n} entries could not be read: written on another PC or Windows account, or damaged.": [
-    "{n} Eintrag war nicht lesbar: auf einem anderen PC oder in einem anderen Windows-Konto geschrieben, oder beschädigt.",
-    "{n} Einträge waren nicht lesbar: auf einem anderen PC oder in einem anderen Windows-Konto geschrieben, oder beschädigt."
-  ],
-  "{n} files from {folder}": [
-    "{n} Datei aus {folder}",
-    "{n} Dateien aus {folder}"
-  ],
+  "{n} entries": ["{n} Eintrag", "{n} Einträge"],
+  "{n} entries could not be read: written on another PC or Windows account, or damaged.": ["{n} Eintrag war nicht lesbar: auf einem anderen PC oder in einem anderen Windows-Konto geschrieben, oder beschädigt.", "{n} Einträge waren nicht lesbar: auf einem anderen PC oder in einem anderen Windows-Konto geschrieben, oder beschädigt."],
+  "{n} files from {folder}": ["{n} Datei aus {folder}", "{n} Dateien aus {folder}"],
   "{n} h ago": "vor {n} Std.",
   "{n} in the picker": "{n} in der Auswahl",
-  "{n} models": [
-    "{n} Modell",
-    "{n} Modelle"
-  ],
-  "{n} processor threads": [
-    "{n} Prozessor-Thread",
-    "{n} Prozessor-Threads"
-  ],
-  "{n} requests": [
-    "{n} Anfrage",
-    "{n} Anfragen"
-  ],
-  "{n} requests have no price: add one in {prices}.": [
-    "{n} Anfrage hat keinen Preis: Füg unter {prices} einen hinzu.",
-    "{n} Anfragen haben keinen Preis: Füg unter {prices} einen hinzu."
-  ],
-  "{n} requests not priced": [
-    "{n} Anfrage ohne Preis",
-    "{n} Anfragen ohne Preis"
-  ],
-  "{n} requests with no price": [
-    "{n} Anfrage ohne Preis",
-    "{n} Anfragen ohne Preis"
-  ],
-  "{n} runs": [
-    "{n} Lauf",
-    "{n} Läufe"
-  ],
-  "{n} settings could make it faster on this PC.": [
-    "{n} Einstellung könnte es auf diesem PC schneller machen.",
-    "{n} Einstellungen könnten es auf diesem PC schneller machen."
-  ],
+  "{n} models": ["{n} Modell", "{n} Modelle"],
+  "{n} processor threads": ["{n} Prozessor-Thread", "{n} Prozessor-Threads"],
+  "{n} requests": ["{n} Anfrage", "{n} Anfragen"],
+  "{n} requests have no price: add one in {prices}.": ["{n} Anfrage hat keinen Preis: Füg unter {prices} einen hinzu.", "{n} Anfragen haben keinen Preis: Füg unter {prices} einen hinzu."],
+  "{n} requests not priced": ["{n} Anfrage ohne Preis", "{n} Anfragen ohne Preis"],
+  "{n} requests with no price": ["{n} Anfrage ohne Preis", "{n} Anfragen ohne Preis"],
+  "{n} runs": ["{n} Lauf", "{n} Läufe"],
+  "{n} settings could make it faster on this PC.": ["{n} Einstellung könnte es auf diesem PC schneller machen.", "{n} Einstellungen könnten es auf diesem PC schneller machen."],
   "{n} shipped": "{n} erschienen",
-  "{n} threads": [
-    "{n} Thread",
-    "{n} Threads"
-  ],
-  "{n} times": [
-    "{n}-mal",
-    "{n}-mal"
-  ],
+  "{n} threads": ["{n} Thread", "{n} Threads"],
+  "{n} times": ["{n}-mal", "{n}-mal"],
   "{n} to go": "{n} offen",
-  "{n} tokens": [
-    "{n} Token",
-    "{n} Token"
-  ],
-  "{n} tokens of context": [
-    "{n} Token Kontext",
-    "{n} Token Kontext"
-  ],
-  "{n} tools": [
-    "{n} Werkzeug",
-    "{n} Werkzeuge"
-  ],
+  "{n} tokens": ["{n} Token", "{n} Token"],
+  "{n} tokens of context": ["{n} Token Kontext", "{n} Token Kontext"],
+  "{n} tools": ["{n} Werkzeug", "{n} Werkzeuge"],
   "{path} could not be found, so Tasogare went back to its standard folder.": "{path} wurde nicht gefunden, daher ist Tasogare zu seinem üblichen Ordner zurückgekehrt.",
   "{path} could not be found.": "{path} wurde nicht gefunden.",
   "{progress}% of the planned roadmap has shipped": "{progress} % der geplanten Roadmap sind erschienen",
   "{progress}% of what's planned has shipped": "{progress} % des Geplanten sind erschienen",
-  "{reason} · {n} chats · {size} · Tasogare {version}": [
-    "{reason} · {n} Chat · {size} · Tasogare {version}",
-    "{reason} · {n} Chats · {size} · Tasogare {version}"
-  ],
+  "{reason} · {n} chats · {size} · Tasogare {version}": ["{reason} · {n} Chat · {size} · Tasogare {version}", "{reason} · {n} Chats · {size} · Tasogare {version}"],
   "{share}% read from cache": "{share} % aus dem Cache gelesen",
   "{site} answered {status}.": "{site} hat mit {status} geantwortet.",
   "{size} context": "{size} Kontext",
   "{size} in memory": "{size} im Arbeitsspeicher",
-  "{size} in {n} parts": [
-    "{size} in {n} Teil",
-    "{size} in {n} Teilen"
-  ],
+  "{size} in {n} parts": ["{size} in {n} Teil", "{size} in {n} Teilen"],
   "{size} memory": "{size} Arbeitsspeicher",
   "{size} on the graphics card": "{size} auf der Grafikkarte",
   "{size} output": "{size} Ausgabe",

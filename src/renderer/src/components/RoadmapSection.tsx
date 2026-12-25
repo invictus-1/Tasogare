@@ -10,7 +10,10 @@ import { t } from '@/words'
 
 const AREAS: Record<string, string> = { Core: 'var(--iris)', Chat: 'var(--horizon)', Writing: 'var(--dusk)', Judge: 'var(--success)' }
 /** An area's name as it's shown; ROADMAP.md itself is English. */
-const AREA_NAMES: Record<string, string> = { Core: t('Core'), Chat: t('Chat'), Writing: t('Writing'), Judge: t('Judge') }
+const AREA_NAMES: Record<string, string> = {
+  Core: t('Core'), Chat: t('Chat'), Writing: t('Writing'), Judge: t('Judge'), Code: t('Code'), Story: t('Story'), Insights: t('Insights'),
+  Models: t('Models'), Look: t('Look||roadmap area'), Data: t('Data'), Settings: t('Settings'), App: t('App')
+}
 const areaName = (area: string): string => AREA_NAMES[area] ?? area
 const areaColor = (area: string): string => AREAS[area] ?? 'var(--ink-faint)'
 const sentence = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s)

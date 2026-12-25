@@ -21,7 +21,7 @@ const HORIZONS: { id: Horizon; label: string; note: string }[] = [
   { id: 'city', label: t('City'), note: t('A skyline at dusk, with windows lighting up here and there.') },
   { id: 'dunes', label: t('Dunes'), note: t('Desert dunes catching the last light on their crests.') },
   { id: 'cyberpunk', label: t('Cyberpunk'), note: t('A pixel-art city of neon and billboards, flying cars weaving through it, all mirrored in the wet street.') },
-  ...WORLDS.map(id => ({ id, label: themeInfo(id).name, note: themeInfo(id).note })),
+  ...WORLDS.map(id => ({ id, label: t(themeInfo(id).name), note: t(themeInfo(id).note) })),
   { id: 'space', label: t('Space'), note: t('A colony on a cratered moon under a ringed giant: ships coming and going, a station overhead, a nebula behind it all.') }
 ]
 

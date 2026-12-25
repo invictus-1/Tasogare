@@ -471,7 +471,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400)`)
       const count = (await js(`return document.querySelectorAll('.settings-nav-item').length`)) as number
       for (let i = 0; i < count; i++) {
-        await js(`document.querySelectorAll('.settings-nav-item')[${i}].click(); await wait(700)`)
+        await js(`document.querySelectorAll('.settings-nav-item')[${i}].click(); await wait(${i === 11 ? 8000 : 700})`)
         await look(`settings${String(i).padStart(2, '0')}`)
       }
     }

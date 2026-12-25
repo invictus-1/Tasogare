@@ -411,6 +411,7 @@ body.resizing .resize-handle { pointer-events: auto; }
 .usage-chat-trashed { color: var(--ink-muted); }
 .usage-chat-trashed .tw-badge { margin-left: var(--space-2); }
 .usage-models .ins-table-file { width: 100%; max-width: 0; }
+.usage-models th:first-child { min-width: 104px; }
 .usage-models .usage-provider { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
 .usage-models td:not(:first-child) { white-space: nowrap; }
 .usage-nocost { color: var(--ink-faint); }
