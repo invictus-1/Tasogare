@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react'
 import { BUILT_IN_PRICES, type CustomPrice } from '@shared/pricing'
 import { useStore } from '../store'
 import { PlusIcon, TrashIcon } from './Icons'
-import { t } from '@/words'
+import { number, t } from '@/words'
 
 const num = (v: string): number | null => (v.trim() === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
 
@@ -118,9 +118,9 @@ export function PricesSection() {
             {BUILT_IN_PRICES.map((b) => (
               <tr key={b.pattern}>
                 <td>{b.pattern}</td>
-                <td>${b.price.input}</td>
-                <td>${b.price.output}</td>
-                <td>${+(b.price.input * b.price.readMultiplier).toFixed(3)}</td>
+                <td>${number(b.price.input)}</td>
+                <td>${number(b.price.output)}</td>
+                <td>${number(b.price.input * b.price.readMultiplier)}</td>
               </tr>
             ))}
           </tbody>

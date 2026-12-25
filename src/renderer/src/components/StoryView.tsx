@@ -27,7 +27,7 @@ import { StoryPlaces } from './StoryPlaces'
 import { StoryPrepare } from './StoryPrepare'
 import { StoryReview } from './StoryReview'
 import { TrialBar, TrialPage, TryModel } from './StoryTrial'
-import { date, list, sentences, t, tn, tx } from '@/words'
+import { date, list, number, sentences, t, tn, tx } from '@/words'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
@@ -953,7 +953,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 <BookIcon size={13} />
                 <span className="chip-text">
                   {!signIn && paid === 'plan' && known.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : `${t('Choose an account')} · `)}
-                  {signIn ? t('{name} plan', { name: signIn.name }) : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? t('Claude plan')) : local ? t('This PC') : `${t('API key')}${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+                  {signIn ? t('{name} plan', { name: signIn.name }) : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? t('Claude plan')) : local ? t('This PC') : `${t('API key')}${story.cost ? ` · $${number(story.cost, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })}` : ''}`}
                 </span>
               </button>
               {byOpenCode && (

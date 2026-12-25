@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { setAside } from './damaged'
 import { because, note, Problem } from './problems'
-import { again, counted, key, t } from '@shared/words'
+import { again, counted, key, number, t } from '@shared/words'
 
 // Where Tasogare keeps its data. The standard place is %APPDATA%\Twilight (the name it had before
 // 1.6, kept so existing data stays where it is: the database holds full paths into it); you can choose another
@@ -40,7 +40,9 @@ const KEPT = [
 ]
 
 /** How the last move went, as it was kept, in the chosen language. */
-export const moveInWords = (kept: string): string => again(kept, KEPT)
+export const moveInWords = (kept: string): string =>
+  // Kept in English, sizes included; these get the language's own decimal sign here.
+  again(kept.startsWith("There isn't room there") ? kept.replace(/\b\d+\.\d(?= GB)/g, (n) => number(Number(n), { minimumFractionDigits: 1 })) : kept, KEPT)
 
 export const standardFolder = (): string => join(app.getPath('appData'), LEGACY_NAME)
 

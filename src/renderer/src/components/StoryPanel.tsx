@@ -6,7 +6,7 @@ import { useDragResize, usePersistentNumber } from '../resize'
 import { useStore } from '../store'
 import { tokens } from './EngineControls'
 import { CloseIcon, PenIcon, PlusIcon } from './Icons'
-import { again, key, sentences, t, tn } from '@/words'
+import { again, key, number, sentences, t, tn } from '@/words'
 
 // The panel beside a story: documents of yours, read from the folder and read again when they
 // change, and how much the conversation holds. It is closed until you open it, and never asks a model.
@@ -246,7 +246,7 @@ function Context({ id, story, running }: { id: string; story: StoryView; running
           <dt>{t('In view with the last reply')}</dt>
           <dd>{tn('{n} tokens', story.context, { one: '{n} token' })}</dd>
           <dt>{t('Of it, read from the cache when that message began')}</dt>
-          <dd>{story.cached === null ? t('Not known') : `${Math.round(story.cached * 100)}%`}</dd>
+          <dd>{story.cached === null ? t('Not known') : number(story.cached, { style: 'percent' })}</dd>
         </dl>
       ) : (
         <p className="field-note">{t('Nothing has been sent yet, so there is no count.')}</p>

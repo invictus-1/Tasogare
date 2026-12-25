@@ -17,7 +17,7 @@ const RANGES: { id: UsageRange; label: string }[] = [
 ]
 
 // Millions as "3.4M" rather than formatTokens' "3400k": totals here run far past one reply's.
-const tokens = (v: number): string => (v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : formatTokens(Math.round(v)))
+const tokens = (v: number): string => (v >= 1e6 ? `${number(v / 1e6, v >= 1e7 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M` : formatTokens(Math.round(v)))
 
 const dateOf = (key: string): Date => {
   const [y, m, d] = key.split('-').map(Number)

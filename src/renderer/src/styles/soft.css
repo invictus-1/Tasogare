@@ -80,7 +80,7 @@
      drag, the section has its own again, so it goes along. */
   &[data-fx-gliding-rail] .rail-items .rail-glide {
     z-index: 0;
-    width: calc(100% - 12px);
+    width: calc(100% - 2 * var(--rail-edge));
     padding: 0;
     border-radius: 15px;
     background: linear-gradient(180deg, var(--iris-soft), color-mix(in srgb, var(--iris-soft) 84%, var(--surface))), var(--iris-soft);

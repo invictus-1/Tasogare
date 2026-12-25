@@ -3,7 +3,7 @@
 // natively.
 
 import { LIBRARY_OPEN } from './docLibrary'
-import { t } from './words'
+import { number, t } from './words'
 
 export type AttachmentKind = 'text' | 'image' | 'pdf'
 
@@ -74,4 +74,4 @@ export const instructionOf = (block: string): string =>
 export const FILE_REMOVED_NOTE = '(A file was attached here and has since been taken out of the conversation.)'
 
 export const formatBytes = (n: number): string =>
-  n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+  n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${number(n / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`

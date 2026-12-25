@@ -225,7 +225,7 @@
   "Insert": "挿入",
   "Insert a prompt": "プロンプトを挿入",
   "Insights pages": "インサイトのページ",
-  "Insights||rail": "分析",
+  "Insights||rail": "インサイト",
   "Instruction change goes with this message: {instruction}": "指示の変更をこのメッセージと一緒に送ります：{instruction}",
   "Instructions for this document": "この文書への指示",
   "Instructions the model follows for this chat": "このチャットでモデルが従う指示",

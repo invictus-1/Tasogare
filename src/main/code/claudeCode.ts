@@ -50,7 +50,7 @@ export function useTestClaudeCode(with_: typeof override): typeof override {
 export function findClaudeCode(): string | null {
   if (override) return override.command
   // The suite never reaches the real one, or your sign-in, unless a check names it with a folder of its own.
-  if (process.env.TWILIGHT_E2E) return null
+  if (process.env.TWILIGHT_E2E || process.env.TWILIGHT_SHOWCASE) return null
   const folders = (process.env.PATH ?? '').split(';').map((p) => p.trim().replace(/^"|"$/g, '')).filter((p) => isAbsolute(p) && !p.startsWith('\\\\'))
   const npm = process.env.APPDATA ? [join(process.env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin')] : []
   return [...folders, join(homedir(), '.local', 'bin'), ...npm].map((dir) => join(dir, 'claude.exe')).find((file) => existsSync(file)) ?? null

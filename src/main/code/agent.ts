@@ -342,7 +342,8 @@ export function listSessions(): CodeSessionSummary[] {
 }
 
 export function openSession(id: string): CodeSessionView {
-  return view(load(id))
+  const as = view(load(id))
+  return { ...as, ...posing.get(id)?.(as) }
 }
 
 /** Sessions whose older messages have been looked at since Tasogare started. */
@@ -1044,6 +1045,16 @@ export function showcaseSession(id: string, patch: { title: string; entries: Cod
   push(s)
   emit({ kind: 'list' })
   return view(s)
+}
+
+/** Sessions that pose for the pictures: empty in every other run. */
+const posing = new Map<string, (as: CodeSessionView) => Partial<CodeSessionView>>()
+
+/** Shows the window a session as it would look in another state, for the pictures, until the next one: nothing of it is kept. */
+export function showcaseView(id: string, changed: (as: CodeSessionView) => Partial<CodeSessionView>): void {
+  posing.clear()
+  posing.set(id, changed)
+  emit({ kind: 'view', view: openSession(id) })
 }
 
 /**

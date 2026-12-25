@@ -240,7 +240,7 @@
   "Keep {pane}": "Conservar {pane}",
   "Kept from the version this one branched from": "Conservado de la versión de la que salió esta",
   "Keys 1–9 pick, Enter sends": "Las teclas 1–9 eligen, Intro envía",
-  "Last read {when}": "Última lectura {when}",
+  "Last read {when}": "Última lectura: {when}",
   "Last saved · {count}": "Último guardado · {count}",
   "Loading the versions…": "Cargando las versiones…",
   "Local": "Local",

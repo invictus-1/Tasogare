@@ -25,7 +25,7 @@ interface Saved {
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const saved = (): Saved[] => (kvGet<Saved[]>('story.accounts') ?? []).filter((a) => a && typeof a.name === 'string' && ID.test(a.id) && a.id !== MAIN)
 
-const folderOf = (id: string): string => join(process.env.TWILIGHT_E2E ? app.getPath('userData') : homedir(), `.claude-${id}`)
+const folderOf = (id: string): string => join(process.env.TWILIGHT_E2E || process.env.TWILIGHT_SHOWCASE ? app.getPath('userData') : homedir(), `.claude-${id}`)
 
 /** The folder to run Claude Code with; null for its usual one. An account you took away is refused, never swapped for another. */
 export function accountFolder(id: string): string | null {
