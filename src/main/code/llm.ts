@@ -280,7 +280,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
         continue
       }
       // Some servers answer 200 and then report a failure inside the stream.
-      if (chunk.error) throw new Error(`${req.config.name} stopped the reply: ${(typeof chunk.error === 'string' ? chunk.error : chunk.error.message) || 'no reason given'}`.slice(0, 400))
+      if (chunk.error) throw new Error(t('{name} stopped the reply: {what}', { name: req.config.name, what: (typeof chunk.error === 'string' ? chunk.error : chunk.error.message) || t('no reason given') }).slice(0, 400))
       const choice = chunk.choices?.[0]
       if (choice?.delta?.content) {
         text += choice.delta.content

@@ -42,7 +42,8 @@ import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type 
 import { keep, whileWriting } from '../unkept'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
-import { t } from '@shared/words'
+import { changeWords, engineError, engineWords, folderWords } from '@shared/codeWords'
+import { list, t } from '@shared/words'
 
 // The Code tab's agent. A session is a folder (and any you add), a model and a transcript. The agent works in
 // steps: it answers, may call tools, gets their results, and goes on until it has nothing left
@@ -181,12 +182,13 @@ const TOOLS: ToolDef[] = [
 ]
 
 /** Why a folder is more than an agent should be handed, or null. */
+/** In English, as what comes of it can be kept with the session (codeWords.ts). */
 function folderProblem(folder: string): string | null {
   let at: string
   try {
     at = ws.real(folder)
   } catch {
-    return t("That folder doesn't exist.")
+    return "That folder doesn't exist."
   }
   const known = (p: string | undefined): string | null => {
     if (!p) return null
@@ -209,24 +211,24 @@ function folderProblem(folder: string): string | null {
       return null
     }
   }
-  const all = t('The agent can read everything in the folder it works in.')
-  if (ended(parse(at).root) === here) return t('Choose a project folder rather than a whole drive. {all}', { all })
+  const all = 'The agent can read everything in the folder it works in.'
+  if (ended(parse(at).root) === here) return `Choose a project folder rather than a whole drive. ${all}`
   const home = known(homedir())
-  if (holds(home)) return t('Choose a project folder rather than your whole user folder. {all}', { all })
+  if (holds(home)) return `Choose a project folder rather than your whole user folder. ${all}`
   for (const name of ['desktop', 'documents', 'downloads'] as const) {
     const place = path(name)
-    if (place && ended(place) === here) return t('Choose a folder inside {place} rather than {place} itself. {all}', { place: basename(place), all })
+    if (place && ended(place) === here) return `Choose a folder inside ${basename(place)} rather than ${basename(place)} itself. ${all}`
   }
   // Git acts on what is in there by itself, so the agent changes nothing in it wherever it is opened.
-  if (at.toLowerCase().split(sep).includes('.git')) return t("That is where git keeps a project's history, so the agent doesn't work there.")
+  if (at.toLowerCase().split(sep).includes('.git')) return "That is where git keeps a project's history, so the agent doesn't work there."
   if ([process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData].some((p) => within(known(p))))
-    return t("That folder belongs to Windows or to installed programs, so the agent doesn't work there.")
+    return "That folder belongs to Windows or to installed programs, so the agent doesn't work there."
   const data = path('userData')
-  if (within(data) || holds(data)) return t("That is where Tasogare keeps its own data, keys included, so the agent doesn't work there.")
-  if (holds(path('appData')) || holds(known(process.env.LOCALAPPDATA))) return t("That is where programs keep their settings and sign-ins, so the agent doesn't work there.")
+  if (within(data) || holds(data)) return "That is where Tasogare keeps its own data, keys included, so the agent doesn't work there."
+  if (holds(path('appData')) || holds(known(process.env.LOCALAPPDATA))) return "That is where programs keep their settings and sign-ins, so the agent doesn't work there."
   // Claude Code's own folders: `.claude`, and one per further account (claudeAccounts.ts).
   const signIns = home && here.startsWith(ended(home)) && /^\.claude(-[^\\/]*)?[\\/]/.test(here.slice(ended(home).length))
-  if (signIns || (home && ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker'].some((name) => within(join(home, name))))) return t("That folder holds keys and sign-ins, so the agent doesn't work there.")
+  if (signIns || (home && ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker'].some((name) => within(join(home, name))))) return "That folder holds keys and sign-ins, so the agent doesn't work there."
   return null
 }
 
@@ -301,7 +303,7 @@ export function view(s: Stored): CodeSessionView {
     pending: l?.pending?.request ?? null,
     restoreReview: s.story ? restoreReview(s.id) : undefined,
     running: !!l,
-    undoable: s.snapshots.filter((x) => !x.undone && !x.quiet).map(({ n, label }) => ({ n, label })),
+    undoable: s.snapshots.filter((x) => !x.undone && !x.quiet).map(({ n, label }) => ({ n, label: changeWords(label) })),
     allowed: s.allowed,
     error: s.error,
     tokens: s.tokens,
@@ -375,7 +377,7 @@ export async function newSession(win: BrowserWindow | null, folder?: string, sto
   }
   if (!existsSync(chosen)) throw new Error(t("That folder doesn't exist."))
   const problem = folderProblem(chosen)
-  if (problem) throw new Error(problem)
+  if (problem) throw new Error(folderWords(problem))
   const defaults = getDefaults()
   const id = randomUUID()
   const instructions = story ? null : readInstructions(chosen)
@@ -445,7 +447,7 @@ const MOST_FOLDERS = 10
 export async function addFolder(win: BrowserWindow | null, id: string, folder?: string): Promise<CodeSessionView | null> {
   let chosen = folder
   if (!chosen) {
-    const options: Electron.OpenDialogOptions = { title: 'Choose a folder to add to this session', properties: ['openDirectory'] }
+    const options: Electron.OpenDialogOptions = { title: t('Choose a folder to add to this session'), properties: ['openDirectory'] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     if (result.canceled || !result.filePaths[0]) return null
     chosen = result.filePaths[0]
@@ -453,7 +455,7 @@ export async function addFolder(win: BrowserWindow | null, id: string, folder?: 
   const s = idle(id)
   if (s.story) throw new Error(t('A story keeps to its own folder. Attach a file instead to show it something from elsewhere.'))
   const problem = folderProblem(chosen)
-  if (problem) throw new Error(problem)
+  if (problem) throw new Error(folderWords(problem))
   if (!(await fs.stat(chosen)).isDirectory()) throw new Error(t("That isn't a folder."))
   const at = ws.real(chosen)
   const under = (inner: string, outer: string): boolean => `${inner}${sep}`.toLowerCase().startsWith(`${outer.replace(/\\$/, '')}${sep}`.toLowerCase())
@@ -461,9 +463,9 @@ export async function addFolder(win: BrowserWindow | null, id: string, folder?: 
   if ([ws.real(s.folder), ...have].some((f) => under(at, f))) throw new Error(t('The agent can already work in that folder.'))
   // One that holds others you added takes their place.
   const folders = [...have.filter((f) => !under(f, at)), at]
-  if (folders.length > MOST_FOLDERS) throw new Error(t('A session can have {MOST_FOLDERS} added folders at most.', { MOST_FOLDERS }))
+  if (folders.length > MOST_FOLDERS) throw new Error(t('A session can have {most} added folders at most.', { most: MOST_FOLDERS }))
   s.folders = folders
-  s.entries.push({ kind: 'note', text: t('You added the folder {at}.', { at }) })
+  s.entries.push({ kind: 'note', text: `You added the folder ${at}.` })
   push(s)
   return view(s)
 }
@@ -472,7 +474,7 @@ export function removeFolder(id: string, folder: string): CodeSessionView {
   const s = idle(id)
   if (s.folders?.includes(folder)) {
     s.folders = s.folders.filter((f) => f !== folder)
-    s.entries.push({ kind: 'note', text: t('You took the folder {folder} off this session.', { folder }) })
+    s.entries.push({ kind: 'note', text: `You took the folder ${folder} off this session.` })
     push(s)
   }
   return view(s)
@@ -540,7 +542,7 @@ export function endCompleting(id: string): CodeSessionView {
   if (s.story?.completing) {
     s.story.completing = undefined
     s.notes.push('The author has ended the completing of the session. Files kept for that are closed again.')
-    s.entries.push({ kind: 'note', text: t('You ended the completing of the session. Sections that were not gone over come up again the next time.') })
+    s.entries.push({ kind: 'note', text: 'You ended the completing of the session. Sections that were not gone over come up again the next time.' })
     push(s)
   }
   return view(s)
@@ -573,6 +575,8 @@ export async function checkStory(id: string): Promise<StoryConflicts> {
   const st = s.story
   try {
     return await contradictions(s.folder, { signal: controller.signal, aside: (job) => askAside(s, st, job, true) }, reviewOf(storySettings(s.folder)))
+  } catch (err) {
+    throw engineError(err)
   } finally {
     if (checks.get(id) === controller) checks.delete(id)
     if (sessions.get(id) === s) push(s)
@@ -618,6 +622,8 @@ async function agentWork<T>(id: string, model: boolean, work: (s: Stored, st: St
     const result = await moved(s, () => work(s, st, controller.signal))
     controller.signal.throwIfAborted()
     return result
+  } catch (err) {
+    throw engineError(err)
   } finally {
     if (checks.get(id) === controller) checks.delete(id)
     if (sessions.get(id) === s) push(s)
@@ -640,7 +646,7 @@ export async function answerProposedAgent(id: string, key: string, add: boolean)
   if (!s.story || !shown || shown.key !== key) throw new Error(t('This proposal changed. Read it again before deciding.'))
   if (add) {
     await agentWork(id, false, (s2, _st, signal) => editAgent(s2.folder, { type: 'save', storyKey: shown.storyKey, agent: proposedAgent(shown) }, s2.entries, () => Promise.reject(new Error(t('Nothing is asked to add an agent.'))), signal))
-    s.entries.push({ kind: 'note', text: t('You added the agent {name}. Change it or turn it off in Custom agents.', { name: shown.name }) })
+    s.entries.push({ kind: 'note', text: `You added the agent ${shown.name}. Change it or turn it off in Custom agents.` })
   }
   if (s.story.proposedAgent?.key === key) s.story.proposedAgent = undefined
   push(s)
@@ -698,7 +704,7 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
   if (kind === 'canon' || storyView(s)?.arc?.path === path) {
     const on = storyView(s)?.arc
     startArc(s.folder, path, shown, 'canon')
-    s.entries.push({ kind: 'note', text: on ? t('You took up the changed rules of the arc. They go with your next message.') : t('You started the arc "{name}". Its rules go with your next message and hold until you end it.', { name: storyView(s)!.arc!.name }) })
+    s.entries.push({ kind: 'note', text: on ? 'You took up the changed rules of the arc. They go with your next message.' : `You started the arc "${storyView(s)!.arc!.name}". Its rules go with your next message and hold until you end it.` })
     push(s)
     return view(s)
   }
@@ -710,7 +716,7 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
   const own = load(made!.id)
   // It goes on with the engine and model this story has, whatever was used last elsewhere.
   Object.assign(own.story!, { runner, open, billing, account, model, effort, askSaves: s.story.askSaves, choices: s.story.choices })
-  own.entries.push({ kind: 'note', text: t('This is a copy of the story, for the arc "{name}". Nothing written here reaches the story it was copied from.', { name: storyView(own)!.arc!.name }) })
+  own.entries.push({ kind: 'note', text: `This is a copy of the story, for the arc "${storyView(own)!.arc!.name}". Nothing written here reaches the story it was copied from.` })
   push(own)
   return view(own)
 }
@@ -733,7 +739,7 @@ export async function finishArc(id: string, expected?: string, keep = false): Pr
     push(s)
     return view(s)
   }
-  s.entries.push({ kind: 'note', text: t('You ended the arc "{name}". Its rules no longer hold.', { name: on.name }) })
+  s.entries.push({ kind: 'note', text: `You ended the arc "${on.name}". Its rules no longer hold.` })
   push(s)
   return view(s)
 }
@@ -759,7 +765,7 @@ export function agreeToRules(id: string, restart: boolean): CodeSessionView {
   const s = idle(id)
   if (restart) {
     restartStory(s)
-    s.entries.push({ kind: 'note', text: t("The folder's rules and documents were read again. The next reply costs more, as everything is sent afresh.") })
+    s.entries.push({ kind: 'note', text: "The folder's rules and documents were read again. The next reply costs more, as everything is sent afresh." })
   } else trustStory(s)
   push(s)
   return view(s)
@@ -840,6 +846,14 @@ export function respond(id: string, pendingId: string, response: CodeResponse): 
   if (p && p.request.id === pendingId) p.resolve(response, true)
 }
 
+/** The one note that is kept in the language it was made in: a file's name can hold any word a list is joined with. */
+function keptNewer(yours: string[]): string {
+  const files = list(yours.map((name) => (name === 'the secret notes' ? t('the secret notes') : name)))
+  return yours.includes('the secret notes')
+    ? t('{files} had changed since. A copy from just before this is in the backups folder (the secret notes: state/archive).', { files })
+    : t('{files} had changed since. A copy from just before this is in the backups folder.', { files })
+}
+
 /** Undoes the newest change (or every change) still in place. */
 export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   const s = load(id)
@@ -857,9 +871,9 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
     snap.undone = true
     for (const e of s.entries) if ((e.kind === 'tool' || e.kind === 'scene') && e.snapshot === snap.n) e.status = 'undone'
     if (snap.quiet) continue
-    s.entries.push({ kind: 'note', text: t('Undid: {label}', { label: snap.label }) })
+    s.entries.push({ kind: 'note', text: `Undid: ${snap.label}` })
     s.notes.push(`The ${s.story ? 'author' : 'user'} undid your change "${snap.label}"; ${files.join(', ')} ${files.length === 1 ? 'is' : 'are'} back as before it.`)
-    if (yours.length) s.entries.push({ kind: 'note', text: `${yours.join(' and ')} had changed since. A copy from just before this is in the backups folder${yours.includes('the secret notes') ? ' (the secret notes: state/archive)' : ''}.` })
+    if (yours.length) s.entries.push({ kind: 'note', text: keptNewer(yours) })
   }
   push(s)
   return view(s)
@@ -1063,7 +1077,7 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   if (!text.trim() && !attached.length) return view(s)
   if (!existsSync(s.folder)) throw new Error(t("This session's folder is gone, so the agent has nowhere to work."))
   const problem = folderProblem(s.folder)
-  if (problem) throw new Error(problem)
+  if (problem) throw new Error(folderWords(problem))
   if (s.story) mayWrite(s)
   checks.get(id)?.abort()
   const not = s.story && isComplete(text) ? cannotComplete(s.folder) : null
@@ -1073,10 +1087,10 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
     const why = folderProblem(folder)
     if (!why) continue
     s.folders = s.folders!.filter((f) => f !== folder)
-    s.entries.push({ kind: 'note', text: t('The added folder {folder} was taken off this session. {why}', { folder, why }) })
+    s.entries.push({ kind: 'note', text: `The added folder ${folder} was taken off this session. ${why}` })
   }
   const files = keepFiles(id, attached)
-  if (files.some((f) => secretFile(f.name))) keyInView(s, t('a file that holds keys is attached'))
+  if (files.some((f) => secretFile(f.name))) keyInView(s, 'a file that holds keys is attached')
   if (s.story) return sendStory(s, text, files)
   if (s.coder?.on) return sendCoder(s, text, files)
   if ((s.promptVersion ?? 1) < PROMPT_VERSION) {
@@ -1187,7 +1201,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   emit({ kind: 'list' })
   void run(before, notes, controller.signal)
     .catch((err) => {
-      if (!controller.signal.aborted) s.error = err instanceof Error ? err.message : String(err)
+      if (!controller.signal.aborted) s.error = engineWords(err instanceof Error ? err.message : String(err))
       return false
     })
     .then((sent) => {
@@ -1295,7 +1309,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       push(s)
       if (signal.aborted) return
     }
-    s.entries.push({ kind: 'note', text: t('Paused after {MAX_STEPS} steps. Say "go on" to continue.', { MAX_STEPS }) })
+    s.entries.push({ kind: 'note', text: `Paused after ${MAX_STEPS} steps. Say "go on" to continue.` })
   } catch (err) {
     if (!signal.aborted) {
       noteModel(__HERE__, err)
@@ -1326,7 +1340,7 @@ function ask(s: Stored, request: Omit<CodePending, 'id'>, withdraw?: AbortSignal
         // A short-lived approval card has no tool id. Keep the actual answer with its own
         // request, never by looking back for the last tool. Withdrawal and Stop are silent.
         if (current && answered && !r.approve && request.kind !== 'question') {
-          s.entries.push({ kind: 'note', text: request.title, decline: { id: pending.request.id, reason: typeof r.text === 'string' ? r.text : '' } })
+          s.entries.push({ kind: 'note', text: request.title, decline: { id: pending.request.id, reason: typeof r.text === 'string' ? r.text : '', ...(request.changes ? { summary: true } : {}) } })
           push(s)
         }
       }

@@ -14,7 +14,6 @@ import type { Block, ToolDef } from './llm'
 import { TASKKILL } from '../winTools'
 import { commandEnv } from './workspace'
 import { note, NotSent, Problem } from '../problems'
-import { key, t } from '@shared/words'
 
 // Runs Story mode on the Claude Code installed on this PC, through Anthropic's Agent SDK. Claude
 // Code is used as it is and signs in by itself: Tasogare never sees or asks for a Claude sign-in.
@@ -203,7 +202,7 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
   const which = `${path}|${statSync(path).mtimeMs}`
   if (override || !recentEnough.has(which)) {
     const version = await claudeVersion(path)
-    if (version && tooOld(version)) throw new NotSent(t('Claude Code {version} is too old for Tasogare to run. Run "claude update" in a terminal.', { version }))
+    if (version && tooOld(version)) throw new NotSent(`Claude Code ${version} is too old for Tasogare to run. Run "claude update" in a terminal.`)
     if (version && !override) recentEnough.add(which)
   }
   const { billing, apiKey, accountFolder, controller, more, ...rest } = options
@@ -251,7 +250,7 @@ async function open(options: { billing: StoryBilling; apiKey?: string; accountFo
   }
   let timer: NodeJS.Timeout | undefined
   try {
-    const init = await Promise.race([q.initializationResult(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error(t("Claude Code didn't answer in time. Try again."))), 60_000)))])
+    const init = await Promise.race([q.initializationResult(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("Claude Code didn't answer in time. Try again.")), 60_000)))])
     const models = init.models
       .filter((m) => m.value !== 'default')
       .map((m) => ({ value: m.value, ...storyModelName(m), efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? [])] : [] }))
@@ -269,7 +268,7 @@ function describe(err: unknown, stderr: string): Error {
   const said = err instanceof Error ? err.message : String(err)
   if (/no (conversation|message) found/i.test(`${said} ${stderr}`)) return new LostConversation(said)
   // One from before a failed check counted as a no; the SDK won't start it with checks like ours.
-  if (/not honor onFailure/.test(said)) return new Error(t('This Claude Code is too old to work in the Code tab. Run "claude update" in a terminal, then send your message again.'))
+  if (/not honor onFailure/.test(said)) return new Error('This Claude Code is too old to work in the Code tab. Run "claude update" in a terminal, then send your message again.')
   const detail = stderr.trim().split('\n').filter(Boolean).at(-1)
   return new Error(detail && !said.includes(detail) ? `${said} (${detail.slice(0, 300)})` : said)
 }
@@ -318,10 +317,10 @@ export async function engineStatus(key: string | undefined, refresh: boolean, ac
     askedOf = program
   }
   const status: StoryEngineStatus = { account, email: null, found: false, version: null, plan: null, apiKey, models: [], problem: null }
-  if (!path) return { ...status, problem: t("Claude Code isn't installed on this PC.") }
+  if (!path) return { ...status, problem: "Claude Code isn't installed on this PC." }
   status.found = true
   status.version = await claudeVersion(path)
-  if (status.version && tooOld(status.version)) return { ...status, problem: t('Claude Code {version} is too old for Tasogare to run. Run "claude update" in a terminal.', { version: status.version }) }
+  if (status.version && tooOld(status.version)) return { ...status, problem: `Claude Code ${status.version} is too old for Tasogare to run. Run "claude update" in a terminal.` }
   // Without a key there is nothing to ask it with; the page says to add one.
   if (!plans && !key) return status
   try {
@@ -549,12 +548,12 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
       if (m.type === 'system' && m.subtype === 'init') {
         // Its own word on what it has and how it pays, checked against what it was given.
         const extra = m.tools.filter((t) => !given.includes(t))
-        if (extra.length) return { cost: 0, error: t("Claude Code started with tools Tasogare didn't give it ({what}), so it was stopped.", { what: extra.slice(0, 3).join(', ') }) }
+        if (extra.length) return { cost: 0, error: `Claude Code started with tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.` }
         // Nor any server it found by itself, or plugin from the project. (It comes with a few
         // plugins of its own, which are part of it.)
         const project = turn.coding ? resolve(turn.coding.folder).toLowerCase() + sep : null
         const found = [...(m.mcp_servers ?? []).map((s) => s.name).filter((n) => n !== server), ...(m.plugins ?? []).filter((p) => project && resolve(p.path ?? '').toLowerCase().startsWith(project)).map((p) => p.name)]
-        if (found.length) return { cost: 0, error: t("Claude Code started with servers or plugins Tasogare didn't give it ({what}), so it was stopped.", { what: found.slice(0, 3).join(', ') }) }
+        if (found.length) return { cost: 0, error: `Claude Code started with servers or plugins Tasogare didn't give it (${found.slice(0, 3).join(', ')}), so it was stopped.` }
         const paid = billingProblem(turn.billing, { ...opened.account, apiKeySource: m.apiKeySource })
         if (paid) return { cost: 0, error: paid }
       } else if (m.type === 'system' && m.subtype === 'compact_boundary') turn.on.compacted()
@@ -581,13 +580,13 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
         } else if (e.type === 'message_delta') {
           seenUsage.output += e.usage.output_tokens
           turn.on.output(e.usage.output_tokens)
-          if (e.delta.stop_reason === 'refusal') refused = t('Claude declined to do this. Change your message and send it again, or use another model.')
+          if (e.delta.stop_reason === 'refusal') refused = 'Claude declined to do this. Change your message and send it again, or use another model.'
         }
       } else if (m.type === 'assistant' || m.type === 'user') {
         if (!m.parent_tool_use_id && m.uuid && m.session_id) turn.on.at(m.session_id, m.uuid)
         if (m.type === 'assistant' && m.error) refused = (turn.billing === 'api' ? KEY_WORDS : WORDS)[m.error] ?? null
       } else if (m.type === 'result') {
-        const failed = m.subtype !== 'success' ? m.errors.join(' ') || t('Claude Code stopped before it finished.') : m.is_error ? m.result : null
+        const failed = m.subtype !== 'success' ? m.errors.join(' ') || 'Claude Code stopped before it finished.' : m.is_error ? m.result : null
         if (failed && /no (conversation|message) found/i.test(failed)) throw new LostConversation(failed)
         if (m.usage) {
           const total = counts(m.usage)
@@ -599,7 +598,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
       }
     }
     if (!turn.signal.aborted) note(__HERE__, Problem.ClaudeCode)
-    return { cost: 0, error: turn.signal.aborted ? null : t('Claude Code closed before it finished.') }
+    return { cost: 0, error: turn.signal.aborted ? null : 'Claude Code closed before it finished.' }
   } catch (err) {
     if (turn.signal.aborted) return { cost: 0, error: null }
     throw err instanceof LostConversation ? err : describe(err, opened.stderr())
@@ -611,13 +610,13 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
 }
 
 const WORDS: Record<string, string> = {
-  authentication_failed: key('Claude Code isn\'t signed in. Run "claude auth login" in a terminal, then send your message again.'),
-  billing_error: key("Anthropic wouldn't take the payment for this request. Check the account it is billed to."),
-  rate_limit: key("You've reached your Claude limit for now. Send your message again when it resets, or switch this session to the API key.")
+  authentication_failed: 'Claude Code isn\'t signed in. Run "claude auth login" in a terminal, then send your message again.',
+  billing_error: "Anthropic wouldn't take the payment for this request. Check the account it is billed to.",
+  rate_limit: "You've reached your Claude limit for now. Send your message again when it resets, or switch this session to the API key."
 }
 /** The same where your API key pays: there is no sign-in to see to, and nothing to switch to. */
 const KEY_WORDS: Record<string, string> = {
   ...WORDS,
-  authentication_failed: key("Anthropic didn't take the API key. Check it in Settings → Model providers, then send your message again."),
-  rate_limit: key('Anthropic is limiting requests with this API key for now. Wait a little, then send your message again.')
+  authentication_failed: "Anthropic didn't take the API key. Check it in Settings → Model providers, then send your message again.",
+  rate_limit: 'Anthropic is limiting requests with this API key for now. Wait a little, then send your message again.'
 }

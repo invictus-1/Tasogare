@@ -395,7 +395,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       entry.title = entry.title.replace(/\b(Edit|Create) /, (_, verb: string) => (verb === 'Edit' ? 'Edited ' : 'Created '))
       if (now !== change.after) {
         entry.diff = lineDiff(change.before ?? '', now ?? '')
-        s.entries.push({ kind: 'note', text: t('{path} isn\'t quite as it was shown before the change. Open "{title}" to see what changed in it.', { path: change.path, title: entry.title }) })
+        s.entries.push({ kind: 'note', text: `${change.path} isn't quite as it was shown before the change. Open "${entry.title}" to see what changed in it.` })
       }
     }
     change.finished()
@@ -506,7 +506,7 @@ const openRules = (folder: string): string[] => [
 /** A hook that couldn't do its work is yours to know of; once in a row is enough. */
 function noteFailed(s: Stored, { failed }: HookOutcome): void {
   for (const problem of failed) {
-    const text = t("A hook didn't work. {problem}", { problem })
+    const text = `A hook didn't work. ${problem}`
     if (!s.entries.slice(-12).some((e) => e.kind === 'note' && e.text === text)) s.entries.push({ kind: 'note', text })
   }
 }
@@ -559,7 +559,7 @@ export async function runCoder(s: Stored, text: string, files: CodeFile[], notes
   const moment = async (event: string, more?: Input): Promise<string[]> => {
     const outcome = await runHooks(stillHooks(s.folder, st.runner ?? 'claude', extras.hooks), event, s.folder, st.engine?.session ?? s.id, { more }, signal)
     noteFailed(s, outcome)
-    if (outcome.stopped) throw new Error(t('A hook stopped this message: {stopped}', { stopped: outcome.stopped }))
+    if (outcome.stopped) throw new Error(`A hook stopped this message: ${outcome.stopped}`)
     return outcome.said.length ? [`A hook the user turned on says: ${outcome.said.join('\n\n')}`] : []
   }
   const gate = coderGate(s, signal, host, extras)
@@ -585,7 +585,7 @@ export async function runCoder(s: Stored, text: string, files: CodeFile[], notes
       call: (name, input, id) => gate.inTurn(async () => (signal.aborted ? { content: STOPPED, error: true } : (extras.call(name, input, id) ?? host.call(name, input, id)))),
       coding: gate,
       words: {
-        moved: (where) => t('This session now goes on in {where}, which was given the recent part.', { where }),
+        moved: (where) => `This session now goes on in ${where}, which was given the recent part.`,
         summed
       }
     })

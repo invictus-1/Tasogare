@@ -8,6 +8,7 @@ import { allowAlways, alwaysIn, extrasOn, type Extra, type Hook } from './extras
 import { toolGate, type Ask } from './gate'
 import type { ToolDef } from './llm'
 import { commandEnv } from './workspace'
+import { serverWords } from '@shared/codeWords'
 import { t } from '@shared/words'
 
 // Puts the extras that are on in a folder (extras.ts) to work for one message. Skills and the tools
@@ -63,7 +64,7 @@ async function reach(folder: string, x: Extra): Promise<Live> {
     return entry
   } catch (err) {
     client?.close()
-    throw new Error(t("The MCP server {name} couldn't connect: {what} Turn it off under Extras to go on without it.", { name: x.name, what: err instanceof Error ? err.message : String(err) }))
+    throw new Error(t("The MCP server {name} couldn't connect: {what} Turn it off under Extras to go on without it.", { name: x.name, what: serverWords(err instanceof Error ? err.message : String(err)) }))
   }
 }
 

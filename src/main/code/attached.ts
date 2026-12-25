@@ -33,13 +33,13 @@ const nameOf = (name: string): string => stripHidden(name).replace(/[\p{Cc}<>"]/
 
 /** Keeps what goes with a message. Nothing is kept unless all of it can be. */
 export function keepFiles(session: string, attached: Attachment[], created?: (id: string, bytes: Buffer) => void): CodeFile[] {
-  if (attached.length > MOST) throw new Error(t('Attach at most {MOST} files to one message.', { MOST }))
+  if (attached.length > MOST) throw new Error(t('Attach at most {most} files to one message.', { most: MOST }))
   const ready = attached.map((a): { file: CodeFile; bytes: Buffer } => {
     const name = nameOf(a.name)
     const { kind, mediaType } = a.data ? attachmentKind(a.name, a.mediaType) : { kind: 'text' as const, mediaType: undefined }
     const bytes = Buffer.from(a.data ?? a.text, a.data ? 'base64' : 'utf8')
     const ending = kind === 'text' ? 'txt' : ENDINGS[mediaType ?? '']
-    if (!ending || (a.data && kind === 'text')) throw new Error(`${name} can't be attached. Text, images (PNG, JPEG, GIF, WebP) and PDFs can.`)
+    if (!ending || (a.data && kind === 'text')) throw new Error(t("{name} can't be attached. Text, images (PNG, JPEG, GIF, WebP) and PDFs can.", { name }))
     const big = tooBig(kind, bytes.length, name)
     if (big) throw new Error(big)
     const id = `${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}.${ending}`
@@ -112,7 +112,7 @@ export function keepDraftFiles(session: string, attached: DraftItem[]): DraftRes
   const items = attached.map((item, i) => {
     try {
       // A chat takes as many as you like.
-      if (i >= MOST && !session.startsWith(CHAT_DRAFT)) throw new Error(t('Attach at most {MOST} files to one message.', { MOST }))
+      if (i >= MOST && !session.startsWith(CHAT_DRAFT)) throw new Error(t('Attach at most {most} files to one message.', { most: MOST }))
       if ('saved' in item) {
         const file = item.saved
         const path = placeOf(here, file.id)
