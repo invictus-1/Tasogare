@@ -1046,6 +1046,12 @@ export function showcaseSession(id: string, patch: { title: string; entries: Cod
   return view(s)
 }
 
+/** Shows the window a session as it would look in another state, for the pictures: nothing of it is kept. */
+export function showcaseView(id: string, changed: (as: CodeSessionView) => Partial<CodeSessionView>): void {
+  const as = view(load(id))
+  emit({ kind: 'view', view: { ...as, ...changed(as) } })
+}
+
 /**
  * What has changed since a conversation was last told: the mode, and the project's notes. Each
  * conversation (Tasogare's agent's, an engine's) is told for itself.

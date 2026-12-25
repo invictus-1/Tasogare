@@ -64,7 +64,7 @@ export function timeInId(id: string, near: number): number | null {
 async function claudeRecord({ session, account }: Place): Promise<Map<string, Line>> {
   const lines = new Map<string, Line>()
   if (!/^[\w-]{8,80}$/.test(session)) return lines
-  if (process.env.TWILIGHT_E2E && !testRecords) return lines
+  if ((process.env.TWILIGHT_E2E || process.env.TWILIGHT_SHOWCASE) && !testRecords) return lines
   const home = testRecords?.claude ?? accountFolder(account ?? MAIN) ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
   const projects = join(home, 'projects')
   for (const dir of await readdir(projects).catch(() => [])) {

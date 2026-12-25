@@ -55,7 +55,7 @@ export interface Extra {
 
 // ——— Reading what is there ———
 
-let home: () => string | null = () => (process.env.TWILIGHT_E2E ? null : homedir())
+let home: () => string | null = () => (process.env.TWILIGHT_E2E || process.env.TWILIGHT_SHOWCASE ? null : homedir())
 /** The suite's stand-in for your user folder; without one it looks at nobody's. */
 export function useTestHome(folder: string | null): void {
   home = () => folder

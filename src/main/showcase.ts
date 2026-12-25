@@ -15,7 +15,9 @@ import * as updates from './updates'
 import * as workspaces from './workspaces'
 import * as code from './code/agent'
 import { reindex as reindexLibrary, setLibrarySettings } from './docLibrary'
-import { lineDiff } from '@shared/code'
+import { useTestHome } from './code/extras'
+import { lineDiff, type CodePending, type CodeSessionView } from '@shared/code'
+import type { EngineView } from '@shared/story'
 import type { StoryAnalysis } from '@shared/insights'
 import * as wrapped from './wrapped'
 import { TO_CHAT, TO_CODE } from './testNav'
@@ -329,7 +331,7 @@ async function idle(id: string): Promise<void> {
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 /** A small fix in a demo project and an evening's section of the lighthouse story, as their agents left them. */
-async function demoSessions(): Promise<void> {
+async function demoSessions(): Promise<{ code: string; story: string }> {
   const project = join(app.getPath('userData'), '..', 'lighthouse-log')
   mkdirSync(project, { recursive: true })
   const before = "import { lamps } from './lamps'\n\nexport function logEntry(night: string): string {\n  return `${night}: lit eight lamps on the bridge`\n}\n"
@@ -381,6 +383,64 @@ async function demoSessions(): Promise<void> {
       { kind: 'assistant', id: 'reply-1', text: 'Saved to **Chapter 04**. I stopped at the boat, and left *whose* it is open.' }
     ]
   })
+  // Skills and a helper of its own for Code's Extras, and a user folder that is made up as well.
+  const away = join(app.getPath('userData'), '..', 'made-up-home')
+  for (const [root, name, words] of [[project, 'commit-notes', 'Writes a short note for each change.'], [away, 'plain-words', 'Says what a change does in plain words.']]) {
+    mkdirSync(join(root, '.claude', 'skills', name), { recursive: true })
+    writeFileSync(join(root, '.claude', 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${words}\n---\nKeep it to one line.\n`)
+  }
+  mkdirSync(join(project, '.claude', 'agents'), { recursive: true })
+  writeFileSync(join(project, '.claude', 'agents', 'reader.md'), '---\nname: reader\ndescription: Reads a file and says what it does.\ntools: Read, Grep\n---\nRead it, then answer in three lines.\n')
+  useTestHome(away)
+  return { code: session.id, story: story.id }
+}
+
+/**
+ * The cards and sheets of Code and Story that need a state of their own: which session, how it differs
+ * from what is kept, and how to open it. They are found by their place, so every language has them.
+ */
+function statePages(ids: { code: string; story: string }): [string, 'code' | 'story', (as: CodeSessionView) => Partial<CodeSessionView>, string][] {
+  const engine: EngineView = {
+    runner: 'claude', open: null, billing: 'api', account: 'demo', paidBy: 'api', plan: null, model: 'sonnet', effort: '', context: 48_200, cached: 0.93, cost: 1.27, unsent: null, unsentFiles: [], limit: null,
+    codeContext: { target: 150_000, minimum: 50_000, maximum: 190_000, capacity: 200_000, adjustable: true, usage: { input: 1200, cacheRead: 44_800, cacheWrite: 2200 }, compactedAt: Date.now() - 3 * 3_600_000 }
+  } as EngineView
+  const checkpoint = { messages: 0, snapshots: 0, entries: 0, story: { prompt: 0, context: 41_000, told: true } }
+  const diff = lineDiff("return `${night}: lit eight lamps`\n", 'return `${night}: lit ${lamps.length} lamps`\n')
+  const asks = (request: Omit<CodePending, 'id'>) => (): Partial<CodeSessionView> => ({ running: true, pending: { id: `demo-${request.kind}`, ...request } })
+  const told = (more: object = {}) => (as: CodeSessionView): Partial<CodeSessionView> => ({
+    entries: as.entries.map((e) => (e.kind === 'user' ? { ...e, checkpoint } : e)),
+    story: { ...as.story!, ...engine, versions: [{ at: 0, here: 1, of: 3, last: 0 }], ...more }
+  })
+  const arc = { path: 'arcs/ninth-night.md', name: 'The ninth night', kind: 'adventure', mark: '', changed: false }
+  const under = (n: number): string => `document.querySelectorAll('.story-under .story-finish:not(.story-compare-button)')[${n}]?.click(); await wait(700)`
+  const end = `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`
+  return [
+    ['codecommand', 'code', asks({ kind: 'command', title: 'Ran npm test', command: 'Remove-Item build -Recurse; npm test', risk: 'it can delete files', note: 'Files have been changed without asking since you allowed this command, and it may run them.' }), end],
+    ['codeedit', 'code', asks({ kind: 'edit', title: 'Edited log.ts', path: 'log.ts', diff }), end],
+    ['codequestion', 'code', asks({ kind: 'question', title: '', question: 'Should the log name each lamp?', options: ['Yes', 'No'] }), end],
+    ['codechanges', 'code', asks({ kind: 'changes', title: 'Count the lamps', changes: [{ id: 'a', kind: 'edit', path: 'log.ts', diff, needs: [] }, { id: 'b', kind: 'write', path: 'count.ts', diff, needs: ['a'] }, { id: 'c', kind: 'rename', path: 'lamps.ts', to: 'lights.ts', needs: [] }] }), end],
+    ['codeundone', 'code', (as) => ({ entries: as.entries.map((e) => (e.kind === 'user' ? { ...e, at: Date.now() - 60_000, checkpoint } : e.kind === 'tool' && e.diff ? { ...e, status: 'undone' } : e.kind === 'tool' && e.tool === 'run_command' ? { ...e, status: 'declined' } : e)), undoable: [{ n: 1, label: 'edited log.ts' }, { n: 2, label: 'edited lamps.ts' }] }), `document.querySelector('.code-scroll').scrollTop = 0; document.querySelector('.code-rewind')?.click(); await wait(300)`],
+    ['codeplan', 'code', () => ({ mode: 'plan', planReady: true }), end],
+    ['codeengine', 'code', () => ({ engine }), end],
+    ['codecontext', 'code', () => ({ engine }), `document.querySelector('.context-trigger')?.click(); await wait(400)`],
+    ['codeextras', 'code', () => ({ engine }), `[...document.querySelectorAll('.composer-start .code-chip[aria-expanded]')].at(-1)?.click(); await wait(900)`],
+    ['storyprepare', 'story', told(), under(0)],
+    ['storycomplete', 'story', told(), under(1)],
+    ['storycast', 'story', told(), under(2)],
+    ['storyarcs', 'story', told(), under(3)],
+    ['storyarcon', 'story', told({ arc, suggestedEnd: 'demo' }), under(3)],
+    ['storyarcend', 'story', told({ arc, suggestedEnd: 'demo' }), end],
+    ['storyreview', 'story', (as) => told({ settings: { ...as.story!.settings, review: { when: 'needed' } } })(as), under(4)],
+    ['storyagents', 'story', told(), under(5)],
+    ['storyagentnew', 'story', told({ proposedAgent: { key: 'k', storyKey: 'k', name: 'Lamp keeper', job: 'Keep a list of the lamps that burn.', when: 'every', share: true, tracker: 'Nine lamps.' } }), `${end}; const d = document.querySelector('.story-agent-question details'); if (d) d.open = true; await wait(200)`],
+    ['storypanel', 'story', told(), `if (!document.querySelector('.story-panel')) document.querySelector('.story-panel-open')?.click(); await wait(700)`],
+    ['storypanelcontext', 'story', told(), `if (!document.querySelector('.story-panel')) document.querySelector('.story-panel-open')?.click(); await wait(500); [...document.querySelectorAll('.story-tab')].at(-1)?.click(); await wait(400)`],
+    ['storyplaces', 'story', told(), `document.querySelector('.story-panel-open')?.previousElementSibling?.click(); await wait(600)`],
+    ['storycontext', 'story', told(), `document.querySelector('.context-trigger')?.click(); await wait(400)`],
+    ['storyedit', 'story', told(), `document.querySelector('.code-scroll').scrollTop = 0; document.querySelectorAll('.story-user-tools button')[1]?.click(); await wait(400)`],
+    ['storytry', 'story', told(), `document.querySelector('.code-scroll').scrollTop = 0; document.querySelectorAll('.story-user-tools button')[3]?.click(); await wait(700)`],
+    ['storytrial', 'story', (as) => ({ ...told()(as), title: 'Nine lamps', trial: { of: ids.story, title: 'Nine lamps', at: 0, sentAt: Date.now() - 6 * 60_000, name: 'Demo Editor', was: as.entries } }), `await wait(500); document.querySelector('.code-scroll').scrollTop = 0; await wait(200)`]
+  ]
 }
 
 /** Leaves out what only a copy run from its source shows. */
@@ -399,7 +459,7 @@ const INSIGHTS_PAGE = (name: (typeof INSIGHTS_PAGES)[number]): string => `docume
  * with <theme>-contrast.json beside them. TWILIGHT_SHOWCASE_THEMES=twilight,custom takes only those, TWILIGHT_SHOWCASE_PAGES=chat,start
  * only those pages, and TWILIGHT_SHOWCASE_EXTRAS={"sky":"day"} sets the switches of Settings → Extras first.
  */
-async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string, outDir: string): Promise<void> {
+async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unknown>, shot: (name: string) => Promise<void>, docPath: string, outDir: string, ids: { code: string; story: string }): Promise<void> {
   const only = process.env.TWILIGHT_SHOWCASE_THEMES === '1' ? null : (process.env.TWILIGHT_SHOWCASE_THEMES ?? '').split(',')
   const pages = process.env.TWILIGHT_SHOWCASE_PAGES?.split(',')
   const wanted = (page: string): boolean => !pages || pages.includes(page)
@@ -409,7 +469,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       const t = document.querySelector('.thread-scroll'); if (t) t.scrollTop = t.scrollHeight`],
     ['top', `const s = document.querySelector('.thread-scroll'); if (s) s.scrollTop = 0; await wait(300)`],
     ['code', `${TO_CODE}; await wait(400);
-      [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600);
+      document.querySelectorAll('.code-kind button')[0]?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
     ['story', `document.querySelectorAll('.code-kind button')[1]?.click(); await wait(600);
       const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`],
@@ -433,16 +493,22 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       document.querySelector('.tw-composer [aria-haspopup="true"]')?.click(); await wait(400)`],
     ['picker', `${TO_CHAT}; await wait(400); ${typed}; document.querySelector('.tw-chip[aria-haspopup="listbox"]')?.click(); await wait(400)`],
     ['panel', `${TO_CHAT}; await wait(400); [...document.querySelectorAll('.chat-head [aria-expanded]')].at(-1)?.click(); await wait(500)`],
-    ['codebox', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600); ${typed}`],
+    ['codebox', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[0]?.click(); await wait(600); ${typed}`],
     ['storysheet', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[1]?.click(); await wait(700); ${typed};
       [...document.querySelectorAll('.story-finish')].find((b) => b.title.includes('/prepare'))?.click(); await wait(700)`],
     ['command', `${TO_CHAT}; await wait(400); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await wait(400)`],
     ['shortcuts', `window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true })); await wait(400)`],
+    ['extras', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[5]?.click(); await wait(500)`],
+    ['extrasdown', `if (!document.querySelector('.extras-switch')) { document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[5]?.click(); await wait(500) } document.querySelectorAll('.extras-switch')[4]?.scrollIntoView({ block: 'start' }); await wait(300)`],
+    ['extrasend', `if (!document.querySelector('.extras-switch')) { document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[5]?.click(); await wait(500) } [...document.querySelectorAll('.extras-switch')].at(-1)?.scrollIntoView({ block: 'end' }); await wait(300)`],
+    ['providers', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[10]?.click(); await wait(400); [...document.querySelectorAll('.provider-item')].find((r) => r.textContent.includes('demo'))?.click(); await wait(500)`],
     ['rubrics', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[7]?.click(); await wait(500)`],
     ['wrappedsettings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[9]?.click(); await wait(500)`],
     ['words', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Word analysis')}`],
     ['characters', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Characters')}`],
     ['analysis', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Story analysis')}`],
+    ['analysisside', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Story analysis')}; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, bubbles: true })); await wait(700)`],
+    ['codeside', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[0]?.click(); await wait(600); if (!document.querySelector('.tw-conv')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, bubbles: true })); await wait(600)`],
     ['analysistags', `document.querySelector('.tag-section .tag-head')?.click(); await wait(150); document.querySelector('.tag-category')?.click(); await wait(150); document.querySelector('.tags-card')?.scrollIntoView({ block: 'start' }); await wait(300)`],
     ['focus', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Focus')}`],
     ['notes', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Insights')}`],
@@ -487,6 +553,23 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       await js(go)
       await look(name)
       await escape()
+    }
+    // Only when named (or all of them as "states"): the cards and sheets of Code and Story, each from a page of its own.
+    for (const [name, side, changed, open] of statePages(ids)) {
+      if (!pages?.includes(name) && !pages?.includes('states')) continue
+      await again('chat', theme)
+      await js(`${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[${side === 'story' ? 1 : 0}]?.click(); await wait(600)`)
+      code.showcaseView(ids[side], changed)
+      await js(`await wait(300); ${open}`)
+      await look(name)
+      // What is longer than its place: the rest of it, two more pictures at most.
+      for (let i = 2; i <= 3; i++) {
+        const more = await js(`const all = [...document.querySelectorAll('dialog[open], .composer-wrap section, .composer-wrap, .story-panel-doc, .story-panel, .code-pending, .story-panel *')].filter((e) => e.scrollHeight > e.clientHeight + 8 && e.clientHeight > 60 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+          const e = all.find((x) => x.scrollTop + x.clientHeight < x.scrollHeight - 8); if (!e) return false; e.scrollTop += e.clientHeight - 40; await wait(200); return true`)
+        if (!more) break
+        await look(`${name}${i}`)
+      }
+      if (name.startsWith('storypanel')) await js(`document.querySelector('.story-panel-open')?.click()`)
     }
     // Only when named: every Settings page by its place in the list, and every step of the first start.
     if (pages?.includes('settingsall')) {
@@ -731,8 +814,8 @@ export function runShowcase(win: BrowserWindow, outDir: string): void {
         ${PLAIN_PAGE}`)
       // TWILIGHT_SHOWCASE_THEMES=1 photographs every theme instead, on thirteen surfaces, to check them by eye.
       if (process.env.TWILIGHT_SHOWCASE_THEMES) {
-        await demoSessions()
-        await themeTour(win, js, shot, ch1.path, outDir)
+        const ids = await demoSessions()
+        await themeTour(win, js, shot, ch1.path, outDir, ids)
         writeFileSync(join(outDir, 'showcase.json'), JSON.stringify({ ok: true }))
         return
       }
