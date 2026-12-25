@@ -104,7 +104,7 @@ export function ExtrasSettings() {
       </div>
       <div className="settings-card">
         <h3 className="t-heading">Motion</h3>
-        <Switch name="glidingRail" label="The rail's highlight glides" note="The mark beside the section you're in slides to the one you pick." />
+        <Switch name="glidingRail" label="The rail's highlight glides" note="The mark on the section you're in slides to the one you pick." />
         <Switch name="touches" label="Small touches" note="Your message lifts into place when you send it, versions slide in from the side you went, and a choice card's options fan in." />
         <Switch name="presses" label="Buttons and menus" note="Buttons give a little under a click, and menus and panels rise into place." />
         <Switch name="moon" label="A moon for the spinner" note="While something works, a small moon goes round instead of the plain spinner." />

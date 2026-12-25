@@ -6609,10 +6609,11 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       const glideUi = await js<{ shown: boolean; matches: boolean }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
         document.querySelector('.rail-item[data-mode="judge"]')?.click()
-        await wait(400)
         const bar = document.querySelector('.rail-glide')
         const item = document.querySelector('.rail-item[data-mode="judge"]')
-        const out = { shown: !!bar && getComputedStyle(bar).display !== 'none', matches: !!bar && !!item && Math.abs((bar.getBoundingClientRect().top + bar.getBoundingClientRect().bottom) - (item.getBoundingClientRect().top + item.getBoundingClientRect().bottom)) < 6 }
+        const there = () => item.getAttribute('aria-selected') === 'true' && Math.abs((bar.getBoundingClientRect().top + bar.getBoundingClientRect().bottom) - (item.getBoundingClientRect().top + item.getBoundingClientRect().bottom)) < 6
+        for (let end = Date.now() + 4000; Date.now() < end && bar && item && !there(); ) await wait(25)
+        const out = { shown: !!bar && getComputedStyle(bar).display !== 'none' && bar.getBoundingClientRect().width > 0, matches: !!bar && !!item && there() }
         ${TO_CHAT}
         await wait(300)
         return out

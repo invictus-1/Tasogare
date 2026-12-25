@@ -75,7 +75,19 @@
 :root:not([data-theme='contrast'], [data-theme='phosphor'], [data-theme='synthwave']) {
   /* The three accents under the title bar, as they were, half as loud. */
   --head-line: linear-gradient(90deg, var(--line), color-mix(in srgb, var(--iris) 45%, var(--line)) 25%, color-mix(in srgb, var(--dusk) 45%, var(--line)) 50%, color-mix(in srgb, var(--horizon) 45%, var(--line)) 75%, var(--line));
-  & .rail-items .rail-glide, & .rail-item::before, & .rail-foot .rail-item::before { display: none; }
+  & .rail-item::before, & .rail-foot .rail-item::before { display: none; }
+  /* The rail's highlight (Extras): the section's whole ground glides, not a line beside it. While you
+     drag, the section has its own again, so it goes along. */
+  &[data-fx-gliding-rail] .rail-items .rail-glide {
+    z-index: 0;
+    width: calc(100% - 12px);
+    padding: 0;
+    border-radius: 15px;
+    background: linear-gradient(180deg, var(--iris-soft), color-mix(in srgb, var(--iris-soft) 84%, var(--surface))), var(--iris-soft);
+    mask: none;
+  }
+  &[data-fx-gliding-rail] .rail-items:not(.rail-foot, .rail-dragging) .rail-item[aria-selected='true'] { background: none; }
+  & .rail-dragging .rail-glide { visibility: hidden; }
   & .sidebar-head { border-bottom-color: transparent; }
   & .settings-nav > div + div { border-top-color: transparent; margin-top: 0; }
   & .settings-nav { border-right-color: color-mix(in srgb, var(--line) 60%, transparent); }
