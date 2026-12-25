@@ -413,11 +413,11 @@ function statePages(ids: { code: string; story: string }): [string, 'code' | 'st
     entries: as.entries.map((e) => (e.kind === 'user' ? { ...e, checkpoint } : e)),
     story: { ...as.story!, ...engine, versions: [{ at: 0, here: 1, of: 3, last: 0 }], ...more }
   })
-  const arc = { path: 'arcs/ninth-night.md', name: 'The ninth night', kind: 'adventure', mark: '', changed: false }
+  const arc = { path: 'arcs/ninth-night.md', name: 'The ninth night', kind: 'standalone', mark: '', changed: false }
   const under = (n: number): string => `document.querySelectorAll('.story-under .story-finish:not(.story-compare-button)')[${n}]?.click(); await wait(700)`
   const end = `const c = document.querySelector('.code-scroll'); if (c) c.scrollTop = c.scrollHeight; await wait(200)`
   return [
-    ['codecommand', 'code', asks({ kind: 'command', title: 'Ran npm test', command: 'Remove-Item build -Recurse; npm test', risk: 'it can delete files', note: 'Files have been changed without asking since you allowed this command, and it may run them.' }), end],
+    ['codecommand', 'code', asks({ kind: 'command', title: 'Ran npm test', command: 'Remove-Item build -Recurse; npm test', risk: 'it deletes files', note: 'Files have been changed without asking since you allowed this command, and it may run them.' }), end],
     ['codeedit', 'code', asks({ kind: 'edit', title: 'Edited log.ts', path: 'log.ts', diff }), end],
     ['codequestion', 'code', asks({ kind: 'question', title: '', question: 'Should the log name each lamp?', options: ['Yes', 'No'] }), end],
     ['codechanges', 'code', asks({ kind: 'changes', title: 'Count the lamps', changes: [{ id: 'a', kind: 'edit', path: 'log.ts', diff, needs: [] }, { id: 'b', kind: 'write', path: 'count.ts', diff, needs: ['a'] }, { id: 'c', kind: 'rename', path: 'lamps.ts', to: 'lights.ts', needs: [] }] }), end],
@@ -439,9 +439,10 @@ function statePages(ids: { code: string; story: string }): [string, 'code' | 'st
     ['storypanelcontext', 'story', told(), `if (!document.querySelector('.story-panel')) document.querySelector('.story-panel-open')?.click(); await wait(500); [...document.querySelectorAll('.story-tab')].at(-1)?.click(); await wait(400)`],
     ['storyplaces', 'story', told(), `document.querySelector('.story-panel-open')?.previousElementSibling?.click(); await wait(600)`],
     ['storycontext', 'story', told(), `document.querySelector('.context-trigger')?.click(); await wait(400)`],
-    ['storyedit', 'story', told(), `document.querySelector('.code-scroll').scrollTop = 0; document.querySelectorAll('.story-user-tools button')[1]?.click(); await wait(400)`],
     ['storytry', 'story', told(), `document.querySelector('.code-scroll').scrollTop = 0; document.querySelectorAll('.story-user-tools button')[3]?.click(); await wait(700)`],
-    ['storytrial', 'story', (as) => ({ ...told()(as), title: 'Nine lamps', trial: { of: ids.story, title: 'Nine lamps', at: 0, sentAt: Date.now() - 6 * 60_000, name: 'Demo Editor', was: as.entries } }), `await wait(500); document.querySelector('.code-scroll').scrollTop = 0; await wait(200)`]
+    ['storytrial', 'story', (as) => ({ ...told()(as), title: 'Nine lamps', trial: { of: ids.story, title: 'Nine lamps', at: 0, sentAt: Date.now() - 6 * 60_000, name: 'Demo Editor', was: as.entries } }), `await wait(500); document.querySelector('.code-scroll').scrollTop = 0; await wait(200)`],
+    // Last: what is being changed is kept for the next page.
+    ['storyedit', 'story', told(), `document.querySelector('.code-scroll').scrollTop = 0; document.querySelectorAll('.story-user-tools button')[1]?.click(); await wait(400); document.querySelector('.edit-box')?.scrollIntoView({ block: 'center' }); await wait(200)`]
   ]
 }
 
@@ -509,8 +510,8 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['words', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Word analysis')}`],
     ['characters', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Characters')}`],
     ['analysis', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Story analysis')}`],
-    ['analysisside', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Story analysis')}; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, bubbles: true })); await wait(700)`],
-    ['codeside', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[0]?.click(); await wait(600); if (!document.querySelector('.tw-conv')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, bubbles: true })); await wait(600)`],
+    ['analysisside', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Story analysis')}; if (document.querySelector('.app.sidebar-closed')) document.querySelector('main header .tw-btn-icon, .insights header .tw-btn-icon, header .tw-btn-icon')?.click(); await wait(700)`],
+    ['codeside', `${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[0]?.click(); await wait(600); if (document.querySelector('.app.sidebar-closed')) document.querySelector('main header .tw-btn-icon, .insights header .tw-btn-icon, header .tw-btn-icon')?.click(); await wait(600)`],
     ['analysistags', `document.querySelector('.tag-section .tag-head')?.click(); await wait(150); document.querySelector('.tag-category')?.click(); await wait(150); document.querySelector('.tags-card')?.scrollIntoView({ block: 'start' }); await wait(300)`],
     ['focus', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Focus')}`],
     ['notes', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Insights')}`],
@@ -559,6 +560,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     // Only when named (or all of them as "states"): the cards and sheets of Code and Story, each from a page of its own.
     for (const [name, side, changed, open] of statePages(ids)) {
       if (!pages?.includes(name) && !pages?.includes('states')) continue
+      code.showcaseView(ids[side], () => ({}))
       await again('chat', theme)
       await js(`${TO_CODE}; await wait(400); document.querySelectorAll('.code-kind button')[${side === 'story' ? 1 : 0}]?.click(); await wait(600)`)
       code.showcaseView(ids[side], changed)

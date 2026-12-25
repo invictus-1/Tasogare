@@ -109,10 +109,11 @@ function tokenCost(modelId: string | undefined, usage: Usage, local: boolean): n
   )
 }
 
+/** For the page only: with the language's own decimal sign. */
 export function formatCost(usd: number): string {
   if (usd === 0) return '$0'
-  if (usd < 0.01) return `$${usd.toFixed(4)}`
-  return `$${usd.toFixed(2)}`
+  const digits = usd < 0.01 ? 4 : 2
+  return `$${number(usd, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })}`
 }
 
 export function formatTokens(n: number): string {

@@ -1831,7 +1831,7 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .code-context form { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
 .code-context label + label { margin-top: 8px; }
 .code-context :is(select,input) { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 7px; width: 168px; }
-.code-context form button { width: 100%; }
+.code-context form button { width: 100%; justify-content: center; }
 @media (max-height: 600px) {
   .code-context { max-height: 95vh; padding: 12px 18px; }
   .code-context header, .code-context .context-track { margin-bottom: 6px; }
@@ -2275,6 +2275,14 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 @container story (max-width: 720px) {
   .code-view:not(.story-view) .chat-head .code-modes button { padding: 0 6px; }
   .code-view:not(.story-view) .chat-head .tw-btn:not(.tw-btn-icon) { font-size: 0; gap: 0; }
+}
+/* Where the modes have long names, Code's title gets a line of its own sooner: beside them only two letters of it were left. */
+@container story (min-width: 620.1px) and (max-width: 920px) {
+  .code-view:not(.story-view):is(:lang(de), :lang(es), :lang(ru)) .chat-head { height: auto; flex-wrap: wrap; gap: 0 var(--space-2); padding: 0 var(--space-2) var(--space-2); }
+  .code-view:not(.story-view):is(:lang(de), :lang(es), :lang(ru)) .chat-head > .tw-btn-icon:first-child { margin: calc((var(--titlebar) - 28px) / 2) 0; }
+  .code-view:not(.story-view):is(:lang(de), :lang(es), :lang(ru)) .chat-title { display: block; flex: 1 1 calc(100% - 190px); margin-right: 142px; }
+  .code-view:not(.story-view):is(:lang(de), :lang(es), :lang(ru)) .chat-head .tw-spacer { display: none; }
+  .code-view:not(.story-view):is(:lang(de), :lang(es), :lang(ru)) .chat-head .code-modes { margin-left: 0; }
 }
 @container story (max-width: 620px) {
   .code-view .chat-head { height: auto; flex-wrap: wrap; gap: 0 var(--space-1); padding: 0 var(--space-2) var(--space-2); }
