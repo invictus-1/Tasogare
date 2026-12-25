@@ -1,5 +1,5 @@
 {
-  "A quiet place to write with language models.\n\nThis installs Tasogare {version}. Your chats, documents and settings stay on your computer; installing or updating never touches them.\n\nClick Next to begin.": "Тихое место, где можно писать вместе с языковыми моделями.\n\nБудет установлен Tasogare {version}. Ваши чаты, документы и настройки остаются на вашем компьютере; установка и обновление их не затрагивают.\n\nНажмите «Далее», чтобы начать.",
+  "A quiet place to write with language models.\n\nThis installs Tasogare {version}. Your chats, documents and settings stay on your computer; installing or updating never touches them.\n\nClick Next to begin.": "Тихое место, где можно писать вместе с языковыми моделями.\n\nБудет установлен Tasogare {version}. Ваши чаты, документы и настройки остаются на вашем компьютере; установка и обновление их никогда не затрагивают.\n\nНажмите «Далее», чтобы начать.",
   "Clearing the old version": "Удаление старой версии",
   "Closing Tasogare": "Закрываем Tasogare",
   "Couldn't unpack the installer. Check there's free space on this drive and try again.": "Не удалось распаковать установщик. Проверьте, есть ли на диске свободное место, и попробуйте ещё раз.",
@@ -9,7 +9,7 @@
   "Install Tasogare": "Установить Tasogare",
   "Installing": "Установка",
   "Installing||small title": "Установка",
-  "Installs for you on this PC. Your chats and documents are never touched.": "Устанавливается только для вас на этом ПК. Ваши чаты и документы остаются нетронутыми.",
+  "Installs for you on this PC. Your chats and documents are never touched.": "Устанавливается только для вас на этом ПК. Ваши чаты и документы никогда не затрагиваются.",
   "Install||small title": "Установка",
   "Minimize": "Свернуть",
   "Nothing was changed. One of Tasogare's folders is a link to another place, or its path is too long, so the version on this PC stopped before anything was replaced. Your chats and writing are where they were.": "Ничего не изменено. Одна из папок Tasogare — это ссылка на другое место, или путь к ней слишком длинный, поэтому версия на этом ПК остановилась до того, как что-либо было заменено. Ваши чаты и тексты там же, где были.",
@@ -41,6 +41,6 @@
   "Uninstall||small title": "Удаление",
   "Unpacking": "Распаковка",
   "Update to {version}": "Обновить до {version}",
-  "Version {version} · installs for you on this PC. Your chats and documents are never touched.": "Версия {version} · устанавливается только для вас на этом ПК. Ваши чаты и документы остаются нетронутыми.",
+  "Version {version} · installs for you on this PC. Your chats and documents are never touched.": "Версия {version} · устанавливается только для вас на этом ПК. Ваши чаты и документы никогда не затрагиваются.",
   "Your chats, documents, settings and saved API keys stay on this PC.": "Ваши чаты, документы, настройки и сохранённые ключи API останутся на этом ПК."
 }
