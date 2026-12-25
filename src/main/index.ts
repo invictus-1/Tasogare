@@ -699,7 +699,7 @@ function registerIpc(): void {
       // The recap card as it is drawn on screen, saved where the user says (in test runs, beside the results).
       const area = { x: Math.max(0, Math.round(rect.x)), y: Math.max(0, Math.round(rect.y)), width: Math.max(1, Math.round(rect.width)), height: Math.max(1, Math.round(rect.height)) }
       const image = await e.sender.capturePage(area)
-      const name = t('Tasogare Wrapped {year}.png', { year: Number(year) })
+      const name = `Tasogare Wrapped ${Number(year)}.png`
       let file: string
       if (e2eDir) file = join(e2eDir, name)
       else {

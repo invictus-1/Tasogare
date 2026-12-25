@@ -42,9 +42,9 @@ function listing(hits: LibraryHit[]): string {
 
 function ask(message: string, recent: string, candidates: LibraryHit[], final: boolean): string {
   return [
-    recent ? t("The end of the reply before the writer's message:\n<recent>\n{recent}\n</recent>", { recent }) : '',
-    t("The writer's message:\n<message>\n{message}\n</message>", { message }),
-    t('Candidate passages:\n<candidates>\n{candidates}\n</candidates>', { candidates: listing(candidates) }),
+    recent ? `The end of the reply before the writer's message:\n<recent>\n${recent}\n</recent>` : '',
+    `The writer's message:\n<message>\n${message}\n</message>`,
+    `Candidate passages:\n<candidates>\n${listing(candidates)}\n</candidates>`,
     final ? FINAL_NOTE : ''
   ]
     .filter(Boolean)

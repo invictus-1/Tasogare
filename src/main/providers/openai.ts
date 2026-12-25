@@ -12,7 +12,7 @@ import { savePictureFrom } from '../generated'
 import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS, mergeExtraParams, textBlocks, wantsChoiceTool, type ClientOutcome, type GenerateRequest, type GenerateResult, type Provider } from './types'
 import { noteModel } from './failures'
 import { webError } from '../problems'
-import { t } from '@shared/words'
+import { key, t } from '@shared/words'
 
 /** A stored image or PDF block (Claude's format). */
 type Block = { type: string; title?: string; text?: string; source?: { media_type?: string; data?: string } }
@@ -145,13 +145,13 @@ export function markOpenRouterCache(baseUrl: string | undefined, modelId: string
 
 /** Abilities a server reports (OpenRouter lists them; most local servers don't). */
 function openaiCapabilities(m: ListedModel): string[] {
-  const caps = ['Text', 'Streaming']
+  const caps = [key('Text'), key('Streaming')]
   const params = m.supported_parameters ?? []
-  if (m.architecture?.input_modalities?.includes('image')) caps.push('Vision')
-  if (m.architecture?.output_modalities?.includes('image')) caps.push(t('Image output'))
-  if (params.includes('tools')) caps.push('Tools')
-  if (params.includes('reasoning')) caps.push('Reasoning')
-  if (params.includes('structured_outputs')) caps.push(t('Structured output'))
+  if (m.architecture?.input_modalities?.includes('image')) caps.push(key('Vision'))
+  if (m.architecture?.output_modalities?.includes('image')) caps.push(key('Image output'))
+  if (params.includes('tools')) caps.push(key('Tools'))
+  if (params.includes('reasoning')) caps.push(key('Reasoning'))
+  if (params.includes('structured_outputs')) caps.push(key('Structured output'))
   return caps
 }
 
@@ -233,7 +233,7 @@ export const openaiProvider: Provider = {
         // The reader's answer to a present_choices call goes back as the call's result; attached
         // documents follow as an ordinary user message.
         const answer = blocks.filter((b) => !isContextText(b.text)).map((b) => b.text).join('\n\n') || node.text
-        pendingCalls.forEach((call, i) => messages.push({ role: 'tool', tool_call_id: call.id, content: i === 0 ? answer : t('Answered with the first call.') }))
+        pendingCalls.forEach((call, i) => messages.push({ role: 'tool', tool_call_id: call.id, content: i === 0 ? answer : 'Answered with the first call.' }))
         pendingCalls = []
         const docs = blocks.filter((b) => isContextText(b.text)).map((b) => b.text).join('\n\n')
         if (docs || mediaParts(node).length) messages.push({ role: 'user', content: withMedia(node, docs) })
@@ -241,7 +241,7 @@ export const openaiProvider: Provider = {
       }
       // Two replies in a row (your answer between them was deleted): the calls still get a result first.
       if (node.role === 'assistant' && pendingCalls.length) {
-        for (const call of pendingCalls) messages.push({ role: 'tool', tool_call_id: call.id, content: t('No answer was given.') })
+        for (const call of pendingCalls) messages.push({ role: 'tool', tool_call_id: call.id, content: 'No answer was given.' })
         pendingCalls = []
       }
       const rounds = node.role === 'assistant' ? storedRounds(node.content) : []

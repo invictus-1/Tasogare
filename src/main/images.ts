@@ -4,7 +4,6 @@ import { kvGet, kvSet } from './db'
 import { savePictureFrom } from './generated'
 import { getApiKey, getProvider } from './providers'
 import { because, note, NotSent, Problem, webError } from './problems'
-import { t } from '@shared/words'
 
 // Pictures a chat asks for. The chat's model calls the generate_image tool; the picture comes
 // from the image model chosen in Settings → Tools (OpenAI's images endpoint and servers that copy
@@ -47,12 +46,12 @@ export async function generateImage(prompt: string, size: string | undefined, si
 
 async function askForImage(prompt: string, size: string | undefined, signal: AbortSignal): Promise<string> {
   const config = imageConfig()
-  if (!config?.providerId || !config.modelId) throw new NotSent(t('No image model is chosen. Pick one in Settings → Tools.'))
+  if (!config?.providerId || !config.modelId) throw new NotSent('No image model is chosen. Pick one in Settings → Tools.')
   const provider = getProvider(config.providerId)
-  if (provider.kind === 'anthropic') throw new NotSent(t("Claude doesn't make pictures. Choose an image model from another provider in Settings → Tools."))
+  if (provider.kind === 'anthropic') throw new NotSent("Claude doesn't make pictures. Choose an image model from another provider in Settings → Tools.")
   const base = (provider.baseUrl ?? '').replace(/\/+$/, '')
   const key = getApiKey(provider.id)
-  const headers = { 'content-type': 'application/json', ...(key ? { authorization: t('Bearer {key}', { key }) } : {}) }
+  const headers = { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }
   const wanted = size || config.size || '1024x1024'
   if (isOpenRouter(base)) {
     // OpenRouter's image models answer a chat request with the picture attached.
@@ -65,7 +64,7 @@ async function askForImage(prompt: string, size: string | undefined, signal: Abo
     if (!res.ok) throw webError(res.status, `${provider.name} returned ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
     const json = (await res.json()) as { choices?: { message?: { images?: { image_url?: { url?: string } }[] } }[] }
     const url = json.choices?.[0]?.message?.images?.[0]?.image_url?.url
-    if (!url) throw new Error(t('{modelId} answered without a picture. Is it an image model?', { modelId: config.modelId }))
+    if (!url) throw new Error(`${config.modelId} answered without a picture. Is it an image model?`)
     return savePictureFrom(url, signal)
   }
   const res = await fetch(`${base}/images/generations`, {

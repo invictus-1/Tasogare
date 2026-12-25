@@ -233,7 +233,7 @@ export function anthropicOptions(id: string, caps: Capabilities | undefined, max
 }
 
 const CAP_LABELS: Record<string, string> = {
-  image_input: key('Vision||what a model can do'),
+  image_input: key('Vision'),
   pdf_input: key('PDF input'),
   thinking: key('Thinking'),
   effort: key('Effort'),
@@ -241,7 +241,7 @@ const CAP_LABELS: Record<string, string> = {
   citations: key('Citations'),
   code_execution: key('Code execution'),
   context_management: key('Context editing'),
-  batch: key('Batch||what a model can do')
+  batch: key('Batch')
 }
 
 /** Every ability the Models API marks supported, in readable names (unknown keys prettified). */
@@ -422,8 +422,8 @@ export function replyText(blocks: { type: string; text?: string }[]): string {
 
 /** A short line for a server tool call as it starts, in English (src/shared/stepWords.ts). */
 function activityLabel(name: string, input: { query?: string; url?: string }): string | null {
-  if (name === 'web_search') return t('Searching: {query}', { query: input.query ?? '' })
-  if (name === 'web_fetch') return t('Reading: {what}', { what: input.url ? domainOf(input.url) : '' })
+  if (name === 'web_search') return `Searching: ${input.query ?? ''}`
+  if (name === 'web_fetch') return `Reading: ${input.url ? domainOf(input.url) : ''}`
   return null
 }
 

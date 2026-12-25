@@ -57,7 +57,7 @@ export async function openData(dataDir: string, options: OpenDataOptions): Promi
     if (!isDamaged(err)) throw err
     note(__HERE__, Problem.DataDamaged, because(err))
   }
-  let root = documentsFolder(t('Tasogare backups'), t('Twilight backups'))
+  let root = documentsFolder('Tasogare backups', 'Twilight backups')
   let problem: string | null = null
   for (;;) {
     const found = await (options.backups ?? (() => listBackups(root)))()

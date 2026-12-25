@@ -5,7 +5,7 @@ import { key } from '@shared/words'
 // try. These words are all the problem log ever says (see problems.ts). A number is never given to
 // something else, also when its problem is gone. Only text written right here belongs in this list.
 
-export const APP: string = LOCAL ? key('Tasogare Local') : 'Tasogare'
+export const APP: string = LOCAL ? 'Tasogare Local' : 'Tasogare'
 
 const HELP = key('If it keeps happening, copy the report below and send it to whoever helps you with Tasogare.')
 const INTERNET = key('Check the internet connection, or try again later.')

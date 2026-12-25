@@ -56,7 +56,7 @@ export const lang = (): Lang => now
 export const locale = (): string => LANGS.find((l) => l.id === now)!.locale
 
 /** Marks a text that is shown somewhere else with `t`, so it's found and translated. */
-export const key = <T extends string>(text: T): T => text
+export const key = (text: string): string => text
 
 /** A counted text that is shown somewhere else, as `tn` takes it. */
 export interface Counted {

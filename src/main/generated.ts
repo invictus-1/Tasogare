@@ -5,7 +5,6 @@ import { BlockList, isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
-import { key } from '@shared/words'
 
 // Pictures made during chats (by the Pictures tool, or by an image model answering itself),
 // kept in Tasogare's data folder and served to the window as twilight-bg://generated/<file>.
@@ -41,9 +40,9 @@ const MAX_PICTURE = 60 * 1024 * 1024
 // so the link may be on any server, but only over HTTPS, at an address on the public internet, with
 // that address kept for the download, no redirects and only so much of a picture. So an address on
 // this PC or your network can't be read through it and sent on with the chat.
-const refused = key('The picture must come directly from a public HTTPS server.')
-const tooBig = key('The picture was too big to keep.')
-const invalid = key("What came back wasn't a supported picture, so it wasn't kept.")
+const refused = 'The picture must come directly from a public HTTPS server.'
+const tooBig = 'The picture was too big to keep.'
+const invalid = "What came back wasn't a supported picture, so it wasn't kept."
 const ipv4 = new BlockList()
 for (const [address, bits] of [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
