@@ -87,7 +87,7 @@
  "Anything it should know about these files: where they sit in the story, why they are here": "Lo que deba saber de estos archivos: en qué punto de la historia están, por qué están aquí",
  "Anything over {words} words at once is counted as writing and listed here. If one was a paste or an import, remove it and its words come off its day.": "Todo lo que supere {words} palabras de una vez cuenta como escrito y aparece aquí. Si algo fue pegado o importado, quítalo y sus palabras se restarán de ese día.",
  "Around {date} at {rate} words/day over the last {n} days.": [
-  "Hacia el {date}, a {rate} palabras al día en el último día.",
+  "Hacia el {date}, al ritmo del último día: {rate} palabras.",
   "Hacia el {date}, a {rate} palabras al día en los últimos {n} días."
  ],
  "Arrange again": "Repartir de nuevo",
@@ -387,7 +387,7 @@
  "Off: the model's own.": "Desactivado: la del propio modelo.",
  "Off: up to {most} a turn.": "Desactivado: hasta {most} por turno.",
  "Off: {chunk} for each chunk of a deep scan, {closing} for its closing analysis, {quick} for a quick sample.": "Desactivado: {chunk} por cada fragmento de un análisis a fondo, {closing} para su análisis final, {quick} para una muestra rápida.",
- "On average they are level (within {margin} of a point).": "De media están igualados (a menos de {margin} puntos).",
+ "On average they are level (within {margin} of a point).": "De media están igualados (a {margin} puntos como mucho).",
  "On writing days": "En días de escritura",
  "One at a time fits; a part cut short is read again by itself at the end.": "De una en una caben; una parte que se corte se vuelve a leer sola al final.",
  "One call to {model} names the kind of writer your year shows.": "Una llamada a {model} pone nombre al tipo de escritura que muestra tu año.",
@@ -695,7 +695,7 @@
  "Writing system prompt": "Prompt del sistema para escribir",
  "Writing the themes": "Escribiendo los temas",
  "Writing||going on now": "Escribiendo",
- "Written since tracking": "Desde el registro",
+ "Written since tracking": "Desde el inicio",
  "Year": "Año",
  "Year in Writing": "El año en palabras",
  "Year to date": "Año hasta hoy",

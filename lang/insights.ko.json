@@ -451,7 +451,7 @@
  "Round leaderboard": "라운드 순위표",
  "Rubrics": "평가 기준",
  "Run Insights or Story analysis first": "먼저 인사이트나 이야기 분석을 실행하세요",
- "Run {place}": "실행 {place}",
+ "Run {place}": "{place}번째 실행",
  "Same as previous period": "이전 기간과 같아요",
  "Same prompt, reference files, rubric and judge. The other side starts empty for the new passage.": "프롬프트, 참고 파일, 평가 기준, 심사 모델은 그대로예요. 다른 쪽은 새 글을 넣도록 비어 있어요.",
  "Satellite": "인공위성",
@@ -585,8 +585,8 @@
  "Try a sky with this palette. Visitors appear in idle chats when Surprises is on.": "이 색으로 하늘을 꾸며 보세요. ‘깜짝 선물’을 켜면 쉬고 있는 채팅에 손님이 찾아와요.",
  "Try:": "해 보기:",
  "Two models write from the same prompt and files, with no chat behind them, as many passes as you want": "두 모델이 딸린 채팅 없이 같은 프롬프트와 파일로 원하는 만큼 여러 회차를 써요",
- "Two passages are both labelled {name}": "글 두 편의 이름이 똑같이 {name}이에요",
- "Two passages are both labelled {name}.": "글 두 편의 이름이 똑같이 {name}이에요.",
+ "Two passages are both labelled {name}": "글 두 편의 이름이 같아요: {name}",
+ "Two passages are both labelled {name}.": "글 두 편의 이름이 같아요: {name}.",
  "Unbroken": "하루도 빠짐없이",
  "Unlabelled passages are left out of the leaderboard.": "이름이 없는 글은 순위표에서 빠져요.",
  "Unlocked": "달성함",
@@ -782,7 +782,7 @@
  ],
  "words per sentence": "문장당 단어",
  "words today": [
-  "단어, 오늘"
+  "오늘 쓴 단어"
  ],
  "words written": [
   "쓴 단어"
@@ -874,7 +874,7 @@
  ],
  "{n} more": "{n}개 더",
  "{n} parts": [
-  "{n}부분"
+  "{n}개 부분"
  ],
  "{n} parts already read, never billed twice": [
   "이미 읽은 부분 {n}개는 두 번 청구되지 않아요"

@@ -76,8 +76,8 @@
   "Und unterwegs {n} gestrichen, auch das zählt."
  ],
  "And the pair who shared the most scenes: {a} and {b}, {n} of them.": [
-  "Und das Paar mit den meisten gemeinsamen Szenen: {a} und {b}, {n} Stück.",
-  "Und das Paar mit den meisten gemeinsamen Szenen: {a} und {b}, {n} Stück."
+  "Und am häufigsten zusammen in einer Szene: {a} und {b}, {n}-mal.",
+  "Und am häufigsten zusammen in einer Szene: {a} und {b}, {n}-mal."
  ],
  "And {passages} put before the Judge, {battles}.": "Außerdem beim Juror: {passages}, {battles}.",
  "Anime and doujin": "Anime und Doujin",
@@ -140,8 +140,8 @@
  "Both bad": "Beide schlecht",
  "Both models write from exactly what is on this page, with no chat behind them. You say when each is finished, run it again as often as you like, and the Judge compares the passes you choose.": "Beide Modelle schreiben genau nach dem, was auf dieser Seite steht, ohne Chat dahinter. Du sagst, wann jedes fertig ist, lässt sie so oft neu antreten, wie du magst, und der Juror vergleicht die Durchgänge, die du wählst.",
  "Both models write from the same prompt again, fresh: nothing of the earlier passes reaches them": "Beide Modelle schreiben noch einmal ganz neu nach demselben Prompt: Von früheren Durchgängen erfahren sie nichts",
- "Both orders agree (tie).": "Beide Reihenfolgen sind sich einig (unentschieden).",
- "Both orders agree ({side} both times).": "Beide Reihenfolgen sind sich einig (beide Male {side}).",
+ "Both orders agree (tie).": "Beide Reihenfolgen ergeben dasselbe (unentschieden).",
+ "Both orders agree ({side} both times).": "Beide Reihenfolgen ergeben dasselbe (beide Male {side}).",
  "Both passages need text.": "Beide Texte brauchen einen Inhalt.",
  "Built-in rubrics stay as they are; changes save as your own copy.": "Eingebaute Bögen bleiben, wie sie sind; Änderungen werden als deine eigene Kopie gespeichert.",
  "By file": "Nach Datei",
@@ -387,7 +387,7 @@
  "Off: the model's own.": "Aus: wie vom Modell vorgesehen.",
  "Off: up to {most} a turn.": "Aus: bis zu {most} pro Zug.",
  "Off: {chunk} for each chunk of a deep scan, {closing} for its closing analysis, {quick} for a quick sample.": "Aus: {chunk} je Abschnitt einer Tiefenanalyse, {closing} für ihre Schlussauswertung, {quick} für eine Stichprobe.",
- "On average they are level (within {margin} of a point).": "Im Schnitt sind sie gleichauf (weniger als {margin} Punkte Abstand).",
+ "On average they are level (within {margin} of a point).": "Im Schnitt sind sie gleichauf (höchstens {margin} Punkte Abstand).",
  "On writing days": "An Schreibtagen",
  "One at a time fits; a part cut short is read again by itself at the end.": "Einer nach dem anderen passt; ein abgeschnittener Teil wird am Ende einzeln noch einmal gelesen.",
  "One call to {model} names the kind of writer your year shows.": "Ein Aufruf mit {model} sagt dir, welcher Schreibtyp aus deinem Jahr spricht.",
@@ -562,7 +562,7 @@
  "The most each answer can be. A thinking model needs room for its thinking too.": "So lang darf jede Antwort höchstens sein. Ein denkendes Modell braucht auch Platz zum Denken.",
  "The most one turn can write; Continue goes on from there.": "So viel kann ein Zug höchstens schreiben; „Weiter“ macht dort weiter.",
  "The order changed the verdict: run 1 picked {first}, run 2 picked {second}.": "Die Reihenfolge hat das Urteil verändert: Lauf 1 ergab {first}, Lauf 2 {second}.",
- "The passes disagree: {how}.": "Die Durchgänge sind sich uneinig: {how}.",
+ "The passes disagree: {how}.": "Die Durchgänge widersprechen sich: {how}.",
  "The passes written here are removed. The comparisons that judged them stay in the list.": "Die hier geschriebenen Durchgänge werden entfernt. Die Vergleiche, die sie bewertet haben, bleiben in der Liste.",
  "The prompt both models answer": "Der Prompt, auf den beide Modelle antworten",
  "The prompt both models answered": "Der Prompt, auf den beide Modelle geantwortet haben",
@@ -695,7 +695,7 @@
  "Writing system prompt": "Systemprompt zum Schreiben",
  "Writing the themes": "Themen formulieren",
  "Writing||going on now": "Schreibt",
- "Written since tracking": "Seit der Erfassung",
+ "Written since tracking": "Seit Zählbeginn",
  "Year": "Jahr",
  "Year in Writing": "Jahr des Schreibens",
  "Year to date": "Jahr bis heute",
@@ -812,8 +812,8 @@
  "up to {most} tokens a turn": "bis zu {most} Token pro Zug",
  "up to {tokens}": "bis zu {tokens}",
  "used {n} times, more than any other that isn't a common one.": [
-  "{n}-mal verwendet, öfter als jedes andere ungewöhnliche Wort.",
-  "{n}-mal verwendet, öfter als jedes andere ungewöhnliche Wort."
+  "{n}-mal verwendet, öfter als jedes andere, das nicht alltäglich ist.",
+  "{n}-mal verwendet, öfter als jedes andere, das nicht alltäglich ist."
  ],
  "weight": "Gewicht",
  "words": "Wörter",

@@ -71,7 +71,7 @@
  "And the pair who shared the most scenes: {a} and {b}, {n} of them.": [
   "同场最多的一对：{a} 和 {b}，共 {n} 场。"
  ],
- "And {passages} put before the Judge, {battles}.": "还有 {passages}交由评审，{battles}。",
+ "And {passages} put before the Judge, {battles}.": "此外，{passages}接受了评审，还进行了 {battles}。",
  "Anime and doujin": "动漫与同人",
  "Another analysis is running. Stop it first, or wait for it to finish.": "另一项分析正在进行。请先停止它，或等它完成。",
  "Another blind round": "再来一次盲测",
@@ -782,7 +782,7 @@
  ],
  "words per sentence": "每句词数",
  "words today": [
-  "个词，今天"
+  "今日词数"
  ],
  "words written": [
   "写下的词"
