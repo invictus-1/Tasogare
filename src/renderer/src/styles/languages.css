@@ -20,3 +20,6 @@
 
 /* Words can be a third longer than in English. A button grows with its own and never gets a second line. */
 :root:not(:lang(en)) .tw-btn { white-space: nowrap; }
+
+/* The names in the bar at the left can be as wide as their buttons: these reach nearly to its edges. */
+:root:not(:lang(en)) .rail-items { --rail-edge: 3px; }

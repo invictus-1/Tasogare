@@ -46,7 +46,7 @@ h1, h2, h3 { margin: 0; }
 .rail-home { display: grid; place-items: center; padding: 4px; border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
 .rail-home:hover { background: var(--surface-hover); }
 .rail-home:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.rail-items { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: var(--space-1) 6px 0; }
+.rail-items { display: flex; flex-direction: column; gap: 4px; width: 100%; --rail-edge: 6px; padding: var(--space-1) var(--rail-edge) 0; }
 .rail-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 5px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-faint); cursor: pointer; font: inherit; transition: color 120ms ease, background 120ms ease; }
 .rail-item:hover { color: var(--ink); background: var(--surface-hover); }
 .rail-icon { position: relative; display: grid; place-items: center; width: 40px; height: 28px; border-radius: var(--radius-full); transition: background 160ms ease, color 160ms ease; }
