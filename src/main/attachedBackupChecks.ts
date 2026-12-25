@@ -3,7 +3,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { backUpAttached, FILES, placeAttached, readyAttached } from './attachedBackup'
+import type { BackupInfo } from '@shared/backups'
+import { backUpAttached, countAttached, drive, FILES, placeAttached, readyAttached } from './attachedBackup'
 import { applyPendingRestore, attachedMissing, createBackup } from './backups'
 
 // The files attached in Code and Story, in a backup and back (attachedBackup.ts). Everything is made
@@ -52,6 +53,57 @@ export async function attachedBackupChecks({ check, outDir }: { check(name: stri
     const few = await backUpAttached(app.getPath('userData'), join(outDir, 'few-files'), [], { files: 2, bytes: 1e9, one: 1e9 })
     const small = await backUpAttached(app.getPath('userData'), join(outDir, 'small-files'), [], { files: 99, bytes: 100, one: 1e9 })
     check('a backup takes no more files, and no more of them, than its limits', few.files + few.left >= 5 && few.files <= 2 && small.files >= 2 && small.left >= 2, { few, small })
+
+    // The drive refuses in the middle of the files (made up): the chats are backed up all the same.
+    const real = { ...drive }
+    const count = (dir: string): number => readdirSync(join(dir, FILES), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length
+    const manifest = async (dir: string): Promise<unknown> => (JSON.parse(await readFile(join(dir, 'backup.json'), 'utf8')) as BackupInfo).attached
+    const refuse = async (after: number, free?: number): Promise<BackupInfo> => {
+      let copies = 0
+      drive.copy = async (from, to) => {
+        if (++copies <= after) return real.copy(from, to)
+        // As a full drive does it: the file is there, but not all of it.
+        await writeFile(to, 'half')
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+      }
+      if (free !== undefined) drive.free = async () => (copies > after ? free : Infinity)
+      try {
+        return await createBackup('manual')
+      } finally {
+        Object.assign(drive, real)
+      }
+    }
+    // New files each time, so none can be linked to a copy in an earlier backup.
+    const fresh = ['One.', 'Two.', 'Three.', 'Four.']
+    for (const f of fresh) await put(live, [twin], nameOf(f), f)
+    const total = countAttached(app.getPath('userData'))
+    const taken = (dir: string): number => fresh.filter((f) => same(join(dir, FILES), [twin], nameOf(f), f)).length
+    const part = await refuse(2)
+    const some = part.attached!
+    check(
+      'a drive that refuses in the middle of the attached files leaves the backup of everything else, and it says how many are missing',
+      existsSync(join(part.path, 'twilight.db')) && some.files === count(part.path) && [1, 2].includes(taken(part.path)) && some.left >= 2 && some.files + some.left === total && JSON.stringify(await manifest(part.path)) === JSON.stringify(some),
+      { some, total, kept: count(part.path) }
+    )
+    const none = await refuse(0, 1000)
+    check('with no room to spare, the files it had taken go again, and only its own', none.attached?.files === 0 && none.attached.left === total && !existsSync(join(none.path, FILES)) && existsSync(join(none.path, 'twilight.db')) && JSON.stringify(await manifest(none.path)) === JSON.stringify(none.attached) && count(part.path) === some.files, none.attached)
+    const full = await (async () => {
+      drive.free = async () => 1000
+      try {
+        return await createBackup('manual')
+      } finally {
+        Object.assign(drive, real)
+      }
+    })()
+    check('a nearly full drive is not filled up: what an earlier backup has is still in it, the rest is left', full.attached?.files === count(full.path) && taken(full.path) === taken(part.path) && same(join(full.path, FILES), [session], nameOf(lamp), lamp) && full.attached.files + full.attached.left === total, full.attached)
+    const next = await createBackup('manual')
+    check('the next backup has all of them again', next.attached?.left === 1 && fresh.every((f) => same(join(next.path, FILES), [twin], nameOf(f), f)) && same(join(next.path, FILES), [session], nameOf(lamp), lamp), next.attached)
+    const partHome = join(outDir, 'part-restore')
+    await mkdir(partHome, { recursive: true })
+    await writeFile(join(partHome, 'twilight.db'), 'not the backup')
+    await writeFile(join(partHome, 'restore.json'), JSON.stringify({ from: part.path, known: [] }))
+    const partBack = applyPendingRestore(partHome)
+    check('such a backup can be put back, with the files it has', partBack === part.name && attachedMissing() === 0 && count(partHome) === some.files && readFileSync(join(partHome, 'twilight.db')).equals(readFileSync(join(part.path, 'twilight.db'))), { partBack, missing: attachedMissing() })
 
     // Back into another folder, which has a session of its own and a damaged copy of one file.
     const home = join(outDir, 'attached-restore')

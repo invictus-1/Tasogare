@@ -1,12 +1,12 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { cpSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import type { McpServer } from '@shared/mcp'
 import type { ProviderConfig } from '@shared/types'
 import type { BackupInfo, BackupSettings } from '@shared/backups'
-import { backUpAttached, clearReady, placeAttached, readyAttached } from './attachedBackup'
+import { backUpAttached, clearReady, countAttached, dropAttached, placeAttached, readyAttached } from './attachedBackup'
 import { backupDatabase, kvGet, kvSet } from './db'
 import { toRecycleBin } from './code/workspace'
 import { isDamaged } from './damaged'
@@ -117,6 +117,20 @@ async function checkWhole(file: string): Promise<void> {
   }
 }
 
+/** Written beside the old one, read again and then put in its place, so a full disk never leaves half of one. */
+async function writeManifest(dir: string, info: Omit<BackupInfo, 'path' | 'bytes'>): Promise<void> {
+  const text = JSON.stringify(info, null, 2)
+  const made = join(dir, `${MANIFEST}.new`)
+  try {
+    await writeFile(made, text)
+    if ((await readFile(made, 'utf8')) !== text) throw new Error(DAMAGED)
+    await rename(made, join(dir, MANIFEST))
+  } catch (err) {
+    await rm(made, { force: true }).catch(() => undefined)
+    throw err
+  }
+}
+
 async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   const root = backupFolder()
   const now = new Date()
@@ -124,6 +138,9 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   for (let n = 2; existsSync(dir); n++) dir = join(root, `Tasogare ${stamp(now)} (${n})`)
   await mkdir(dir, { recursive: true })
   let info: Omit<BackupInfo, 'path' | 'bytes'>
+  // The newest backups are enough to find an attached file that is kept already.
+  const earlier = (await backupsIn(root)).slice(0, 10).map((b) => b.path)
+  const files = countAttached(app.getPath('userData'))
   try {
     await backupDatabase(join(dir, DB))
     // A copy of damaged data isn't a backup, and mustn't push out the good ones. Before a restore or a
@@ -136,19 +153,27 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
       const from = join(app.getPath('userData'), f)
       if (existsSync(from)) await cp(from, join(dir, f), { recursive: true })
     }
-    // The newest backups are enough to find a file that is kept already.
-    const attached = await backUpAttached(app.getPath('userData'), dir, (await backupsIn(root)).slice(0, 10).map((b) => b.path))
     await writeFile(join(dir, SETTINGS), JSON.stringify(await windowSettings(), null, 2))
     const counts = new Database(join(dir, DB), { readonly: true })
     const chats = (counts.prepare('SELECT COUNT(*) AS n FROM conversations').get() as { n: number }).n
     counts.close()
-    info = { name: dir.split(/[\\/]/).pop()!, createdAt: now.getTime(), reason, version: app.getVersion(), chats, attached }
-    await writeFile(join(dir, MANIFEST), JSON.stringify(info, null, 2))
+    info = { name: dir.split(/[\\/]/).pop()!, createdAt: now.getTime(), reason, version: app.getVersion(), chats, attached: { files: 0, left: files } }
+    await writeManifest(dir, info)
   } catch (err) {
     // A backup that stopped part way (a full disk, a drive unplugged) isn't one; the folder
     // this call made goes again, so they don't pile up.
     await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     throw err
+  }
+  // From here it is a whole backup that says it has no attached files. Whatever happens to them now, it stays one.
+  if (files) {
+    const attached = await backUpAttached(app.getPath('userData'), dir, earlier)
+    try {
+      await writeManifest(dir, { ...info, attached })
+      info = { ...info, attached }
+    } catch {
+      await dropAttached(dir)
+    }
   }
   if (reason === 'scheduled') kvSet('backups.last', now.getTime())
   return { ...info, path: dir, bytes: await folderSize(dir) }

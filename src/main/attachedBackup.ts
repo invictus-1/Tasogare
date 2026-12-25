@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
-import { copyFile, link, mkdir, rm } from 'node:fs/promises'
+import { copyFile, link, mkdir, rm, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AttachedInBackup } from '@shared/backups'
 import { KEPT } from './code/attached'
@@ -17,6 +17,23 @@ const SESSION = /^(?!(?:con|prn|aux|nul|com\d|lpt\d)$)[a-zA-Z0-9_-]{1,128}$/i
 
 // Far beyond what anyone attaches: against a folder that was made to fill the disk.
 const LIMITS = { files: 50_000, bytes: 20 * 1024 ** 3, one: 64 * 1024 ** 2 }
+
+// What a drive keeps free: for the end of the backup, and for the chats, which may be on the same one.
+const SPARE = 200 * 1024 ** 2
+
+/** The drive the backups are on; the checks put one here that refuses. */
+export const drive = {
+  copy: (from: string, to: string): Promise<void> => copyFile(from, to, constants.COPYFILE_EXCL),
+  free: async (folder: string): Promise<number> => {
+    try {
+      const s = await statfs(folder)
+      return s.bavail * s.bsize
+    } catch {
+      // It can't be told; then a copy that fails says so.
+      return Infinity
+    }
+  }
+}
 
 interface Kept {
   /** Its place under the attachments' folder: the session, `draft` for a message not sent yet, and the name. */
@@ -74,17 +91,54 @@ async function whole(path: string, id: string): Promise<boolean> {
 
 const wholeNow = (path: string, id: string): boolean => named(id, createHash('sha256').update(readFileSync(path)).digest('hex'))
 
+/** How many attached files there are to back up; at least one when that can't be told. */
+export function countAttached(dataDir: string): number {
+  try {
+    let n = 0
+    for (const files of sessionsOf(join(dataDir, FILES))) n += files.length
+    return n
+  } catch {
+    return 1
+  }
+}
+
+/** Takes a backup's own attached files out of it again; names they have in other backups stay. */
+export const dropAttached = (backup: string): Promise<void> => rm(join(backup, FILES), { recursive: true, force: true }).catch(() => undefined)
+
 /**
  * Puts the attached files into a backup. One that an earlier backup has, too, is given a second name
  * there (a hard link) and takes no room again; each backup is still whole by itself, whichever of the
  * others goes. On a drive that can't do that it is copied. Never a link to the file in use: Tasogare
  * takes a file with a second name for one that isn't its own.
+ *
+ * It never fails, for the chats matter most and are in the backup by now. When the drive is full or
+ * refuses, it stops there: what is copied whole stays if there is room to spare, and the rest is left.
  */
 export async function backUpAttached(dataDir: string, backup: string, earlier: string[], limits = LIMITS): Promise<AttachedInBackup> {
-  const before = new Map<string, string>()
-  for (const dir of earlier) for (const files of sessionsOf(join(dir, FILES))) for (const f of files) if (!before.has(f.id)) before.set(f.id, f.path)
-  const fits = room(limits)
   const out: AttachedInBackup = { files: 0, left: 0 }
+  try {
+    await addAll(dataDir, backup, earlier, limits, out)
+  } catch {
+    const all = Math.max(countAttached(dataDir), out.files + out.left + 1)
+    if ((await drive.free(backup)) < SPARE) {
+      await dropAttached(backup)
+      out.files = 0
+    }
+    out.left = all - out.files
+  }
+  return out
+}
+
+async function addAll(dataDir: string, backup: string, earlier: string[], limits: typeof LIMITS, out: AttachedInBackup): Promise<void> {
+  const before = new Map<string, string>()
+  for (const dir of earlier) {
+    try {
+      for (const files of sessionsOf(join(dir, FILES))) for (const f of files) if (!before.has(f.id)) before.set(f.id, f.path)
+    } catch {
+      // That backup can't be read now; the files are copied instead.
+    }
+  }
+  const fits = room(limits)
   for (const files of sessionsOf(join(dataDir, FILES))) {
     for (const f of files) {
       if (!fits(f)) {
@@ -101,13 +155,17 @@ export async function backUpAttached(dataDir: string, backup: string, earlier: s
         there = false
       }
       if (!there) {
+        if ((await drive.free(backup)) < f.size + SPARE) {
+          out.left++
+          continue
+        }
         try {
-          await copyFile(f.path, to, constants.COPYFILE_EXCL)
+          await drive.copy(f.path, to)
         } catch (err) {
-          // Its session was deleted meanwhile, or the file can't be read; anything else (a full disk) ends the backup.
+          await rm(to, { force: true })
+          // Its session was deleted meanwhile, or the file can't be read; anything else is the drive, and ends it.
           if (!existsSync(f.path)) continue
           if (await whole(f.path, f.id).then(() => true, () => false)) throw err
-          await rm(to, { force: true })
           out.left++
           continue
         }
@@ -121,7 +179,6 @@ export async function backUpAttached(dataDir: string, backup: string, earlier: s
       out.files++
     }
   }
-  return out
 }
 
 /** Copies one and looks at the copy. False when the backup's file is damaged or can't be read; a full disk throws. */
