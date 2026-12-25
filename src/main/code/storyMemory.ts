@@ -63,7 +63,7 @@ function readLedger(folder: string): Ledger | null {
     if (!whole(x.next) || !whole(x.checkpoint)) throw new Error('not numbers')
     return { next: Math.max(x.next, 1, ...sections.map((s) => s.n + 1)), checkpoint: x.checkpoint, sections }
   } catch {
-    throw new Error(t("{LEDGER}, where the sections' numbers are kept, can't be read any more. Put back a copy of it, or take it away to number the story afresh.", { LEDGER }))
+    throw new Error(`${LEDGER}, where the sections' numbers are kept, can't be read any more. Put back a copy of it, or take it away to number the story afresh.`)
   }
 }
 

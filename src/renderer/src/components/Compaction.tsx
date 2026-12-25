@@ -144,7 +144,7 @@ export function CompactionMarker({ node }: { node: NodeView }) {
     <div className="msg compaction-marker" data-node={node.id}>
       <div className="compaction-line">
         <span>
-          {t('Compacted here')}
+          {t('Compacted here')}{' '}
           {node.usage && (
             <span className="compaction-cost">
               {t('· {what} read, {output} written{what2}', { what: formatTokens(node.usage.input + node.usage.cacheRead + node.usage.cacheWrite), output: formatTokens(node.usage.output), what2: cost !== null ? ` · ${formatCost(cost)}` : '' })}

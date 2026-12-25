@@ -237,7 +237,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
               <p className="continuity-fact">
                 <button className="link-btn" title={t('Open it there')} onClick={() => void useWriting.getState().revealIn(issue.reference, issue.evidence)}>
                   {title(issue.reference)}
-                </button>{t('says “{evidence}”', { evidence: issue.evidence })}
+                </button>{' '}{t('says “{evidence}”', { evidence: issue.evidence })}
               </p>
               {issue.why && <p className="field-note">{issue.why}</p>}
               <div className="continuity-actions">

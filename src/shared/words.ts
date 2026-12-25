@@ -70,11 +70,14 @@ const plain = (text: string): string => text.split('||', 1)[0]
 
 const own = (text: string): string | readonly string[] | undefined => (Object.hasOwn(table, text) ? table[text] : undefined)
 
+/** Years, codes and versions are no amounts: 2026, not 2,026. */
+const AS_IT_IS = new Set(['year', 'status', 'code', 'id', 'version', 'port'])
+
 const fill = (text: string, values?: Values): string =>
   values
     ? text.replace(/\{(\w+)\}/g, (all, name: string) => {
         const v = Object.hasOwn(values, name) ? values[name] : undefined
-        return v === undefined ? all : typeof v === 'number' ? number(v) : v
+        return v === undefined ? all : typeof v === 'number' && !AS_IT_IS.has(name) ? number(v) : String(v)
       })
     : text
 

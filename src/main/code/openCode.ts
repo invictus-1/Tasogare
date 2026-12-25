@@ -437,7 +437,7 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
     if (m.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: called(turn), version: '1.0.0' } })
     if (m.method === 'ping') return reply({})
     if (m.method === 'tools/list') return reply({ tools: turn.tools.map((t: ToolDef & { readOnly?: boolean }) => ({ name: t.name, description: t.description, inputSchema: t.input_schema, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: false, openWorldHint: false } })) })
-    if (m.method !== 'tools/call') return json(res, 200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: t('Not supported') } })
+    if (m.method !== 'tools/call') return json(res, 200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Not supported' } })
     const name = String(m.params?.name)
     const input = (m.params?.arguments ?? {}) as Record<string, unknown>
     const id = await calls.take(name, input, name === SEND_HELPER)
@@ -447,11 +447,11 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
     // Its settings keep these from a helper too; this is for when they don't hold.
     const aide = crew.by.get(id)
     crew.by.delete(id)
-    if (aide && notItsOwn(aide.helper, name)) return reply({ content: [{ type: 'text', text: t("The {name} helper doesn't have {name2}.", { name: aide.helper.name, name2: name }) }], isError: true })
+    if (aide && notItsOwn(aide.helper, name)) return reply({ content: [{ type: 'text', text: `The ${aide.helper.name} helper doesn't have ${name}.` }], isError: true })
     // Helpers work side by side, and wait for nobody's turn.
     if (name === SEND_HELPER && turn.coding?.helpers) {
       // A call whose news never came can't be told apart from a helper's, so it is refused.
-      if (!crew.mine.has(id)) return reply({ content: [{ type: 'text', text: aide ? t("The {name} helper doesn't have {name2}.", { name: aide.helper.name, name2: name }) : t("Tasogare couldn't tell who asked for this helper, so it wasn't sent.") }], isError: true })
+      if (!crew.mine.has(id)) return reply({ content: [{ type: 'text', text: aide ? `The ${aide.helper.name} helper doesn't have ${name}.` : "Tasogare couldn't tell who asked for this helper, so it wasn't sent." }], isError: true })
       crew.mine.delete(id)
       const r = await crew.send(input, id).catch((err) => ({ content: err instanceof Error ? err.message : String(err), error: true }))
       return reply({ content: [{ type: 'text', text: r.content }], ...(r.error ? { isError: true } : {}) })
@@ -478,12 +478,12 @@ async function openDoor(turn: OpenTurn, calls: Calls, crew: Crew, stopped: Abort
       passed.delete(id)
       const aide = crew.aides.get(String(x.session))
       const held = aide?.helper.tools
-      if (held && !held.some((as) => NAMED_HERE[as] === x.tool)) return json(res, 200, { refuse: t("The {name} helper doesn't have {tool}.", { name: aide!.helper.name, tool: String(x.tool) }) })
+      if (held && !held.some((as) => NAMED_HERE[as] === x.tool)) return json(res, 200, { refuse: `The ${aide!.helper.name} helper doesn't have ${String(x.tool)}.` })
       const out = await turn.coding!.gate({ id, name: String(x.tool), input: (x.input ?? {}) as Record<string, unknown>, helper: !!aide, session: String(x.session) })
       if ('input' in out) passed.add(id)
       return json(res, 200, out)
     }
-    if (what === 'run') return json(res, 200, passed.delete(id) && turn.coding!.run ? await turn.coding!.run(id) : { error: t("Tasogare didn't let this run.") })
+    if (what === 'run') return json(res, 200, passed.delete(id) && turn.coding!.run ? await turn.coding!.run(id) : { error: "Tasogare didn't let this run." })
     const { output, note } = await turn.coding!.ran(id, x.error === undefined ? { response: x.result } : { error: String(x.error) })
     passed.delete(id)
     const clean = (output as { content?: unknown } | undefined)?.content
@@ -555,10 +555,10 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
   const ours = new Set([...turn.tools.map((t) => named(turn, t.name)), ...(turn.coding?.builtin ?? [])])
   // A tool of the provider's own (a search, a server) can carry one of our names, so its kind counts too.
   const extra = (body.tools ?? []).filter((t) => !ours.has(t.function?.name ?? t.name ?? '') || !(t.type === undefined || t.type === 'custom' || t.type === 'function')).map((t) => t.function?.name ?? t.name ?? t.type ?? '')
-  if (extra.length) return refuse(400, t("OpenCode offered tools Tasogare didn't give it ({what}), so it was stopped.", { what: extra.slice(0, 3).join(', ') }))
-  if (body.model !== wired(turn)) return refuse(400, t('OpenCode asked for another model ({what}), so it was stopped.', { what: String(body.model).slice(0, 80) }))
+  if (extra.length) return refuse(400, `OpenCode offered tools Tasogare didn't give it (${extra.slice(0, 3).join(', ')}), so it was stopped.`)
+  if (body.model !== wired(turn)) return refuse(400, `OpenCode asked for another model (${String(body.model).slice(0, 80)}), so it was stopped.`)
   // After a few refusals in a row OpenCode would go on asking for a long time.
-  if (state.failures >= 3) return refuse(400, state.failure ?? t('The model did not answer.'))
+  if (state.failures >= 3) return refuse(400, state.failure ?? 'The model did not answer.')
 
   body.model = source.model
   // What would let the provider reach a server, another model or the web for it, which the door
@@ -587,7 +587,7 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
     if (apiKey) headers['x-api-key'] = apiKey
   } else {
     url = `${(config.baseUrl ?? '').replace(/\/+$/, '')}/chat/completions`
-    if (apiKey) headers.authorization = t('Bearer {apiKey}', { apiKey })
+    if (apiKey) headers.authorization = `Bearer ${apiKey}`
     if (isOpenRouter(config)) {
       body.usage = { include: true }
       keepAnHour(body)
@@ -631,7 +631,7 @@ async function relay(turn: OpenTurn, calls: Calls, req: IncomingMessage, res: Se
       state.failure = `${config.name} couldn't be reached${cause?.message ? `: ${cause.message}` : '.'}`
     }
     if (res.headersSent) res.destroy()
-    else json(res, 502, { error: { message: state.failure ?? t('Stopped.') } })
+    else json(res, 502, { error: { message: state.failure ?? 'Stopped.' } })
   } finally {
     stopped.removeEventListener('abort', leave)
   }
@@ -903,7 +903,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
   const on: OpenTurn['on'] = { ...turn.on, tool: (id, name) => void (heard.has(id) || (heard.add(id), turn.on.tool(id, name))) }
   const calls = new Calls()
   const over = new AbortController()
-  const crew: Crew = { aides: new Map(), by: new Map(), mine: new Set(), send: async () => ({ content: t('OpenCode is still starting.'), error: true }) }
+  const crew: Crew = { aides: new Map(), by: new Map(), mine: new Set(), send: async () => ({ content: 'OpenCode is still starting.', error: true }) }
   const door = await openDoor({ ...turn, on }, calls, crew, over.signal)
   const dir = await mkdtemp(join(folders().runs, 'run-'))
   let running: Running | null = null
@@ -979,7 +979,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
         else if (e.type === 'permission.asked') {
           const yes = !!turn.coding && MAY_ASK.includes(d.action) && door.passed((d.source as { id?: string } | undefined)?.id ?? '')
           // With a reason the turn goes on; without one OpenCode ends it.
-          void live.call('POST', `/api/session/${e.data.sessionID}/permission/${d.id}/reply`, yes ? { decision: 'once' } : { decision: 'reject', message: t("Tasogare didn't see this call first, so it was not done.") }).catch(() => {})
+          void live.call('POST', `/api/session/${e.data.sessionID}/permission/${d.id}/reply`, yes ? { decision: 'once' } : { decision: 'reject', message: "Tasogare didn't see this call first, so it was not done." }).catch(() => {})
         }
         else if (e.type === 'session.text.started') on.text()
         else if (e.type === 'session.text.delta') on.delta(d.delta)
@@ -1002,7 +1002,7 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
         } else if (e.type === 'session.compaction.ended') on.compacted()
         else if (e.type === 'session.execution.failed') {
           failed = (d.error as { message?: string } | undefined)?.message ?? t('OpenCode stopped before it finished.')
-          if (failed.startsWith(t('Provider blocked the response'))) failed = REFUSED
+          if (failed.startsWith('Provider blocked the response')) failed = REFUSED
           finish('failed')
         } else if (e.type === 'session.execution.succeeded' || e.type === 'session.execution.interrupted') finish(e.type.split('.').pop()!)
       },
@@ -1011,8 +1011,8 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
     crew.send = async (input, id) => {
       const helper = helpersOf(turn).find((h) => h.name === input.helper)
       const task = typeof input.task === 'string' ? input.task.trim() : ''
-      if (!helper || !task) throw new Error(t('Say which helper ({what}) and what it is to do.', { what: helpersOf(turn).map((h) => h.name).join(', ') }))
-      if (crew.aides.size >= AT_ONCE) throw new Error(t('{AT_ONCE} helpers are at work already. Wait for one to be done.', { AT_ONCE }))
+      if (!helper || !task) throw new Error(`Say which helper (${helpersOf(turn).map((h) => h.name).join(', ')}) and what it is to do.`)
+      if (crew.aides.size >= AT_ONCE) throw new Error(`${AT_ONCE} helpers are at work already. Wait for one to be done.`)
       const out = await turn.coding!.gate({ id, name: SEND_HELPER, input, helper: false, session })
       if ('refuse' in out) return { content: out.refuse, error: true }
       const own = await live.call<{ data: { id: string } }>('POST', '/api/session', { title: 'Tasogare helper', agent: agentOf(helper), model }).then(
@@ -1027,16 +1027,16 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
       crew.aides.set(own, aide)
       const halt = (): void => {
         void live.call('POST', `/api/session/${own}/interrupt`).catch(() => {})
-        aide.done(t('Stopped by the user before it was done.'))
+        aide.done('Stopped by the user before it was done.')
       }
       turn.signal.addEventListener('abort', halt, { once: true })
       try {
         if (turn.signal.aborted) halt()
-        else live.call('POST', `/api/session/${own}/prompt`, { text: t('You are a helper, sent by another agent to do one thing. Your last message is your report to it.\n\n{task}', { task: String(out.input.task) }) }).catch((err) => aide.done(err instanceof Error ? err.message : String(err)))
+        else live.call('POST', `/api/session/${own}/prompt`, { text: `You are a helper, sent by another agent to do one thing. Your last message is your report to it.\n\n${String(out.input.task)}` }).catch((err) => aide.done(err instanceof Error ? err.message : String(err)))
         const wrong = await problem
         const { note } = await turn.coding!.ran(id, wrong ? { error: wrong } : { response: aide.text })
         if (wrong) throw new Error(wrong)
-        return { content: [aide.text || t('It finished without a report.'), note].filter(Boolean).join('\n\n') }
+        return { content: [aide.text || 'It finished without a report.', note].filter(Boolean).join('\n\n') }
       } finally {
         turn.signal.removeEventListener('abort', halt)
         crew.aides.delete(own)

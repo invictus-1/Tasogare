@@ -70,7 +70,7 @@ export function PersonaChooser() {
                 t('Nothing matches.')
               ) : (
                 <>
-                  {t('No personas yet.')}
+                  {t('No personas yet.')}{' '}
                   <button className="link-btn" onClick={() => (close(), useStore.getState().setSettingsOpen(true, 'library'))}>
                     {t('Make one in the Library')}
                   </button>

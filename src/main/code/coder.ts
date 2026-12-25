@@ -243,7 +243,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       case 'Glob': {
         const pattern = str(i.pattern)
         name(`Looked for ${pattern}`)
-        if (leavesFolder(pattern)) throw new Error(t('A pattern stays inside the folder that is searched: no drive, no leading slash and no "..". Name another folder with `path`.'))
+        if (leavesFolder(pattern)) throw new Error('A pattern stays inside the folder that is searched: no drive, no leading slash and no "..". Name another folder with `path`.')
         const at = place(str(i.path) || '.')
         show(`Looked for ${pattern}`)
         return { input: open ? { ...i, path: at.full } : { pattern, path: at.full } }
@@ -276,7 +276,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         }
         const raw = await ws.currentText(at.root, at.full)
         const before = raw === null ? null : plainLines(raw)
-        if (edit && before === null) throw new Error(t("{path} doesn't exist. Use Write to create it.", { path: at.path }))
+        if (edit && before === null) throw new Error(`${at.path} doesn't exist. Use Write to create it.`)
         const after = edit ? ws.applyEdit(before!, plainLines(str(i.old_string)), plainLines(str(i.new_string)), i.replace_all === true) : plainLines(str(i.content))
         entry.diff = lineDiff(before ?? '', after)
         show(`${before === null ? 'Create' : 'Edit'} ${at.path}`)
@@ -296,12 +296,12 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       case 'PowerShell': {
         const command = str(i.command).trim()
         show(`Ran ${command}`)
-        if (open && i.background === true) throw new Error(t('Nothing can be left running here. Run the command without `background`, with a longer `timeout` if it needs one.'))
-        if (open && str(i.workdir) && place(str(i.workdir)).path !== '.') throw new Error(t('Every command begins in the project folder. Leave `workdir` out and change folder inside the command.'))
+        if (open && i.background === true) throw new Error('Nothing can be left running here. Run the command without `background`, with a longer `timeout` if it needs one.')
+        if (open && str(i.workdir) && place(str(i.workdir)).path !== '.') throw new Error('Every command begins in the project folder. Leave `workdir` out and change folder inside the command.')
         const no = await commandGate(s, command, host.ask)
         if (no) return no
         const limit = Number(i.timeout)
-        return { input: { command, description: stripHidden(str(i.description)) || t('Command'), ...(limit > 0 ? { timeout: Math.min(600_000, limit) } : {}) } }
+        return { input: { command, description: stripHidden(str(i.description)) || 'Command', ...(limit > 0 ? { timeout: Math.min(600_000, limit) } : {}) } }
       }
       case 'Agent': {
         show(`Sent a helper: ${str(i.description)}`)
@@ -316,8 +316,8 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         const url = str(i.url)
         show(`Read ${url}`)
         if (!s.web) return { content: WEB_OFF, error: true }
-        if (stripHidden(url) !== url || !/^https?:\/\/[^\s]+$/i.test(url) || !URL.canParse(url)) throw new Error(t("That isn't a web address that can be opened."))
-        if (localAddress(new URL(url)) || (await leadsHome(new URL(url).hostname))) throw new Error(t('That address is on this PC or its own network, and only pages on the web can be opened.'))
+        if (stripHidden(url) !== url || !/^https?:\/\/[^\s]+$/i.test(url) || !URL.canParse(url)) throw new Error("That isn't a web address that can be opened.")
+        if (localAddress(new URL(url)) || (await leadsHome(new URL(url).hostname))) throw new Error('That address is on this PC or its own network, and only pages on the web can be opened.')
         // An address can carry words out of the folder with it, so one you didn't write yourself is shown first.
         if (!s.entries.some((e) => e.kind === 'user' && e.text.split(/[\s<>"')\]]+/).includes(url))) {
           const r = await host.ask({ kind: 'page', title: 'Open a web page', command: url })
@@ -344,7 +344,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
     const call = made.get(id)
     made.delete(id)
     const said = (call && (await hooked('PostToolUse', call, { tool_response: response ?? null })))?.said ?? []
-    return said.length ? t('A hook the user turned on says: {what}', { what: said.join('\n\n') }) : ''
+    return said.length ? `A hook the user turned on says: ${said.join('\n\n')}` : ''
   }
 
   // A command is stopped by the session it belongs to, so there is one at a time.
@@ -370,9 +370,9 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       const began = Date.now()
       const limit = Number(i.timeout) > 0 ? Math.max(5, Math.round(Number(i.timeout) / 1000)) : 120
       const r = await ws.runCommand(s.id, root, str(i.command), limit)
-      const stopped = signal.aborted ? t('Stopped by the user while it ran.') : r.timedOut ? t('It was still running after {limit} seconds and was stopped. Give it a longer `timeout` if it needs one.', { limit }) : ''
-      over(r.code === 0 && !stopped ? 'done' : 'error', r.output || t('(no output)'))
-      return { content: [r.output || t('(no output)'), stopped || (r.code === 0 ? '' : t('Exit code {code}.', { code: r.code ?? '' }))].filter(Boolean).join('\n\n'), code: stopped ? null : r.code, seconds: (Date.now() - began) / 1000 }
+      const stopped = signal.aborted ? 'Stopped by the user while it ran.' : r.timedOut ? `It was still running after ${limit} seconds and was stopped. Give it a longer \`timeout\` if it needs one.` : ''
+      over(r.code === 0 && !stopped ? 'done' : 'error', r.output || '(no output)')
+      return { content: [r.output || '(no output)', stopped || (r.code === 0 ? '' : `Exit code ${r.code ?? ''}.`)].filter(Boolean).join('\n\n'), code: stopped ? null : r.code, seconds: (Date.now() - began) / 1000 }
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err)
       over('error', error)
@@ -389,7 +389,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
       if (kept) kept.undone = true
       delete entry.snapshot
       entry.status = 'error'
-      entry.output = error ?? t('The file is as it was.')
+      entry.output = error ?? 'The file is as it was.'
     } else {
       entry.status = 'done'
       entry.title = entry.title.replace(/\b(Edit|Create) /, (_, verb: string) => (verb === 'Edit' ? 'Edited ' : 'Created '))
@@ -426,8 +426,8 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
           const hook = await hooked('PreToolUse', call)
           if (hook?.stopped) {
             entry.title = stripHidden(`${call.name} ${str(call.input.command) || briefly(str(call.input.file_path))}`).trim()
-            entry.output = t('A hook stopped this: {stopped}', { stopped: hook.stopped })
-            return { content: t('A hook the user turned on stopped this: {stopped}', { stopped: hook.stopped }) }
+            entry.output = `A hook stopped this: ${hook.stopped}`
+            return { content: `A hook the user turned on stopped this: ${hook.stopped}` }
           }
           const checked = await decide(hook?.input ? { ...call, input: hook.input } : call, entry)
           if ('input' in checked) made.set(call.id, { name: call.name, input: checked.input, session: call.session })
@@ -448,7 +448,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
     async run(id) {
       const work = ready.get(id)
       ready.delete(id)
-      if (!work) return { error: t("Tasogare didn't let this run.") }
+      if (!work) return { error: "Tasogare didn't let this run." }
       const mine = commands.then(work).then(async (done) => {
         const said = done.error ? '' : await after(id, { stdout: done.content })
         return said ? { ...done, content: `${done.content}\n\n${said}` } : done
@@ -486,12 +486,12 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
     },
     async end() {
       // Cut short between your yes and the work: nothing is left to undo that never was.
-      for (const [id, change] of changes) await settle(entries.get(id)!, change, t('Stopped before it was done.'))
+      for (const [id, change] of changes) await settle(entries.get(id)!, change, 'Stopped before it was done.')
       changes.clear()
       for (const entry of entries.values())
         if (entry.status === 'running') {
           entry.status = 'error'
-          entry.output ??= t('Stopped before it finished.')
+          entry.output ??= 'Stopped before it finished.'
         }
     }
   }
@@ -555,12 +555,12 @@ export async function runCoder(s: Stored, text: string, files: CodeFile[], notes
   st.toldOff = extras.changed
   // Claude Code goes on with the tools as they were described when the conversation began, so a
   // change is told in the message, where it costs nothing that is already in the cache.
-  const skills = st.engine && extras.skills !== (st.skills ?? '') ? [extras.skills ? t('The skills the user has on in this folder are now these, whatever the use_skill tool says:\n{skills}', { skills: extras.skills }) : t('The user has no skills on in this folder now, whatever the use_skill tool says.')] : []
+  const skills = st.engine && extras.skills !== (st.skills ?? '') ? [extras.skills ? `The skills the user has on in this folder are now these, whatever the use_skill tool says:\n${extras.skills}` : 'The user has no skills on in this folder now, whatever the use_skill tool says.'] : []
   const moment = async (event: string, more?: Input): Promise<string[]> => {
     const outcome = await runHooks(stillHooks(s.folder, st.runner ?? 'claude', extras.hooks), event, s.folder, st.engine?.session ?? s.id, { more }, signal)
     noteFailed(s, outcome)
     if (outcome.stopped) throw new Error(t('A hook stopped this message: {stopped}', { stopped: outcome.stopped }))
-    return outcome.said.length ? [t('A hook the user turned on says: {what}', { what: outcome.said.join('\n\n') })] : []
+    return outcome.said.length ? [`A hook the user turned on says: ${outcome.said.join('\n\n')}`] : []
   }
   const gate = coderGate(s, signal, host, extras)
   const summed = `The conversation grew long, so ${st.runner === 'opencode' ? 'OpenCode' : 'Claude Code'} summarized its earlier part.`

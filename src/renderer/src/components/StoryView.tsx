@@ -369,7 +369,7 @@ export function StoryView() {
           </button>
           {engine?.problem && (
             <p className="field-note story-engine-note" role="status">
-              {t('{problem} You can also use OpenCode, with any provider, once a folder is open.', { problem: engine.problem })}
+              {t('{problem} You can also use OpenCode, with any provider, once a folder is open.', { problem: engine.problem })}{' '}
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
                 {t('Check again')}
               </button>
@@ -699,7 +699,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             <p className="field-note">
               <button className="tw-btn tw-btn-sm" onClick={() => show('prepare')}>
                 {t('Prepare writing session')}
-              </button>{t('shows where the story stands and whether everything is loaded. Or just write.')}
+              </button>{' '}{t('shows where the story stands and whether everything is loaded. Or just write.')}
             </p>
           </div>
         )}

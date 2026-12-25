@@ -7,7 +7,7 @@ import { kvGet, kvSet } from '../db'
 import { castWith } from './storyCast'
 import { reviewWith } from './storyReview'
 import * as ws from './workspace'
-import { key, t } from '@shared/words'
+import { key } from '@shared/words'
 
 // A story folder as Story mode reads it: the rules it asks the model to work by (yours to agree to
 // first), the documents its index wants loaded at the start, and the notes a new session picks up
@@ -380,7 +380,7 @@ export function startingNotes(folder: string): { text: string; last: string } {
   const unsaved = draft && draft.length <= 60_000 && !chapters.some((n) => (textAt(folder, `chapters/${n}`) ?? '').includes(draft)) ? draft : null
   const text = [
     // File names come from the folder (or the model), so they are framed as story like any document.
-    chapters.length ? `Chapters so far:\n\n${framed('story_document', 'chapters/', chapters.map((n) => stripHidden(n).slice(0, 120)).join('\n'))}` : t('There are no chapters yet.'),
+    chapters.length ? `Chapters so far:\n\n${framed('story_document', 'chapters/', chapters.map((n) => stripHidden(n).slice(0, 120)).join('\n'))}` : 'There are no chapters yet.',
     ...(notes.length ? [`The tracking notes as they stand now, so you needn't read them first:\n\n${notes.map((n) => framed('story_document', n.file, n.text)).join('\n\n')}`] : []),
     ...(left.length ? [`These tracking notes were too long to send along. Read them with read_file before you write:\n\n${framed('story_document', 'state/', left.map((x) => stripHidden(x.path)).join('\n'))}`] : []),
     ...(last.length ? [`The last words of the story so far, exactly as they stand in the manuscript. Go on from here in the same voice:\n\n${last.map((x) => framed('story_document', `${x.file}, its end`, x.text)).join('\n\n')}`] : []),

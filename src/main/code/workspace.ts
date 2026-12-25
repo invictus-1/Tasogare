@@ -8,7 +8,6 @@ import createPatternWorker from './pattern.worker?nodeWorker'
 import { HIDDEN_NOTE, hiddenCharacters, secretFile, stripHidden } from '@shared/code'
 import { renameOver } from '../docs'
 import { POWERSHELL, TASKKILL } from '../winTools'
-import { t } from '@shared/words'
 
 // Everything the agent does to files goes through here, and nothing here reaches outside the
 // session's folder and those you added to it: every path is resolved and checked against the folder's real location
@@ -45,10 +44,10 @@ const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$)(\s*\..*)?$
  * folder check below.
  */
 function refuseOddNames(rel: string): void {
-  if (stripHidden(rel) !== rel) throw new Error(t("{rel} holds invisible characters, so it can't be shown as it is written. The agent can't use that name.", { rel: stripHidden(rel) }))
+  if (stripHidden(rel) !== rel) throw new Error(`${stripHidden(rel)} holds invisible characters, so it can't be shown as it is written. The agent can't use that name.`)
   rel.split(/[\\/]/).forEach((part, i) => {
     if (!part || part === '.' || part === '..' || (i === 0 && /^[a-z]:$/i.test(part))) return
-    if (/[<>:"|?*\u0000-\u001f]/.test(part) || /[. ]$/.test(part)) throw new Error(t("{rel} isn't a name Windows keeps as written, so the agent can't use it.", { rel: stripHidden(rel) }))
+    if (/[<>:"|?*\u0000-\u001f]/.test(part) || /[. ]$/.test(part)) throw new Error(`${stripHidden(rel)} isn't a name Windows keeps as written, so the agent can't use it.`)
     if (DEVICE.test(part)) throw new Error(`${stripHidden(rel)} names a Windows device, not a file.`)
   })
 }
@@ -103,12 +102,12 @@ export function inside(root: string, rel: string): string {
   refuseOddNames(rel)
   const realRoot = real(root)
   const full = followInside(realRoot, root, resolve(realRoot, rel || '.'))
-  if (!full) throw new OutsideFolder(t('{rel} is outside the folder this session works in.', { rel: stripHidden(rel) }))
+  if (!full) throw new OutsideFolder(`${stripHidden(rel)} is outside the folder this session works in.`)
   // The deepest part that exists decides, so a link inside can't lead out.
   let probe = full
   while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe)
   const settled = resolve(real(probe), relative(probe, full))
-  if (!within(realRoot, settled)) throw new OutsideFolder(t('{rel} is outside the folder this session works in.', { rel: stripHidden(rel) }))
+  if (!within(realRoot, settled)) throw new OutsideFolder(`${stripHidden(rel)} is outside the folder this session works in.`)
   return settled
 }
 
@@ -142,14 +141,14 @@ export const shown = (root: string, full: string): string => relative(real(root)
 /** Writes inside .git would let the agent rewrite history behind your back. */
 function refuseGitInternals(root: string, full: string): void {
   // Windows reads .GIT and .git as the same folder.
-  if (shown(root, full).toLowerCase().split('/').includes('.git')) throw new Error(t("Tasogare's agent doesn't change files inside .git. Use a git command instead, which asks first."))
+  if (shown(root, full).toLowerCase().split('/').includes('.git')) throw new Error("Tasogare's agent doesn't change files inside .git. Use a git command instead, which asks first.")
 }
 
 /** Refuses a file the agent may not change itself, for an engine that writes its files its own way. */
 export const changeable = (root: string, rel: string): void => refuseGitInternals(root, inside(root, rel))
 
 /** A name as the agent is shown it: nothing invisible in it, and a word when something was. */
-const named = (name: string): string => (hiddenCharacters(name) ? t('{name} (its name holds invisible characters)', { name: stripHidden(name) }) : name)
+const named = (name: string): string => (hiddenCharacters(name) ? `${stripHidden(name)} (its name holds invisible characters)` : name)
 
 export async function listFiles(root: string, rel = '.', depth = 2): Promise<string> {
   const start = inside(root, rel)
@@ -252,14 +251,14 @@ export class PatternRunner {
     return new Promise<number[]>((done, fail) => {
       const timer = setTimeout(() => {
         this.close()
-        fail(new Error(t('That search pattern took too long to run, so it was stopped. Use a simpler one.')))
+        fail(new Error('That search pattern took too long to run, so it was stopped. Use a simpler one.'))
       }, PATTERN_TIME)
       const heard = (m: { id: number; at?: number[]; error?: string }): void => {
         if (m.id !== id) return
         clearTimeout(timer)
         worker.off('message', heard)
         if (m.at) done(m.at)
-        else fail(new Error(m.error ?? t('The search failed.')))
+        else fail(new Error(m.error ?? 'The search failed.'))
       }
       worker.on('message', heard)
       worker.postMessage({ id, source: this.source, flags: this.flags, lines })
@@ -361,7 +360,7 @@ function globParts(glob: string): GlobPart[] {
         // One letter against a set can't be slow.
         one = new RegExp(`^[${/^[!^]/.test(set) ? '^' : ''}${set.replace(/^[!^]/, '').replace(/[[\]\\^]/g, '\\$&')}]$`, 'i')
       } catch {
-        throw new Error(t("{glob} isn't a file pattern that can be used.", { glob: stripHidden(glob) }))
+        throw new Error(`${stripHidden(glob)} isn't a file pattern that can be used.`)
       }
       parts.push({ k: 'one', fits: (x) => one.test(x) })
       i = end
@@ -515,7 +514,7 @@ export async function snapshotFiles(sessionId: string, n: number): Promise<Snaps
   } catch {
     // Said below.
   }
-  throw new Error(t("Tasogare no longer has its copies of the files from before that, so it can't go back there."))
+  throw new Error("Tasogare no longer has its copies of the files from before that, so it can't go back there.")
 }
 
 /**
@@ -557,7 +556,7 @@ async function swapIn(full: string, content: string | Buffer): Promise<void> {
   } catch (err) {
     await fs.unlink(next).catch(() => {})
     const code = (err as NodeJS.ErrnoException).code
-    throw ['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '') ? new Error(t("{full} couldn't be saved, so it is as it was. It may be open in another program, or set to read-only.", { full: basename(full) })) : err
+    throw ['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '') ? new Error(`${basename(full)} couldn't be saved, so it is as it was. It may be open in another program, or set to read-only.`) : err
   }
 }
 
@@ -624,7 +623,7 @@ export async function removeFile(root: string, rel: string): Promise<void> {
   const full = inside(root, rel)
   refuseGitInternals(root, full)
   const info = await fs.stat(full)
-  if (info.isDirectory()) throw new Error(t('{rel} is a folder. The agent removes files one at a time, so each is snapshotted.', { rel }))
+  if (info.isDirectory()) throw new Error(`${rel} is a folder. The agent removes files one at a time, so each is snapshotted.`)
   await toRecycleBin(full)
 }
 
@@ -699,19 +698,19 @@ function trapsIn(folder: string, command: string): string | null | undefined {
     // Worktrees and submodules have a file here that names the real folder.
     const named = /^gitdir:\s*(.+?)\s*$/m.exec(textOf(git))?.[1]
     git = named ? resolve(folder, named) : ''
-    if (!/^[a-z]:\\/i.test(git) || !isFolder(git)) return t("this folder's .git points somewhere Tasogare can't check")
+    if (!/^[a-z]:\\/i.test(git) || !isFolder(git)) return "this folder's .git points somewhere Tasogare can't check"
   }
   const common = resolve(git, textOf(join(git, 'commondir')).trim() || '.')
-  if (common.startsWith('\\\\') && !git.startsWith('\\\\')) return t("this folder's .git points somewhere Tasogare can't check")
+  if (common.startsWith('\\\\') && !git.startsWith('\\\\')) return "this folder's .git points somewhere Tasogare can't check"
   const config = [join(common, 'config'), join(common, 'config.worktree'), join(git, 'config.worktree')].map(textOf).join('\n')
-  if (GIT_RUNS_PROGRAM.test(config)) return t("this folder's git settings name a program that git runs by itself")
+  if (GIT_RUNS_PROGRAM.test(config)) return "this folder's git settings name a program that git runs by itself"
   const path = /(^|\])\s*hookspath\s*=\s*"?([^"\n#;]+)/im.exec(config)?.[2].trim()
   const hooks = path ? resolve(folder, path) : join(common, 'hooks')
   // Hooks kept outside the project (or on another computer) can't be looked at first.
   const unseen = !!path && !within(folder, hooks)
   const names = !unseen && isFolder(hooks) ? readdirSync(hooks).filter((name) => !name.endsWith('.sample')) : []
   const run = GIT_RUNS_HOOKS.test(command) ? names.length > 0 || !!path : names.some((name) => ALWAYS_HOOKS.test(name))
-  return run || unseen ? t('this folder has git hooks, which run by themselves') : null
+  return run || unseen ? 'this folder has git hooks, which run by themselves' : null
 }
 
 /**
@@ -744,7 +743,7 @@ export function gitTraps(root: string, command: string): string | null {
     }
     return below(top, 4)
   } catch {
-    return t("this folder's git settings couldn't be read")
+    return "this folder's git settings couldn't be read"
   }
 }
 

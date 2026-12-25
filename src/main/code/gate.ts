@@ -49,12 +49,12 @@ export async function editGate(s: Stored, change: { path: string; before: string
   const { path, before, after, diff, same } = change
   // What you approve has to be what is written, so a file you change while the question waits
   // takes the question away, and a change in the moment before you click is caught after it.
-  const moved: Refusal = { content: t("The user changed {path} while this change was waiting for them, so it wasn't made. Read the file again and redo the change if it's still needed.", { path }), error: true }
+  const moved: Refusal = { content: `The user changed ${path} while this change was waiting for them, so it wasn't made. Read the file again and redo the change if it's still needed.`, error: true }
   const changedNote = (): Refusal => {
     s.entries.push({ kind: 'note', text: t("{path} changed while the change to it was waiting, so the change wasn't made.", { path }) })
     return moved
   }
-  if (s.mode === 'read') return { content: t('This session is read-only: describe the change instead of making it.'), error: true }
+  if (s.mode === 'read') return { content: 'This session is read-only: describe the change instead of making it.', error: true }
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   // Some files are run or obeyed without anyone asking (a git hook, an editor's tasks, npm's
   // scripts, the notes an agent reads), so a change to one is yours to see whatever the mode.
@@ -94,12 +94,12 @@ export async function editGate(s: Stored, change: { path: string; before: string
 
 /** A command, shown exactly as it will run. */
 export async function commandGate(s: Stored, command: string, ask: Ask): Promise<Refusal | null> {
-  if (s.mode === 'read') return { content: t('This session is read-only: suggest the command instead.'), error: true }
+  if (s.mode === 'read') return { content: 'This session is read-only: suggest the command instead.', error: true }
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   // What you approve has to be what runs, so a command with characters you can't see isn't shown at all.
   // A carriage return on its own ends a line for PowerShell but may show as nothing at all.
   if (stripHidden(command) !== command || /\r(?!\n)/.test(command))
-    throw new Error(t('That command holds invisible characters, so it could not be shown to the user as it would run. It was not run. Send it again in plain characters.'))
+    throw new Error('That command holds invisible characters, so it could not be shown to the user as it would run. It was not run. Send it again in plain characters.')
   const trap = ws.gitTraps(s.folder, command)
   const risk = commandRisk(command, trap ? [trap] : [], (tool) => ws.hasTool(s.folder, tool))
   const allowed = s.allowed.includes(command)
@@ -112,7 +112,7 @@ export async function commandGate(s: Stored, command: string, ask: Ask): Promise
     if (!r.approve) return { content: declined(r) }
     if (r.always && !risk && !allowed) s.allowed.push(command)
     // What it prints goes to the model, keys and all, the same as reading the file would.
-    if (risk?.includes(t('it touches keys'))) {
+    if (risk?.includes('it touches keys')) {
       s.secretsRead = [...(s.secretsRead ?? []), `command: ${command.slice(0, 80)}`]
       keyInView(s, t('a command that touches keys has run'))
     }
@@ -126,10 +126,10 @@ export async function commandGate(s: Stored, command: string, ask: Ask): Promise
  * can't be undone here, so each one asks until you let that tool through.
  */
 export async function toolGate(s: Stored, call: { server: string; tool: string; input: Record<string, unknown>; readOnly: boolean; always: boolean; allow(): void }, ask: Ask): Promise<Refusal | null> {
-  if (!call.readOnly && s.mode === 'read') return { content: t('This session is read-only, and this tool may change something.'), error: true }
+  if (!call.readOnly && s.mode === 'read') return { content: 'This session is read-only, and this tool may change something.', error: true }
   if (!call.readOnly && s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   const given = JSON.stringify(call.input, null, 2)
-  if (stripHidden(given) !== given) throw new Error(t('That call holds invisible characters, so it could not be shown to the user as it is. It was not made. Send it again in plain characters.'))
+  if (stripHidden(given) !== given) throw new Error('That call holds invisible characters, so it could not be shown to the user as it is. It was not made. Send it again in plain characters.')
   // With a key in the conversation, a server is a way out for it.
   const risk = s.secretsRead?.length ? t('the agent has read a file that holds keys, and a server can send on whatever it is given') : undefined
   if (call.always && !risk) return null
@@ -141,7 +141,7 @@ export async function toolGate(s: Stored, call: { server: string; tool: string; 
 
 /** Moving a file to the Recycle Bin always asks, whatever the mode. */
 export async function deleteGate(s: Stored, path: string, ask: Ask): Promise<Refusal | null> {
-  if (s.mode === 'read') return { content: t('This session is read-only.'), error: true }
+  if (s.mode === 'read') return { content: 'This session is read-only.', error: true }
   if (s.mode === 'plan') return { content: PLAN_ONLY, error: true }
   if ((await ws.currentText(ws.placeOf(s, path).root, path)) === null) throw new Error(`${path} doesn't exist.`)
   const r = await ask({ kind: 'delete', title: `Move ${path} to the Recycle Bin`, path })

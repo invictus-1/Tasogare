@@ -2,7 +2,6 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { TASKKILL } from '../winTools'
 import { homedir } from 'node:os'
 import { fetchSameServer, SentElsewhere } from '../sameServer'
-import { t } from '@shared/words'
 
 // A small Model Context Protocol client: JSON-RPC 2.0 to a program Tasogare starts (one message
 // per line on stdin/stdout) or to a server at a URL (Streamable HTTP: each message is a POST,
@@ -60,7 +59,7 @@ export class McpError extends Error {}
  * something other than what was shown.
  */
 const quote = (a: string): string => {
-  if (/["%!\r\n\u0000]/.test(a)) throw new McpError(t('Tasogare can\'t pass {a} to a program safely on Windows (it holds " % or !). Put it in an environment variable for the server instead.', { a: JSON.stringify(a.slice(0, 60)) }))
+  if (/["%!\r\n\u0000]/.test(a)) throw new McpError(`Tasogare can't pass ${JSON.stringify(a.slice(0, 60))} to a program safely on Windows (it holds " % or !). Put it in an environment variable for the server instead.`)
   return /^[\w./:=@\\-]+$/.test(a) ? a : `"${a.replace(/(\\+)$/, '$1$1')}"`
 }
 
@@ -114,7 +113,7 @@ export class McpClient {
   close(): void {
     if (this.closed) return
     this.closed = true
-    for (const p of this.pending.values()) p.reject(new McpError(t('The connection closed.')))
+    for (const p of this.pending.values()) p.reject(new McpError('The connection closed.'))
     this.pending.clear()
     if (this.child && this.child.exitCode === null) {
       this.child.stdin?.end()
@@ -175,15 +174,15 @@ export class McpClient {
       this.pending.clear()
       this.closed = true
     }
-    child.on('error', (err) => fail(t("Couldn't start {command} ({message})", { command: o.command, message: err.message })))
-    child.on('exit', (code) => fail(t('The server stopped{what}', { what: code !== null ? ` (exit code ${code})` : '' })))
+    child.on('error', (err) => fail(`Couldn't start ${o.command} (${err.message})`))
+    child.on('exit', (code) => fail(`The server stopped${code !== null ? ` (exit code ${code})` : ''}`))
     child.stdin?.on('error', () => undefined)
   }
 
   private receive(msg: Message): void {
     if (msg.id !== undefined && msg.method) {
       // A request from the server (sampling, roots, elicitation): Tasogare offers none of them.
-      const reply = msg.method === 'ping' ? { jsonrpc: '2.0', id: msg.id, result: {} } : { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: t('Tasogare does not support this.') } }
+      const reply = msg.method === 'ping' ? { jsonrpc: '2.0', id: msg.id, result: {} } : { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Tasogare does not support this.' } }
       void this.post(reply as Message).catch(() => undefined)
       return
     }
@@ -191,19 +190,19 @@ export class McpClient {
     const p = this.pending.get(msg.id)
     if (!p) return
     this.pending.delete(msg.id)
-    if (msg.error) p.reject(new McpError(msg.error.message || t('Error {code}', { code: msg.error.code })))
+    if (msg.error) p.reject(new McpError(msg.error.message || `Error ${msg.error.code}`))
     else p.resolve(msg.result ?? {})
   }
 
   // ——— both ———
 
   private request(method: string, params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
-    if (this.closed) return Promise.reject(new McpError(t('The connection is closed.')))
+    if (this.closed) return Promise.reject(new McpError('The connection is closed.'))
     const id = this.next++
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new McpError(t('No answer to {method} after {what} s.', { method, what: Math.round(timeoutMs / 1000) })))
+        reject(new McpError(`No answer to ${method} after ${Math.round(timeoutMs / 1000)} s.`))
       }, timeoutMs)
       const done = (fn: () => void): void => {
         clearTimeout(timer)
@@ -212,7 +211,7 @@ export class McpClient {
       }
       const onAbort = (): void => {
         this.pending.delete(id)
-        void this.notify('notifications/cancelled', { requestId: id, reason: t('Stopped by the user') }).catch(() => undefined)
+        void this.notify('notifications/cancelled', { requestId: id, reason: 'Stopped by the user' }).catch(() => undefined)
         done(() => reject(new McpError('Stopped.')))
       }
       signal?.addEventListener('abort', onAbort, { once: true })
@@ -235,7 +234,7 @@ export class McpClient {
 
   private async post(msg: Message): Promise<void> {
     if (this.options.kind === 'stdio') {
-      if (!this.child?.stdin?.writable) throw new McpError(t('The server is not running.'))
+      if (!this.child?.stdin?.writable) throw new McpError('The server is not running.')
       this.child.stdin.write(`${JSON.stringify(msg)}\n`)
       return
     }
@@ -248,13 +247,13 @@ export class McpClient {
       })
     } catch (err) {
       if (err instanceof SentElsewhere) throw new McpError(err.message, { cause: err })
-      throw new McpError(t("Couldn't reach {url} ({message})", { url: this.options.url, message: (err as Error).message }), { cause: err })
+      throw new McpError(`Couldn't reach ${this.options.url} (${(err as Error).message})`, { cause: err })
     }
     const session = res.headers.get('mcp-session-id')
     if (session) this.session = session
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 200)
-      throw new McpError(`${res.status === 401 || res.status === 403 ? t('The server refused access') : t('The server answered')} ${res.status}${detail ? `: ${detail}` : ''}`)
+      throw new McpError(`${res.status === 401 || res.status === 403 ? 'The server refused access' : 'The server answered'} ${res.status}${detail ? `: ${detail}` : ''}`)
     }
     if (msg.id === undefined || msg.method === undefined) return
     const type = res.headers.get('content-type') ?? ''

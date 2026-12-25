@@ -1441,7 +1441,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         await ws.removeFile(root(), path)
         s.snapshots.push({ n, label: `delete ${path}`, undone: false })
         entry.snapshot = n
-        return finish('done', t('Moved {path} to the Recycle Bin.', { path }))
+        return finish('done', `Moved ${path} to the Recycle Bin.`)
       }
       case 'run_command': {
         const command = str(i.command).trim()
@@ -1452,9 +1452,9 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         entry.status = 'running'
         push(s)
         const res = await ws.runCommand(s.id, s.folder, command, Number(i.timeout_seconds) || 120)
-        if (signal.aborted) return finish('error', t('Stopped by the user while it ran.'), true)
-        entry.output = res.output || t('(no output)')
-        const head = res.timedOut ? t('Timed out and was stopped.') : t('Exit code {code}.', { code: res.code ?? '' })
+        if (signal.aborted) return finish('error', 'Stopped by the user while it ran.', true)
+        entry.output = res.output || '(no output)'
+        const head = res.timedOut ? 'Timed out and was stopped.' : `Exit code ${res.code ?? ''}.`
         return finish(res.code === 0 ? 'done' : 'error', `${head}\n${res.output}`.trim(), res.code !== 0)
       }
       case 'ask_user': {
@@ -1464,10 +1464,10 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         s.entries.push(q)
         const r = await ask(s, { kind: 'question', title: 'A question', question, options })
         if (signal.aborted) {
-          q.answer = t('Stopped before answering')
+          q.answer = 'Stopped before answering'
           return { content: 'Stopped by the user before answering.', error: true }
         }
-        q.answer = r.text ?? (r.approve ? 'Yes' : t('No answer'))
+        q.answer = r.text ?? (r.approve ? 'Yes' : 'No answer')
         push(s)
         return { content: r.text ? `The user answered: ${r.text}` : 'The user gave no answer.' }
       }

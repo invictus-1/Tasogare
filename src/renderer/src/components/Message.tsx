@@ -407,7 +407,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
           <div key={i} className="web-step">
             <DocIcon size={13} />
             <span className="web-what">
-              {t('Read:')}
+              {t('Read:')}{' '}
               {step.sources[0] ? (
                 <a href={step.sources[0].url} title={step.sources[0].url}>
                   {domainOf(step.sources[0].url)}

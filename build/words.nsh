@@ -2,12 +2,12 @@
 !macro TasogareWords
 !ifndef BUILD_UNINSTALLER
 LangString tWelcomeTitle ${LANG_ENGLISH} "Welcome to Tasogare"
-LangString tWelcomeTitle ${LANG_GERMAN} "Welcome to Tasogare"
-LangString tWelcomeTitle ${LANG_SPANISH} "Welcome to Tasogare"
-LangString tWelcomeTitle ${LANG_RUSSIAN} "Welcome to Tasogare"
-LangString tWelcomeTitle ${LANG_SIMPCHINESE} "Welcome to Tasogare"
-LangString tWelcomeTitle ${LANG_JAPANESE} "Welcome to Tasogare"
-LangString tWelcomeTitle ${LANG_KOREAN} "Welcome to Tasogare"
+LangString tWelcomeTitle ${LANG_GERMAN} "Willkommen bei Tasogare"
+LangString tWelcomeTitle ${LANG_SPANISH} "Te damos la bienvenida a Tasogare"
+LangString tWelcomeTitle ${LANG_RUSSIAN} "Добро пожаловать в Tasogare"
+LangString tWelcomeTitle ${LANG_SIMPCHINESE} "欢迎使用 Tasogare"
+LangString tWelcomeTitle ${LANG_JAPANESE} "Tasogareへようこそ"
+LangString tWelcomeTitle ${LANG_KOREAN} "Tasogare에 오신 것을 환영해요"
 !endif
 !ifndef BUILD_UNINSTALLER
 LangString tWelcomeText ${LANG_ENGLISH} "A quiet place to write with language models.$\r$\n$\r$\nThis installs Tasogare ${VERSION}. Your chats, documents and settings stay on your computer; installing or updating never touches them.$\r$\n$\r$\nClick Next to begin."
@@ -56,12 +56,12 @@ LangString tNotUpdated ${LANG_KOREAN} "Tasogare가 업데이트되지 않았고,
 !endif
 !ifdef BUILD_UNINSTALLER
 LangString un.tNormalStart ${LANG_ENGLISH} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
-LangString un.tNormalStart ${LANG_GERMAN} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
-LangString un.tNormalStart ${LANG_SPANISH} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
-LangString un.tNormalStart ${LANG_RUSSIAN} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
-LangString un.tNormalStart ${LANG_SIMPCHINESE} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
-LangString un.tNormalStart ${LANG_JAPANESE} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
-LangString un.tNormalStart ${LANG_KOREAN} "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
+LangString un.tNormalStart ${LANG_GERMAN} "Schließ dieses Fenster und öffne Tasogare normal, ohne „Als Administrator ausführen“. Das gilt auch für das Installieren und Entfernen."
+LangString un.tNormalStart ${LANG_SPANISH} "Cierra esta ventana y abre Tasogare de forma normal, sin Ejecutar como administrador. Lo mismo vale para instalarlo y desinstalarlo."
+LangString un.tNormalStart ${LANG_RUSSIAN} "Закройте это окно и откройте Tasogare обычным способом, без «Запуск от имени администратора». Это относится и к установке, и к удалению."
+LangString un.tNormalStart ${LANG_SIMPCHINESE} "请关闭此窗口，然后正常打开 Tasogare，不要“以管理员身份运行”。安装和卸载时也一样。"
+LangString un.tNormalStart ${LANG_JAPANESE} "このウィンドウを閉じ、「管理者として実行」を使わずに普通にTasogareを開いてください。インストールと削除のときも同じです。"
+LangString un.tNormalStart ${LANG_KOREAN} "이 창을 닫고 ‘관리자 권한으로 실행’ 없이 Tasogare를 평소처럼 여세요. 설치하거나 제거할 때도 마찬가지예요."
 !endif
 !ifdef BUILD_UNINSTALLER
 LangString un.tStop ${LANG_ENGLISH} "Tasogare could not verify its installation or data folders. No files were removed. Check the installation location and any linked folders."

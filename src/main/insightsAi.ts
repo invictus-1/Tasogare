@@ -1327,7 +1327,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const user =
         `Themes counted across ${read.length} chunks: ${topThemes.join('; ')}\n\n` +
         (noteLines.length ? `The author's notes:\n${noteLines.join('\n')}\n\n` : '') +
-        t('Chunk summaries, in reading order{what}:\n{text}', { what: spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : '', text: spread.text })
+        `Chunk summaries, in reading order${spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : ''}:\n${spread.text}`
       stage(t('Writing the themes'))
       const fin = await callRoomy(THEME_RULES, user, 6000, signal)
       calls++
@@ -1561,7 +1561,7 @@ export function runFocus(): Promise<AiState> {
     const passages = await recentPassages(3, 1200)
     if (!passages.length) throw new Error(t('There is no writing to look at yet.'))
     progress(0, 1)
-    const r = await call(FOCUS_RULES, t('Prose statistics:\n{styleLines}\n\nRecent passages:\n{what}', { styleLines: styleLines(), what: passages.join('\n\n') }), 4000, signal)
+    const r = await call(FOCUS_RULES, `Prose statistics:\n${styleLines()}\n\nRecent passages:\n${passages.join('\n\n')}`, 4000, signal)
     const j = r.json as Record<string, unknown>
     const result: FocusResult = {
       model: r.model,
@@ -1587,12 +1587,12 @@ export function runNotes(): Promise<AiState> {
     }
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
     const numbers = [
-      t('Tracking since {trackingSince}; {written} words written on {activeDays} days; current streak {streak}, longest {longestStreak}; best day {what} words on {what2}.', { trackingSince: s.trackingSince ?? '', written: s.written, activeDays: s.activeDays, streak: s.streak, longestStreak: s.longestStreak, what: s.bestDay?.words ?? 0, what2: s.bestDay?.day ?? 'n/a' }),
-      t('Today {today}, this week {week}, this month {month}, this year {year}.', { today: s.today, week: s.week, month: s.month, year: s.year }),
-      t('Last 14 days: {what}', { what: s.last14.map((d) => `${d.day} ${d.words}`).join(', ') }),
-      t('By weekday: {what}', { what: weekdays.map((w, i) => `${names[i]} ${w}`).join(', ') }),
+      `Tracking since ${s.trackingSince ?? ''}; ${s.written} words written on ${s.activeDays} days; current streak ${s.streak}, longest ${s.longestStreak}; best day ${s.bestDay?.words ?? 0} words on ${s.bestDay?.day ?? 'n/a'}.`,
+      `Today ${s.today}, this week ${s.week}, this month ${s.month}, this year ${s.year}.`,
+      `Last 14 days: ${s.last14.map((d) => `${d.day} ${d.words}`).join(', ')}`,
+      `By weekday: ${weekdays.map((w, i) => `${names[i]} ${w}`).join(', ')}`,
       `By hour: ${s.hours.map((w, h) => `${h}:00 ${w}`).filter((x) => !x.endsWith(' 0')).join(', ') || 'no data yet'}`,
-      t('Documents: {files}; largest: {what}', { files: s.files, what: [...s.perFile].sort((a, b) => b.words - a.words).slice(0, 8).map((f) => `${f.path} ${f.words}`).join(', ') }),
+      `Documents: ${s.files}; largest: ${[...s.perFile].sort((a, b) => b.words - a.words).slice(0, 8).map((f) => `${f.path} ${f.words}`).join(', ')}`,
       styleLines(),
       `Characters by mentions: ${s.characters.map((c) => `${c.name} ${c.mentions} (${c.share.toFixed(0)}%)`).join(', ') || 'none tracked'}`,
       `Most paired: ${s.pairs.slice(0, 8).map((p) => `${p.a}+${p.b} ${p.scenes}`).join(', ') || 'none'}`

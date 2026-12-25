@@ -234,7 +234,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}), ...(helpers ? { agents: short(helpers) } : {}) }
   const was = fresh ? {} : (st.told ?? {})
   const news = [
-    ...(knows.house && knows.house !== was.house ? [t("Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n{HOUSE}", { HOUSE })] : []),
+    ...(knows.house && knows.house !== was.house ? [`Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n${HOUSE}`] : []),
     ...(knows.arc !== was.arc ? [arc || ARC_OVER] : []),
     ...(knows.cast !== was.cast ? [cast || CAST_OFF] : []),
     ...(knows.review !== was.review ? [review || REVIEW_OFF] : []),
