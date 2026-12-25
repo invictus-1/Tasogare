@@ -58,6 +58,13 @@ export const locale = (): string => LANGS.find((l) => l.id === now)!.locale
 /** Marks a text that is shown somewhere else with `t`, so it's found and translated. */
 export const key = <T extends string>(text: T): T => text
 
+/** A counted text that is shown somewhere else, as `tn` takes it. */
+export interface Counted {
+  text: string
+  one: string
+}
+export const counted = (text: string, { one }: { one: string }): Counted => ({ text, one })
+
 /** Without what comes after `||`, which only tells two meanings of an English word apart. */
 const plain = (text: string): string => text.split('||', 1)[0]
 
@@ -104,25 +111,41 @@ export function tn(text: string, n: number, { one, ...values }: { one: string } 
   return fill(forms[Math.min(form(n), forms.length - 1)], all)
 }
 
-/**
- * A text that was kept in English, in the chosen language: `again('Read notes.md', ['Read {path}'])`. What
- * stands in its places is put in as it was. One that fits none of `texts` stays as it is.
- */
-export function again(kept: string, texts: readonly string[]): string {
-  if (now === 'en') return kept
-  for (const text of texts) {
+const known = new Map<string, { names: string[]; pattern: RegExp }>()
+function patternOf(text: string): { names: string[]; pattern: RegExp } {
+  let made = known.get(text)
+  if (!made) {
     const names: string[] = []
-    const pattern = plain(text)
+    const parts = plain(text)
       .split(/(\{\w+\})/)
       .map((part) => {
         const name = /^\{(\w+)\}$/.exec(part)?.[1]
         if (!name) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         names.push(name)
-        return '([^]*?)'
+        return name === 'n' ? '([\\d,]+)' : '([^]+?)'
       })
-      .join('')
-    const found = new RegExp(`^${pattern}$`).exec(kept)
-    if (found) return t(text, Object.fromEntries(names.map((name, i) => [name, found[i + 1]])))
+    made = { names, pattern: new RegExp(`^${parts.join('')}$`) }
+    known.set(text, made)
+  }
+  return made
+}
+
+/**
+ * A text that was kept in English, in the chosen language: `again('Read notes.md', [key('Read {path}')])`.
+ * The first of `texts` that fits is taken, so the exact ones come before those with places. What stands in
+ * a place is put in as it was. A text that fits none of them stays as it is.
+ */
+export function again(kept: string, texts: readonly (string | Counted)[]): string {
+  if (now === 'en') return kept
+  for (const one of texts) {
+    const text = typeof one === 'string' ? one : one.text
+    for (const form of typeof one === 'string' ? [one] : [one.text, one.one]) {
+      const { names, pattern } = patternOf(form)
+      const found = pattern.exec(kept)
+      if (!found) continue
+      const { n, ...values } = Object.fromEntries(names.map((name, i) => [name, found[i + 1]])) as Record<string, string>
+      return typeof one === 'string' ? t(text, n === undefined ? values : { ...values, n }) : tn(text, n === undefined ? 1 : Number(n.replaceAll(',', '')), { one: one.one, ...values })
+    }
   }
   return kept
 }

@@ -5,6 +5,7 @@ import type { DocContent, DocContext, DocEntry } from '@shared/types'
 import { handle, kvDelete, kvGet, kvSet } from './db'
 import { documentsFolder } from './location'
 import { because, note, Problem } from './problems'
+import { t } from '@shared/words'
 
 // A document's writing-tool context lives in Tasogare's database, never in the user's files.
 const EMPTY_CONTEXT: DocContext = { instructions: '', references: [], wholeManuscript: false }
@@ -30,7 +31,7 @@ export function writingFolder(): string {
 
 export async function chooseWritingFolder(win: BrowserWindow | null): Promise<string | null> {
   const options: Electron.OpenDialogOptions = {
-    title: 'Choose your writing folder',
+    title: t('Choose your writing folder'),
     defaultPath: writingFolder(),
     properties: ['openDirectory', 'createDirectory']
   }
@@ -44,7 +45,7 @@ export async function chooseWritingFolder(win: BrowserWindow | null): Promise<st
 function resolveInside(rel: string, folder = writingFolder()): string {
   const root = resolve(folder)
   const full = resolve(root, rel)
-  if (!full.startsWith(root + sep) || !full.toLowerCase().endsWith('.md')) throw new Error(`Not a document in the writing folder: ${rel}`)
+  if (!full.startsWith(root + sep) || !full.toLowerCase().endsWith('.md')) throw new Error(t('Not a document in the writing folder: {rel}', { rel }))
   return full
 }
 
@@ -52,8 +53,8 @@ function resolveInside(rel: string, folder = writingFolder()): string {
 function resolveFolder(rel: string): string {
   const root = resolve(writingFolder())
   const full = resolve(root, rel)
-  if (full !== root && !full.startsWith(root + sep)) throw new Error(`Not a folder in the writing folder: ${rel}`)
-  if (relative(root, full).split(sep).some((part) => part.startsWith('.'))) throw new Error(`Hidden folders are off limits: ${rel}`)
+  if (full !== root && !full.startsWith(root + sep)) throw new Error(t('Not a folder in the writing folder: {rel}', { rel }))
+  if (relative(root, full).split(sep).some((part) => part.startsWith('.'))) throw new Error(t('Hidden folders are off limits: {rel}', { rel }))
   return full
 }
 
@@ -81,7 +82,7 @@ export async function createDocFolder(rel: string): Promise<string> {
     .map((part) => part.replace(/[\\:*?"<>|]+/g, ' ').trim())
     .filter(Boolean)
     .join('/')
-  if (!clean) throw new Error('Give the folder a name.')
+  if (!clean) throw new Error(t('Give the folder a name.'))
   const full = resolveFolder(clean)
   await fs.mkdir(full, { recursive: true })
   return toRel(full)
@@ -94,7 +95,7 @@ export async function moveDoc(rel: string, folder: string): Promise<string> {
   if (to === from) return toRel(from)
   try {
     await fs.access(to)
-    throw new Error(`"${basename(from)}" already exists in that folder.`)
+    throw new Error(t('"{from}" already exists in that folder.', { from: basename(from) }))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   }
@@ -147,7 +148,7 @@ function decode(bytes: Uint8Array): string {
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
   } catch {
-    throw new Error("This file isn't saved as UTF-8 text, so editing it here would damage it. Save it as UTF-8 in another editor first.")
+    throw new Error(t("This file isn't saved as UTF-8 text, so editing it here would damage it. Save it as UTF-8 in another editor first."))
   }
 }
 
@@ -357,7 +358,7 @@ async function refuseExisting(full: string, label: string): Promise<void> {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
     throw err
   }
-  throw new Error(`"${label}" already exists there.`)
+  throw new Error(t('"{label}" already exists there.', { label }))
 }
 
 /** Moves every stored document context under `from` (a document or a folder) to `to`. */
@@ -382,7 +383,7 @@ function moveStats(from: string, to: string): void {
 export async function renameDoc(rel: string, name: string): Promise<string> {
   const from = resolveInside(rel)
   const clean = cleanName(name.replace(/\.md$/i, ''))
-  if (!clean || clean.startsWith('.')) throw new Error('Give the document a name.')
+  if (!clean || clean.startsWith('.')) throw new Error(t('Give the document a name.'))
   const to = join(dirname(from), `${clean}.md`)
   if (to === from) return rel
   // A change of case alone is the same file to Windows, not one in the way.
@@ -396,10 +397,10 @@ export async function renameDoc(rel: string, name: string): Promise<string> {
 
 /** Renames a folder (its last part); never overwrites. Returns its new path. */
 export async function renameDocFolder(rel: string, name: string): Promise<string> {
-  if (!rel) throw new Error("The writing folder itself can't be renamed here.")
+  if (!rel) throw new Error(t("The writing folder itself can't be renamed here."))
   const from = resolveFolder(rel)
   const clean = cleanName(name)
-  if (!clean || clean.startsWith('.')) throw new Error('Give the folder a name.')
+  if (!clean || clean.startsWith('.')) throw new Error(t('Give the folder a name.'))
   const to = join(dirname(from), clean)
   if (to === from) return rel
   if (to.toLowerCase() !== from.toLowerCase()) await refuseExisting(to, clean)
@@ -412,7 +413,7 @@ export async function renameDocFolder(rel: string, name: string): Promise<string
 
 /** Sends a document or a folder (with everything in it) to the Recycle Bin. */
 export async function trashDocPath(rel: string, kind: 'doc' | 'folder'): Promise<void> {
-  if (kind === 'folder' && !rel) throw new Error("The writing folder itself can't be removed here.")
+  if (kind === 'folder' && !rel) throw new Error(t("The writing folder itself can't be removed here."))
   const full = kind === 'doc' ? resolveInside(rel) : resolveFolder(rel)
   const gone = toBin(full)
   // A save that comes meanwhile waits to see whether it worked.

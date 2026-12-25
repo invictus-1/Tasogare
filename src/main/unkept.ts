@@ -1,4 +1,5 @@
 import { because, note, Problem } from './problems'
+import { key } from '@shared/words'
 
 // Words the database wouldn't take (a full disk, a file another program holds) are kept here and
 // tried again until they are stored, so a moment's trouble costs nothing. Closing asks here what is
@@ -9,7 +10,7 @@ let timer: ReturnType<typeof setTimeout> | null = null
 const AGAIN = 5000
 
 /** Shown on a reply whose words are on screen but not stored yet. */
-export const NOT_SAVED = "This reply couldn't be saved: the disk may be full. Tasogare keeps trying while it is open."
+export const NOT_SAVED = key("This reply couldn't be saved: the disk may be full. Tasogare keeps trying while it is open.")
 
 /** Stores something now, or keeps it to try again. `name` is one per thing: the newest try stands for all. */
 export function keep(name: string, save: () => void): boolean {

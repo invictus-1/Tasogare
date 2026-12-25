@@ -26,6 +26,7 @@ import { LIBRARY_OPEN, libraryBlock } from '@shared/docLibrary'
 import { modelInfo } from './providers'
 import { layoutBranchMap, type BranchMap } from '@shared/branchMap'
 import { NO_SAMPLERS, type ReplyConfidence } from '@shared/confidence'
+import { t } from '@shared/words'
 
 const DEFAULT_SETTINGS: ChatSettings = {
   providerId: 'anthropic',
@@ -179,7 +180,7 @@ export function create(folderId: string | null = null, personaId: string | null 
     if (ws.choiceCards) settings.choiceCards = true
   }
   const persona = personaId ? getPersona(personaId) : undefined
-  if (personaId && !persona) throw new Error('That persona no longer exists.')
+  if (personaId && !persona) throw new Error(t('That persona no longer exists.'))
   if (persona) {
     settings.systemPrompt = ws ? workspaceSystemPrompt({ ...ws, systemPrompt: persona.systemPrompt }) : persona.systemPrompt
     if (persona.providerId && persona.modelId) {
@@ -223,7 +224,7 @@ export function updateSettings(id: string, patch: Partial<ChatSettings>, pane: P
 
 function titleFrom(text: string): string {
   const line = text.trim().split('\n')[0].trim()
-  return line.length > 60 ? `${line.slice(0, 57)}…` : line || 'New chat'
+  return line.length > 60 ? `${line.slice(0, 57)}…` : line || t('New chat')
 }
 
 const escapeAttr = (s: string): string => s.replace(/"/g, "'")
@@ -237,10 +238,10 @@ export function send(
 ): ConversationView {
   let conv = db.getConversation(id)
   const targets = panes(target, conv)
-  if (targets.some((p) => isRunning(id, p))) throw new Error('A reply is still streaming in this chat.')
+  if (targets.some((p) => isRunning(id, p))) throw new Error(t('A reply is still streaming in this chat.'))
   notCompacting(id)
   if (!conv.started) {
-    db.updateConversation(id, { started: 1, title: titleFrom(text || attachments[0]?.name || 'New chat') })
+    db.updateConversation(id, { started: 1, title: titleFrom(text || attachments[0]?.name || t('New chat')) })
     conv = db.getConversation(id)
   }
   // Attached files go into the message itself, in full, ahead of what was typed. They become
@@ -310,11 +311,11 @@ export function send(
 
 /** A new reply as another version: to a reply's message, or straight to a message of yours. */
 export function regenerate(contents: WebContents, id: string, nodeId: string, pane: Pane = 'a'): ConversationView {
-  if (isRunning(id, pane)) throw new Error('A reply is still streaming in this pane.')
+  if (isRunning(id, pane)) throw new Error(t('A reply is still streaming in this pane.'))
   notCompacting(id)
   const node = db.loadNodes(id).get(nodeId)
   const userId = node?.role === 'user' ? node.id : node?.parent_id
-  if (!userId) throw new Error('Nothing to regenerate.')
+  if (!userId) throw new Error(t('Nothing to regenerate.'))
   generate(contents, id, userId, pane)
   return view(id)
 }
@@ -332,12 +333,12 @@ export function replyConfidence(id: string, nodeId: string): ReplyConfidence | n
  * only; Claude's newer models no longer continue a reply begun for them.
  */
 export function branchFromWord(contents: WebContents, id: string, nodeId: string, prefix: string): ConversationView {
-  if (isRunning(id, 'a')) throw new Error('A reply is still streaming in this chat.')
+  if (isRunning(id, 'a')) throw new Error(t('A reply is still streaming in this chat.'))
   notCompacting(id)
   const node = db.loadNodes(id).get(nodeId)
-  if (node?.role !== 'assistant' || !node.parent_id) throw new Error('Pick a word in a reply.')
+  if (node?.role !== 'assistant' || !node.parent_id) throw new Error(t('Pick a word in a reply.'))
   const settings = settingsFor(db.getConversation(id), 'a')
-  if (getProvider(settings.providerId).kind !== 'openai') throw new Error('Branching from a word needs a model on an OpenAI-compatible server, such as a model on this PC, llama.cpp or LM Studio.')
+  if (getProvider(settings.providerId).kind !== 'openai') throw new Error(t('Branching from a word needs a model on an OpenAI-compatible server, such as a model on this PC, llama.cpp or LM Studio.'))
   generate(contents, id, node.parent_id, 'a', undefined, { prefill: prefix })
   return view(id)
 }
@@ -348,12 +349,12 @@ export function branchFromWord(contents: WebContents, id: string, nodeId: string
  * so they read the same cache instead of each paying to write it.
  */
 export function drafts(contents: WebContents, id: string, nodeId: string, count: number, prompts?: string[]): ConversationView {
-  if (isRunning(id, 'a')) throw new Error('A reply is still streaming in this chat.')
+  if (isRunning(id, 'a')) throw new Error(t('A reply is still streaming in this chat.'))
   notCompacting(id)
   const nodes = db.loadNodes(id)
   const node = nodes.get(nodeId)
   const user = node?.role === 'user' ? node : node?.parent_id ? nodes.get(node.parent_id) : undefined
-  if (!user || user.role !== 'user') throw new Error('Nothing to write drafts for.')
+  if (!user || user.role !== 'user') throw new Error(t('Nothing to write drafts for.'))
   const n = Math.max(1, Math.min(6, Math.round(prompts?.length ?? count)))
   // A draft with a message of its own goes under a new version of your message (beside it in the
   // tree); the same message, under the message itself. Only the lead is shown.
@@ -395,12 +396,12 @@ export function versions(id: string, userNodeId: string): NodeView[] {
 // branch simply comes back as another version beside it.
 
 export function deleteMessage(id: string, nodeId: string, kind: 'single' | 'below', pane: Pane = 'a'): ConversationView {
-  if (isRunning(id)) throw new Error('Wait for the reply to finish (or stop it) before deleting.')
+  if (isRunning(id)) throw new Error(t('Wait for the reply to finish (or stop it) before deleting.'))
   notCompacting(id)
   const conv = db.getConversation(id)
   const nodes = db.loadNodes(id)
   const node = nodes.get(nodeId)
-  if (!node?.parent_id) throw new Error('That message is already gone.')
+  if (!node?.parent_id) throw new Error(t('That message is already gone.'))
   const parentId = node.parent_id
   const moved = kind === 'single' ? db.childrenOf(nodes, nodeId).map((c) => c.id) : []
   for (const child of moved) db.setParent(child, parentId)
@@ -455,7 +456,7 @@ export function listDeletions(id: string): DeletionView[] {
 
 export function viewDeletion(id: string, deletionId: string): ConversationView['path'] {
   const d = db.getDeletion(deletionId)
-  if (!d || d.conversation_id !== id) throw new Error('That deletion no longer exists.')
+  if (!d || d.conversation_id !== id) throw new Error(t('That deletion no longer exists.'))
   const all = db.loadAllNodes(id)
   const path: db.NodeRow[] = []
   for (let n = all.get(d.node_id); n; n = d.kind === 'below' && n.active_child_id ? all.get(n.active_child_id) : undefined) path.push(n)
@@ -463,7 +464,7 @@ export function viewDeletion(id: string, deletionId: string): ConversationView['
 }
 
 export function restoreDeletion(id: string, deletionId: string, pane: Pane = 'a'): ConversationView {
-  if (isRunning(id)) throw new Error('Wait for the reply to finish before restoring.')
+  if (isRunning(id)) throw new Error(t('Wait for the reply to finish before restoring.'))
   notCompacting(id)
   const d = db.getDeletion(deletionId)
   if (!d || d.conversation_id !== id || d.restored_at) return view(id)
@@ -532,11 +533,11 @@ function userVersion(id: string, node: db.NodeRow, text: string, pane: Pane, act
 }
 
 export function editMessage(contents: WebContents, id: string, nodeId: string, text: string, pane: Pane = 'a', send = true): ConversationView {
-  if (isRunning(id, pane)) throw new Error('Wait for the reply to finish before editing.')
+  if (isRunning(id, pane)) throw new Error(t('Wait for the reply to finish before editing.'))
   notCompacting(id)
   const nodes = db.loadNodes(id)
   const node = nodes.get(nodeId)
-  if (!node?.parent_id || (node.role !== 'user' && node.role !== 'assistant')) throw new Error("That message can't be edited.")
+  if (!node?.parent_id || (node.role !== 'user' && node.role !== 'assistant')) throw new Error(t("That message can't be edited."))
   const base = {
     id: randomUUID(),
     conversation_id: id,
@@ -636,13 +637,13 @@ function changeCarried(node: db.NodeRow, change: (carried: FileBlock[]) => void)
  * Thinking in the replies below, written with the chat as it was, is no longer sent (freshThinking).
  */
 export function setAttachmentRemoved(id: string, nodeId: string, index: number, removed: boolean): ConversationView {
-  if (isRunning(id)) throw new Error(removed ? 'Wait for the reply to finish before removing a file.' : 'Wait for the reply to finish before putting a file back.')
+  if (isRunning(id)) throw new Error(removed ? t('Wait for the reply to finish before removing a file.') : t('Wait for the reply to finish before putting a file back.'))
   notCompacting(id)
   const all = db.loadAllNodes(id)
   const node = all.get(nodeId)
   const list = node?.attachments ? (JSON.parse(node.attachments) as StoredAttachment[]) : []
   const item = list[index]
-  if (!node || node.role !== 'user' || !item) throw new Error('That file is no longer on the message.')
+  if (!node || node.role !== 'user' || !item) throw new Error(t('That file is no longer on the message.'))
   if (!!item.removed === removed) return view(id)
   const blocks = node.content ? (JSON.parse(node.content) as FileBlock[]) : []
   const files = blocks.flatMap((b, i) => (isFileBlock(b) ? [i] : []))
@@ -657,7 +658,7 @@ export function setAttachmentRemoved(id: string, nodeId: string, index: number, 
   }
   if (removed) {
     const at = files[before]
-    if (at === undefined) throw new Error('That file is no longer in the message.')
+    if (at === undefined) throw new Error(t('That file is no longer in the message.'))
     const [block] = blocks.splice(at, 1)
     const key = JSON.stringify(block)
     const content = JSON.stringify(blocks)
@@ -732,7 +733,7 @@ export function cloneIntoSplit(id: string, nodeId?: string): ConversationView {
 export function branchToNewChat(id: string, nodeId: string, pane: Pane = 'a'): ConversationView {
   const conv = db.getConversation(id)
   const nodes = db.loadNodes(id)
-  if (!nodes.has(nodeId)) throw new Error('That message is gone.')
+  if (!nodes.has(nodeId)) throw new Error(t('That message is gone.'))
   const fresh = db.createConversation(settingsFor(conv, pane), conv.folder_id)
   const oldRoot = nodes.get(conv.root_id)
   if (oldRoot?.text) db.updateNode(fresh.root_id, { text: oldRoot.text })
@@ -799,7 +800,7 @@ export function branchMap(id: string): BranchMap {
 export function setBlind(id: string, on: boolean, coin = Math.random()): ConversationView {
   const conv = db.getConversation(id)
   const split = splitOf(conv)
-  if (!split) throw new Error('The blind arena needs a split chat.')
+  if (!split) throw new Error(t('The blind arena needs a split chat.'))
   const since = on ? Date.now() : undefined
   if (on && coin < 0.5) {
     const a = settingsFor(conv, 'a')
@@ -813,13 +814,13 @@ export function setBlind(id: string, on: boolean, coin = Math.random()): Convers
 export function voteArena(id: string, winner: ArenaWinner): ArenaReveal {
   const conv = db.getConversation(id)
   const split = splitOf(conv)
-  if (!split?.blind) throw new Error('There is no blind round to vote on.')
+  if (!split?.blind) throw new Error(t('There is no blind round to vote on.'))
   const nodes = db.loadNodes(id)
   const last = (path: db.NodeRow[]): db.NodeRow | undefined => path.findLast((n) => n.role === 'assistant')
   const a = last(db.activePath(conv, nodes))
   const b = last(db.ancestors(nodes, split.leafId))
   const fresh = (n: db.NodeRow | undefined): boolean => !!n && n.status === 'done' && n.created_at >= (split.blindSince ?? 0)
-  if (!fresh(a) || !fresh(b)) throw new Error('Vote once both panes have a finished reply from this blind round.')
+  if (!fresh(a) || !fresh(b)) throw new Error(t('Vote once both panes have a finished reply from this blind round.'))
   const vote: ArenaVote = {
     id: randomUUID(),
     at: Date.now(),
@@ -1185,7 +1186,7 @@ function generate(
       const row = nodes.get(assistant.id)
       if (row) {
         // The window shows every word, also those the disk didn't take.
-        if (!stored) Object.assign(row, ended, { status: 'error', error: NOT_SAVED })
+        if (!stored) Object.assign(row, ended, { status: 'error', error: t(NOT_SAVED) })
         const askedRow = asked ? nodes.get(userNodeId) : undefined
         emit({ kind: 'done', conversationId, nodeId: assistant.id, node: db.toView(row, nodes), ...(askedRow ? { asked: db.toView(askedRow, nodes) } : {}) })
         signalDone(contents, db.getConversation(conversationId).title, Date.now() - row.created_at)
@@ -1322,21 +1323,21 @@ const compacting = new Map<string, AbortController>()
  * message sent meanwhile would be left on a branch beside it.
  */
 function notCompacting(id: string): void {
-  if (compacting.has(id)) throw new Error('Wait for compacting to finish (or stop it) first.')
+  if (compacting.has(id)) throw new Error(t('Wait for compacting to finish (or stop it) first.'))
 }
 export function cancelCompaction(id: string): void {
   compacting.get(id)?.abort()
 }
 
 export async function compact(id: string, pane: Pane = 'a'): Promise<ConversationView> {
-  if (isRunning(id, pane)) throw new Error('Wait for the reply to finish before compacting.')
-  if (compacting.has(id)) throw new Error('This chat is already being compacted.')
+  if (isRunning(id, pane)) throw new Error(t('Wait for the reply to finish before compacting.'))
+  if (compacting.has(id)) throw new Error(t('This chat is already being compacted.'))
   const controller = new AbortController()
   compacting.set(id, controller)
   try {
     return await compactNow(id, pane, controller.signal)
   } catch (err) {
-    if (controller.signal.aborted) throw new Error('Compacting stopped.')
+    if (controller.signal.aborted) throw new Error(t('Compacting stopped.'))
     throw err
   } finally {
     compacting.delete(id)
@@ -1349,7 +1350,7 @@ async function compactNow(id: string, pane: Pane, signal: AbortSignal): Promise<
   const current = view(id)
   const path = pane === 'b' && current.split ? current.split.path : current.path
   const leaf = path.at(-1)
-  if (!leaf || leaf.role !== 'assistant' || leaf.status !== 'done' || leaf.compaction) throw new Error('Compact after a finished reply.')
+  if (!leaf || leaf.role !== 'assistant' || leaf.status !== 'done' || leaf.compaction) throw new Error(t('Compact after a finished reply.'))
   const nodes = db.loadNodes(id)
   const all = sinceCompaction(freshThinking(id, db.ancestors(nodes, leaf.id).filter((n) => n.role !== 'root')))
   // The latest exchange (your last message and what followed it) stays word for word; everything
@@ -1357,7 +1358,7 @@ async function compactNow(id: string, pane: Pane, signal: AbortSignal): Promise<
   const lastAsk = all.findLastIndex((n) => n.role === 'user')
   const history = lastAsk > 0 ? all.slice(0, lastAsk) : []
   const kept = all.length - history.length
-  if (!history.length || (history.length === 1 && compactionOf(history[0]))) throw new Error('There is nothing older than your latest message to compact yet.')
+  if (!history.length || (history.length === 1 && compactionOf(history[0]))) throw new Error(t('There is nothing older than your latest message to compact yet.'))
   const config = getProvider(settings.providerId)
   const apiKey = getApiKey(config.id)
   const system = systemFor(settings, nodes.get(conv.root_id)?.text ?? '')
@@ -1393,9 +1394,9 @@ async function compactNow(id: string, pane: Pane, signal: AbortSignal): Promise<
       onThinking: () => undefined
     })
     // The chat goes on from the summary alone, so half of one is never kept.
-    if (signal.aborted) throw new Error('Compacting stopped.')
-    if (result.usage.cutOff) throw new Error("The summary was cut off before its end, so it wasn't kept and the chat is as it was. The model's own output limit is too low for this chat: try another model.")
-    if (result.error || !result.text.trim()) throw new Error(result.error ?? 'No summary came back. Try again in a moment.')
+    if (signal.aborted) throw new Error(t('Compacting stopped.'))
+    if (result.usage.cutOff) throw new Error(t("The summary was cut off before its end, so it wasn't kept and the chat is as it was. The model's own output limit is too low for this chat: try another model."))
+    if (result.error || !result.text.trim()) throw new Error(result.error ?? t('No summary came back. Try again in a moment.'))
     block = { type: 'compaction', local: true }
     text = result.text.trim()
     usage = result.usage
@@ -1482,7 +1483,7 @@ async function passageEdit(id: string, nodeId: string, passage: string, instruct
   const config = getProvider(settings.providerId)
   const ask = `${PASSAGE_RULES}\n\n<passage>\n${passage}\n</passage>\n\nInstruction: ${instruction.trim()}`
   const base = nodes.get(nodeId)
-  if (!base) throw new Error('That reply is gone.')
+  if (!base) throw new Error(t('That reply is gone.'))
   const request = { ...base, id: randomUUID(), role: 'user', text: ask, content: JSON.stringify([{ type: 'text', text: ask }]), status: 'done' } as db.NodeRow
   const history = withChat ? trimHistory([...sinceCompaction(freshThinking(id, passagePath(conv, nodes, nodeId, pane))), request], settings.messageLimit) : [request]
   // A server that won't connect leaves its tools out rather than failing the edit.
@@ -1504,6 +1505,6 @@ async function passageEdit(id: string, nodeId: string, passage: string, instruct
   if (signal.aborted) throw new Error('Stopped.')
   if (result.error) throw new Error(result.error)
   const text = result.text.trim().replace(/^<passage>\s*|\s*<\/passage>$/g, '')
-  if (!text) throw new Error('Nothing came back. Try again, or say more in the request.')
+  if (!text) throw new Error(t('Nothing came back. Try again, or say more in the request.'))
   return text
 }

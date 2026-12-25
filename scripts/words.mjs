@@ -4,7 +4,7 @@
 //   node scripts/words.mjs chat        the same for one area, with every missing text and its place
 //   node scripts/words.mjs chat --new  writes the missing texts of that area to lang/new.chat.json, to fill in
 //   node scripts/words.mjs --take      takes what is filled in there into lang/chat.de.json and the others
-//   node scripts/words.mjs --tidy      sorts the files, takes out what nothing uses any more, and writes build/words.nsh
+//   node scripts/words.mjs --tidy      sorts the files, takes out what nothing uses any more, and writes build/words.nsh and installer/words.h
 //
 // The build (electron.vite.words.ts) runs the same checks and stops at a fault. A language with missing
 // texts is left out of the app, so it's offered only when it's whole.
@@ -70,8 +70,8 @@ const MODEL = {
 
 const root = resolve(fileURLToPath(import.meta.url), '../..')
 const SKIP = /(Checks|e2e|showcase|selftest|bench|testNav|actShots|barCheck|sourceFiles|damaged)\.ts$|\.d\.ts$|shared\/words\.ts$|renderer\/src\/words\.tsx$/
-/** What takes a text, and which of its arguments holds the number and the single form. */
-const TAKES = { t: 0, key: 0, tx: 0, tn: 1, tnx: 1 }
+/** What takes a text, and for a counted one the argument that holds its single form. */
+const TAKES = { t: 0, key: 0, tx: 0, tn: 2, tnx: 2, counted: 1 }
 const SPEAKS = new Set(['t', 'tn', 'tx', 'tnx', 'number', 'date', 'list', 'locale', 'sentences'])
 
 const slash = (p) => p.replaceAll('\\', '/')
@@ -127,12 +127,12 @@ export function scan() {
           if (text !== null) {
             let one
             if (TAKES[call]) {
-              one = literal(n.arguments[2]?.properties?.find((p) => (p.key?.name ?? p.key?.value) === 'one')?.value)
+              one = literal(n.arguments[TAKES[call]]?.properties?.find((p) => (p.key?.name ?? p.key?.value) === 'one')?.value)
               if (one === null) wrong.push(`${at}: "${text}" needs { one: '…' }`)
             }
             if (!text.trim() || text !== text.trim()) wrong.push(`${at}: "${text}" begins or ends with a space, so it's a piece of a sentence`)
             add(text, at, one ?? undefined)
-          } else if (call === 'key' || n.arguments[0]?.type === 'TemplateLiteral' || n.arguments[0]?.type === 'BinaryExpression') wrong.push(`${at}: ${call}() needs one whole text in quotes, with {places}`)
+          } else if (call === 'key' || call === 'counted' || n.arguments[0]?.type === 'TemplateLiteral' || n.arguments[0]?.type === 'BinaryExpression') wrong.push(`${at}: ${call}() needs one whole text in quotes, with {places}`)
         }
       }
       for (const k in n) if (k !== 'type' && k !== 'start' && k !== 'end') visit(n[k], top, inside)
@@ -151,12 +151,12 @@ export function scan() {
   const at = (i) => `installer/ui/index.html:${page.slice(0, i).split('\n').length}`
   for (const m of page.matchAll(/ data-t>([^<]+)</g)) add(m[1], at(m.index))
   for (const m of page.matchAll(/ data-t="([\w-]+)"/g)) add(new RegExp(`${m[1]}="([^"]+)"`).exec(page.slice(page.lastIndexOf('<', m.index), page.indexOf('>', m.index)))[1], at(m.index))
-  // The classic setup's own texts stand in lang/setup.nsis.json, by their name in NSIS.
-  for (const text of Object.values(nsis())) add(text, 'build/installer.nsh')
+  // The classic setup's own texts stand in lang/setup.native.json, by their name in NSIS (in. and un.) or setup.cpp (cpp.).
+  for (const text of Object.values(native())) add(text, 'installer/setup.cpp')
   return { texts, wrong }
 }
 
-const nsis = () => JSON.parse(read(join(root, 'lang/setup.nsis.json')))
+const native = () => JSON.parse(read(join(root, 'lang/setup.native.json')))
 const fileOf = (area, lang) => join(root, 'lang', `${area}.${lang}.json`)
 
 /** Each language's texts from its files, and what is wrong with them. */
@@ -226,7 +226,8 @@ function forNsis(tables) {
   const NAMES = { en: 'ENGLISH', de: 'GERMAN', es: 'SPANISH', ru: 'RUSSIAN', zh: 'SIMPCHINESE', ja: 'JAPANESE', ko: 'KOREAN' }
   const quote = (s) => s.replaceAll('$', '$$').replaceAll('"', '$\\"').replaceAll('\n', '$\\r$\\n').replaceAll('{version}', '${VERSION}').replaceAll('{code}', '$R0')
   const lines = ['; Written by scripts/words.mjs --tidy from lang/setup.*.json. Do not edit.', '!macro TasogareWords']
-  for (const [name, text] of Object.entries(nsis())) {
+  for (const [name, text] of Object.entries(native())) {
+    if (name.startsWith('cpp.')) continue
     const un = name.startsWith('un.')
     // The installer and the uninstaller are built from the same script, and NSIS warns about a text without a use.
     lines.push(un ? '!ifdef BUILD_UNINSTALLER' : name.startsWith('in.') ? '!ifndef BUILD_UNINSTALLER' : '')
@@ -237,13 +238,28 @@ function forNsis(tables) {
   return `\uFEFF${[...lines.filter(Boolean), '!macroend', ''].join('\r\n')}`
 }
 
+/** installer/words.h: the few texts setup.cpp shows by itself, without its page. */
+function forCpp(tables) {
+  const IDS = { de: '0x07', es: '0x0a', ru: '0x19', zh: '0x04', ja: '0x11', ko: '0x12' }
+  const wide = (s) => `L${JSON.stringify(s)}`
+  const lines = ['// Written by scripts/words.mjs --tidy from lang/setup.*.json. Do not edit.', '#pragma once', '', "/** Windows' own language, without where it is spoken. */", 'inline int spoken() { return GetUserDefaultUILanguage() & 0x3ff; }', '']
+  for (const [name, text] of Object.entries(native()).filter(([n]) => n.startsWith('cpp.')))
+    lines.push(`inline const wchar_t* said${name.slice(4)}() {`, '  switch (spoken()) {', ...LANGS.map((l) => `    case ${IDS[l]}: return ${wide(tables[l][text] ?? text)};`), `    default: return ${wide(text)};`, '  }', '}', '')
+  return lines.join('\n')
+}
+
+/** What is written from the translations for programs that can't read them. */
+const written = (tables) => [
+  ['build/words.nsh', forNsis(tables)],
+  ['installer/words.h', forCpp(tables)]
+]
+
 /** Everything that is wrong. What is only missing isn't: that language isn't offered yet. */
 export function check() {
   const { texts, wrong } = scan()
   const joined = joinAll(texts)
   const all = [...wrong, ...joined.wrong]
-  const file = join(root, 'build/words.nsh')
-  if (!all.length && (!existsSync(file) || read(file) !== forNsis(joined.tables))) all.push('build/words.nsh is old (node scripts/words.mjs --tidy)')
+  if (!all.length) for (const [file, text] of written(joined.tables)) if (!existsSync(join(root, file)) || read(join(root, file)).replaceAll('\r', '') !== text.replaceAll('\r', '')) all.push(`${file} is old (node scripts/words.mjs --tidy)`)
   return { texts, ...joined, wrong: all }
 }
 
@@ -272,7 +288,7 @@ function main(args) {
     for (const a of AREAS)
       for (const l of LANGS)
         if (existsSync(fileOf(a, l))) write(fileOf(a, l), Object.fromEntries(Object.entries(JSON.parse(read(fileOf(a, l)))).filter(([k]) => texts.has(k))))
-    writeFileSync(join(root, 'build/words.nsh'), forNsis(joinAll(texts).tables))
+    for (const [file, text] of written(joinAll(texts).tables)) writeFileSync(join(root, file), text)
   }
   const { missing, wrong } = check()
   const of = (a) => [...texts].filter(([, u]) => home(u) === a)

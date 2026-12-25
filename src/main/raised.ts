@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
+import { key } from '@shared/words'
 
 // "Run as administrator" is refused, by Tasogare, its setup (installer/setup.cpp) and its uninstaller
 // (build/installer.nsh), before anything is read or written: with those rights, a link that any program
@@ -8,7 +9,7 @@ import { join } from 'node:path'
 // Code agent runs would have them too. Where Windows gives every program these rights (the prompts
 // switched off, or the built-in administrator), it starts as always.
 
-export const NORMAL_START = 'Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal.'
+export const NORMAL_START = key('Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal.')
 
 /** Windows' own folder, asked of Windows: a variable that says where it is can be changed by anyone. */
 const system32 = (): string => realpathSync.native('\\\\?\\GLOBALROOT\\SystemRoot\\System32')

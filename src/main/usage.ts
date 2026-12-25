@@ -3,6 +3,7 @@ import type { Usage, UsageBucket, UsageRange, UsageStats, UsageTotals } from '@s
 import * as db from './db'
 import { getProviders } from './providers'
 import { isLocal } from './providers/openai'
+import { t } from '@shared/words'
 
 // Settings → Usage: tokens and spend from every reply's stored usage, plus the Judge's runs.
 // Costs are worked out here, request by request, with today's price list (yours included), so
@@ -152,7 +153,7 @@ export function usageStats(range: UsageRange): UsageStats {
     totals,
     series,
     models: [...models.values()].sort(bySpend),
-    chats: top.map(([id, t]) => ({ ...t, id, title: titles.get(id)?.title ?? 'Untitled chat', trashed: titles.get(id)?.deleted_at != null })),
+    chats: top.map(([id, own]) => ({ ...own, id, title: titles.get(id)?.title ?? t('Untitled chat'), trashed: titles.get(id)?.deleted_at != null })),
     judge
   }
 }

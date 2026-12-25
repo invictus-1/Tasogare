@@ -14,3 +14,6 @@ private/
 installer/.build/
 installer/.vendor/
 .claude/
+
+# What scripts/words.mjs --new writes to be filled in.
+lang/new.*.json

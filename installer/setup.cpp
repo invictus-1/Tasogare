@@ -32,6 +32,10 @@
 #include <vector>
 #include "WebView2.h"
 
+// The few texts shown without the page. All others are in ui/index.html, which knows why something stopped by
+// a word ("why").
+#include "words.h"
+
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "shell32.lib")
@@ -336,7 +340,7 @@ std::wstring addonArgs() { return L"/S /D=" + findInstalled().location; }
 void installWorker() {
   if (const DWORD refused = g_addon && !dryRun() ? addonRefusal() : 0) {
     wchar_t buf[80];
-    swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"message\":\"\"}", refused);
+    swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"why\":\"refused\"}", refused);
     post(buf);
     g_installing = false;
     return;
@@ -344,7 +348,7 @@ void installWorker() {
   const std::wstring inner = tempInstallerPath(g_version);
   postProgress(0.01, L"extract");
   if (!extractPayload(g_payload, inner, [](double f) { postProgress(0.02 + f * 0.13, L"extract"); })) {
-    post(L"{\"type\":\"error\",\"message\":\"Couldn't unpack the installer. Check there's free space on this drive and try again.\"}");
+    post(L"{\"type\":\"error\",\"why\":\"unpack\"}");
     g_installing = false;
     return;
   }
@@ -367,7 +371,7 @@ void installWorker() {
   HANDLE process = startInstaller(inner, g_addon ? addonArgs() : L"/S /currentuser");
   if (!process) {
     DeleteFileW(inner.c_str());
-    post(L"{\"type\":\"error\",\"message\":\"The installer couldn't start.\"}");
+    post(L"{\"type\":\"error\",\"why\":\"start\"}");
     g_installing = false;
     return;
   }
@@ -391,10 +395,10 @@ void installWorker() {
   if (code == 0) post(L"{\"type\":\"done\"}");
   // 11: the version on this PC found a linked folder or a path too long and stopped before
   // anything was removed (build/uninstall-check.nsh). Closing Tasogare wouldn't help then.
-  else if (code == 11) post(L"{\"type\":\"error\",\"code\":11,\"message\":\"Nothing was changed. One of Tasogare's folders is a link to another place, or its path is too long, so the version on this PC stopped before anything was replaced. Your chats and writing are where they were.\"}");
+  else if (code == 11) post(L"{\"type\":\"error\",\"why\":\"linked\"}");
   else {
     wchar_t buf[200];
-    swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"message\":\"The installer stopped with code %lu. Close Tasogare if it's open, then try again.\"}", code, code);
+    swprintf_s(buf, L"{\"type\":\"error\",\"code\":%lu,\"why\":\"stopped\"}", code);
     post(buf);
   }
   g_installing = false;
@@ -428,7 +432,7 @@ void uninstallWorker() {
   HANDLE process = nullptr;
   if (CopyFileW((g_removing + L"\\Uninstall Tasogare.exe").c_str(), copy.c_str(), FALSE)) process = startInstaller(copy, L"/S /currentuser _?=" + g_removing);
   if (!process) {
-    post(L"{\"type\":\"error\",\"message\":\"The uninstaller couldn't start.\"}");
+    post(L"{\"type\":\"error\",\"why\":\"startRemove\"}");
     g_installing = false;
     return;
   }
@@ -445,8 +449,8 @@ void uninstallWorker() {
   CloseHandle(process);
   const bool left = GetFileAttributesW(g_removing.c_str()) != INVALID_FILE_ATTRIBUTES;
   if (code == 0) post(left ? L"{\"type\":\"done\",\"left\":true}" : L"{\"type\":\"done\"}");
-  else if (code == 11) post(L"{\"type\":\"error\",\"code\":11,\"message\":\"Nothing was removed. One of Tasogare's folders is a link to another place, or its path is too long. Check where Tasogare and its data folder are.\"}");
-  else post(L"{\"type\":\"error\",\"message\":\"Tasogare couldn't be removed. Close it if it's open, then try again.\"}");
+  else if (code == 11) post(L"{\"type\":\"error\",\"why\":\"linkedRemove\"}");
+  else post(L"{\"type\":\"error\",\"why\":\"remove\"}");
   g_installing = false;
 }
 
@@ -647,7 +651,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   if (raised()) {
     std::wstring rest;
     if (silentRequested(rest)) return 1;
-    MessageBoxW(nullptr, L"Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal.", L"Tasogare", MB_ICONINFORMATION | MB_SETFOREGROUND);
+    MessageBoxW(nullptr, saidNormalStart(), L"Tasogare", MB_ICONINFORMATION | MB_SETFOREGROUND);
     return 0;
   }
   {
@@ -657,7 +661,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     LocalFree(argv);
   }
   if (g_removing.empty() && !readPayload(g_payload)) {
-    MessageBoxW(nullptr, L"This installer is incomplete. Download it again from the releases page.", L"Tasogare Setup", MB_ICONERROR);
+    MessageBoxW(nullptr, saidIncomplete(), saidSetup(), MB_ICONERROR);
     return 1;
   }
   g_version = widen(metaField(g_payload.meta, "version"));
@@ -711,7 +715,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   const int w = MulDiv(kWidth, dpi, 96), h = MulDiv(kHeight, dpi, 96);
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kClass, g_addon ? L"Tasogare Local extras" : g_removing.empty() ? L"Tasogare Setup" : L"Uninstall Tasogare", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, work.left + (work.right - work.left - w) / 2,
+  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kClass, g_addon ? L"Tasogare Local extras" : g_removing.empty() ? saidSetup() : saidUninstall(), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, work.left + (work.right - work.left - w) / 2,
                            work.top + (work.bottom - work.top - h) / 2, w, h, nullptr, nullptr, instance, nullptr);
   const DWORD round = 2;  // DWMWCP_ROUND
   DwmSetWindowAttribute(g_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof round);

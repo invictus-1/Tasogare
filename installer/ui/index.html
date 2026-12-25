@@ -16,6 +16,10 @@
   --font-serif: "Literata Variable", Georgia, serif;
 }
 * { box-sizing: border-box; }
+:root:lang(zh) { --font-sans: "Geist Variable", "Microsoft YaHei UI", sans-serif; }
+:root:lang(ja) { --font-sans: "Geist Variable", "Yu Gothic UI", sans-serif; }
+:root:lang(ko) { --font-sans: "Geist Variable", "Malgun Gothic", sans-serif; word-break: keep-all; }
+:root:is(:lang(zh), :lang(ja), :lang(ko)) .eyebrow { letter-spacing: .1em; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
 button { font: inherit; cursor: pointer; }
 
@@ -99,43 +103,57 @@ body.night .sun { box-shadow: none; }
   </div>
   <main class="intro">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="mark" aria-hidden="true"><defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#343273"/><stop offset="1" stop-color="#100e2a"/></linearGradient><linearGradient id="g" x2="0" y2="1"><stop stop-color="#ffc0a3"/><stop offset="1" stop-color="#a88bff"/></linearGradient><linearGradient id="m" x2="0" y2="1"><stop stop-color="#fff4ab"/><stop offset="1" stop-color="#eda337"/></linearGradient><linearGradient id="w" x2="0" y2="1"><stop stop-color="#ffda72"/><stop offset="1" stop-color="#ff739d"/></linearGradient></defs><rect x="0" y="0" width="64" height="64" rx="14" fill="url(#b)"/><rect x=".65" y=".65" width="62.7" height="62.7" rx="13.5" fill="none" stroke="#ffffff" stroke-opacity=".24" stroke-width="1.3"/><path fill="url(#m)" d="M32 6C1 5-7 55 30 57Q47 57 53 43C21 62 5 20 32 6Z"/><path fill="url(#g)" d="M22 44Q22 16 55 7L52 20L44 25L51 24Q42 43 22 44Z"/><path d="M20 48L44 20" fill="none" stroke="#241940" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(37 9) scale(0.8)"><path fill="#ffdb78" d="M0-5Q.6-.7 5 0Q.6.7 0 5Q-.6.7-5 0Q-.6-.7 0-5"/></g><g transform="translate(55 35) scale(0.8)"><path fill="#fff3d9" d="M0-5Q.6-.7 5 0Q.6.7 0 5Q-.6.7-5 0Q-.6-.7 0-5"/></g><g transform="translate(47 53) scale(0.6)"><path fill="#ffdb78" d="M0-5Q.6-.7 5 0Q.6.7 0 5Q-.6.7-5 0Q-.6-.7 0-5"/></g></svg>
-    <div class="eyebrow" id="eyebrow">Install</div>
+    <div class="eyebrow" id="eyebrow" data-t>Install||small title</div>
     <h1 class="wordmark" lang="ja">黄昏</h1>
-    <p class="tagline" id="tagline">A quiet place to write with language models.</p>
+    <p class="tagline" id="tagline" data-t>A quiet place to write with language models.</p>
     <div class="actions">
       <div id="start" class="actions-body">
         <div class="row" style="flex-direction: column; gap: 12px">
           <div class="row">
-            <button class="primary" id="install" autofocus>Install Tasogare</button>
-            <button class="ghost" id="keep" hidden>Keep it</button>
+            <button class="primary" id="install" autofocus data-t>Install Tasogare</button>
+            <button class="ghost" id="keep" hidden data-t>Keep it</button>
           </div>
-          <span class="note" id="about">Installs for you on this PC. Your chats and documents are never touched.</span>
+          <span class="note" id="about" data-t>Installs for you on this PC. Your chats and documents are never touched.</span>
         </div>
       </div>
       <div id="working" class="progress fade-in" hidden>
         <div class="track"><div class="fill" id="fill"></div></div>
-        <div class="progress-line"><span id="phase">Getting ready</span><span id="percent">0%</span></div>
+        <div class="progress-line"><span id="phase" data-t>Getting ready</span><span id="percent">0%</span></div>
       </div>
       <div id="finished" class="row fade-in" hidden>
-        <button class="primary" id="open">Open Tasogare</button>
-        <button class="ghost" id="closeDone">Close</button>
+        <button class="primary" id="open" data-t>Open Tasogare</button>
+        <button class="ghost" id="closeDone" data-t>Close</button>
       </div>
       <div id="failed" class="row fade-in" hidden>
-        <button class="primary" id="retry">Try again</button>
-        <button class="ghost" id="closeFailed">Close</button>
+        <button class="primary" id="retry" data-t>Try again</button>
+        <button class="ghost" id="closeFailed" data-t>Close</button>
       </div>
     </div>
   </main>
 </div>
 <div class="controls">
-  <button class="win" id="min" aria-label="Minimize" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
-  <button class="win close" id="close" aria-label="Close" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+  <button class="win" id="min" aria-label="Minimize" data-t="aria-label" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+  <button class="win close" id="close" aria-label="Close" data-t="aria-label" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
 </div>
 <script>
 // Messages to setup.cpp are plain words; its replies are JSON objects with a "type".
 const host = window.chrome && window.chrome.webview
 const send = (word) => host && host.postMessage(word)
 const $ = (id) => document.getElementById(id)
+
+// In Windows' language, or English. The English text is the key, as in the app (src/shared/words.ts), and what
+// stands in an element marked data-t is one too. build.cjs puts the translations here, from lang/setup.*.json.
+// The add-on's own words are only for its owner, and stay English.
+const WORDS = /*WORDS*/ {}
+const spoken = (navigator.languages?.[0] ?? navigator.language ?? 'en').toLowerCase().split('-')[0]
+const language = Object.hasOwn(WORDS, spoken) ? spoken : 'en'
+const t = (key, values = {}) => (WORDS[language]?.[key] ?? key.split('||')[0]).replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all)
+document.documentElement.lang = language
+for (const el of document.querySelectorAll('[data-t]')) {
+  const attribute = el.dataset.t
+  if (attribute) el.setAttribute(attribute, t(el.getAttribute(attribute)))
+  else el.textContent = t(el.textContent)
+}
 
 // The same scattered stars as the app's welcome, twinkling out of step.
 for (let i = 0; i < 64; i++) {
@@ -162,10 +180,10 @@ function show(next) {
 function install() {
   if (state === 'working') return
   show('working')
-  $('eyebrow').textContent = removing ? 'Uninstalling' : addon ? 'Adding' : 'Installing'
+  $('eyebrow').textContent = removing ? t('Uninstalling||small title') : addon ? 'Adding' : t('Installing||small title')
   $('tagline').classList.remove('error')
-  $('tagline').textContent = removing ? 'The sun is going down. This takes a few seconds.' : addon ? 'Adding the extras. This takes a few seconds.' : 'Setting up the evening. This takes a few seconds.'
-  setProgress(0, 'Getting ready')
+  $('tagline').textContent = removing ? t('The sun is going down. This takes a few seconds.') : addon ? 'Adding the extras. This takes a few seconds.' : t('Setting up the evening. This takes a few seconds.')
+  setProgress(0, t('Getting ready'))
   send('install')
 }
 
@@ -178,7 +196,17 @@ function setProgress(value, phase) {
   if (phase) $('phase').textContent = phase
 }
 
-const PHASES = { extract: 'Unpacking', clear: 'Clearing the old version', install: 'Installing', finish: 'Finishing', close: 'Closing Tasogare', remove: 'Removing' }
+const PHASES = { extract: t('Unpacking'), clear: t('Clearing the old version'), install: t('Installing'), finish: t('Finishing'), close: t('Closing Tasogare'), remove: t('Removing') }
+// Why it stopped, by the word setup.cpp gives.
+const STOPPED = {
+  unpack: () => t("Couldn't unpack the installer. Check there's free space on this drive and try again."),
+  start: () => t("The installer couldn't start."),
+  startRemove: () => t("The uninstaller couldn't start."),
+  linked: () => t("Nothing was changed. One of Tasogare's folders is a link to another place, or its path is too long, so the version on this PC stopped before anything was replaced. Your chats and writing are where they were."),
+  linkedRemove: () => t("Nothing was removed. One of Tasogare's folders is a link to another place, or its path is too long. Check where Tasogare and its data folder are."),
+  remove: () => t("Tasogare couldn't be removed. Close it if it's open, then try again."),
+  stopped: (code) => t("The installer stopped with code {code}. Close Tasogare if it's open, then try again.", { code })
+}
 // Why the add-on stopped, by the code it ended with.
 const REFUSED = {
   2: () => `Tasogare isn't installed on this PC. Install Tasogare ${version} first, then run this again.`,
@@ -192,7 +220,7 @@ host && host.addEventListener('message', (e) => {
   const m = e.data || {}
   if (m.type === 'info') {
     version = m.version
-    $('about').textContent = `Version ${m.version} · installs for you on this PC. Your chats and documents are never touched.`
+    $('about').textContent = t('Version {version} · installs for you on this PC. Your chats and documents are never touched.', { version: m.version })
     if (m.addon) {
       addon = true
       document.title = '黄昏 Local extras'
@@ -209,38 +237,38 @@ host && host.addEventListener('message', (e) => {
     }
     if (m.remove) {
       removing = true
-      document.title = 'Uninstall 黄昏'
+      document.title = t('Uninstall 黄昏')
       document.body.className = 'removing'
-      $('eyebrow').textContent = 'Uninstall'
-      $('tagline').textContent = m.running ? 'Remove Tasogare from this PC? It is open, and will be closed first.' : 'Remove Tasogare from this PC?'
-      $('install').textContent = 'Uninstall Tasogare'
+      $('eyebrow').textContent = t('Uninstall||small title')
+      $('tagline').textContent = m.running ? t('Remove Tasogare from this PC? It is open, and will be closed first.') : t('Remove Tasogare from this PC?')
+      $('install').textContent = t('Uninstall Tasogare')
       $('keep').hidden = false
       $('keep').focus()
-      $('about').textContent = 'Your chats, documents, settings and saved API keys stay on this PC.'
-    } else if (m.installed && !addon) $('install').textContent = m.installed === m.version ? 'Reinstall Tasogare' : `Update to ${m.version}`
+      $('about').textContent = t('Your chats, documents, settings and saved API keys stay on this PC.')
+    } else if (m.installed && !addon) $('install').textContent = m.installed === m.version ? t('Reinstall Tasogare') : t('Update to {version}', { version: m.version })
     // A dry run (TWILIGHT_SETUP_DRYRUN) starts by itself once the evening has settled.
     if (m.rehearse) setTimeout(install, 3600)
   } else if (m.type === 'progress') {
     setProgress(m.value, addon && m.phase === 'install' ? 'Adding the extras' : PHASES[m.phase])
   } else if (m.type === 'done') {
-    setProgress(1, 'Done')
+    setProgress(1, t('Done'))
     setTimeout(() => {
       show('finished')
       if (removing) {
-        $('eyebrow').textContent = 'Good night'
-        $('tagline').textContent = m.left ? 'Tasogare is uninstalled. A few files in its folder were in use and stayed.' : 'Tasogare is uninstalled. Your writing is still here if you come back.'
+        $('eyebrow').textContent = t('Good night')
+        $('tagline').textContent = m.left ? t('Tasogare is uninstalled. A few files in its folder were in use and stayed.') : t('Tasogare is uninstalled. Your writing is still here if you come back.')
         $('open').hidden = true
         $('closeDone').className = 'primary'
         return $('closeDone').focus()
       }
-      $('eyebrow').textContent = 'Ready'
-      $('tagline').textContent = addon ? "The extras are in. The files they replaced stay in Tasogare's resources folder until you delete them." : 'Tasogare is installed. Its welcome will walk you through the rest.'
+      $('eyebrow').textContent = t('Ready||small title')
+      $('tagline').textContent = addon ? "The extras are in. The files they replaced stay in Tasogare's resources folder until you delete them." : t('Tasogare is installed. Its welcome will walk you through the rest.')
       $('open').focus()
     }, 450)
   } else if (m.type === 'error') {
     show('failed')
-    $('eyebrow').textContent = 'Something went wrong'
-    $('tagline').textContent = (addon && REFUSED[m.code]?.()) || m.message || 'That did not finish.'
+    $('eyebrow').textContent = t('Something went wrong')
+    $('tagline').textContent = (addon && REFUSED[m.code]?.()) || STOPPED[m.why]?.(m.code) || t('That did not finish.')
     $('tagline').classList.add('error')
     $('retry').focus()
   }

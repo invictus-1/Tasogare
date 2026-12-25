@@ -19,6 +19,7 @@ import {
 import type { ChatSettings, StreamEvent } from '@shared/types'
 import { getDefaults, STORE_EVERY } from './chat'
 import { keep, NOT_SAVED, whileWriting } from './unkept'
+import { t } from '@shared/words'
 import * as db from './db'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
@@ -397,7 +398,7 @@ function startRun(
   const written = whileWriting(storeNow)
   const finish = (patch: Partial<JudgeRun>): void => {
     written()
-    if (!keep(nodeId, () => put(patch))) late.set(nodeId, { ...patch, status: 'error', error: NOT_SAVED })
+    if (!keep(nodeId, () => put(patch))) late.set(nodeId, { ...patch, status: 'error', error: t(NOT_SAVED) })
     const j = load(id)
     if (!j) return void running.delete(id)
     if (j.runs.every((r) => r.status !== 'streaming')) running.delete(id)

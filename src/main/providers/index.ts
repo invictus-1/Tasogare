@@ -8,6 +8,7 @@ import { anthropicProvider, describeAnthropicError, staleThinking } from './anth
 import { noteModel } from './failures'
 import { openaiProvider } from './openai'
 import type { Provider } from './types'
+import { key, t } from '@shared/words'
 
 // Models start hidden: you tick the ones you want in the picker (shownModels).
 const DEFAULT_PROVIDERS: ProviderConfig[] = [
@@ -64,6 +65,7 @@ interface KeyRing {
 }
 const ringName = (id: string): string => `provider.keys:${id}`
 const keySecret = (id: string, keyId: string): string => `provider-key:${id}:${keyId}`
+const keyName = (n: number): string => t('Key {n}', { n: String(n) })
 /** The last four characters, to tell keys apart by; none for one so short they would give it away. */
 const tailOf = (key: string): string | undefined => (key.length >= 20 ? key.slice(-4) : undefined)
 
@@ -78,7 +80,7 @@ function keyRing(id: string): KeyRing {
   } catch {
     // A key encrypted on another PC can't be read here; it is still listed, to be removed.
   }
-  const first = { id: randomUUID(), name: 'Key 1', tail }
+  const first = { id: randomUUID(), name: keyName(1), tail }
   copySecret(`provider:${id}`, keySecret(id, first.id))
   const ring = { active: first.id, list: [first] }
   kvSet(ringName(id), ring)
@@ -101,8 +103,8 @@ function saveRing(id: string, ring: KeyRing): ProviderConfig[] {
 /** The first "Key n" not taken. */
 function nextName(ring: KeyRing): string {
   let n = ring.list.length + 1
-  while (ring.list.some((k) => k.name === `Key ${n}`)) n++
-  return `Key ${n}`
+  while (ring.list.some((k) => k.name === keyName(n))) n++
+  return keyName(n)
 }
 
 const readKey = (id: string, keyId: string): string | undefined => {
@@ -117,7 +119,7 @@ const readKey = (id: string, keyId: string): string | undefined => {
 export function addProviderKey(id: string, name: string, apiKey: string): ProviderConfig[] {
   getProvider(id)
   const key = cleanApiKey(apiKey)
-  if (!key) throw new Error('Paste a key first.')
+  if (!key) throw new Error(t('Paste a key first.'))
   const ring = keyRing(id)
   const given = name.trim()
   const same = ring.list.find((k) => readKey(id, k.id) === key)
@@ -131,7 +133,7 @@ export function addProviderKey(id: string, name: string, apiKey: string): Provid
 
 export function useProviderKey(id: string, keyId: string): ProviderConfig[] {
   const ring = keyRing(id)
-  if (!ring.list.some((k) => k.id === keyId)) throw new Error('That key is no longer saved.')
+  if (!ring.list.some((k) => k.id === keyId)) throw new Error(t('That key is no longer saved.'))
   return ring.active === keyId ? getProviders() : saveRing(id, { ...ring, active: keyId })
 }
 
@@ -160,20 +162,20 @@ export function guardProviders(saved: ProviderConfig[] | undefined, known: strin
   const trusted = new Set(known)
   return (saved ?? DEFAULT_PROVIDERS).map(p => {
     if (!p || typeof p.id !== 'string' || !p.id || seen.has(p.id) || !['openai', 'anthropic'].includes(p.kind) ||
-      (p.baseUrl !== undefined && typeof p.baseUrl !== 'string')) throw new Error('This backup has invalid model providers.')
+      (p.baseUrl !== undefined && typeof p.baseUrl !== 'string')) throw new Error(t('This backup has invalid model providers.'))
     seen.add(p.id)
     return trusted.has(destination(p)) && !p.reviewAddress ? p : { ...p, enabled: false, reviewAddress: true }
   })
 }
 
-const reviewFirst = 'Check this restored address in Settings → Model providers before using it.'
+const reviewFirst = key('Check this restored address in Settings → Model providers before using it.')
 export function approveProviderAddress(id: string, expected: string, address: string): ProviderConfig[] {
   const list = records()
   const p = list.find(v => v.id === id)
-  if (id === THIS_PC || !p?.reviewAddress || (p.baseUrl ?? '') !== expected) throw new Error('The saved address changed. Reopen Model providers.')
+  if (id === THIS_PC || !p?.reviewAddress || (p.baseUrl ?? '') !== expected) throw new Error(t('The saved address changed. Reopen Model providers.'))
   const url = new URL(address)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
-      url.href !== address) throw new Error('Check the full server address and try again.')
+      url.href !== address) throw new Error(t('Check the full server address and try again.'))
   kvSet('providers', list.map(v => v.id === id ? {
     ...v, baseUrl: v.kind === 'anthropic' && url.href === 'https://api.anthropic.com/' ? undefined : url.href,
     enabled: true, reviewAddress: false
@@ -184,7 +186,9 @@ export function approveProviderAddress(id: string, expected: string, address: st
 
 export function getProviders(): ProviderConfig[] {
   const stored = kvGet<ProviderConfig[]>('providers') ?? DEFAULT_PROVIDERS
-  return stored.map((p) => {
+  return stored.map((kept) => {
+    // Only yours have a name you gave; this one's is Tasogare's.
+    const p = kept.id === THIS_PC ? { ...kept, name: t('This PC') } : kept
     if (p.reviewAddress) return { ...p, enabled: false, hasKey: false, keys: [], status: undefined }
     const ring = keyRing(p.id)
     return { ...p, hasKey: hasSecret(`provider:${p.id}`), keys: ring.list.map((k) => ({ ...k, active: k.id === ring.active })), status: statuses.get(p.id) }
@@ -193,8 +197,8 @@ export function getProviders(): ProviderConfig[] {
 
 export function getProvider(id: string): ProviderConfig {
   const p = getProviders().find((x) => x.id === id)
-  if (p?.reviewAddress) throw new Error(reviewFirst)
-  if (!p) throw new Error(`Provider "${id}" isn't set up. Pick another model.`)
+  if (p?.reviewAddress) throw new Error(t(reviewFirst))
+  if (!p) throw new Error(t('Provider "{id}" isn\'t set up. Pick another model.', { id }))
   return p
 }
 
@@ -228,12 +232,12 @@ export function saveProvider(config: ProviderConfig, apiKey?: string): ProviderC
 
 /** Only the engine that has just started can rebind This PC to its fresh loopback port. */
 export function runningProvider(port: number, shownModels: string[]): void {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid local engine port.')
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(t('Invalid local engine port.'))
   storeProvider({ id: THIS_PC, kind: 'openai', name: 'This PC', baseUrl: `http://127.0.0.1:${port}/v1`, enabled: true, shownModels }, undefined, true)
 }
 
 function storeProvider(config: ProviderConfig, apiKey?: string, running = false): ProviderConfig[] {
-  if (!running && records().some(p => p.id === config.id && p.reviewAddress)) throw new Error(reviewFirst)
+  if (!running && records().some(p => p.id === config.id && p.reviewAddress)) throw new Error(t(reviewFirst))
   const list = getProviders().filter((p) => p.id !== config.id).map(strip)
   list.push(strip(config))
   kvSet('providers', list)
@@ -291,7 +295,7 @@ function errorText(err: unknown): string {
 
 async function fetchProvider(p: ProviderConfig): Promise<ModelInfo[]> {
   if (p.kind === 'anthropic' && !hasSecret(`provider:${p.id}`)) {
-    statuses.set(p.id, { ok: false, message: 'No API key yet.', at: Date.now() })
+    statuses.set(p.id, { ok: false, message: t('No API key yet.'), at: Date.now() })
     return []
   }
   try {

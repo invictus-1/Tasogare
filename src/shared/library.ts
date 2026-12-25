@@ -2,6 +2,8 @@
 // cards) and prompts (saved messages to insert in the composer). Both live in Tasogare's own
 // database; a library file moves them between installs.
 
+import { t } from './words'
+
 export interface Persona {
   id: string
   name: string
@@ -73,14 +75,14 @@ export function parseLibrary(text: string, newId: () => string): Library {
   try {
     raw = JSON.parse(text)
   } catch {
-    throw new Error("That file isn't valid JSON.")
+    throw new Error(t("That file isn't valid JSON."))
   }
   const r = (raw ?? {}) as Record<string, unknown>
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
   const single = !Array.isArray(r.personas) && !Array.isArray(r.prompts)
   const personas = (single && 'systemPrompt' in r ? [r] : list(r.personas)).map((p) => toPersona(p, newId)).filter((p): p is Persona => !!p)
   const prompts = (single && 'text' in r ? [r] : list(r.prompts)).map((p) => toPrompt(p, newId)).filter((p): p is SavedPrompt => !!p)
-  if (!personas.length && !prompts.length) throw new Error('No personas or prompts in that file. Each needs a name, and a system prompt or text.')
+  if (!personas.length && !prompts.length) throw new Error(t('No personas or prompts in that file. Each needs a name, and a system prompt or text.'))
   return { personas, prompts }
 }
 

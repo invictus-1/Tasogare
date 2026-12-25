@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { byName, parseLibrary, toPersona, toPrompt, type Library, type Persona, type SavedPrompt } from '@shared/library'
 import * as db from './db'
+import { t } from '@shared/words'
 
 // Personas and prompts are kept in the kv table, each list sorted by name. Nothing ships in
 // them: a fresh install starts with an empty library.
@@ -19,7 +20,7 @@ export function getPersona(id: string): Persona | undefined {
 /** Saves a persona (replacing one with the same id); a new one gets an id here. */
 export function savePersona(persona: Persona): Library {
   const clean = toPersona({ ...persona, id: persona.id || randomUUID() }, randomUUID)
-  if (!clean) throw new Error('A persona needs a name and a system prompt.')
+  if (!clean) throw new Error(t('A persona needs a name and a system prompt.'))
   db.kvSet('personas', [...personas().filter((p) => p.id !== clean.id), clean].sort(byName))
   return getLibrary()
 }
@@ -31,7 +32,7 @@ export function deletePersona(id: string): Library {
 
 export function savePrompt(prompt: SavedPrompt): Library {
   const clean = toPrompt({ ...prompt, id: prompt.id || randomUUID() }, randomUUID)
-  if (!clean) throw new Error('A prompt needs a name and some text.')
+  if (!clean) throw new Error(t('A prompt needs a name and some text.'))
   db.kvSet('prompts', [...prompts().filter((p) => p.id !== clean.id), clean].sort(byName))
   return getLibrary()
 }

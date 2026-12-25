@@ -27,6 +27,8 @@ import { LocalModelsSection } from './LocalModelsSection'
 import { VoiceSection } from './VoiceSection'
 import { ChipIcon, CloseIcon, CloudIcon, PenIcon, PlusIcon, RefreshIcon, TrashIcon } from './Icons'
 import { WrappedSection } from './WrappedSettings'
+import { LanguagePicker } from './LanguagePicker'
+import { t } from '@/words'
 
 // The Settings page: a section list on the left, one section on the right. Each section opens
 // with a line saying what it's for.
@@ -125,7 +127,7 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
         <div className="model-caps">
           {(model.capabilities ?? ['Text']).map((c) => (
             <span key={c} className="tw-badge cap-badge">
-              {c}
+              {t(c)}
             </span>
           ))}
           {model.options && model.options.efforts.length > 0 && (
@@ -621,6 +623,7 @@ function GeneralSection() {
   }
   return (
     <>
+      <LanguagePicker />
       <StartWithPicker />
       <div className="settings-card">
         <h3 className="t-heading">Chat</h3>

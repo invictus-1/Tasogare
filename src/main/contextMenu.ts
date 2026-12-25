@@ -1,5 +1,6 @@
 import { Menu, type BrowserWindow, type ContextMenuParams, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import { kvGet, kvSet } from './db'
+import { t } from '@shared/words'
 
 // The right-click menu: spelling suggestions for a misspelled word (from Windows' own spellchecker,
 // which works offline with the languages Windows has, so nothing is downloaded), then the usual
@@ -20,20 +21,20 @@ export function contextMenuItems(contents: WebContents, p: ContextMenuParams): M
   const items: MenuItemConstructorOptions[] = []
   if (p.misspelledWord) {
     for (const word of p.dictionarySuggestions.slice(0, 5)) items.push({ label: word, click: () => contents.replaceMisspelling(word) })
-    if (!p.dictionarySuggestions.length) items.push({ label: 'No suggestions', enabled: false })
-    items.push({ label: 'Add to dictionary', click: () => contents.session.addWordToSpellCheckerDictionary(p.misspelledWord) })
+    if (!p.dictionarySuggestions.length) items.push({ label: t('No suggestions'), enabled: false })
+    items.push({ label: t('Add to dictionary'), click: () => contents.session.addWordToSpellCheckerDictionary(p.misspelledWord) })
     items.push({ type: 'separator' })
   }
   const f = p.editFlags
   if (p.isEditable) {
     items.push(
-      { label: 'Cut', role: 'cut', enabled: f.canCut },
-      { label: 'Copy', role: 'copy', enabled: f.canCopy },
-      { label: 'Paste', role: 'paste', enabled: f.canPaste },
+      { label: t('Cut'), role: 'cut', enabled: f.canCut },
+      { label: t('Copy'), role: 'copy', enabled: f.canCopy },
+      { label: t('Paste'), role: 'paste', enabled: f.canPaste },
       { type: 'separator' },
-      { label: 'Select all', role: 'selectAll', enabled: f.canSelectAll }
+      { label: t('Select all'), role: 'selectAll', enabled: f.canSelectAll }
     )
-  } else if (p.selectionText.trim()) items.push({ label: 'Copy', role: 'copy', enabled: f.canCopy })
+  } else if (p.selectionText.trim()) items.push({ label: t('Copy'), role: 'copy', enabled: f.canCopy })
   return items
 }
 

@@ -1,5 +1,6 @@
 import { BrowserWindow, Notification, type WebContents } from 'electron'
 import * as db from './db'
+import { t } from '@shared/words'
 
 /** A reply that took at least this long is worth telling you about when it finishes unseen. */
 export const LONG_REPLY_MS = 10_000
@@ -27,7 +28,7 @@ export function signalDone(contents: WebContents, chatTitle: string, tookMs: num
   win.flashFrame(true)
   win.once('focus', () => win.flashFrame(false))
   if (!doneNotificationOn() || !Notification.isSupported()) return
-  const note = new Notification({ title: 'Reply ready', body: chatTitle, silent: true })
+  const note = new Notification({ title: t('Reply ready'), body: chatTitle, silent: true })
   note.on('click', () => {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()

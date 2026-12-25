@@ -86,13 +86,15 @@ import { themeInfo, type Theme } from '@shared/themes'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
 import { attachmentKind, CHAT_DRAFT, IMAGE_EXTENSIONS, tooBig } from '@shared/attachments'
 import { NORMAL_START, raised } from './raised'
+import { t } from '@shared/words'
 
 const testing = !!(process.env.TWILIGHT_SELFTEST ?? process.env.TWILIGHT_E2E ?? process.env.TWILIGHT_SHOWCASE ?? process.env.TWILIGHT_BENCH ?? process.env.TWILIGHT_ACTS)
 speakAtStart(false, testing)
 
 // First of all: before any folder is chosen, and before an open Tasogare is looked for.
+const sayNormalStart = (): void => dialog.showErrorBox('Tasogare', t(NORMAL_START))
 if (raised()) {
-  dialog.showErrorBox('Tasogare', NORMAL_START)
+  sayNormalStart()
   process.exit(0)
 }
 
@@ -335,16 +337,16 @@ const folders = (): ChatFolder[] => workspaces.listWorkspaces()
 /** Reads text files picked by the user; binary files are refused rather than injected as noise. */
 async function pickAttachments(win: BrowserWindow | null): Promise<Attachment[]> {
   const options: Electron.OpenDialogOptions = {
-    title: 'Attach files',
+    title: t('Attach files'),
     // The folder you last attached from, so a set of files is a click away; the writing folder at first.
     defaultPath: db.kvGet<string>('lastAttachFolder') ?? docs.writingFolder(),
     properties: ['openFile', 'multiSelections'],
     filters: [
-      { name: 'Everything Tasogare can attach', extensions: ['md', 'txt', 'markdown', 'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'html', 'htm', 'log', 'ini', 'toml', 'pdf', ...IMAGE_EXTENSIONS] },
-      { name: 'Images and PDFs', extensions: ['pdf', ...IMAGE_EXTENSIONS] },
-      { name: 'Text and documents', extensions: ['md', 'txt', 'markdown', 'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'html', 'htm', 'log', 'ini', 'toml'] },
-      { name: 'Code', extensions: ['ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'go', 'java', 'cs', 'cpp', 'c', 'h', 'css', 'sql', 'sh', 'ps1', 'lua', 'rb', 'php'] },
-      { name: 'All files', extensions: ['*'] }
+      { name: t('Everything Tasogare can attach'), extensions: ['md', 'txt', 'markdown', 'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'html', 'htm', 'log', 'ini', 'toml', 'pdf', ...IMAGE_EXTENSIONS] },
+      { name: t('Images and PDFs'), extensions: ['pdf', ...IMAGE_EXTENSIONS] },
+      { name: t('Text and documents'), extensions: ['md', 'txt', 'markdown', 'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'html', 'htm', 'log', 'ini', 'toml'] },
+      { name: t('Code'), extensions: ['ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'go', 'java', 'cs', 'cpp', 'c', 'h', 'css', 'sql', 'sh', 'ps1', 'lua', 'rb', 'php'] },
+      { name: t('All files'), extensions: ['*'] }
     ]
   }
   const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -362,7 +364,7 @@ async function pickAttachments(win: BrowserWindow | null): Promise<Attachment[]>
       continue
     }
     const text = await readFile(file, 'utf8')
-    if (text.includes('\u0000')) throw new Error(`${name} isn't a text file. Text, images (PNG, JPEG, GIF, WebP) and PDFs can be attached.`)
+    if (text.includes('\u0000')) throw new Error(t("{name} isn't a text file. Text, images (PNG, JPEG, GIF, WebP) and PDFs can be attached.", { name }))
     out.push({ name, text })
   }
   return out
@@ -412,10 +414,10 @@ function registerIpc(): void {
       const win = BrowserWindow.fromWebContents(e.sender)
       const name = range === 'all' ? 'all' : `last ${range}`
       const options: Electron.SaveDialogOptions = {
-        title: 'Export request logs',
-        defaultPath: `Tasogare request logs (${name}).txt`,
+        title: t('Export request logs'),
+        defaultPath: t('Tasogare request logs ({name}).txt', { name }),
         filters: [
-          { name: 'Readable text', extensions: ['txt'] },
+          { name: t('Readable text'), extensions: ['txt'] },
           { name: 'JSON Lines', extensions: ['jsonl'] }
         ]
       }
@@ -428,13 +430,13 @@ function registerIpc(): void {
     createConversation: (_e, folderId?: string | null, personaId?: string | null, reuseId?: string | null) =>
       chat.create(folderId ?? null, personaId ?? null, reuseId ?? null),
     listFolders: () => folders(),
-    createFolder: (_e, name: string) => (db.createFolder(name.trim() || 'New folder'), folders()),
+    createFolder: (_e, name: string) => (db.createFolder(name.trim() || t('New folder')), folders()),
     renameFolder: (_e, id: string, name: string) => (name.trim() && db.updateFolder(id, { name: name.trim() }), folders()),
     updateWorkspace: (_e, id: string, patch: WorkspacePatch) => (workspaces.updateWorkspace(id, patch), folders()),
     pickAttachments: (e) => pickAttachments(BrowserWindow.fromWebContents(e.sender)),
     importRubric: async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const options: Electron.OpenDialogOptions = { title: 'Import a rubric', properties: ['openFile'], filters: [{ name: 'Rubric', extensions: ['json'] }] }
+      const options: Electron.OpenDialogOptions = { title: t('Import a rubric'), properties: ['openFile'], filters: [{ name: t('Rubric'), extensions: ['json'] }] }
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       if (result.canceled || !result.filePaths[0]) return null
       const rubric = judge.parseRubric(await readFile(result.filePaths[0], 'utf8'))
@@ -443,7 +445,7 @@ function registerIpc(): void {
     exportRubric: async (e, id: string) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       const text = judge.rubricFile(id)
-      const options: Electron.SaveDialogOptions = { title: 'Export rubric', defaultPath: `${id}.rubric.json`, filters: [{ name: 'Rubric', extensions: ['json'] }] }
+      const options: Electron.SaveDialogOptions = { title: t('Export rubric'), defaultPath: `${id}.rubric.json`, filters: [{ name: t('Rubric'), extensions: ['json'] }] }
       const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
       if (result.canceled || !result.filePath) return false
       await writeFile(result.filePath, text)
@@ -456,7 +458,7 @@ function registerIpc(): void {
     deletePrompt: (_e, id: string) => library.deletePrompt(id),
     importLibrary: async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const options: Electron.OpenDialogOptions = { title: 'Import personas and prompts', properties: ['openFile'], filters: [{ name: 'Tasogare library', extensions: ['json'] }] }
+      const options: Electron.OpenDialogOptions = { title: t('Import personas and prompts'), properties: ['openFile'], filters: [{ name: t('Tasogare library'), extensions: ['json'] }] }
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       if (result.canceled || !result.filePaths[0]) return null
       return library.importLibrary(await readFile(result.filePaths[0], 'utf8'))
@@ -464,7 +466,7 @@ function registerIpc(): void {
     exportLibrary: async (e, ids?: string[]) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       const text = library.libraryFile(ids)
-      const options: Electron.SaveDialogOptions = { title: 'Export personas and prompts', defaultPath: 'tasogare-library.json', filters: [{ name: 'Tasogare library', extensions: ['json'] }] }
+      const options: Electron.SaveDialogOptions = { title: t('Export personas and prompts'), defaultPath: 'tasogare-library.json', filters: [{ name: t('Tasogare library'), extensions: ['json'] }] }
       const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
       if (result.canceled || !result.filePath) return false
       await writeFile(result.filePath, text)
@@ -542,7 +544,7 @@ function registerIpc(): void {
     sendCode: (_e, id: string, text: string, files?: Attachment[]) => code.send(id, text, files),
     addCodeFolder: (e, id: string) => code.addFolder(BrowserWindow.fromWebContents(e.sender), id),
     dropCodeFolder: (e, id: string, path: string) => {
-      if (!path) throw new Error("That folder couldn't be read. Use the folder button instead.")
+      if (!path) throw new Error(t("That folder couldn't be read. Use the folder button instead."))
       return code.addFolder(BrowserWindow.fromWebContents(e.sender), id, path)
     },
     removeCodeFolder: (_e, id: string, folder: string) => code.removeFolder(id, folder),
@@ -702,7 +704,7 @@ function registerIpc(): void {
       if (e2eDir) file = join(e2eDir, name)
       else {
         const win = BrowserWindow.fromWebContents(e.sender)
-        const options: Electron.SaveDialogOptions = { title: 'Save your Wrapped', defaultPath: join(app.getPath('pictures'), name), filters: [{ name: 'PNG image', extensions: ['png'] }] }
+        const options: Electron.SaveDialogOptions = { title: t('Save your Wrapped'), defaultPath: join(app.getPath('pictures'), name), filters: [{ name: t('PNG image'), extensions: ['png'] }] }
         const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
         if (result.canceled || !result.filePath) return null
         file = result.filePath
@@ -745,7 +747,7 @@ function registerIpc(): void {
     setDocLibrarySettings: (_e, patch: Partial<LibrarySettings>) => setLibrarySettings(patch),
     addDocLibraryFolder: async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const options: Electron.OpenDialogOptions = { title: 'Add a folder to the document library', properties: ['openDirectory'] }
+      const options: Electron.OpenDialogOptions = { title: t('Add a folder to the document library'), properties: ['openDirectory'] }
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       if (result.canceled || !result.filePaths[0]) return null
       const folders = librarySettings().folders
@@ -775,7 +777,7 @@ function registerIpc(): void {
     unloadLocalModel: (_e, id: string) => local.unloadModel(id),
     chooseModelsFolder: async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const options: Electron.OpenDialogOptions = { title: 'Choose a folder for models', defaultPath: local.modelsFolder(), properties: ['openDirectory', 'createDirectory'] }
+      const options: Electron.OpenDialogOptions = { title: t('Choose a folder for models'), defaultPath: local.modelsFolder(), properties: ['openDirectory', 'createDirectory'] }
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       if (!result.canceled && result.filePaths[0]) await local.setModelsFolder(result.filePaths[0])
       return local.localState()
@@ -793,7 +795,7 @@ function registerIpc(): void {
     setLlamaAutoStart: (_e, on: boolean) => local.setAutoStart(on),
     testScout: async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const options: Electron.OpenDialogOptions = { title: 'Choose a scout test file', properties: ['openFile'], filters: [{ name: 'Scout tests', extensions: ['json'] }] }
+      const options: Electron.OpenDialogOptions = { title: t('Choose a scout test file'), properties: ['openFile'], filters: [{ name: t('Scout tests'), extensions: ['json'] }] }
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       if (result.canceled || !result.filePaths[0]) return null
       const cases = parseScoutCases(await readFile(result.filePaths[0], 'utf8'))
@@ -847,19 +849,19 @@ function registerIpc(): void {
     tidyOldCopies: (_e, used: string[]) => tidyOldCopies(used.map(String)),
     removeBackup: async (_e, path: string) => {
       // Only folders that are backups in the backup folder, and to the Recycle Bin.
-      if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')
+      if (!(await listBackups()).some((b) => b.path === path)) throw new Error(t('That backup is gone.'))
       await toRecycleBin(path)
       return listBackups()
     },
     restoreBackup: async (_e, path: string) => {
-      if (!(await listBackups()).some((b) => b.path === path)) throw new Error('That backup is gone.')
+      if (!(await listBackups()).some((b) => b.path === path)) throw new Error(t('That backup is gone.'))
       if (!(await savedForRestart())) return
       await stageRestore(path, [...providers.knownProviders(), ...extraMarks(db.kvGet('code.extras'))])
       restart()
     },
     moveData: async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const options: Electron.OpenDialogOptions = { title: 'Choose a new folder for Tasogare\'s data', properties: ['openDirectory', 'createDirectory'] }
+      const options: Electron.OpenDialogOptions = { title: t("Choose a new folder for Tasogare's data"), properties: ['openDirectory', 'createDirectory'] }
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       if (result.canceled || !result.filePaths[0]) return null
       return startMove(result.filePaths[0])
@@ -992,7 +994,7 @@ app.whenReady().then(async () => {
   // A start that fails (a database that won't open, say) says why, instead of leaving a
   // process running with no window.
   problems.note(problems.placeOf(err) || __HERE__, problems.Problem.StartFailed, problems.because(err))
-  dialog.showErrorBox("Tasogare couldn't start", err instanceof Error ? err.message : String(err))
+  dialog.showErrorBox(t("Tasogare couldn't start"), err instanceof Error ? err.message : String(err))
   app.exit(1)
 })
 

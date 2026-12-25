@@ -1,6 +1,7 @@
 import { clipboard, dialog } from 'electron'
 import * as docs from './docs'
 import { saveWaiting, storeUnderway } from './unkept'
+import { t, tn } from '@shared/words'
 
 // The last thing before Tasogare ends, however it ends (you close it, a restore or a move starts it
 // again, an update): everything written is stored, and what can't be is said, with the choice to stay.
@@ -25,13 +26,13 @@ export interface SettleSavesOptions {
 }
 
 function askUnsaved(left: Unsaved): UnsavedChoice {
-  const what = [...left.documents.map((d) => d.name), ...(left.replies ? [left.replies === 1 ? '1 reply or session' : `${left.replies} replies or sessions`] : [])]
-  const choices: [UnsavedChoice, string][] = [['again', 'Try again'], ...(left.documents.length ? [['copy', 'Copy the words'] as [UnsavedChoice, string]] : []), ['close', 'Close anyway'], ['stay', 'Stay']]
+  const what = [...left.documents.map((d) => d.name), ...(left.replies ? [tn('{n} replies or sessions', left.replies, { one: '{n} reply or session' })] : [])]
+  const choices: [UnsavedChoice, string][] = [['again', t('Try again')], ...(left.documents.length ? [['copy', t('Copy the words')] as [UnsavedChoice, string]] : []), ['close', t('Close anyway')], ['stay', t('Stay')]]
   const picked = dialog.showMessageBoxSync({
     type: 'warning',
     title: 'Tasogare',
-    message: "Something couldn't be saved",
-    detail: `${what.join('\n')}\n\nThe disk may be full, or its drive isn't there. If you close now, this is lost.`,
+    message: t("Something couldn't be saved"),
+    detail: `${what.join('\n')}\n\n${t("The disk may be full, or its drive isn't there. If you close now, this is lost.")}`,
     buttons: choices.map(([, label]) => label),
     defaultId: 0,
     cancelId: choices.length - 1,
@@ -41,7 +42,7 @@ function askUnsaved(left: Unsaved): UnsavedChoice {
 }
 
 const tellRescued = (folder: string): void =>
-  void dialog.showMessageBoxSync({ type: 'warning', title: 'Tasogare', message: "A document couldn't be saved", detail: `Its file couldn't be written, so a copy of your words is in:\n${folder}`, buttons: ['OK'], noLink: true })
+  void dialog.showMessageBoxSync({ type: 'warning', title: 'Tasogare', message: t("A document couldn't be saved"), detail: `${t("Its file couldn't be written, so a copy of your words is in:")}\n${folder}`, buttons: ['OK'], noLink: true })
 
 /** Whether anything is still to be stored before Tasogare can end. */
 export const savesLeft = (): boolean => !!docs.savesDone() || docs.hasUnsaved() || saveWaiting() > 0

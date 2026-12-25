@@ -15,10 +15,10 @@
 !define MUI_INSTFILESPAGE_PROGRESSBAR "smooth"
 !define MUI_CUSTOMFUNCTION_GUIINIT twilightGuiInit
 
-!define MUI_WELCOMEPAGE_TITLE "Welcome to Tasogare"
-!define MUI_WELCOMEPAGE_TEXT "A quiet place to write with language models.$\r$\n$\r$\nThis installs Tasogare ${VERSION}. Your chats, documents and settings stay on your computer; installing or updating never touches them.$\r$\n$\r$\nClick Next to begin."
-!define MUI_FINISHPAGE_TITLE "Tasogare is ready"
-!define MUI_FINISHPAGE_TEXT "Everything is in place. Tasogare opens with a short welcome that helps you connect a model and choose where your writing lives."
+!define MUI_WELCOMEPAGE_TITLE "$(tWelcomeTitle)"
+!define MUI_WELCOMEPAGE_TEXT "$(tWelcomeText)"
+!define MUI_FINISHPAGE_TITLE "$(tFinishTitle)"
+!define MUI_FINISHPAGE_TEXT "$(tFinishText)"
 
 !define TWILIGHT_PBM_SETBARCOLOR 0x0409
 !define TWILIGHT_PBM_SETBKCOLOR 0x2001
@@ -92,7 +92,7 @@ FunctionEnd
     ${If} ${Silent}
       SetErrorLevel 1
     ${Else}
-      MessageBox MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal."
+      MessageBox MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND "$(un.tNormalStart)"
     ${EndIf}
     Quit
   ${EndIf}
@@ -178,7 +178,7 @@ FunctionEnd
   FunctionEnd
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
-  !define MUI_FINISHPAGE_RUN_TEXT "Open Tasogare"
+  !define MUI_FINISHPAGE_RUN_TEXT "$(tOpen)"
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW twilightFinishShow
   !insertmacro MUI_PAGE_FINISH
   Function twilightFinishShow

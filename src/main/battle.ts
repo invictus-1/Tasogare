@@ -10,6 +10,7 @@ import type { JudgeInput } from '@shared/judge'
 import type { ChatSettings, StreamEvent } from '@shared/types'
 import { getDefaults, modelDefaultsFor, STORE_EVERY } from './chat'
 import { keep, NOT_SAVED, whileWriting } from './unkept'
+import { t } from '@shared/words'
 import * as db from './db'
 import * as judge from './judge'
 import { appendLog } from './logs'
@@ -243,7 +244,7 @@ function write(contents: WebContents, id: string, pass: number, sideIndex: numbe
   const finish = (patch: Partial<BattleTurn>): void => {
     settled()
     running.delete(slot)
-    if (!keep(nodeId, () => put(patch))) late.set(nodeId, { ...patch, status: 'error', error: NOT_SAVED })
+    if (!keep(nodeId, () => put(patch))) late.set(nodeId, { ...patch, status: 'error', error: t(NOT_SAVED) })
     const at = load(id)?.passes[pass]?.sides[sideIndex]?.turns[turn]
     if (!at) return
     emit({ kind: 'done', conversationId: 'battle', nodeId, node: { id: nodeId, parentId: id, role: 'assistant', text: at.text, status: at.status, createdAt: Date.now(), siblingIndex: 0, siblingCount: 1 } })

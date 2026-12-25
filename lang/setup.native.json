@@ -6,5 +6,9 @@
   "in.Open": "Open Tasogare",
   "in.NotUpdated": "Tasogare wasn't updated, and nothing was changed.\n\nThe version on this PC checks that its folders are ordinary folders before it is replaced, and one of them isn't: a folder may be a link to another place, or a path may be too long. Your chats and writing are where they were.\n\nOpen Tasogare again from the Start menu. The update can go in once its folders are ordinary ones.",
   "un.NormalStart": "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal.",
-  "un.Stop": "Tasogare could not verify its installation or data folders. No files were removed. Check the installation location and any linked folders."
+  "un.Stop": "Tasogare could not verify its installation or data folders. No files were removed. Check the installation location and any linked folders.",
+  "cpp.NormalStart": "Close this window and open Tasogare normally, without Run as administrator. This also applies to setup and removal.",
+  "cpp.Incomplete": "This installer is incomplete. Download it again from the releases page.",
+  "cpp.Setup": "Tasogare Setup",
+  "cpp.Uninstall": "Uninstall Tasogare"
 }

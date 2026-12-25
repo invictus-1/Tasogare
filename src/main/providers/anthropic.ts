@@ -10,6 +10,7 @@ import { MAX_TOOL_ROUNDS, TOO_MANY_ROUNDS, mergeExtraParams, textBlocks, wantsCh
 import { noteModel } from './failures'
 import { NotSent } from '../problems'
 import { fetchSameServer, SentElsewhere } from '../sameServer'
+import { key, sentences, t } from '@shared/words'
 
 // Prompt caching is a prefix match, so every request is built to be the previous request plus
 // the new turns: frozen system prompt first (with its own breakpoint), then the history with
@@ -232,15 +233,15 @@ export function anthropicOptions(id: string, caps: Capabilities | undefined, max
 }
 
 const CAP_LABELS: Record<string, string> = {
-  image_input: 'Vision',
-  pdf_input: 'PDF input',
-  thinking: 'Thinking',
-  effort: 'Effort',
-  structured_outputs: 'Structured output',
-  citations: 'Citations',
-  code_execution: 'Code execution',
-  context_management: 'Context editing',
-  batch: 'Batch'
+  image_input: key('Vision||what a model can do'),
+  pdf_input: key('PDF input'),
+  thinking: key('Thinking'),
+  effort: key('Effort'),
+  structured_outputs: key('Structured output'),
+  citations: key('Citations'),
+  code_execution: key('Code execution'),
+  context_management: key('Context editing'),
+  batch: key('Batch||what a model can do')
 }
 
 /** Every ability the Models API marks supported, in readable names (unknown keys prettified). */
@@ -263,13 +264,13 @@ export const anthropicProvider: Provider = {
  * subscription sign-in tokens (sk-ant-oat…) are the usual mix-up; the API takes Console keys only.
  */
 export function keyShape(key: string | undefined): string {
-  if (!key) return 'No key is saved.'
+  if (!key) return t('No key is saved.')
   const size = `${key.length} characters`
   if (key.startsWith('sk-ant-oat'))
-    return `The saved key is a Claude subscription sign-in token (it starts with sk-ant-oat, ${size}), which the API doesn't accept. Create an API key at console.anthropic.com → API keys and paste that instead.`
+    return t("The saved key is a Claude subscription sign-in token (it starts with sk-ant-oat, {size}), which the API doesn't accept. Create an API key at console.anthropic.com → API keys and paste that instead.", { size })
   if (!key.startsWith('sk-ant-'))
-    return `The saved key doesn't start with sk-ant-, so it isn't an Anthropic API key (${size}). It may be from another service.`
-  return `The saved key has the right shape (sk-ant-…, ${size}) but Anthropic doesn't recognise it: it may have been revoked or deleted, or be from a disabled workspace. Make a new one at console.anthropic.com → API keys.`
+    return t("The saved key doesn't start with sk-ant-, so it isn't an Anthropic API key ({size}). It may be from another service.", { size })
+  return t("The saved key has the right shape (sk-ant-…, {size}) but Anthropic doesn't recognise it: it may have been revoked or deleted, or be from a disabled workspace. Make a new one at console.anthropic.com → API keys.", { size })
 }
 
 /** Attaches the key's shape to an authentication error, for describeAnthropicError. */
@@ -419,7 +420,7 @@ export function replyText(blocks: { type: string; text?: string }[]): string {
   return out
 }
 
-/** A short line for a server tool call as it starts. */
+/** A short line for a server tool call as it starts, in English (src/shared/stepWords.ts). */
 function activityLabel(name: string, input: { query?: string; url?: string }): string | null {
   if (name === 'web_search') return `Searching: ${input.query ?? ''}`
   if (name === 'web_fetch') return `Reading: ${input.url ? domainOf(input.url) : ''}`
@@ -433,7 +434,7 @@ const MAX_CONTINUATIONS = 4
 const sendable = (content: Block[]): Message[] => replyTurns(echoFallback(content.filter((b) => REPLAYED.has(b.type)), true))
 
 async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> {
-  if (!req.apiKey) throw new NotSent('Add an Anthropic API key in Settings → Model providers.')
+  if (!req.apiKey) throw new NotSent(t('Add an Anthropic API key in Settings → Model providers.'))
   const client = anthropicClient(req.config, req.apiKey)
   const model = req.settings.modelId
   const started = Date.now()
@@ -654,16 +655,16 @@ export async function compactAnthropic(req: {
   const text = raw && typeof raw.content === 'string' ? raw.content : ''
   if (res.stop_reason !== 'compaction' || !raw || !text.trim()) {
     const why: Record<string, string> = {
-      max_tokens: `The summary ran out of room: it reached the model's limit of ${room.toLocaleString()} output tokens before it was finished. Try shorter summary instructions, or lower the effort in Model settings, and compact again.`,
-      refusal: "Claude declined to write this summary. Try again with Claude's own summary prompt (leave Summary instructions empty in Settings → General), or compact with another model.",
-      tool_use: 'The model called a tool instead of writing the summary. Add "Do not call tools" to your summary instructions and try again.',
-      model_context_window_exceeded: 'There was no room left in the context for the summary. Try shorter summary instructions.'
+      max_tokens: t("The summary ran out of room: it reached the model's limit of {room} output tokens before it was finished. Try shorter summary instructions, or lower the effort in Model settings, and compact again.", { room }),
+      refusal: t("Claude declined to write this summary. Try again with Claude's own summary prompt (leave Summary instructions empty in Settings → General), or compact with another model."),
+      tool_use: t('The model called a tool instead of writing the summary. Add "Do not call tools" to your summary instructions and try again.'),
+      model_context_window_exceeded: t('There was no room left in the context for the summary. Try shorter summary instructions.')
     }
     throw new Error(
       (res.stop_reason && why[res.stop_reason]) ??
         (res.stop_reason === 'compaction'
-          ? "Claude couldn't produce a summary this time (it came back empty). Try again, or try Claude's own summary prompt."
-          : `No summary came back (the reply ended with "${res.stop_reason ?? 'nothing'}"). Try again in a moment.`)
+          ? t("Claude couldn't produce a summary this time (it came back empty). Try again, or try Claude's own summary prompt.")
+          : t('No summary came back (the reply ended with "{reason}"). Try again in a moment.', { reason: res.stop_reason ?? '?' }))
     )
   }
   const { type: _type, ...rest } = raw
@@ -702,12 +703,12 @@ export function anthropicClient(config: ProviderConfig, apiKey: string): Anthrop
 export function describeAnthropicError(err: unknown): string | undefined {
   if (err instanceof Anthropic.AuthenticationError) {
     const hint = (err as { keyHint?: string }).keyHint
-    return `Anthropic rejected the API key (${err.status}). ${hint ?? 'Check it in Settings → Model providers.'}`
+    return sentences(t('Anthropic rejected the API key ({status}).', { status: String(err.status) }), hint ?? t('Check it in Settings → Model providers.'))
   }
-  if (err instanceof Anthropic.RateLimitError) return 'Rate limited by Anthropic. Wait a moment and regenerate.'
-  if (err instanceof Anthropic.BadRequestError) return `Anthropic rejected the request: ${err.message}`
+  if (err instanceof Anthropic.RateLimitError) return t('Rate limited by Anthropic. Wait a moment and regenerate.')
+  if (err instanceof Anthropic.BadRequestError) return t('Anthropic rejected the request: {message}', { message: err.message })
   if (err instanceof Anthropic.APIConnectionError && err.cause instanceof SentElsewhere) return err.cause.message
-  if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Anthropic. Check your connection."
-  if (err instanceof Anthropic.APIError) return `Anthropic error ${err.status ?? ''}: ${err.message}`
+  if (err instanceof Anthropic.APIConnectionError) return t("Couldn't reach Anthropic. Check your connection.")
+  if (err instanceof Anthropic.APIError) return t('Anthropic error {status}: {message}', { status: String(err.status ?? ''), message: err.message })
   return undefined
 }

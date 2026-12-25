@@ -2,6 +2,8 @@
 // fetch() follows a server that sends it on to another address, and leaves only the usual
 // Authorization header behind: any other would go along, key and all.
 
+import { t } from '@shared/words'
+
 /** The server sent the request on to somebody else's address, where nothing was sent. */
 export class SentElsewhere extends Error {}
 
@@ -19,8 +21,10 @@ export async function fetchSameServer(address: string | URL | Request, init: Req
     const next = URL.canParse(to, url.href) ? new URL(to, url) : null
     const safer = url.protocol === 'http:' && next?.protocol === 'https:' && next.hostname === url.hostname
     if (!next || (next.origin !== url.origin && !safer))
-      throw new SentElsewhere(`${url.host} sent Tasogare on to another address${next ? ` (${next.origin.slice(0, 100)})` : ''}, so nothing was sent there. If that's where it is now, put the new address in Settings.`)
+      throw new SentElsewhere(next
+          ? t("{host} sent Tasogare on to another address ({address}), so nothing was sent there. If that's where it is now, put the new address in Settings.", { host: url.host, address: next.origin.slice(0, 100) })
+          : t("{host} sent Tasogare on to another address, so nothing was sent there. If that's where it is now, put the new address in Settings.", { host: url.host }))
     url = next
   }
-  throw new SentElsewhere(`${url.host} keeps sending Tasogare on to another page.`)
+  throw new SentElsewhere(t('{host} keeps sending Tasogare on to another page.', { host: url.host }))
 }

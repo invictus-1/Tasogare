@@ -4,6 +4,7 @@ import { release, uptime } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import type { ProblemLog, ShownProblem } from '@shared/problems'
 import { APP, Problem, PROBLEMS } from './problemList'
+import { again, key, t } from '@shared/words'
 import { FILES } from './sourceFiles'
 
 // The problem log of the 生活 Suite: what went wrong, where and when, without anything private. The
@@ -613,6 +614,8 @@ function shown(): ShownProblem[] {
     .reverse()
 }
 
+const DETAILS = [key('Windows error {code}'), key('web answer {code}'), key('files: {count}'), key('page {place}')]
+
 /** Windows' version number, the same on millions of PCs. */
 const windows = (): string => /^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,6}$/.exec(release())?.[0] ?? ''
 
@@ -622,9 +625,10 @@ function reportOf(list: ShownProblem[]): string {
   return s
 }
 
+/** The page is in your language. The report stays in English, for whoever helps you with it. */
 export function view(): ProblemLog {
   const list = shown()
-  return { app: APP, on: isOn(), list, report: reportOf(list) }
+  return { app: APP, on: isOn(), list: list.map((e) => ({ ...e, place: t(e.place), what: t(e.what), fix: t(e.fix), detail: again(e.detail, DETAILS) })), report: reportOf(list) }
 }
 
 /** Forgets everything. False if the file couldn't be emptied: say so. */

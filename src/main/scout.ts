@@ -3,6 +3,7 @@ import type { LibraryHit, ScoutCase, ScoutCaseResult, ScoutResult } from '@share
 import { gather, librarySettings, searchLibrary } from './docLibrary'
 import { getDefaults } from './chat'
 import { parseJson } from './insightsAi'
+import { t } from '@shared/words'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 
@@ -53,7 +54,7 @@ function ask(message: string, recent: string, candidates: LibraryHit[], final: b
 /** One question to the scout model; the JSON it answers with. */
 async function call(user: string, signal: AbortSignal): Promise<{ pick?: unknown; search?: unknown }> {
   const { scoutProviderId, scoutModelId } = librarySettings()
-  if (!scoutProviderId || !scoutModelId) throw new Error('No scout model is chosen.')
+  if (!scoutProviderId || !scoutModelId) throw new Error(t('No scout model is chosen.'))
   const provider = getProvider(scoutProviderId)
   const settings: ChatSettings = {
     ...getDefaults(),

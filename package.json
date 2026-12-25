@@ -88,6 +88,15 @@
     },
     "nsis": {
       "oneClick": false,
+      "installerLanguages": [
+        "en_US",
+        "de_DE",
+        "es_ES",
+        "ru_RU",
+        "zh_CN",
+        "ja_JP",
+        "ko_KR"
+      ],
       "allowToChangeInstallationDirectory": false,
       "include": "build/installer.nsh",
       "createDesktopShortcut": true,

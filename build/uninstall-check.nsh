@@ -1,11 +1,16 @@
 ; Both editions, every uninstall mode. These functions only inspect. The stock
 ; uninstaller and its original cleanup hooks run only after a successful check.
 !include "FileFunc.nsh"
+; The texts of both, in the seven languages package.json names. They need the languages, which come after this file.
+!include "${BUILD_RESOURCES_DIR}\words.nsh"
+!macro customHeader
+  !insertmacro TasogareWords
+!macroend
 !ifdef BUILD_UNINSTALLER
 Function un.TasogareStop
   SetErrorLevel 11
   IfSilent +2
-  MessageBox MB_ICONSTOP|MB_OK "Tasogare could not verify its installation or data folders. No files were removed. Check the installation location and any linked folders."
+  MessageBox MB_ICONSTOP|MB_OK "$(un.tStop)"
   Quit
 FunctionEnd
 
@@ -95,7 +100,7 @@ FunctionEnd
   ${If} ${Errors}
     DetailPrint "Uninstall was not successful. Not able to launch uninstaller!"
   ${ElseIf} $R0 == 11
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Tasogare wasn't updated, and nothing was changed.$\r$\n$\r$\nThe version on this PC checks that its folders are ordinary folders before it is replaced, and one of them isn't: a folder may be a link to another place, or a path may be too long. Your chats and writing are where they were.$\r$\n$\r$\nOpen Tasogare again from the Start menu. The update can go in once its folders are ordinary ones."
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(tNotUpdated)"
     SetErrorLevel 11
     Quit
   ${ElseIf} $R0 != 0

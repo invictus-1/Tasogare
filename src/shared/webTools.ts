@@ -1,4 +1,5 @@
 import type { ProviderConfig, WebActivity, WebSource, WebStep } from './types'
+import { t } from './words'
 
 // Web search and web fetch, switched on per chat. Claude runs both on Anthropic's side (server
 // tools); OpenRouter offers search through its web plugin. Local servers have neither, so the
@@ -16,8 +17,8 @@ export interface WebSupport {
 
 export function webSupport(config: ProviderConfig | undefined): WebSupport {
   if (config?.kind === 'anthropic') return { search: null, fetch: null, via: 'claude' }
-  if (isOpenRouter(config?.baseUrl)) return { search: null, fetch: 'Not through OpenRouter; needs Claude.', via: 'openrouter' }
-  const why = config?.baseUrl && isLocalUrl(config.baseUrl) ? 'Not on local servers; needs Claude or OpenRouter.' : 'Not on this server; needs Claude or OpenRouter.'
+  if (isOpenRouter(config?.baseUrl)) return { search: null, fetch: t('Not through OpenRouter; needs Claude.'), via: 'openrouter' }
+  const why = config?.baseUrl && isLocalUrl(config.baseUrl) ? t('Not on local servers; needs Claude or OpenRouter.') : t('Not on this server; needs Claude or OpenRouter.')
   return { search: why, fetch: why, via: null }
 }
 

@@ -3,6 +3,7 @@ import type { NodeView } from '@shared/types'
 import { costOf, formatCost, formatTokens } from '@shared/pricing'
 import { useStore } from '../store'
 import { contextUse } from './CacheBar'
+import { t } from '@/words'
 
 type Settings = { threshold: number | null; instructions: string; keepDocs: boolean }
 let cached: Settings | null = null
@@ -61,7 +62,7 @@ export async function compactOpenChat(): Promise<void> {
     if (useStore.getState().current?.id === id) useStore.setState({ current: done })
   } catch (err) {
     const why = plainError(err)
-    if (why !== 'Compacting stopped.') useStore.getState().setError(why)
+    if (why !== t('Compacting stopped.')) useStore.getState().setError(why)
   } finally {
     running = null
     runChanged()

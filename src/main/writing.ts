@@ -8,6 +8,7 @@ import { getDocContext, readDoc } from './docs'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
 import { describeAnthropicError } from './providers/anthropic'
+import { t } from '@shared/words'
 
 // Writing tools (Ask, Rewrite, Tighten, Expand, Tone …) run on a selected passage and stream back
 // a replacement, which the editor shows as a suggestion to accept or reject. Only the passage
@@ -91,7 +92,7 @@ function locate(text: string, quote: string): string | null {
 
 /** The chosen documents read, in a fixed order, and the model call both continuity tools make. */
 async function continuityRun(docPath: string, references: string[], user: string, kind: string): Promise<{ text: string; titled: { path: string; title: string; text: string }[] }> {
-  if (!references.length) throw new Error('Choose at least one document to check against.')
+  if (!references.length) throw new Error(t('Choose at least one document to check against.'))
   const defaults = getDefaults()
   const config = getProvider(defaults.providerId)
   const settings: ChatSettings = { ...defaults, maxTokens: 4000, messageLimit: null, webSearch: false, webFetch: false }
@@ -101,7 +102,7 @@ async function continuityRun(docPath: string, references: string[], user: string
     const doc = await readDoc(path).catch(() => null)
     if (doc) titled.push({ path, title: path.replace(/\.md$/i, ''), text: doc.text })
   }
-  if (!titled.length) throw new Error("The chosen documents couldn't be read.")
+  if (!titled.length) throw new Error(t("The chosen documents couldn't be read."))
   const system = `${CONTINUITY_SYSTEM}\n\n${titled.map((d) => `<reference title="${escapeAttr(d.title)}">\n${d.text}\n</reference>`).join('\n\n')}`
   const result = await implFor(config).generate({
     config,
@@ -121,7 +122,7 @@ async function continuityRun(docPath: string, references: string[], user: string
     onThinking: () => undefined
   })
   if (result.error) throw new Error(result.error)
-  if (result.usage.cutOff) throw new Error('The answer was cut off before its end, so it may leave something out. Try a shorter passage, fewer documents, or less effort for the model.')
+  if (result.usage.cutOff) throw new Error(t('The answer was cut off before its end, so it may leave something out. Try a shorter passage, fewer documents, or less effort for the model.'))
   appendLog({ kind, doc: docPath, references: titled.map((d) => d.path), model: result.modelId, request: user, response: result.text })
   return { text: result.text, titled }
 }
@@ -145,7 +146,7 @@ export async function checkContinuity(docPath: string, passage: string, referenc
 
 /** A question about the passage, answered from the chosen documents. */
 export async function askContinuity(docPath: string, passage: string, references: string[], question: string): Promise<string> {
-  if (!question.trim()) throw new Error('Ask a question first.')
+  if (!question.trim()) throw new Error(t('Ask a question first.'))
   const { text } = await continuityRun(docPath, references, `${ASK_TASK}\n\n${passageBlock(docPath, passage)}\n\nQuestion: ${question.trim()}`, 'continuity-ask')
   return text.trim()
 }
@@ -220,7 +221,7 @@ export function runWritingTool(contents: WebContents, requestId: string, req: Wr
         onThinking: () => {}
       })
       // A rewrite that ran out of room is missing its end, so it isn't offered as the new passage.
-      const cut = result.usage.cutOff ? 'The model ran out of room before it finished. Try a shorter selection.' : undefined
+      const cut = result.usage.cutOff ? t('The model ran out of room before it finished. Try a shorter selection.') : undefined
       const failed = result.error ?? cut
       finish(result.text, controller.signal.aborted ? 'stopped' : failed ? 'error' : 'done', failed, result.modelId)
     } catch (err) {

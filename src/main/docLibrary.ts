@@ -8,6 +8,7 @@ import { isDamaged, setAside } from './damaged'
 import { kvGet, kvSet } from './db'
 import { getApiKey, getProvider } from './providers'
 import { because, note, Problem, webError } from './problems'
+import { again as inYourLanguage, key, t } from '@shared/words'
 
 // The document library's index: every .md and .txt file in the folders you add, cut into
 // passages of a few paragraphs, in a full-text index of its own (library.db, rebuilt from your
@@ -55,7 +56,7 @@ function startAfresh(err: unknown): void {
   vectors = null
   note(__HERE__, Problem.DocumentLibrary, because(err))
   const { name } = setAside(libraryFile())
-  remade = `The library's index was damaged, so it was made again from your documents. The damaged one is kept as ${basename(name)}.`
+  remade = t("The library's index was damaged, so it was made again from your documents. The damaged one is kept as {name}.", { name: basename(name) })
   status = { ...status, error: remade }
 }
 
@@ -244,7 +245,7 @@ export function reindex(): Promise<void> {
       } while (again)
       setMeta('lastIndexed', String(Date.now()))
     } catch (err) {
-      status.error = (err as Error).message
+      status.error = shown(err)
       note(__HERE__, Problem.DocumentLibrary, because(err))
     } finally {
       status = { ...status, indexing: false, progress: null }
@@ -315,11 +316,15 @@ async function readFolders(): Promise<void> {
   }
 }
 
+// A model that searches the library reads these too, so they are thrown in English, and `shown` puts them into your language.
+const NO_EMBEDDINGS = key("Claude doesn't make embeddings; choose a model from a local server such as Ollama.")
+const shown = (err: unknown): string => inYourLanguage((err as Error).message, [NO_EMBEDDINGS, key('Embeddings from {name} came back incomplete.'), key('Embeddings from {name}: {what}')])
+
 /** The embedding endpoint (OpenAI's shape, which Ollama, LM Studio and others share). */
 async function embed(texts: string[]): Promise<Float32Array[]> {
   const { embedProviderId, embedModelId } = librarySettings()
   const provider = getProvider(embedProviderId ?? '')
-  if (provider.kind === 'anthropic') throw new Error("Claude doesn't make embeddings; choose a model from a local server such as Ollama.")
+  if (provider.kind === 'anthropic') throw new Error(NO_EMBEDDINGS)
   const key = getApiKey(provider.id)
   const res = await fetch(`${(provider.baseUrl ?? '').replace(/\/+$/, '')}/embeddings`, {
     method: 'POST',
@@ -484,7 +489,7 @@ export function keepFresh(): void {
     if (!running && Date.now() - last > 2 * 60 * 1000 && librarySettings().folders.length) void reindex()
   } catch (err) {
     // The start comes by here: Tasogare opens without its library rather than not at all.
-    status = { ...status, error: (err as Error).message }
+    status = { ...status, error: shown(err) }
     note(__HERE__, Problem.DocumentLibrary, because(err))
   }
 }

@@ -3,6 +3,7 @@
 // natively.
 
 import { LIBRARY_OPEN } from './docLibrary'
+import { t } from './words'
 
 export type AttachmentKind = 'text' | 'image' | 'pdf'
 
@@ -37,7 +38,7 @@ export const CHAT_DRAFT = 'chat_'
 export function tooBig(kind: AttachmentKind, bytes: number, name: string): string | null {
   if (bytes <= LIMITS[kind]) return null
   const mb = Math.round(LIMITS[kind] / 1024 / 1024)
-  return kind === 'image' ? `${name} is over ${mb} MB, the limit for an image.` : `${name} is over ${mb} MB.`
+  return kind === 'image' ? t('{name} is over {mb} MB, the limit for an image.', { name, mb }) : t('{name} is over {mb} MB.', { name, mb })
 }
 
 /**

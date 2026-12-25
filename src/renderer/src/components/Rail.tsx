@@ -3,14 +3,17 @@ import { keysFor, openChatTab, openMode, useBindings } from '../commands'
 import { useStore, type Mode } from '../store'
 import { AppIcon } from './AppIcon'
 import { FeatherIcon, ScaleIcon, SearchIcon, SettingsIcon, SparkIcon, SpeechIcon } from './Icons'
+import { t } from '@/words'
 
 // Chat and Code are one tab: its button opens the side you were on last, and a switch at the top
 // of its sidebar goes between them. Code is still a section of its own underneath (`mode`).
+// The names are the rail's own (`||rail`): there is room for about nine letters, so a language with a
+// long word has a shorter one here than on the page.
 const SECTIONS: { mode: Mode; label: string; icon: ReactNode; command: string }[] = [
-  { mode: 'chat', label: 'Chat', icon: <SpeechIcon size={19} />, command: 'go-chat' },
-  { mode: 'write', label: 'Writing', icon: <FeatherIcon size={19} />, command: 'go-write' },
-  { mode: 'judge', label: 'Judge', icon: <ScaleIcon size={19} />, command: 'go-judge' },
-  { mode: 'insights', label: 'Insights', icon: <SparkIcon size={19} />, command: 'go-insights' }
+  { mode: 'chat', label: t('Chat||rail'), icon: <SpeechIcon size={19} />, command: 'go-chat' },
+  { mode: 'write', label: t('Writing||rail'), icon: <FeatherIcon size={19} />, command: 'go-write' },
+  { mode: 'judge', label: t('Judge||rail'), icon: <ScaleIcon size={19} />, command: 'go-judge' },
+  { mode: 'insights', label: t('Insights||rail'), icon: <SparkIcon size={19} />, command: 'go-insights' }
 ]
 /** The section whose button is lit: Code lights the Chat tab it belongs to. */
 const tabOf = (mode: Mode): Mode => (mode === 'code' ? 'chat' : mode)
@@ -174,7 +177,7 @@ export function Rail() {
               className={`rail-item ${held ? 'rail-held' : ''} ${settle?.mode === m ? 'rail-settling' : ''}`}
               style={offset ? { transform: `translateY(${offset}px)${held ? ' scale(1.06)' : ''}` } : undefined}
               aria-selected={current}
-              title={`${s.mode === 'chat' ? `Chat and Code${keysFor('go-chat') ? ` (${keysFor('go-chat')}, ${keysFor('go-code')})` : ''}` : tip(s.label, s.command)} · drag to reorder`}
+              title={`${s.mode !== 'chat' ? tip(s.label, s.command) : keysFor('go-chat') ? t('Chat and Code ({chat}, {code})', { chat: keysFor('go-chat'), code: keysFor('go-code') }) : t('Chat and Code')} · ${t('drag to reorder')}`}
               onPointerDown={(e) => start(e, m, i)}
               onKeyDown={(e) => nudge(e, i)}
               onClick={() => {
@@ -192,24 +195,24 @@ export function Rail() {
       </div>
       <span className="tw-spacer" />
       <div className="rail-items rail-foot">
-        <button className="rail-item" data-rail="search" title={tip('Search everything', 'search')} onClick={() => useStore.getState().setOverlay('search')}>
+        <button className="rail-item" data-rail="search" title={tip(t('Search everything'), 'search')} onClick={() => useStore.getState().setOverlay('search')}>
           <span className="rail-icon">
             <SearchIcon size={19} />
           </span>
-          <span className="rail-label">Search</span>
+          <span className="rail-label">{t('Search||rail')}</span>
         </button>
         <button
           className="rail-item"
           data-rail="settings"
           aria-selected={settingsOpen}
-          title={latestUpdate ? `Settings · Tasogare ${latestUpdate} is available` : tip('Settings', 'settings')}
+          title={latestUpdate ? t('Settings · Tasogare {version} is available', { version: latestUpdate }) : tip(t('Settings'), 'settings')}
           onClick={() => useStore.getState().setSettingsOpen(!settingsOpen)}
         >
           <span className="rail-icon">
             <SettingsIcon size={19} />
-            {latestUpdate && <span className="rail-badge" aria-label="Update available" />}
+            {latestUpdate && <span className="rail-badge" aria-label={t('Update available')} />}
           </span>
-          <span className="rail-label">Settings</span>
+          <span className="rail-label">{t('Settings||rail')}</span>
         </button>
       </div>
     </nav>

@@ -17,6 +17,7 @@ import { EmptySky } from './Sky'
 import { StoryView } from './StoryView'
 import { CopyIconButton } from './Message'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
+import { step } from '@shared/stepWords'
 
 // The Code tab: one session's transcript, the agent's approvals and questions, and your messages.
 
@@ -72,7 +73,7 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
         <span className="code-tool-mark" aria-hidden="true">
           {mark}
         </span>
-        <span className="code-tool-title">{e.title}</span>
+        <span className="code-tool-title">{step(e.title, e.tool)}</span>
         {replies && <span className="cast-reveal">{open ? 'Hide replies' : 'Show replies · spoilers'}</span>}
         {e.status === 'declined' && <span className="code-tool-note">declined</span>}
         {e.status === 'undone' && <span className="code-tool-note">undone</span>}
@@ -89,7 +90,7 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
           ))}
         </div>
       )}
-      {open && e.status === 'declined' && <div className="code-full-decline" tabIndex={0} dir="auto">{e.title}</div>}
+      {open && e.status === 'declined' && <div className="code-full-decline" tabIndex={0} dir="auto">{step(e.title, e.tool)}</div>}
       {open && e.diff && <Diff lines={e.diff} />}
       {open && e.output && <pre className="code-output">{e.output}</pre>}
     </div>
@@ -168,7 +169,7 @@ function ChangesCard({ p, changes }: { p: CodePending; changes: CodeChange[] }) 
   return (
     <div className="code-pending code-changes" role="dialog" aria-label="Make these changes?">
       <div className="code-pending-head">
-        {!changes.length ? 'Nothing to remember?' : changes.length === 1 ? 'Make this change?' : `Make these ${changes.length} changes?`} <span className="code-changes-what">{p.title}</span>
+        {!changes.length ? 'Nothing to remember?' : changes.length === 1 ? 'Make this change?' : `Make these ${changes.length} changes?`} <span className="code-changes-what">{step(p.title, 'propose_changes')}</span>
       </div>
       <ul>
         {changes.map((c) => {

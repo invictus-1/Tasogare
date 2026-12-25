@@ -25,6 +25,7 @@ import { LiveText } from './LiveText'
 import { SentAt } from './SentAt'
 import { DiffBody, useDiffed } from './SplitDiff'
 import { AlertIcon, BookIcon, BranchIcon, CalendarIcon, ChevronLeft, CloseIcon, ImageIcon, UndoIcon, SlidersIcon, ChevronRight, CheckIcon, CopyIcon, DocIcon, GridIcon, PaperclipIcon, PenIcon, PulseIcon, RefreshIcon, SearchIcon, SplitIcon, StarIcon, ToolIcon, TrashIcon } from './Icons'
+import { step } from '@shared/stepWords'
 
 const COLLAPSE_AT = 3000
 
@@ -562,7 +563,7 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
               ) : (
                 <SearchIcon size={13} />
               )}
-              <span className="web-what">{line}</span>
+              <span className="web-what">{step(line)}</span>
             </div>
           ))}
         </div>

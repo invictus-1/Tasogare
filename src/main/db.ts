@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { CHOICES_TOOL_NAME, choicesFromTool, type ChoiceSet } from '@shared/choices'
 import type { ChatSettings, NodeStatus, NodeView, Usage, WebActivity } from '@shared/types'
+import { t } from '@shared/words'
 
 // Conversations are trees. Every conversation has one hidden root node whose text is the
 // frozen system prompt; each node remembers which child is active, so the visible thread
@@ -261,7 +262,7 @@ export function restoreConversation(id: string): void {
 
 export function getConversation(id: string): ConversationRow {
   const row = db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow | undefined
-  if (!row) throw new Error(`Conversation ${id} not found`)
+  if (!row) throw new Error(t('Conversation {id} not found', { id }))
   return row
 }
 
@@ -272,7 +273,7 @@ export function createConversation(settings: ChatSettings, folderId: string | nu
   db.transaction(() => {
     db.prepare(
       'INSERT INTO conversations (id, title, created_at, updated_at, root_id, settings, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(id, 'New chat', now, now, rootId, JSON.stringify(settings), folderId)
+    ).run(id, t('New chat'), now, now, rootId, JSON.stringify(settings), folderId)
     db.prepare(
       `INSERT INTO nodes (id, conversation_id, parent_id, role, status, created_at) VALUES (?, ?, NULL, 'root', 'done', ?)`
     ).run(rootId, id, now)
