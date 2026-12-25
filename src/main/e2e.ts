@@ -5101,9 +5101,12 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         document.querySelector('.doc-item[data-path="Game e2e.md"]')?.click()
         await wait(600)
         ;[...document.querySelectorAll('.chat-head button')].find((b) => b.textContent === 'Game Format')?.click()
-        await wait(200)
       })()`)
-      const editorCopy = await clipboard.readText()
+      const copiedNow = async (): Promise<string> => {
+        for (const end = Date.now() + 6000; Date.now() < end && !(await clipboard.readText()); ) await new Promise((r) => setTimeout(r, 25))
+        return clipboard.readText()
+      }
+      const editorCopy = await copiedNow()
       check('the editor copies a document in Game Format', editorCopy.trim() === 'One line.\nTwo lines.', editorCopy)
 
       // Undo: a chat moved to the trash comes back.
@@ -5111,14 +5114,15 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       await js(`(async () => {
         const row = [...document.querySelectorAll('.tw-conv')].find((r) => r.querySelector('.tw-conv-title')?.textContent === 'Lanterns along the quay')
         row?.click()
-        await new Promise((r) => setTimeout(r, 400))
       })()`)
+      await untilUi(`document.querySelector('.chat-title')?.textContent === 'Lanterns along the quay' && document.querySelectorAll('.thread .msg').length > 1`)
+      clipboard.writeText('')
       await key('K', ['control'])
+      await untilUi(`document.activeElement?.closest('.palette-input')`)
       await win.webContents.insertText('copy the chat for a game')
-      await new Promise((r) => setTimeout(r, 150))
+      await untilUi(`/game/i.test(document.querySelector('.palette-item .palette-title')?.textContent ?? '')`)
       await key('Return')
-      await new Promise((r) => setTimeout(r, 200))
-      const chatCopy = await clipboard.readText()
+      const chatCopy = await copiedNow()
       check('a whole chat copies in Game Format', chatCopy.includes('replying to "Lanterns along the quay"') && chatCopy.includes('list:\n- one') && chatCopy.includes('Done.\nHere it is:') && chatCopy.includes('const lamps = 9'), chatCopy.slice(0, 300))
       const undoUi = await js<{ toast: string; back: boolean }>(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms))
