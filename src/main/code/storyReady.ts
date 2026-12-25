@@ -7,6 +7,7 @@ import { sectionsNow } from './storyMemory'
 import { openOf, openProblem } from './storyOpen'
 import { storyPanel } from './storyPanel'
 import { found, remarks, type Remark } from './storyReview'
+import { engineWords } from '@shared/codeWords'
 import { again, key, list, t, tn } from '@shared/words'
 
 // Preparing a writing session: where the story stands and whether everything the model is to have is
@@ -189,7 +190,7 @@ const stopped = (): Error => new Error(t('Stopped.'))
 function noCheck(done: { answer: string; failed?: string; late?: boolean }, seconds: number): Error {
   if (done.answer) return new Error(t('The check gave an answer that makes no sense. Nothing was changed.'))
   if (done.late) return new Error(tn('The check took longer than {n} seconds. Nothing was changed.', seconds, { one: 'The check took longer than {n} second. Nothing was changed.' }))
-  if (done.failed) return new Error(t("The check couldn't be asked: {why}. Nothing was changed.", { why: done.failed.replace(/[.。]$/, '') }))
+  if (done.failed) return new Error(t("The check couldn't be asked: {why}. Nothing was changed.", { why: engineWords(done.failed).replace(/[.。]$/, '') }))
   return new Error(t('The check gave no answer. Nothing was changed.'))
 }
 /** The file a quote is from. The model has it in English. */

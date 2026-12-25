@@ -11,6 +11,7 @@ import { fetchTo, findFile, getJson, ownProgram, unpack } from '../localModels'
 import { launch, openCodeEnv, runOpenCode, type OpenTurn } from './openCode'
 import { cancelSignIn, checkSignIns, onSignIn, signIn, signInState, signOut } from './openCodeSignIns'
 import { because, note, Problem } from '../problems'
+import { engineWords } from '@shared/codeWords'
 import { t } from '@shared/words'
 
 // Getting OpenCode and keeping it up to date. Nothing is fetched until you ask. It comes from its
@@ -183,7 +184,7 @@ export async function installOpenCode(): Promise<void> {
     save({ current: { version: pick.version, exe: exe! }, previous: before ?? undefined })
     if (old && old.exe !== before?.exe) await discard(join(old.exe, '..'))
   } catch (err) {
-    problem = err instanceof Error ? err.message : String(err)
+    problem = engineWords(err instanceof Error ? err.message : String(err))
     note(__HERE__, Problem.OpenCodeGet, because(err))
   } finally {
     if (timer) clearTimeout(timer)
@@ -269,9 +270,9 @@ async function tryOut(exe: string, calls: (first: Given) => [string, object][], 
 export async function proveOpenCode(exe: string, version?: string): Promise<void> {
   if (version) {
     const says = await versionOf(exe)
-    if (says !== version) throw new Error(`The new OpenCode says it is version ${says || 'unknown'}, not ${version}, so it wasn't used.`)
+    if (says !== version) throw new Error(says ? t("The new OpenCode says it is version {says}, not {version}, so it wasn't used.", { says, version }) : t("The new OpenCode doesn't say that it is version {version}, so it wasn't used.", { version }))
   }
-  const failed = (error: string | null): Error => new Error(t("The new OpenCode didn't pass its test, so it wasn't used.{what}", { what: error ? ` (${error})` : '' }))
+  const failed = (error: string | null): Error => new Error(error ? t("The new OpenCode didn't pass its test, so it wasn't used. ({why})", { why: engineWords(error) }) : t("The new OpenCode didn't pass its test, so it wasn't used."))
   const rules = 'You keep a lighthouse log. {file:opencode.json}'
   const ruled = (first: Given | undefined): boolean => JSON.stringify(first?.messages.filter((m) => m.role === 'system') ?? '').includes(JSON.stringify(rules).slice(1, -1))
   const written: unknown[] = []
@@ -300,11 +301,11 @@ export async function proveOpenCode(exe: string, version?: string): Promise<void
     })
     const heard = JSON.stringify(code.asked[1]?.messages ?? '')
     const wrong = [
-      [code.reply !== 'Done.', 'no reply'],
+      [code.reply !== 'Done.', t('no reply')],
       [!existsSync(yes), t("a file it may write wasn't written")],
       [existsSync(no), t('a refused file was written')],
       [!heard.includes('REFUSED-HERE'), t('a refusal was not passed on')],
-      [!heard.includes('RUN-HERE'), "a command didn't come to Tasogare"],
+      [!heard.includes('RUN-HERE'), t("a command didn't come to Tasogare")],
       [code.asked[0]?.tools?.map((t) => t.function.name).sort().join() !== 'edit,shell,write', t('other tools than it was given')],
       [!ruled(code.asked[0]), t('the rules were changed')]
     ].find(([bad]) => bad)

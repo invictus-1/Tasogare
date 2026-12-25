@@ -3,6 +3,7 @@ import { NO_PLANS, SIGN_IN, type OpenSigning, type OpenSignIn, type StoryModel }
 import { kvGet, kvSet } from '../db'
 import { plansAllowed } from '../edition'
 import { signedInTo, signInService, withOpenCode, type Integration } from './openCode'
+import { engineError, engineWords } from '@shared/codeWords'
 import { key, t } from '@shared/words'
 
 // Signing in to a service through OpenCode, to use a plan you have there in place of an API key.
@@ -26,10 +27,10 @@ interface Service {
 }
 
 const SERVICES: Service[] = [
-  { id: 'openai', name: key('ChatGPT'), about: key('With a ChatGPT plan'), method: 'chatgpt-token-sharing', at: 'auth.openai.com' },
-  { id: 'github-copilot', name: key('GitHub Copilot'), about: key('With a Copilot plan'), method: 'device', answer: { deploymentType: 'github.com' }, at: 'github.com' },
-  { id: 'xai', name: key('SuperGrok'), about: key('With a SuperGrok plan'), method: 'device', at: 'x.ai' },
-  { id: 'google-ai-plan', name: key('Google AI'), about: key('With a Google AI Ultra plan'), method: 'google', at: 'accounts.google.com' }
+  { id: 'openai', name: 'ChatGPT', about: key('With a ChatGPT plan'), method: 'chatgpt-token-sharing', at: 'auth.openai.com' },
+  { id: 'github-copilot', name: 'GitHub Copilot', about: key('With a Copilot plan'), method: 'device', answer: { deploymentType: 'github.com' }, at: 'github.com' },
+  { id: 'xai', name: 'SuperGrok', about: key('With a SuperGrok plan'), method: 'device', at: 'x.ai' },
+  { id: 'google-ai-plan', name: 'Google AI', about: key('With a Google AI Ultra plan'), method: 'google', at: 'accounts.google.com' }
 ]
 const serviceOf = (id: string): Service => {
   const service = SERVICES.find((s) => s.id === id)
@@ -58,7 +59,7 @@ let open: (url: string) => void = (url) => void shell.openExternal(url)
 export const useTestBrowser = (with_: (url: string) => void): void => void (open = with_)
 
 export const signInState = (): { signIns: OpenSignIn[]; signing: OpenSigning | null; signInProblem: string | null } => ({
-  signIns: plansAllowed() ? SERVICES.map(({ id, name, about }) => ({ id, name, about, models: saved().models?.[id] ?? null })) : [],
+  signIns: plansAllowed() ? SERVICES.map(({ id, name, about }) => ({ id, name, about: t(about), models: saved().models?.[id] ?? null })) : [],
   signing,
   signInProblem: problem
 })
@@ -200,7 +201,7 @@ export async function signIn(exe: string, id: string): Promise<void> {
       }
       if (stopped.aborted && standing.status !== 'complete') return
       if (standing.status === 'expired') throw new Error(t('The sign-in to {name} took too long. Try again.', { name }))
-      if (standing.status !== 'complete') throw new Error(t("{name} didn't sign you in{what}", { name, what: standing.message ? `: ${standing.message.slice(0, 300)}` : '.' }))
+      if (standing.status !== 'complete') throw new Error(standing.message ? t("{name} didn't sign you in: {what}", { name, what: standing.message.slice(0, 300) }) : t("{name} didn't sign you in.", { name }))
       // One account for each: the one just signed in to.
       for (const old of before) if (old.type === 'credential' && old.id) await call('DELETE', `/api/credential/${encodeURIComponent(old.id)}`)
       const models = (await modelsOf(call, [id]))[id]
@@ -208,7 +209,7 @@ export async function signIn(exe: string, id: string): Promise<void> {
       if (!models.length) problem = t("You're signed in to {name}, but it listed no models. Your plan may not include any.", { name })
     })
   } catch (err) {
-    if (!stopped.aborted) problem = err instanceof Error ? err.message : String(err)
+    if (!stopped.aborted) problem = engineWords(err instanceof Error ? err.message : String(err))
   } finally {
     signing = null
     stop = null
@@ -227,6 +228,8 @@ export async function signOut(exe: string, id: string): Promise<void> {
   await withServices(exe, [id], false, async (call) => {
     for (const c of (await integrations(call)).find((i) => i.id === id)?.connections ?? []) if (c.type === 'credential' && c.id) await call('DELETE', `/api/credential/${encodeURIComponent(c.id)}`)
     if ((await integrations(call)).find((i) => i.id === id)?.connections.some((c) => c.type === 'credential')) throw new Error(t('OpenCode is still signed in to {name}. Try again.', { name }))
+  }).catch((err) => {
+    throw engineError(err)
   })
   noteSignedOut(id)
 }

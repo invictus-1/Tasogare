@@ -4,15 +4,25 @@ import { claudeModelOf, needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, wi
 import type { ModelInfo } from '@shared/types'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
-import { t, tn } from '@/words'
+import { engineWords } from '@shared/codeWords'
+import { number, sentences, t, tn } from '@/words'
 
 // What Story mode and the Code tab share when another program runs the session: whether it can
 // run, the Claude accounts to choose between, and OpenCode with the models it can use.
 
-export const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
-export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: t('Extra high'), max: 'Max' }
+export const tokens = (n: number): string => (n < 1000 ? String(n) : `${number(n / 1000, n < 10000 ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0, useGrouping: false })}k`)
+export const EFFORTS: Record<string, string> = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') }
 
 export const CLAUDE_AGENT = 'claude-agent'
+
+const LIMITS: Record<string, string> = {
+  'five-hour': t('{percent}% of your five-hour limit used'),
+  weekly: t('{percent}% of your weekly limit used'),
+  'weekly Opus': t('{percent}% of your weekly Opus limit used'),
+  'weekly Sonnet': t('{percent}% of your weekly Sonnet limit used')
+}
+/** How much of a Claude plan is used, once it is most of it. */
+export const limitUsed = ({ percent, window }: NonNullable<EngineView['limit']>): string => (LIMITS[window] ?? t('{percent}% of your plan limit used')).replace('{percent}', number(percent))
 
 /** The Claude models a session can use: Claude Code's own, and newer ones Anthropic lists that it doesn't know yet. */
 export function useClaudeModels(engine: StoryEngineStatus | null): StoryModel[] {
@@ -32,7 +42,7 @@ export function usePlans(): boolean {
 
 /** Why the engine can't be sent a message as it is set now; null when it can. */
 export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, openCode: OpenCodeState | null, plans: boolean): string | null {
-  if (!plans && needsPlan(st)) return NO_PLANS
+  if (!plans && needsPlan(st)) return engineWords(NO_PLANS)
   if (st.runner === 'opencode') {
     if (openCode && !openCode.installed) return t("OpenCode isn't on this PC yet. Get it from the button below.")
     if (!st.open) return t('Choose a model for OpenCode at the top.')
@@ -42,7 +52,7 @@ export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, 
   }
   if (!engine || engine.account !== st.account) return null
   if (engine.problem) return engine.problem
-  if (usesPlan(st) && !engine.plan) return signInAdvice(t('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.'), st.account)
+  if (usesPlan(st) && !engine.plan) return engineWords(signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', st.account))
   if (!usesPlan(st) && !engine.apiKey) return t('There is no Anthropic API key in Settings → Model providers.')
   return null
 }
@@ -104,7 +114,7 @@ export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine
       {(openCode?.signIns ?? []).map(
         (x) =>
           !!x.models?.length && (
-            <optgroup key={x.id} label={`${x.name} plan, through OpenCode`}>
+            <optgroup key={x.id} label={t('{name} plan, through OpenCode', { name: x.name })}>
               {x.models.map((m) => (
                 <option key={m.value} value={`${SIGN_IN}${x.id}::${m.value}`}>
                   {m.name}
@@ -146,17 +156,17 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
       }}
     >
       <div className="story-accounts-head">
-        <b>{t('OpenCode{what}', { what: state?.installed ? ` ${state.installed}` : '' })}</b>
+        <b>{state?.installed ? `OpenCode ${state.installed}` : 'OpenCode'}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
           {t('Done')}
         </button>
       </div>
       <p className="field-note">
-        {t('{about} Tasogare keeps its own copy, apart from any OpenCode you installed yourself.', { about })}
+        {sentences(about, t('Tasogare keeps its own copy, apart from any OpenCode you installed yourself.'))}
       </p>
       {busy ? (
         <p className="field-note" role="status">
-          <span className="tw-spin" /> {busy.what === 'test' ? t('Testing it with a made-up model') : `Downloading${busy.total ? `, ${sizeLabel(busy.done)} of ${sizeLabel(busy.total)}` : ''}`}
+          <span className="tw-spin" /> {busy.what === 'test' ? t('Testing it with a made-up model') : busy.total ? t('Downloading, {done} of {all}', { done: sizeLabel(busy.done), all: sizeLabel(busy.total) }) : t('Downloading')}
         </p>
       ) : (
         <div className="story-account-row">
@@ -237,7 +247,7 @@ function SignIns({ state }: { state: OpenCodeState }) {
             {signing?.id === x.id && (
               <div className="story-account-how" role="status">
                 <span className="field-note">
-                  <span className="tw-spin" /> {!signing.url ? t('Asking OpenCode for the sign-in page…') : `Waiting for you to sign in at ${signing.host}, in your browser.${signing.code ? ' Type this code there:' : ''}`}
+                  <span className="tw-spin" /> {!signing.url ? t('Asking OpenCode for the sign-in page…') : signing.code ? t('Waiting for you to sign in at {host}, in your browser. Type this code there:', { host: signing.host ?? '' }) : t('Waiting for you to sign in at {host}, in your browser.', { host: signing.host ?? '' })}
                 </span>
                 {signing.code && (
                   <>
@@ -311,7 +321,7 @@ export function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose
                   <input type="radio" name="story-account" checked={inUse === a.id} disabled={!status?.plan} onChange={() => onChoose(a.id, a.name)} />
                   {a.name}
                 </label>
-                <span className="field-note">{!s ? 'Checking…' : status ? (status.problem ?? (status.plan ? [status.plan, status.email].filter(Boolean).join(' · ') : t('Not signed in'))) : String(s)}</span>
+                <span className="field-note">{!s ? t('Checking…') : status ? (status.problem ?? (status.plan ? [status.plan, status.email].filter(Boolean).join(' · ') : t('Not signed in'))) : String(s)}</span>
                 <span className="tw-spacer" />
                 {a.id !== 'main' && a.id !== inUse && (
                   <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('Takes it off this list. Claude Code stays signed in to it.')} onClick={() => void useCode.getState().removeAccount(a.id)}>

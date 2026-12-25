@@ -5,6 +5,7 @@ import { AGENT_READ_CHARS, AGENT_READS, AGENT_TIMES, sealedFile, timeName, type 
 import { kvGet, kvSet } from '../db'
 import { arcIdentity, arcView } from './storyArcs'
 import { place, textAt } from './storyFolder'
+import { engineWords } from '@shared/codeWords'
 import { inEnglish, key, t } from '@shared/words'
 
 type Ask = (job: { text: string; system: string; signal: AbortSignal; model: string }) => Promise<string>
@@ -194,7 +195,7 @@ export async function editAgent(folder: string, action: AgentAction, entries: Co
 // edit instructions or activate an agent. Stage results until the reply succeeds.
 /** Why a run failed, in a few words: for the writer, and for the author. */
 const reason = (e: unknown): string => (e instanceof Error && e.message.trim() ? inEnglish(e.message).trim().replace(/\.$/, '').slice(0, 300) : 'no reason was given')
-const reasonShown = (e: unknown): string => (e instanceof Error && e.message.trim() ? e.message.trim().replace(/[.。]$/, '').slice(0, 300) : t('no reason was given'))
+const reasonShown = (e: unknown): string => (e instanceof Error && e.message.trim() ? engineWords(e.message.trim()).replace(/[.。]$/, '').slice(0, 300) : t('no reason was given'))
 /** A name as the writer might give it: any case, spacing, quotes, or "and" for "&". */
 const nameKey = (n: string): string => n.normalize('NFKC').toLowerCase().replace(/["'`“”‘’*]/g, '').replace(/&amp;|&/g, ' and ').replace(/\s+/g, ' ').trim()
 /**

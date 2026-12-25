@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs'
 import { commandRisk, editRisk, secretFile, stripHidden, type CodePending, type CodeResponse, type DiffLine } from '@shared/code'
 import type { Stored } from './agent'
 import * as ws from './workspace'
-import { t } from '@shared/words'
 
 // What has to come to you before it happens. Tasogare's own agent (agent.ts) and an engine with
 // tools of its own (coder.ts) go through the same checks, so the Code tab's modes and promises
@@ -30,10 +29,10 @@ export async function secretGate(s: Stored, path: string, ask: Ask): Promise<str
   if (!secretFile(rel) || !existsSync(full)) return null
   const seen = rel.toLowerCase()
   if (s.secretsRead?.includes(seen)) return null
-  const r = await ask({ kind: 'read', title: `Read ${path}`, path, risk: t('it holds keys or passwords, and what the agent reads is sent to the model') })
+  const r = await ask({ kind: 'read', title: `Read ${path}`, path, risk: 'it holds keys or passwords, and what the agent reads is sent to the model' })
   if (!r.approve) return `The user didn't let you read ${path}, which holds keys or passwords.${r.text ? ` They said: ${r.text}` : ''} Work without its contents.`
   s.secretsRead = [...(s.secretsRead ?? []), seen]
-  keyInView(s, t('the agent has read a file that holds keys'))
+  keyInView(s, 'the agent has read a file that holds keys')
   return null
 }
 
@@ -41,7 +40,7 @@ export async function secretGate(s: Stored, path: string, ask: Ask): Promise<str
 export function keyInView(s: Stored, why: string): void {
   if (!s.web) return
   s.web = false
-  s.entries.push({ kind: 'note', text: t('Web search is off for this session now that {why}. You can turn it back on.', { why }) })
+  s.entries.push({ kind: 'note', text: `Web search is off for this session now that ${why}. You can turn it back on.` })
 }
 
 /** A change to a file: by the mode, by you, or let through. */
@@ -51,7 +50,7 @@ export async function editGate(s: Stored, change: { path: string; before: string
   // takes the question away, and a change in the moment before you click is caught after it.
   const moved: Refusal = { content: `The user changed ${path} while this change was waiting for them, so it wasn't made. Read the file again and redo the change if it's still needed.`, error: true }
   const changedNote = (): Refusal => {
-    s.entries.push({ kind: 'note', text: t("{path} changed while the change to it was waiting, so the change wasn't made.", { path }) })
+    s.entries.push({ kind: 'note', text: `${path} changed while the change to it was waiting, so the change wasn't made.` })
     return moved
   }
   if (s.mode === 'read') return { content: 'This session is read-only: describe the change instead of making it.', error: true }
@@ -107,14 +106,14 @@ export async function commandGate(s: Stored, command: string, ask: Ask): Promise
   // test script), so after edits nobody looked at, it asks once more.
   const stale = allowed && !risk && (s.unseen ?? 0) > (s.allowedSeen?.[command] ?? 0)
   if (risk || stale || !allowed) {
-    const note = stale ? t('Files have been changed without asking since you allowed this command, and it may run them.') : undefined
+    const note = stale ? 'Files have been changed without asking since you allowed this command, and it may run them.' : undefined
     const r = await ask({ kind: 'command', title: 'Run a command', command, risk: risk ?? undefined, note })
     if (!r.approve) return { content: declined(r) }
     if (r.always && !risk && !allowed) s.allowed.push(command)
     // What it prints goes to the model, keys and all, the same as reading the file would.
     if (risk?.includes('it touches keys')) {
       s.secretsRead = [...(s.secretsRead ?? []), `command: ${command.slice(0, 80)}`]
-      keyInView(s, t('a command that touches keys has run'))
+      keyInView(s, 'a command that touches keys has run')
     }
   }
   if (!risk && s.allowed.includes(command)) s.allowedSeen = { ...s.allowedSeen, [command]: s.unseen ?? 0 }
@@ -131,7 +130,7 @@ export async function toolGate(s: Stored, call: { server: string; tool: string; 
   const given = JSON.stringify(call.input, null, 2)
   if (stripHidden(given) !== given) throw new Error('That call holds invisible characters, so it could not be shown to the user as it is. It was not made. Send it again in plain characters.')
   // With a key in the conversation, a server is a way out for it.
-  const risk = s.secretsRead?.length ? t('the agent has read a file that holds keys, and a server can send on whatever it is given') : undefined
+  const risk = s.secretsRead?.length ? 'the agent has read a file that holds keys, and a server can send on whatever it is given' : undefined
   if (call.always && !risk) return null
   const r = await ask({ kind: 'tool', title: `Use ${call.tool}`, path: `${call.server}: ${call.tool}`, command: given === '{}' ? undefined : given, risk })
   if (!r.approve) return { content: declined(r) }

@@ -5,6 +5,7 @@ import { kvGet, kvSet } from '../db'
 import { deleteSecret, getSecret, setSecret } from '../secrets'
 import { McpClient, type McpCallResult, type McpToolInfo } from './client'
 import { because, note, Problem } from '../problems'
+import { connectWords, serverWords } from '@shared/codeWords'
 import { t } from '@shared/words'
 
 // The MCP servers you've added, and live connections to them. A server is started (or reached)
@@ -68,7 +69,7 @@ export function saveServer(input: McpServerInput): McpServerView[] {
   const name = input.name.trim() || 'Server'
   // Tool names start with the server's name, so two servers can't share one.
   if (list.some((s) => s.id !== id && serverSlug(s.name) === serverSlug(name))) throw new Error(t("There's already a server called {name}. Give this one another name.", { name }))
-  if (input.kind === 'stdio' && !input.command.trim()) throw new Error('Give the command that starts the server, like npx or python.')
+  if (input.kind === 'stdio' && !input.command.trim()) throw new Error(t('Give the command that starts the server, like npx or python.'))
   if (input.kind === 'http' && !/^https?:\/\//.test(input.url.trim())) throw new Error(t("Give the server's address, starting with https:// (or http:// for one on this PC)."))
   // Its headers often carry a key, which plain http would send where anyone on the way can read it.
   if (input.kind === 'http' && /^http:/i.test(input.url.trim()) && !/^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i.test(input.url.trim())) throw new Error(t("Use https:// for a server that isn't on this PC."))
@@ -133,6 +134,7 @@ export function allowTool(id: string, tool: string): void {
   )
 }
 
+/** What goes wrong here is said in English: a call of a tool can bring it about, and then the model reads it. */
 async function connect(server: McpServer): Promise<Live> {
   const have = live.get(server.id)
   if (have?.client.alive) return have
@@ -152,7 +154,7 @@ async function connect(server: McpServer): Promise<Live> {
       )
       const tools = await client.listTools()
       // Changed or removed while it was connecting: this connection is nobody's now.
-      if ((turn.get(server.id) ?? 0) !== mine) throw new Error(t('it was changed while connecting'))
+      if ((turn.get(server.id) ?? 0) !== mine) throw new Error('it was changed while connecting')
       const entry = { client, tools }
       live.set(server.id, entry)
       setStatus({
@@ -166,10 +168,10 @@ async function connect(server: McpServer): Promise<Live> {
       // A server that connected and then failed (its tool list, say) is closed, not left running unseen.
       client?.close()
       if ((turn.get(server.id) ?? 0) === mine) {
-        setStatus({ id: server.id, state: 'error', error: (err as Error).message, tools: [] })
+        setStatus({ id: server.id, state: 'error', error: serverWords((err as Error).message), tools: [] })
         note(__HERE__, Problem.ToolServer, because(err))
       }
-      throw new Error(t("The MCP server {name} couldn't connect: {message}", { name: server.name, message: (err as Error).message }))
+      throw new Error(`The MCP server ${server.name} couldn't connect: ${(err as Error).message}`)
     } finally {
       if ((turn.get(server.id) ?? 0) === mine) connecting.delete(server.id)
     }
@@ -206,7 +208,10 @@ export async function chatTools(serverIds: string[]): Promise<ChatTool[]> {
   const out: ChatTool[] = []
   for (const server of servers()) {
     if (!server.enabled || !serverIds.includes(server.id)) continue
-    const { tools } = await connect(server)
+    // Before anything is sent, so this one is for you.
+    const { tools } = await connect(server).catch((err) => {
+      throw new Error(connectWords((err as Error).message))
+    })
     for (const t of tools) {
       out.push({
         name: toolName(server.name, t.name),

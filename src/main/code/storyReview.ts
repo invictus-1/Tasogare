@@ -2,6 +2,7 @@ import { stripHidden } from '@shared/code'
 import { castOf, isContinue, NOW, reviewOf, type StoryReview } from '@shared/story'
 import { arcRules, arcView } from './storyArcs'
 import { asked, documentsOf, reading, type CastHost } from './storyCast'
+import { engineWords } from '@shared/codeWords'
 import { t, tn } from '@shared/words'
 import { framed, lastWords, storySettings, textAt } from './storyFolder'
 import { openOf } from './storyOpen'
@@ -216,7 +217,7 @@ export interface Reviewed {
 function notReviewed(done: { answer: string; failed?: string; late?: boolean }, seconds: number): string {
   if (done.answer) return t('The reviewer gave an answer that makes no sense.')
   if (done.late) return tn('The reviewer took longer than {n} seconds.', seconds, { one: 'The reviewer took longer than {n} second.' })
-  if (done.failed) return t("The reviewer couldn't be asked: {why}", { why: done.failed })
+  if (done.failed) return t("The reviewer couldn't be asked: {why}", { why: engineWords(done.failed) })
   return t('The reviewer gave no answer.')
 }
 
