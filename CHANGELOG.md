@@ -10,6 +10,7 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **A session you click while the Code tab is still loading** is the one that opens. The one it opens by itself could come after and take its place.
 - **A softer look in every theme, in its own colours:** rounder corners, soft shadows in place of thin bright lines, more room and calmer movement. High contrast stays sharp, and Phosphor and Synthwave keep their glow.
 - **Shortcuts are shown as keys again.** In the list of shortcuts and the command menu, "Ctrl", "Shift" and "N" ran together into one word.
+- **Tasogare in seven languages:** English, German, Spanish, Russian, Chinese, Japanese and Korean. It begins in the language of Windows, setup included, and Settings → General has the choice. What you write and what models answer stays as it is, and nothing a model is sent changes with the language, so no chat loses its cache by it.
 
 ## 3.5.0
 

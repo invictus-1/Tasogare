@@ -11,14 +11,16 @@ export function LanguagePicker() {
   return (
     <div className="settings-card">
       <h3 className="t-heading">{t('Language')}</h3>
-      <select className="tw-select" aria-label={t('Language')} data-setting="language" value={set.choice} onChange={(e) => void window.twilight.setLanguage(e.target.value as LangChoice).then(setSet)}>
-        <option value="system">{t('Same as Windows')}</option>
-        {LANGS.filter((l) => set.offered.includes(l.id)).map((l) => (
-          <option key={l.id} value={l.id} lang={l.id}>
-            {l.name}
-          </option>
-        ))}
-      </select>
+      <div className="field-inline">
+        <select aria-label={t('Language')} data-setting="language" value={set.choice} onChange={(e) => void window.twilight.setLanguage(e.target.value as LangChoice).then(setSet)}>
+          <option value="system">{t('Same as Windows')}</option>
+          {LANGS.filter((l) => set.offered.includes(l.id)).map((l) => (
+            <option key={l.id} value={l.id} lang={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="field-note">{t("The language of Tasogare's window. What you write, and what models answer, stays as it is.")}</p>
       {set.next !== set.now && (
         <div className="field-inline" role="status">

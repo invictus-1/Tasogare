@@ -226,7 +226,7 @@ const home = (use) => {
 
 /** build/words.nsh: the classic setup's texts, in NSIS' own form. */
 function forNsis(tables) {
-  const NAMES = { en: 'ENGLISH', de: 'GERMAN', es: 'SPANISH', ru: 'RUSSIAN', zh: 'SIMPCHINESE', ja: 'JAPANESE', ko: 'KOREAN' }
+  const NAMES = { en: 'ENGLISH', de: 'GERMAN', es: 'SPANISHINTERNATIONAL', ru: 'RUSSIAN', zh: 'SIMPCHINESE', ja: 'JAPANESE', ko: 'KOREAN' }
   const quote = (s) => s.replaceAll('$', '$$').replaceAll('"', '$\\"').replaceAll('\n', '$\\r$\\n').replaceAll('{version}', '${VERSION}').replaceAll('{code}', '$R0')
   const lines = ['; Written by scripts/words.mjs --tidy from lang/setup.*.json. Do not edit.', '!macro TasogareWords']
   for (const [name, text] of Object.entries(native())) {
