@@ -148,7 +148,7 @@ export function usedAfter(entries: CodeEntry[], i: number): string | undefined {
   if (yours?.kind !== 'user' || !yours.used) return undefined
   const { input, cacheRead, output, cost, paid } = yours.used
   const prompt = input + cacheRead
-  const short = [cost !== null && formatCost(cost), `${formatTokens(prompt + output)} tok`, prompt > 0 && paid !== 'pc' && `${Math.round((cacheRead / prompt) * 100)}% cached`].filter(Boolean).join(' · ')
+  const short = [cost !== null && formatCost(cost), t('{tokens} tok', { tokens: formatTokens(prompt + output) }), prompt > 0 && paid !== 'pc' && t('{percent}% cached', { percent: Math.round((cacheRead / prompt) * 100) })].filter(Boolean).join(' · ')
   const why = paid === 'plan' ? t('Your plan covers it, so it has no price of its own.') : paid === 'pc' ? t('It ran on this PC, so it cost nothing.') : cost === null ? t("What it cost isn't known: the model has no price here (you can set one in Settings, Prices), or it was stopped early.") : ''
   return t('{short}\nEverything the model did for this message: input {input} · read from the cache {cacheRead} · output {output}. {why}', { short, input, cacheRead, output, why }).trim()
 }

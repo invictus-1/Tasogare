@@ -6,7 +6,7 @@ import { useDragResize, usePersistentNumber } from '../resize'
 import { useStore } from '../store'
 import { tokens } from './EngineControls'
 import { CloseIcon, PenIcon, PlusIcon } from './Icons'
-import { t } from '@/words'
+import { again, key, sentences, t, tn } from '@/words'
 
 // The panel beside a story: documents of yours, read from the folder and read again when they
 // change, and how much the conversation holds. It is closed until you open it, and never asks a model.
@@ -17,7 +17,10 @@ const LEAST = 260
 const STORY = 460
 
 const nameOf = (path: string): string => path.split('/').pop()!.replace(/\.(md|txt)$/i, '')
-const about = (characters: number): string => `about ${tokens(Math.round(characters / 4))}`
+const about = (characters: number): string => t('about {n}', { n: tokens(Math.round(characters / 4)) })
+/** The tabs a story begins with are kept under their English names (storyPanel.ts). */
+const FIRST = [key('Status'), key('Roster'), key('Active Arc')]
+const tabName = (name: string): string => again(name, FIRST)
 /** The tab you had open in each session. */
 const opened = new Map<string, number | 'context'>()
 
@@ -33,20 +36,20 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
   const [tab, setTabs] = useState<number | 'context'>(opened.get(id) ?? 0)
   const [editing, setEditing] = useState(false)
   const [reads, setReads] = useState(0)
-  const setTab = (t: number | 'context'): void => {
-    opened.set(id, t)
-    setTabs(t)
+  const setTab = (to: number | 'context'): void => {
+    opened.set(id, to)
+    setTabs(to)
   }
   useEffect(() => {
     void window.twilight.watchStory(id)
-    const again = (): void => setReads((n) => n + 1)
-    const off = window.twilight.onCode((e) => e.kind === 'files' && e.sessionId === id && again())
+    const reread = (): void => setReads((n) => n + 1)
+    const off = window.twilight.onCode((e) => e.kind === 'files' && e.sessionId === id && reread())
     // A folder that can't be watched is still read again when you come back to the window.
-    window.addEventListener('focus', again)
+    window.addEventListener('focus', reread)
     return () => {
       void window.twilight.watchStory(null)
       off()
-      window.removeEventListener('focus', again)
+      window.removeEventListener('focus', reread)
     }
   }, [id])
   // Compared by what is in them: the page gets a new copy with every step of a reply.
@@ -63,7 +66,7 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
     setPanel((p) => p && { ...p, tabs: next })
     void useCode.getState().setStorySettings({ tabs: next })
   }
-  const change = (patch: Partial<StoryTab>): void => keep(tabs.map((t, i) => (i === at ? { ...t, ...patch } : t)))
+  const change = (patch: Partial<StoryTab>): void => keep(tabs.map((one, i) => (i === at ? { ...one, ...patch } : one)))
   const drag = useDragResize({ onMove: (x) => setWidth(Math.max(LEAST, window.innerWidth - x)), onReset: () => setWidth(WIDTH) })
   return (
     <aside
@@ -83,7 +86,7 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
         <div className="story-tabs" role="tablist" aria-label={t('Documents beside the story')}>
           {tabs.map((one, i) => (
             <button key={i} role="tab" aria-selected={at === i} className="story-tab" title={one.path || t('No document chosen yet')} onClick={() => (setTab(i), setEditing(false))}>
-              {one.name || t('New tab')}
+              {tabName(one.name) || t('New tab')}
             </button>
           ))}
           <button role="tab" aria-selected={at === 'context'} className="story-tab" onClick={() => (setTab('context'), setEditing(false))}>
@@ -140,8 +143,9 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
 
 function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { id: string; tab: StoryTab; files: string[]; reads: number; editing: boolean; onChange: (patch: Partial<StoryTab>) => void; onDone: () => void; onRemove: () => void }) {
   const [doc, setDoc] = useState<StoryDoc | null>(null)
-  const [name, setName] = useState(tab.name)
-  useEffect(() => setName(tab.name), [tab.name])
+  const shownName = tabName(tab.name)
+  const [name, setName] = useState(shownName)
+  useEffect(() => setName(shownName), [shownName])
   useEffect(() => {
     if (!tab.path) return setDoc(null)
     let gone = false
@@ -188,7 +192,7 @@ function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { i
           )}
           <label>
             {t('Name')}
-            <input className="tw-input" aria-label={t('Name')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={() => name !== tab.name && onChange({ name: name.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            <input className="tw-input" aria-label={t('Name')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={() => name !== shownName && onChange({ name: name.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
           </label>
           <div className="story-tab-actions">
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onRemove}>
@@ -202,10 +206,10 @@ function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { i
           </div>
         </div>
       )}
-      <div className="story-panel-body" tabIndex={0} role="tabpanel" aria-label={tab.name}>
+      <div className="story-panel-body" tabIndex={0} role="tabpanel" aria-label={shownName}>
         {doc &&
           (doc.text === null ? (
-            <p className="field-note">{tab.section ? t('{path} has no part called "{section}" now.', { path: tab.path, section: tab.section }) : `${tab.path} isn't there.`}</p>
+            <p className="field-note">{tab.section ? t('{path} has no part called "{section}" now.', { path: tab.path, section: tab.section }) : t("{path} isn't there.", { path: tab.path })}</p>
           ) : doc.text.trim() ? (
             <>
               <div className="md story-doc" dangerouslySetInnerHTML={{ __html: renderMarkdown(`panel:${id}:${reads}:${tab.path}:${tab.section ?? ''}`, doc.text) }} />
@@ -240,7 +244,7 @@ function Context({ id, story, running }: { id: string; story: StoryView; running
       {begun ? (
         <dl>
           <dt>{t('In view with the last reply')}</dt>
-          <dd>{story.context.toLocaleString('en-US')} tokens</dd>
+          <dd>{tn('{n} tokens', story.context, { one: '{n} token' })}</dd>
           <dt>{t('Of it, read from the cache when that message began')}</dt>
           <dd>{story.cached === null ? t('Not known') : `${Math.round(story.cached * 100)}%`}</dd>
         </dl>
@@ -249,13 +253,13 @@ function Context({ id, story, running }: { id: string; story: StoryView; running
       )}
       <dl>
         <dt>{t('Room the model has')}</dt>
-        <dd>{room ? `${room.toLocaleString('en-US')} tokens` : t('Not known')}</dd>
+        <dd>{room ? tn('{n} tokens', room, { one: '{n} token' }) : t('Not known')}</dd>
       </dl>
       <h3>{t('Estimates, at four characters a token')}</h3>
       <dl>
         {held.parts.map((p, i) => (
           <div key={i} className="story-context-row">
-            <dt>{p.name || THEIR_TOOLS}</dt>
+            <dt>{p.name || t(THEIR_TOOLS)}</dt>
             <dd>{about(p.characters)}</dd>
           </div>
         ))}
@@ -270,7 +274,7 @@ function Context({ id, story, running }: { id: string; story: StoryView; running
           </div>
         )}
       </dl>
-      <p className="field-note">{t('Text in Chinese or Japanese takes more than the estimate says.')} {begun && t("The conversation is the provider's count less the estimate above it.")}</p>
+      <p className="field-note">{sentences(t('Text in Chinese or Japanese takes more than the estimate says.'), begun && t("The conversation is the provider's count less the estimate above it."))}</p>
     </div>
   )
 }

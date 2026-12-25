@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, promises as fs, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { secretFile, stripHidden } from '@shared/code'
-import { docSections, findSections, levelOf, levelsFor, loadFirst, MOST_RECENT_WORDS, permissionsOf, RECENT_WORDS, ruleFile, sealedFile, SMALL_CHANGE, storyArea, SUMMARIZE_AT, withoutFrontmatter, type LeftOut, type StoryArc, type StoryLevel, type StoryPlace, type StoryRule, type StorySettings, type StoryView } from '@shared/story'
+import { docSections, findSections, levelOf, levelsFor, loadFirst, MOST_RECENT_WORDS, permissionsOf, RECENT_WORDS, ruleFile, sealedFile, SECRET_NOTE, SMALL_CHANGE, storyArea, SUMMARIZE_AT, withoutFrontmatter, type LeftOut, type StoryArc, type StoryLevel, type StoryPlace, type StoryRule, type StorySettings, type StoryView } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { castWith } from './storyCast'
 import { reviewWith } from './storyReview'
@@ -293,7 +293,7 @@ export function buildPrompt(folder: string): StoryPrompt {
     ...(left.some((x) => x.why === 'long') ? [`These were to be loaded too, and were too long for it. Read the parts you need with read_file:\n${framed('story_document', 'index.md', left.filter((x) => x.why === 'long').map((x) => stripHidden(x.path).slice(0, 200)).join('\n'))}`] : [])
   ].join('\n\n')
   // A secret note too long to send along is said, never named.
-  const notes = trackingNotes(folder).left.map((x) => (sealedFile(x.path) ? { ...x, path: 'A secret note' } : x))
+  const notes = trackingNotes(folder).left.map((x) => (sealedFile(x.path) ? { ...x, path: SECRET_NOTE } : x))
   return { system, rules: ruleHashes(folder), loaded, left: [...left, ...notes] }
 }
 

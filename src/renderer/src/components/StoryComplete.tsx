@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { COMPLETE_FILE, type StoryMemory, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
-import { t } from '@/words'
+import { sentences, t, tn } from '@/words'
 
 // Completing a session: going over what was written since the last time and bringing the story's
 // memory up to date, by a workflow of yours. It starts only from here, or with /session-complete.
@@ -63,7 +63,10 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
               {memory.last === 0
                 ? t('No section has been saved yet.')
                 : memory.since
-                  ? `${memory.since} ${memory.since === 1 ? 'section' : 'sections'} to go over, ${memory.words.toLocaleString('en-US')} words. ${memory.checkpoint ? `Memory is up to date through section ${memory.checkpoint} of ${memory.last}.` : 'Nothing has been gone over yet.'}`
+                  ? sentences(
+                      tn('{n} sections to go over, {words}.', memory.since, { one: '{n} section to go over, {words}.', words: tn('{n} words', memory.words, { one: '{n} word' }) }),
+                      memory.checkpoint ? t('Memory is up to date through section {n} of {last}.', { n: memory.checkpoint, last: memory.last }) : t('Nothing has been gone over yet.')
+                    )
                   : t('Memory is up to date, through section {last}.', { last: memory.last })}
             </span>
             {memory.last > 0 &&
@@ -119,10 +122,10 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
               </optgroup>
             </select>
           </div>
-          {file && <p className="field-note">{archive ? `Nothing leaves the memory file unless the same words are in the archive. Tasogare compares them itself.${archive.endsWith('/') ? ' In the folder it uses the file for the story date, and makes the next one, named like the others.' : ''}` : t('Without an archive, the memory file can only be added to. A folder can be one: the writer then picks the file in it for the date.')}</p>}
+          {file && <p className="field-note">{archive ? sentences(t('Nothing leaves the memory file unless the same words are in the archive. Tasogare compares them itself.'), archive.endsWith('/') && t('In the folder it uses the file for the story date, and makes the next one, named like the others.')) : t('Without an archive, the memory file can only be added to. A folder can be one: the writer then picks the file in it for the date.')}</p>}
           {memory.text && (
             <details key={memory.workflow} open={memory.workflow !== 'same'}>
-              <summary>{memory.workflow === 'same' ? t('{COMPLETE_FILE}, as you agreed to it', { COMPLETE_FILE }) : memory.workflow === 'changed' ? t('{COMPLETE_FILE} changed since you agreed to it', { COMPLETE_FILE }) : t('{COMPLETE_FILE} is new. Read it first.', { COMPLETE_FILE })}</summary>
+              <summary>{memory.workflow === 'same' ? t('{file}, as you agreed to it', { file: COMPLETE_FILE }) : memory.workflow === 'changed' ? t('{file} changed since you agreed to it', { file: COMPLETE_FILE }) : t('{file} is new. Read it first.', { file: COMPLETE_FILE })}</summary>
               <pre className="code-output story-rule-text">{memory.text}</pre>
             </details>
           )}
@@ -131,7 +134,7 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
               <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => onAsk(ASK)}>
                 {t('Have one proposed')}
               </button>
-              <span className="field-note">{t("The steps are kept in {COMPLETE_FILE} in the story's folder, and there is none yet. This puts the request in the message box.", { COMPLETE_FILE })}</span>
+              <span className="field-note">{t("The steps are kept in {file} in the story's folder, and there is none yet. This puts the request in the message box.", { file: COMPLETE_FILE })}</span>
             </div>
           ) : (
             <div className="story-account-row">

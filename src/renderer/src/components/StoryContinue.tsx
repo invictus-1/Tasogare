@@ -42,7 +42,7 @@ export function StoryContinue({ open, ready, onSend }: { open: string[]; ready: 
                     autoFocus
                     maxLength={1000}
                     defaultValue={x}
-                    aria-label={t('Instruction {what}', { what: i + 1 })}
+                    aria-label={t('Instruction {n}', { n: i + 1 })}
                     onKeyDown={(e) => {
                       if (e.key !== 'Escape') return
                       e.preventDefault()
@@ -60,10 +60,10 @@ export function StoryContinue({ open, ready, onSend }: { open: string[]; ready: 
                     <span className="choice-num">{i + 1}</span>
                     <span className="choice-text">{x}</span>
                   </span>
-                  <button className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn" aria-label={t('Change instruction {what}', { what: i + 1 })} title={t('Put it differently')} onClick={() => setEditing(i)}>
+                  <button className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn" aria-label={t('Change instruction {n}', { n: i + 1 })} title={t('Put it differently')} onClick={() => setEditing(i)}>
                     <PenIcon size={14} />
                   </button>
-                  <button className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn" aria-label={t('Take off instruction {what}', { what: i + 1 })} title={t('Take it off the list')} onClick={() => void change(open.filter((_, j) => j !== i))}>
+                  <button className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn" aria-label={t('Take off instruction {n}', { n: i + 1 })} title={t('Take it off the list')} onClick={() => void change(open.filter((_, j) => j !== i))}>
                     <CloseIcon size={14} />
                   </button>
                 </>

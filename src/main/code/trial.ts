@@ -48,7 +48,7 @@ export async function copyBefore(s: Stored, index: number, name: string): Promis
     if (snap.undone) continue
     for (const f of await ws.snapshotFiles(s.id, snap.n)) if (!f.root && !first.has(f.path.toLowerCase())) first.set(f.path.toLowerCase(), f)
   }
-  const to = besideOf(s.folder, t('Test, {name}', { name }))
+  const to = besideOf(s.folder, `Test, ${name}`)
   await copyStory(s.folder, to, 'aside')
   try {
     // What an arc's copy leaves behind and this one needs: the arc itself, and what is still to be written.

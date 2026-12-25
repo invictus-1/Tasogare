@@ -7,7 +7,7 @@ import { sectionsNow } from './storyMemory'
 import { openOf, openProblem } from './storyOpen'
 import { storyPanel } from './storyPanel'
 import { found, remarks, type Remark } from './storyReview'
-import { t } from '@shared/words'
+import { again, key, list, t, tn } from '@shared/words'
 
 // Preparing a writing session: where the story stands and whether everything the model is to have is
 // really there, read from the folder without asking a model. A line says only what was looked at:
@@ -16,14 +16,18 @@ import { t } from '@shared/words'
 
 const FRAME = /<(writing_guide|workflow|index|story_document) file="([^"]*)">\n([\s\S]*?)\n<\/\1>/g
 const frames = (system: string): Map<string, string> => new Map([...system.matchAll(FRAME)].map((m) => [m[2], m[3]]))
-const count = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`
+const wordsOf = (n: number): string => tn('{n} words', n, { one: '{n} word' })
+/** Names of files next to each other, a secret note without its own. */
+const filesOf = (paths: string[]): string => [...new Set(paths.map((x) => (sealedFile(x) ? t('a secret note') : x)))].join(', ')
 
+const POINT_OF_VIEW = key('Point of view')
+/** Found and kept under their English names. */
 const FACTS: [string, RegExp][] = [
-  ['Date', /^(date|day|date and time|story date|current date)$/i],
-  ['Time', /^(time|time of day|current time)$/i],
-  ['Place', /^(place|location|where|current location)$/i],
-  ['Present', /^(present|with|who is there|characters present)$/i],
-  ['Point of view', /^(point of view|pov|perspective)$/i]
+  [key('Date'), /^(date|day|date and time|story date|current date)$/i],
+  [key('Time'), /^(time|time of day|current time)$/i],
+  [key('Place'), /^(place|location|where|current location)$/i],
+  [key('Present'), /^(present|with|who is there|characters present)$/i],
+  [POINT_OF_VIEW, /^(point of view|pov|perspective)$/i]
 ]
 const factOf = (name: string): string | undefined => FACTS.find(([, like]) => like.test(name.trim()))?.[0]
 const short = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
@@ -70,27 +74,27 @@ export function readiness(folder: string, story: StoryView, system: string, begu
     try {
       const sections = sectionsNow(folder).filter((s) => s.chapter === chapter)
       newest = sections.at(-1)?.n ?? 0
-      row('Chapter', `${title}, ${count(sections.length, 'section')}, ${count(storyWords(textAt(folder, `chapters/${chapter}`) ?? ''), 'word')}`)
+      row(t('Chapter'), t('{title}, {sections}, {words}', { title, sections: tn('{n} sections', sections.length, { one: '{n} section' }), words: wordsOf(storyWords(textAt(folder, `chapters/${chapter}`) ?? '')) }))
     } catch (err) {
-      row('Chapter', title)
+      row(t('Chapter'), title)
       look.push(err instanceof Error ? err.message : String(err))
     }
   } else rows.push({ name: t('Chapter'), value: t('None written yet'), state: 'none' })
 
   // Kept with each section since 2.3.0. A story from before may say the same in a status file of its own.
   const now = textAt(folder, NOW)?.trim() ?? ''
-  const status = tabs.find((t) => t.name === 'Status')?.path ?? ''
+  const status = tabs.find((x) => x.name === 'Status')?.path ?? ''
   const own = factsIn(now)
   const other = status && status.toLowerCase() !== NOW && !sealedFile(status) ? factsIn(textAt(folder, status) ?? '') : null
   for (const [name] of FACTS) {
     const value = own.facts[name] ?? other?.facts[name]
-    if (value || name !== 'Point of view') row(name, value && (own.facts[name] ? value : `${value} (from ${status})`))
+    if (value || name !== POINT_OF_VIEW) row(t(name), value && (own.facts[name] ? value : t('{value} (from {file})', { value, file: status })))
   }
   row(t('Where it stands'), short(own.rest, 600))
   const at = Number(/^\(At the end of .*, section (\d+)\.\)$/m.exec(now)?.[1] ?? 0)
-  if (now && at && newest && at !== newest) look.push(t('Where the story stands was kept at section {at}, and the newest one is {newest}.', { at, newest }))
+  if (now && at && newest && at !== newest) look.push(t('Where the story stands was kept at section {n}, and the newest one is {newest}.', { n: at, newest }))
 
-  const active = tabs.find((t) => t.name === 'Active Arc')?.path
+  const active = tabs.find((x) => x.name === 'Active Arc')?.path
   if (active && !arcFile(active)) {
     const text = textAt(folder, active) ?? ''
     row(t('Active arc'), text.trim() ? `${docSections(text).find((s) => s.level === 1)?.heading ?? active.split('/').pop()!.replace(/\.(md|txt)$/i, '')} (${active})` : null)
@@ -106,11 +110,12 @@ export function readiness(folder: string, story: StoryView, system: string, begu
   if (guide.length) row(t('Writing guide'), guide.map((r) => r.file).join(', '), story.trusted || begun ? 'ok' : 'look')
   else rows.push({ name: t('Writing guide'), value: t('None in the folder'), state: 'none' })
   const workflow = story.rules.filter((r) => !guide.includes(r)).map((r) => r.file).join(', ')
-  if (workflow) row('Workflow', workflow, story.trusted || begun ? 'ok' : 'look')
+  if (workflow) row(t('Workflow'), workflow, story.trusted || begun ? 'ok' : 'look')
   if (!story.trusted && !begun) look.push(t("The folder's rules are new or changed. Read and agree to them first."))
   const essential = [...left, ...fresh.left].filter((x, i, all) => x.essential && all.findIndex((y) => y.path === x.path) === i)
-  if (essential.length) look.push(`Essential, and not in front of the model whole: ${[...new Set(essential.map((x) => (x.why === 'sealed' || sealedFile(x.path) ? 'a secret note' : x.path)))].join(', ')}.`)
-  rows.push(loaded.length ? { name: t('Documents'), value: `${loaded.length} loaded, as index.md asks${essential.length ? t(', {length} missing or cut', { length: essential.length }) : ''}`, state: essential.length ? 'look' : 'ok' } : { name: t('Documents'), value: t('None are loaded from the start'), state: essential.length ? 'look' : 'none' })
+  if (essential.length) look.push(t('Essential, and not in front of the model whole: {files}.', { files: [...new Set(essential.map((x) => (x.why === 'sealed' || sealedFile(x.path) ? t('a secret note') : x.path)))].join(', ') }))
+  const n = loaded.length
+  rows.push(n ? { name: t('Documents'), value: essential.length ? tn('{n} loaded, as index.md asks, {missing} missing or cut', n, { one: '{n} loaded, as index.md asks, {missing} missing or cut', missing: essential.length }) : tn('{n} loaded, as index.md asks', n, { one: '{n} loaded, as index.md asks' }), state: essential.length ? 'look' : 'ok' } : { name: t('Documents'), value: t('None are loaded from the start'), state: essential.length ? 'look' : 'none' })
   let stale = false
   if (begun) {
     const had = frames(system)
@@ -119,28 +124,28 @@ export function readiness(folder: string, story: StoryView, system: string, begu
     const added = [...has.keys()].filter((file) => !ruleFile(file) && !had.has(file))
     const names = [...new Set([...changed, ...added].map((x) => x.split(', only: ')[0]))]
     stale = names.length > 0 || story.changed.length > 0
-    if (names.length) look.push(t('Changed since this conversation began, which still has them as they were: {what}.', { what: names.join(', ') }))
-    if (story.changed.length) look.push(`${story.changed.join(' and ')} changed. This conversation goes by the version it began with.`)
+    if (names.length) look.push(t('Changed since this conversation began, which still has them as they were: {files}.', { files: names.join(', ') }))
+    if (story.changed.length) look.push(t('{files} changed. This conversation goes by the version it began with.', { files: list(story.changed) }))
   }
 
   const notes = trackingNotes(folder)
   const files = notes.notes.map((n) => n.file).filter((f) => !sealedFile(f))
-  row(t('Tracking notes'), files.length ? `${files.join(', ')}. ${begun ? t('Given when this conversation began, and again after a summary') : t('They go with your first message')}` : null)
-  if (notes.left.length) look.push(t('Too long to be sent along: {what}.', { what: notes.left.map((x) => (sealedFile(x.path) ? 'a secret note' : x.path)).filter((x, i, all) => all.indexOf(x) === i).join(', ') }))
+  row(t('Tracking notes'), files.length ? (begun ? t('{files}. Given when this conversation began, and again after a summary', { files: files.join(', ') }) : t('{files}. They go with your first message', { files: files.join(', ') })) : null)
+  if (notes.left.length) look.push(t('Too long to be sent along: {files}.', { files: filesOf(notes.left.map((x) => x.path)) }))
   const last = lastWords(folder, settings.recentWords)
   const words = last.reduce((n, x) => n + x.words, 0)
-  rows.push(words ? { name: t("The story's end"), value: `The last ${count(words, 'word')} ${begun ? 'were given when this conversation began' : 'go with your first message'}`, state: 'ok' } : { name: t("The story's end"), value: settings.recentWords ? t('Nothing is written yet') : t('Set to send none of it'), state: 'none' })
+  rows.push(words ? { name: t("The story's end"), value: begun ? tn('The last {n} words were given when this conversation began', words, { one: 'The last {n} word was given when this conversation began' }) : tn('The last {n} words go with your first message', words, { one: 'The last {n} word goes with your first message' }), state: 'ok' } : { name: t("The story's end"), value: settings.recentWords ? t('Nothing is written yet') : t('Set to send none of it'), state: 'none' })
   if (settings.memory) {
     const there = !!textAt(folder, settings.memory)?.trim()
-    row('Memory', there ? settings.memory : null)
-    if (!there) look.push(t("{memory}, the memory file, isn't there or is empty.", { memory: settings.memory }))
+    row(t('Memory'), there ? settings.memory : null)
+    if (!there) look.push(t("{path}, the memory file, isn't there or is empty.", { path: settings.memory }))
   }
   const draft = textAt(folder, 'scenes/current.md')?.trim()
-  if (draft && !chaptersOf(folder).some((n) => (textAt(folder, `chapters/${n}`) ?? '').includes(draft))) look.push(`The draft holds a section of ${count(storyWords(draft), 'word')} that isn't in any chapter.`)
+  if (draft && !chaptersOf(folder).some((n) => (textAt(folder, `chapters/${n}`) ?? '').includes(draft))) look.push(tn("The draft holds a section of {n} words that isn't in any chapter.", storyWords(draft), { one: "The draft holds a section of {n} word that isn't in any chapter." }))
   const open = openOf(folder)
   const unread = openProblem(folder)
   if (unread) look.push(unread)
-  rows.push({ name: t('Still to write'), value: unread ? t("The list can't be read") : open.length ? count(open.length, 'instruction') : 'Nothing', state: unread ? 'look' : 'ok' })
+  rows.push({ name: t('Still to write'), value: unread ? t("The list can't be read") : open.length ? tn('{n} instructions', open.length, { one: '{n} instruction' }) : t('Nothing'), state: unread ? 'look' : 'ok' })
   return { rows, look: look.map(stripHidden), stale }
 }
 
@@ -178,21 +183,33 @@ function texts(folder: string): { file: string; text: string }[] {
 
 type Contradiction = StoryConflicts['found'][number]
 
+const nothingToCompare = (): Error => new Error(t('There is nothing to compare yet: the story has no chapters or notes.'))
+const stopped = (): Error => new Error(t('Stopped.'))
+/** Why the check came to nothing, as you are told it. */
+function noCheck(done: { answer: string; failed?: string; late?: boolean }, seconds: number): Error {
+  if (done.answer) return new Error(t('The check gave an answer that makes no sense. Nothing was changed.'))
+  if (done.late) return new Error(tn('The check took longer than {n} seconds. Nothing was changed.', seconds, { one: 'The check took longer than {n} second. Nothing was changed.' }))
+  if (done.failed) return new Error(t("The check couldn't be asked: {why}. Nothing was changed.", { why: done.failed.replace(/[.。]$/, '') }))
+  return new Error(t('The check gave no answer. Nothing was changed.'))
+}
+/** The file a quote is from. The model has it in English. */
+const fileShown = (file: string): string => again(file, [key('{file}, its end')])
+
 /** Has the notes compared by the story's model. What it can't show in both texts is left out. */
 export async function contradictions(folder: string, host: Pick<CastHost, 'signal' | 'aside'>, set: { seconds: number; model: string }): Promise<StoryConflicts> {
   const all = texts(folder)
-  if (all.length < 2) throw new Error("There is nothing to compare yet: the story has no chapters or notes.")
+  if (all.length < 2) throw nothingToCompare()
   const arc = arcRules(folder)
   const text = [...all.map((x) => framed('story_document', x.file, x.text)), ...(arc ? [`An arc is on. While it lasts its rules hold, also where the other texts say otherwise:\n${arc}`] : []), 'Which of these contradict each other?'].join('\n\n')
-  const { answer, why } = await asked(host, set.seconds, { system: HOUSE, text, model: set.model })
-  if (host.signal.aborted) throw new Error('Stopped.')
-  const list = answer ? remarks(answer) : null
-  if (!list) throw new Error(`The check ${answer ? 'gave an answer that makes no sense' : why.replace(/\.$/, '')}. Nothing was changed.`)
+  const done = await asked(host, set.seconds, { system: HOUSE, text, model: set.model })
+  if (host.signal.aborted) throw stopped()
+  const said = done.answer ? remarks(done.answer) : null
+  if (!said) throw noCheck(done, set.seconds)
   const where = (quote: string): { file: string; text: string } | null => {
     const at = all.find((x) => found(x.text, quote))
-    return at ? { file: at.file, text: quote } : null
+    return at ? { file: fileShown(at.file), text: quote } : null
   }
-  const shown = list.flatMap((r: Remark): Contradiction[] => {
+  const shown = said.flatMap((r: Remark): Contradiction[] => {
     const quotes = [where(r.quote), where(r.against)]
     return quotes[0] && quotes[1] && r.why ? [{ about: r.about, why: r.why, quotes: quotes as Contradiction['quotes'] }] : []
   })

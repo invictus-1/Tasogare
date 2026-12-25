@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { AGENT_READS, AGENT_TIMES, claudeModelOf, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
 import { keptMap } from '../typed'
-import { t } from '@/words'
+import { t, tx } from '@/words'
 
 const modes: [StoryAgent['when'], string, string][] = [
-  ['off', 'Off', t('Keep the tracker here without making requests.')],
-  ['manual', 'Manual', t('Only when you choose Run now.')],
+  ['off', t('Off||a helper'), t('Keep the tracker here without making requests.')],
+  ['manual', t('Manual'), t('Only when you choose Run now.')],
   ['needed', t('When needed'), t('The writer sees the job and can ask once per turn. It receives the result.')],
   ['every', t('Every turn'), t('Update after each successful reply.')]
 ]
@@ -87,7 +87,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
   const act = async (type: 'save' | 'run' | 'undo' | 'design'): Promise<void> => {
     if (blocked) return
     setWorking(true)
-    tell(type === 'design' ? t('Drafting the agent…') : type === 'run' ? t('Checking the latest turn…') : 'Saving…')
+    tell(type === 'design' ? t('Drafting the agent…') : type === 'run' ? t('Checking the latest turn…') : t('Saving…'))
     warn('')
     try {
       if (type === 'design') {
@@ -117,12 +117,12 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         <b>{t('Custom agents')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={onClose}>{t('Done')}</button>
       </div>
-      <p className="field-note">{book.agents.length ? t("This story's agents ({length}). Choose one to change it, run it or turn it off.", { length: book.agents.length }) : t('This story has no agents yet. Make one below, or ask the writer to propose one.')}</p>
+      <p className="field-note">{book.agents.length ? t("This story's agents ({n}). Choose one to change it, run it or turn it off.", { n: book.agents.length }) : t('This story has no agents yet. Make one below, or ask the writer to propose one.')}</p>
       <div className="agent-list" role="list" aria-label={t("This story's agents")}>
         {book.agents.map(b => (
           <button key={b.id} role="listitem" className="agent-pick" aria-current={a.id === b.id || undefined} disabled={(dirty && a.id !== b.id) || working} onClick={() => a.id !== b.id && select(b)}>
             <b>{b.name}</b>
-            <span className="field-note">{b.scope && b.scope !== book.scope ? 'Paused' : modes.find(m => m[0] === b.when)?.[1]}</span>
+            <span className="field-note">{b.scope && b.scope !== book.scope ? t('Paused||an agent') : modes.find(m => m[0] === b.when)?.[1]}</span>
           </button>
         ))}
         <button role="listitem" className="agent-pick agent-new" aria-current={!a.id || undefined} disabled={(dirty && !!a.id) || working} onClick={() => a.id && select(fresh())}>
@@ -134,7 +134,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => select(book.agents.find(b => b.id === a.id) ?? fresh())}>{t('Revert edits')}</button>
       </div>}
       {stale && <p role="alert">{t('A newer version is available. Copy your edits before choosing Revert edits.')}</p>}
-      {expired && <p className="field-note">{t('Paused. This agent was only for {arcName}. Choose another scope to use it again.', { arcName: a.arcName ?? '' })}</p>}
+      {expired && <p className="field-note">{t('Paused. This agent was only for {arc}. Choose another scope to use it again.', { arc: a.arcName ?? '' })}</p>}
       <label className="field">{t('Agent name')}<input id="agent-name" value={a.name} disabled={working} maxLength={60} placeholder={t('Harbour watch')} onChange={e => edit({ name: e.target.value })} /></label>
       <details open={(!a.id && !start) || undefined}>
         <summary>{t("Describe it and let the story's model draft it")}</summary>
@@ -171,12 +171,12 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
           <select id="agent-scope" disabled={working} className="code-model" value={a.scope} onChange={e => edit({ scope: e.target.value })}>
             <option value="">{t('This story')}</option>
             {expired && <option value={a.scope}>{t('Previous arc · paused')}</option>}
-            {book.scope && <option value={book.scope}>{t('This arc only · {what}', { what: story.arc?.name ?? '' })}</option>}
+            {book.scope && <option value={book.scope}>{t('This arc only · {name}', { name: story.arc?.name ?? '' })}</option>}
           </select>
         </label>
         <label>{t('Time limit')}
           <select className="code-model" disabled={working} value={a.seconds} onChange={e => edit({ seconds: Number(e.target.value) })}>
-            {timesWith(AGENT_TIMES, a.seconds).map(t => <option key={t} value={t}>{timeName(t)}</option>)}
+            {timesWith(AGENT_TIMES, a.seconds).map(s => <option key={s} value={s}>{timeName(s)}</option>)}
           </select>
         </label>
         {story.runner === 'claude' && <label>{t('Model')}
@@ -192,11 +192,11 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         {t('Also share this tracker with the writer at the start of every turn')}
       </label>}
       <div className="field agent-reads">
-        <span>Also reads <span className="field-note">· the draft always goes with these, up to {AGENT_READS} files</span></span>
+        <span>{tx('Also reads <small>· the draft always goes with these, up to {n} files</small>', { small: (s) => <span className="field-note">{s}</span>, n: AGENT_READS })}</span>
         {(a.reads ?? []).map((p) => (
           <span key={p} className="agent-read">
             {p}
-            <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} aria-label={t('Stop reading {p}', { p })} onClick={() => edit({ reads: (a.reads ?? []).filter((x) => x !== p) })}>{t('Remove')}</button>
+            <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} aria-label={t('Stop reading {path}', { path: p })} onClick={() => edit({ reads: (a.reads ?? []).filter((x) => x !== p) })}>{t('Remove')}</button>
           </span>
         ))}
         {(a.reads?.length ?? 0) < AGENT_READS && (
@@ -210,7 +210,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
         <textarea id="agent-tracker" rows={4} maxLength={6000} disabled={working} value={a.tracker} placeholder={t('Start empty or add what you already know.')} onChange={e => edit({ tracker: e.target.value })}/>
       </label>
       {a.previous !== undefined && <details>
-        <summary>{t('Previous tracker')}</summary><pre className="agent-preview">{a.previous || 'Empty'}</pre>
+        <summary>{t('Previous tracker')}</summary><pre className="agent-preview">{a.previous || t('Empty||a tracker')}</pre>
       </details>}
       <p className="field-note">{t("Each run sends the job, tracker, latest message with available reply text and saved scenes, the draft and the files it reads to the selected model. It answers with notes for the writer, which aren't kept, and its tracker. Extra requests can cost money. No other file access. Undo restores one tracker update. It cannot recall shared text.")}</p>
       <div className="agent-row">

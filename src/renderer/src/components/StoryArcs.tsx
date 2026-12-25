@@ -2,17 +2,20 @@ import { useEffect, useState } from 'react'
 import { ARCS, type ArcKind, type StoryArcs as Arcs, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 import { arcDraftOf, setArcDraft, type ArcDraft } from '../sessionDrafts'
-import { t, tx } from '@/words'
+import { again, key, t, tx } from '@/words'
 
 // Arcs with rules of their own for a while. You read an arc's document and start it; a canon one is
 // written in the story itself, any other in a copy of it, which opens as a session of its own.
 
 const KINDS: [ArcKind, string, string][] = [
-  ['canon', 'Canon', t('It happens in this story. Its rules end with it, and what happened stays.')],
+  ['canon', t('Canon'), t('It happens in this story. Its rules end with it, and what happened stays.')],
   ['alternate', t('Another timeline'), t('It goes its own way from here, in a copy of the story.')],
   ['aside', t('Not canon'), t('An episode that never counts, in a copy of the story.')],
   ['standalone', t('By itself'), t('The same people and world without anything that has happened, in a copy without chapters, notes and memory.')]
 ]
+
+/** Tasogare's own templates are chosen by their English names (storyArcs.ts). */
+const TEMPLATES = [key('Text adventure'), key('Without their powers'), key('A place with its own rules'), key('Empty')]
 
 const problemOf = (err: unknown): string => (err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : String(err))
 
@@ -73,7 +76,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
       if (shown().current?.id === id) useCode.setState({ current: view })
       setEnding(false)
     })
-  const own = arcs?.templates.find((t) => t.name === template)
+  const own = arcs?.templates.find((x) => x.name === template)
   const stuck = busy || working
   return (
     <section
@@ -105,7 +108,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
             </span>
             <span>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => (reading?.path === on.path ? setReading(null) : void read(on.path))}>
-                {reading?.path === on.path ? 'Close' : on.changed ? t('Read the changes') : t('Read it')}
+                {reading?.path === on.path ? t('Close') : on.changed ? t('Read the changes') : t('Read it')}
               </button>
               {!ending && (
                 <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setEnding(true)}>
@@ -137,8 +140,8 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                 <span className="story-place-name" title={a.path}>
                   {a.name}
                 </span>
-                <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label={`${reading?.path === a.path ? 'Close' : 'Read'} ${a.name}`} disabled={working} onClick={() => (reading?.path === a.path ? setReading(null) : void read(a.path))}>
-                  {reading?.path === a.path ? 'Close' : 'Read'}
+                <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label={reading?.path === a.path ? t('Close {name}', { name: a.name }) : t('Read {name}', { name: a.name })} disabled={working} onClick={() => (reading?.path === a.path ? setReading(null) : void read(a.path))}>
+                  {reading?.path === a.path ? t('Close') : t('Read||an arc')}
                 </button>
               </div>
             ))}
@@ -146,7 +149,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
       )}
       {!!arcs?.archived?.length && (
         <details className="story-arc-new">
-          <summary>{t('Removed arcs ({length})', { length: arcs.archived.length })}</summary>
+          <summary>{t('Removed arcs ({n})', { n: arcs.archived.length })}</summary>
           {arcs.archived.map((a) => (
             <div key={a.id} className="story-place">
               <span className="story-place-name">{a.name}</span>
@@ -181,7 +184,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                   ))}
                 </div>
               )}
-              {!on && kind !== 'canon' && arcs && <p className="field-note story-arc-where">{t("The copy is made in {beside}, and opens as a session of its own. This story isn't touched.", { beside: arcs.beside })}</p>}
+              {!on && kind !== 'canon' && arcs && <p className="field-note story-arc-where">{t("The copy is made in {folder}, and opens as a session of its own. This story isn't touched.", { folder: arcs.beside })}</p>}
               <div className="story-account-row">
                 {on ? (
                   <span className="field-note">{t('End "{name}" before you start another.', { name: on.name })}</span>
@@ -201,7 +204,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
               </div>
               {removing && (
                 <div role="group" aria-label={t('Remove arc?')}>
-                  <p className="field-note">{t('Move “{named}” to Removed arcs? You can restore it here. Chapters and progress stay where they are.', { named })}</p>
+                  <p className="field-note">{t('Move “{name}” to Removed arcs? You can restore it here. Chapters and progress stay where they are.', { name: named })}</p>
                   <div className="story-account-row">
                     <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setRemoving(false)}>{t('Keep it')}</button>
                     <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => void run(async () => {
@@ -235,7 +238,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
               <textarea id="story-arc-about" className="tw-input" rows={4} maxLength={60000} disabled={working} placeholder={t('Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave.')} value={about} onChange={(e) => change({ about: e.target.value })} />
               <div className="story-account-row">
                 <select className="code-model" aria-label={t('Template')} title={own?.about} disabled={working} value={template || (arcs?.templates[0]?.name ?? '')} onChange={(e) => change({ template: e.target.value })}>
-                  {arcs?.templates.map((t) => <option key={t.name} value={t.name} title={t.about}>{t.name}{t.own ? ' (yours)' : ''}</option>)}
+                  {arcs?.templates.map((x) => <option key={x.name} value={x.name} title={x.about}>{x.own ? t('{name} (yours)', { name: x.name }) : again(x.name, TEMPLATES)}</option>)}
                 </select>
                 <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck || !name.trim() || !about.trim() || !arcs?.templates.length || !canWrite} onClick={() => void run(async () => {
                   const draft = arcDraftOf(id)
@@ -247,7 +250,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                     setWriting(false)
                   }
                 })}>
-                  {writing ? 'Writing…' : result ? t('Rewrite draft') : t('Make it')}
+                  {writing ? t('Writing…') : result ? t('Rewrite draft') : t('Make it')}
                 </button>
                 {writing && <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.stopCode(id)}>{t('Stop')}</button>}
                 {own?.own && (
@@ -280,7 +283,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                 setReading({ path: made.path, text: saved })
                 if (arcDraftOf(id) === draft) change(premade ? { pasted: '', name: '' } : { result: '', about: '', name: '' })
               })}>{t('Save arc')}</button>
-              <span className="field-note">{t('Saving puts it in {ARCS}. You decide when to start it.', { ARCS })}</span>
+              <span className="field-note">{t('Saving puts it in {folder}. You decide when to start it.', { folder: ARCS })}</span>
             </div>
           )}
         </div>
