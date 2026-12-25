@@ -21,6 +21,7 @@ import type { AiConfig, AiState, InsightsSummary, StoryOptions, StoryPlan, Track
 import type { JudgeInput, Judgment, JudgmentSummary, Leaderboard, Rubric } from './judge'
 import type { Library, Persona, SavedPrompt } from './library'
 import type { Wrapped, WrappedOpen, WrappedYear } from './wrapped'
+import type { Lang, LangChoice } from './words'
 
 export type ProviderKind = 'anthropic' | 'openai'
 
@@ -542,6 +543,14 @@ export interface SearchResults {
   ms: number
 }
 
+/** The Language setting: what is chosen, what is spoken now, and what a start would bring. */
+export interface LanguageSetting {
+  choice: LangChoice
+  now: Lang
+  next: Lang
+  offered: Lang[]
+}
+
 export interface TwilightApi {
   listRubrics(): Promise<Rubric[]>
   saveRubric(rubric: Rubric): Promise<Rubric[]>
@@ -804,6 +813,13 @@ export interface TwilightApi {
   transcribe(wav: Uint8Array): Promise<string>
   onVoice(listener: (state: VoiceState) => void): () => void
   onDocLibrary(listener: (status: LibraryStatus) => void): () => void
+  /** The language the window speaks and its texts, as JSON (none for English). There before any file of the window. */
+  readonly words: { lang: Lang; texts: string | null }
+  /** What is chosen, what is spoken now, and what would be after a start. */
+  getLanguage(): Promise<LanguageSetting>
+  setLanguage(choice: LangChoice): Promise<LanguageSetting>
+  /** Saves everything and starts Tasogare again. */
+  startAgain(): Promise<void>
   /** Spelling checked as you type (Windows' own spellchecker; right-click a word for suggestions). */
   getSpellcheck(): Promise<boolean>
   /** A passage of a reply rewritten as asked (with the whole chat as context, or the passage alone); nothing is stored. */

@@ -13,5 +13,5 @@
     "esModuleInterop": true,
     "paths": { "@shared/*": ["./src/shared/*"] }
   },
-  "include": ["electron.vite.config.ts", "electron.vite.places.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"]
+  "include": ["electron.vite.config.ts", "electron.vite.places.ts", "electron.vite.words.ts", "scripts/words.d.mts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"]
 }

@@ -4,6 +4,7 @@ import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { ownThousands, places } from './electron.vite.places'
+import { words } from './electron.vite.words'
 
 /**
  * Bundlers write module ids into the output (the worker import's source comment, for one), and an
@@ -66,7 +67,7 @@ export default defineConfig({
   main: {
     define: { __TASOGARE_LOCAL__: JSON.stringify(local), __TASOGARE_ADDON__: JSON.stringify(addon) },
     resolve: { alias: { '@shared': resolve('src/shared') } },
-    plugins: [clearFirst(), places(), scrubLocalPaths()],
+    plugins: [clearFirst(), places(), words(), scrubLocalPaths()],
     build: { minify: true }
   },
   preload: {

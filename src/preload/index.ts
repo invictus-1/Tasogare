@@ -11,7 +11,10 @@ const invoke =
   (...args: unknown[]) =>
     ipcRenderer.invoke(`twilight:${name}`, ...args)
 
-const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights' | 'onCode' | 'dropCodeFolder' | 'onMcp' | 'onDocLibrary' | 'onLocalModels' | 'onVoice'>[] = [
+/** The language and its texts, asked once and at once: the window's files need them as they load. */
+const words = ipcRenderer.sendSync('twilight:words') as TwilightApi['words']
+
+const methods: Exclude<keyof TwilightApi, 'words' | 'onStream' | 'onUpdate' | 'onInsights' | 'onCode' | 'dropCodeFolder' | 'onMcp' | 'onDocLibrary' | 'onLocalModels' | 'onVoice'>[] = [
   'listRubrics',
   'saveRubric',
   'deleteRubric',
@@ -131,6 +134,9 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'stopLlama',
   'setLlamaAutoStart',
   'getSpellcheck',
+  'getLanguage',
+  'setLanguage',
+  'startAgain',
   'editPassage',
   'stopPassage',
   'compactChat',
@@ -317,7 +323,7 @@ const methods: Exclude<keyof TwilightApi, 'onStream' | 'onUpdate' | 'onInsights'
   'openReportsFolder'
 ]
 
-const api = Object.fromEntries(methods.map((m) => [m, invoke(m)])) as unknown as TwilightApi
+const api = { ...Object.fromEntries(methods.map((m) => [m, invoke(m)])), words } as unknown as TwilightApi
 api.onStream = (listener: (event: StreamEvent) => void) => {
   const handler = (_e: Electron.IpcRendererEvent, event: StreamEvent): void => listener(event)
   ipcRenderer.on('twilight:stream', handler)

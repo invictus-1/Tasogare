@@ -58,6 +58,7 @@ import { closeExtra, closeExtras } from './code/extrasRun'
 import { cancelOpenCodeSignIn, checkOpenCode, goBackOpenCode, installOpenCode, openCodeState, refreshSignIns, signInOpenCode, signOutOpenCode } from './code/openCodeSetup'
 import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, forgetRestoredWindowSettings, restoredWindowSettings, restoreProblem } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
+import { languageSetting, setLanguage, speakAtStart, windowWords } from './language'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
 import { claudeFallbackOn, setClaudeFallback } from './providers/anthropic'
 import { keepFresh, librarySettings, libraryStatus, reindex as reindexLibrary, searchLibrary, setLibrarySettings } from './docLibrary'
@@ -85,6 +86,9 @@ import { themeInfo, type Theme } from '@shared/themes'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
 import { attachmentKind, CHAT_DRAFT, IMAGE_EXTENSIONS, tooBig } from '@shared/attachments'
 import { NORMAL_START, raised } from './raised'
+
+const testing = !!(process.env.TWILIGHT_SELFTEST ?? process.env.TWILIGHT_E2E ?? process.env.TWILIGHT_SHOWCASE ?? process.env.TWILIGHT_BENCH ?? process.env.TWILIGHT_ACTS)
+speakAtStart(false, testing)
 
 // First of all: before any folder is chosen, and before an open Tasogare is looked for.
 if (raised()) {
@@ -796,6 +800,11 @@ function registerIpc(): void {
       return { file: basename(result.filePaths[0]), results: await testScout(cases, new AbortController().signal, () => undefined) }
     },
     getSpellcheck: () => spellcheckOn(),
+    getLanguage: () => languageSetting(),
+    setLanguage: (_e, choice: unknown) => setLanguage(choice),
+    startAgain: async () => {
+      if (await savedForRestart()) restart()
+    },
     editPassage: (_e, id: string, nodeId: string, passage: string, instruction: string, withChat: boolean, pane?: Pane) => chat.editPassage(id, nodeId, passage, instruction, withChat, pane),
     stopPassage: (_e, id: string, pane?: Pane) => chat.stopPassage(id, pane),
     compactChat: (_e, id: string, pane?: Pane) => chat.compact(id, pane),
@@ -894,6 +903,9 @@ function registerIpc(): void {
       await shell.openPath(await updates.openBackups())
     }
   }
+  ipcMain.on('twilight:words', (e) => {
+    e.returnValue = windowWords()
+  })
   for (const [name, handler] of Object.entries(handlers)) {
     const run = async (event: Electron.IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown> => {
       try {
@@ -939,6 +951,7 @@ app.whenReady().then(async () => {
     keepKnownExtras(known)
   } else if (problem) db.kvSet('data.lastRestore', { kind: 'restore-failed', detail: problem, at: Date.now() })
   mark('databaseOpen')
+  speakAtStart(true, testing)
   // Logs written before they were encrypted are encrypted now, in the background.
   void logs.sealOldLogs().catch((err) => console.error('Encrypting old request logs failed:', err))
   setCustomPrices(db.kvGet<CustomPrice[]>('prices') ?? [])
