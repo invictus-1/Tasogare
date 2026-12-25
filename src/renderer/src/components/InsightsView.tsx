@@ -3,7 +3,7 @@ import { Recent, Annual, Patterns } from '../afterglow/RhythmPanel'
 import { useMotion } from '../look'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ADDITION_LOGGED, type AchievementDef, type InsightsSummary, type TrackedCharacter, type WordAddition } from '@shared/insights'
+import { achievementGoal, achievementName, ADDITION_LOGGED, percent, short as shortened, tenth, type AchievementDef, type InsightsSummary, type TrackedCharacter, type WordAddition } from '@shared/insights'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { useStore } from '../store'
 import {
@@ -29,17 +29,20 @@ import {
   TrophyIcon
 } from './Icons'
 import { AiPage, ReportsPage } from './InsightsAi'
-import { t, tn } from '@/words'
+import { date as dated, lang, number, t, tn, tx } from '@/words'
 
 // Writer insights: the writing folder seen as numbers. Every page reads the one summary the main
 // process keeps up to date; the AI pages live in InsightsAi.tsx.
 
-const n = (v: number): string => Math.round(v).toLocaleString()
-const short = (v: number): string => (v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : n(v))
+const n = (v: number): string => number(Math.round(v))
+const wordsOf = (v: number): string => tn('{n} words', Math.round(v), { one: '{n} word' })
+const short = (v: number): string => (lang() !== 'en' ? shortened(v) : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : n(v))
 const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions): string => {
   const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, opts)
+  return dated(new Date(y, m - 1, d), opts)
 }
+
+const weekdayName = (day: number): string => dated(new Date(2023, 0, 1 + day), { weekday: 'short' })
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   return (
@@ -199,7 +202,7 @@ function TodayHero({ s }: { s: InsightsSummary }) {
         <span className="rm-band rm-band-3" />
       </div>
       <div className="ins-hero-body">
-        <span className="rm-eyebrow">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+        <span className="rm-eyebrow">{dated(now, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         <div className="ins-hero-count">
           <span className="ins-hero-n">{n(today)}</span>
           <span className="ins-hero-unit">{tn('words today', s.today, { one: 'word today' })}</span>
@@ -207,8 +210,8 @@ function TodayHero({ s }: { s: InsightsSummary }) {
         <div className="ins-hero-chips">
           <span className={`ins-chip ${s.streak ? 'lit' : ''}`}>
             <FlameIcon size={14} />
-            {s.streak ? `${s.streak}-day streak` : t('No streak yet')}
-            {s.longestStreak > s.streak && <em>{t('best {longestStreak}', { longestStreak: s.longestStreak })}</em>}
+            {s.streak ? tn('{n}-day streak', s.streak, { one: '{n}-day streak' }) : t('No streak yet')}
+            {s.longestStreak > s.streak && <em>{t('best {days}', { days: s.longestStreak })}</em>}
           </span>
           {s.bestDay && (
             <span className="ins-chip">
@@ -219,7 +222,7 @@ function TodayHero({ s }: { s: InsightsSummary }) {
           {s.trackingSince && (
             <span className="ins-chip">
               <CalendarIcon size={14} />
-              Since {dayLabel(s.trackingSince, { month: 'short', day: 'numeric', year: 'numeric' })}
+              {t('Since {date}', { date: dayLabel(s.trackingSince, { month: 'short', day: 'numeric', year: 'numeric' }) })}
             </span>
           )}
         </div>
@@ -229,7 +232,7 @@ function TodayHero({ s }: { s: InsightsSummary }) {
 }
 
 const fileName = (path: string): string => path.split(/[\\/]/).pop()?.replace(/\.md$/i, '') ?? path
-const when = (at: number): string => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+const when = (at: number): string => dated(at, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 /**
  * Large additions (a paste, an import, a long session between scans) are counted as writing like
@@ -247,21 +250,21 @@ function Additions({ list }: { list: WordAddition[] }) {
       <button className="ins-additions-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <strong>
-          {tn('{length} large additions counted', list.length, { one: '{length} large addition counted', length: n(list.length) })}
+          {tn('{n} large additions counted', list.length, { one: '{n} large addition counted' })}
         </strong>
         <span>
-          {t('Latest: {words} words in {path}, {at}', { words: n(latest.words), path: fileName(latest.path), at: when(latest.at) })}
+          {t('Latest: {words} in {file}, {when}', { words: wordsOf(latest.words), file: fileName(latest.path), when: when(latest.at) })}
         </span>
       </button>
       {open && (
         <>
           <p className="field-note">
-            {t('Anything over {ADDITION_LOGGED} words at once is counted as writing and listed here. If one was a paste or an import, remove it and its words come off its day.', { ADDITION_LOGGED: n(ADDITION_LOGGED) })}
+            {t('Anything over {words} words at once is counted as writing and listed here. If one was a paste or an import, remove it and its words come off its day.', { words: ADDITION_LOGGED })}
           </p>
           <ul className="ins-additions-list">
             {list.map((a) => (
               <li key={a.id} className="ins-addition" data-addition={a.id}>
-                <span className="ins-addition-words">{t('{words} words', { words: n(a.words) })}</span>
+                <span className="ins-addition-words">{wordsOf(a.words)}</span>
                 <span className="ins-addition-file" title={a.path}>
                   {fileName(a.path)}
                 </span>
@@ -276,7 +279,7 @@ function Additions({ list }: { list: WordAddition[] }) {
                           void remove(a.id)
                         }}
                       >
-                        Take {n(a.words)} words off {dayLabel(a.day, { month: 'short', day: 'numeric' })}
+                        {tn('Take {n} words off {day}', a.words, { one: 'Take {n} word off {day}', day: dayLabel(a.day, { month: 'short', day: 'numeric' }) })}
                       </button>
                       <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setConfirming(null)}>
                         {t('Keep')}
@@ -307,7 +310,7 @@ function WrappedBanner() {
       <button className="wrapped-banner-open" onClick={() => useInsights.getState().showWrapped(year)}>
         <SparkIcon size={18} />
         <span>
-          <b>Your {year} Wrapped is ready.</b> Your year in writing, a slide at a time.
+          {tx('<b>Your {wrapped} Wrapped is ready.</b> Your year in writing, a slide at a time.', { b: (x) => <b>{x}</b>, wrapped: String(year) })}
         </span>
       </button>
       <button
@@ -331,15 +334,15 @@ function Dashboard({ s }: { s: InsightsSummary }) {
       <TodayHero s={s} />
       <Additions list={s.additions} />
       <div className="ins-grid3">
-        <Stat index={0} label={t('This week')} value={s.week} sub="last 7 days" icon={<FeatherIcon />} tone="var(--dusk)" />
-        <Stat index={1} label={t('This month')} value={s.month} sub={new Date().toLocaleDateString(undefined, { month: 'long' })} icon={<TrendIcon />} tone="var(--horizon)" />
+        <Stat index={0} label={t('This week')} value={s.week} sub={t('last 7 days')} icon={<FeatherIcon />} tone="var(--dusk)" />
+        <Stat index={1} label={t('This month')} value={s.month} sub={dated(new Date(), { month: 'long' })} icon={<TrendIcon />} tone="var(--horizon)" />
         <Stat index={2} label={t('This year')} value={s.year} sub={String(new Date().getFullYear())} icon={<CalendarIcon />} tone="var(--success)" />
-        <Stat index={3} label={t('Story total')} value={s.storyTotal} sub={`${n(s.files)} file${s.files === 1 ? '' : 's'}`} icon={<BookIcon />} tone="var(--iris)" />
+        <Stat index={3} label={t('Story total')} value={s.storyTotal} sub={tn('{n} files', s.files, { one: '{n} file' })} icon={<BookIcon />} tone="var(--iris)" />
         <Stat
           index={4}
           label={t('Written since tracking')}
           value={s.written}
-          sub={`${n(s.activeDays)} active day${s.activeDays === 1 ? '' : 's'} · ${n(avg)} a day`}
+          sub={tn('{n} active days · {average} a day', s.activeDays, { one: '{n} active day · {average} a day', average: n(avg) })}
           icon={<PulseIcon />}
           tone="var(--dusk)"
         />
@@ -347,7 +350,7 @@ function Dashboard({ s }: { s: InsightsSummary }) {
           index={5}
           label={t('Best day')}
           value={s.bestDay?.words ?? 0}
-          sub={s.bestDay ? dayLabel(s.bestDay.day, { month: 'short', day: 'numeric', year: 'numeric' }) : 'not yet'}
+          sub={s.bestDay ? dayLabel(s.bestDay.day, { month: 'short', day: 'numeric', year: 'numeric' }) : t('not yet')}
           icon={<BoltIcon />}
           tone="var(--warning)"
         />
@@ -355,7 +358,7 @@ function Dashboard({ s }: { s: InsightsSummary }) {
       <Recent s={s} />
       {s.written === 0 && (
         <p className="ins-note">
-          {t("Your folder's existing {storyTotal} words are the starting point, not today's work. From here on, words you add (in Tasogare, Obsidian or anywhere else) are counted on the day you write them.", { storyTotal: n(s.storyTotal) })}
+          {tn("Your folder's existing {n} words are the starting point, not today's work. From here on, words you add (in Tasogare, Obsidian or anywhere else) are counted on the day you write them.", s.storyTotal, { one: "Your folder's existing {n} word is the starting point, not today's work. From here on, words you add (in Tasogare, Obsidian or anywhere else) are counted on the day you write them." })}
         </p>
       )}
     </>
@@ -397,13 +400,13 @@ function Heatmap({ s }: { s: InsightsSummary }) {
       const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + w * 7 + d)
       const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
       col.push({ day, inYear: date.getFullYear() === year, words: byDay.get(day) ?? 0 })
-      if (date.getFullYear() === year && date.getDate() === 1) months.push({ col: w, label: date.toLocaleDateString(undefined, { month: 'short' }) })
+      if (date.getFullYear() === year && date.getDate() === 1) months.push({ col: w, label: dated(date, { month: 'short' }) })
     }
     if (col.some((c) => c.inYear)) weeks.push(col)
   }
   return (
     <>
-      <PageHead title={t('Writing heatmap')} sub={`${n(total)} words across ${inYear.length} active day${inYear.length === 1 ? '' : 's'} in ${year}`}>
+      <PageHead title={t('Writing heatmap')} sub={tn('{words} across {n} active days in {year}', inYear.length, { one: '{words} across {n} active day in {year}', words: wordsOf(total), year })}>
         <select className="ins-select" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={t('Year')}>
           {years.map((y) => (
             <option key={y} value={y}>
@@ -423,13 +426,13 @@ function Heatmap({ s }: { s: InsightsSummary }) {
             ))}
           </div>
           <div className="heatmap-days">
-            <span>{t('Sun')}</span>
+            <span>{weekdayName(0)}</span>
             <span />
             <span />
-            <span>{t('Wed')}</span>
+            <span>{weekdayName(3)}</span>
             <span />
             <span />
-            <span>{t('Sat')}</span>
+            <span>{weekdayName(6)}</span>
           </div>
           <div className="heatmap-grid" {...tipOn}>
             {weeks.map((col, i) => (
@@ -438,7 +441,7 @@ function Heatmap({ s }: { s: InsightsSummary }) {
                   <span
                     key={c.day}
                     className={`heatmap-cell l${c.inYear ? level(c.words) : 'x'}`}
-                    data-tip={c.inYear ? `${dayLabel(c.day, { weekday: 'long', month: 'short', day: 'numeric' })}|${n(c.words)} word${c.words === 1 ? '' : 's'}` : undefined}
+                    data-tip={c.inYear ? `${dayLabel(c.day, { weekday: 'long', month: 'short', day: 'numeric' })}|${wordsOf(c.words)}` : undefined}
                   />
                 ))}
               </div>
@@ -468,10 +471,10 @@ function Words({ s }: { s: InsightsSummary }) {
     <>
       <PageHead title={t('Word analysis')} sub={t('Prose health and vocabulary across the whole writing folder')} />
       <div className="ins-grid4">
-        <Stat index={0} label={t('Avg sentence')} value={st.avgSentence} format={(v) => `${v.toFixed(1)} words`} sub={`longest: ${n(st.longestSentence)} words`} icon={<PulseIcon />} tone="var(--horizon)" />
-        <Stat index={1} label={t('Dialogue')} value={st.dialoguePercent} format={(v) => `${Math.round(v)}%`} sub={t('of the prose is spoken')} icon={<SpeechIcon />} tone="var(--dusk)" />
-        <Stat index={2} label={t('Adverb density')} value={st.adverbsPer1k} format={(v) => v.toFixed(1)} sub={t('-ly words per 1,000')} icon={<FeatherIcon />} tone="var(--warning)" />
-        <Stat index={3} label={t('Vocabulary')} value={st.vocabulary} sub={`different words · richness ${st.richness.toFixed(2)}%`} icon={<BookIcon />} tone="var(--success)" />
+        <Stat index={0} label={t('Avg sentence')} value={st.avgSentence} format={(v) => t('{words} words||an average', { words: tenth(v) })} sub={t('longest: {words}', { words: wordsOf(st.longestSentence) })} icon={<PulseIcon />} tone="var(--horizon)" />
+        <Stat index={1} label={t('Dialogue')} value={st.dialoguePercent} format={(v) => percent(Math.round(v))} sub={t('of the prose is spoken')} icon={<SpeechIcon />} tone="var(--dusk)" />
+        <Stat index={2} label={t('Adverb density')} value={st.adverbsPer1k} format={tenth} sub={t('-ly words per 1,000')} icon={<FeatherIcon />} tone="var(--warning)" />
+        <Stat index={3} label={t('Vocabulary')} value={st.vocabulary} sub={tn('different words · richness {percent}', st.vocabulary, { one: 'different word · richness {percent}', percent: percent(st.richness, 2) })} icon={<BookIcon />} tone="var(--success)" />
       </div>
       <div className="ins-two">
         <section className="ins-card">
@@ -518,8 +521,8 @@ function Words({ s }: { s: InsightsSummary }) {
               <tr key={f.path}>
                 <td className="ins-table-file">{f.path.replace(/\.md$/i, '')}</td>
                 <td>{n(f.words)}</td>
-                <td>{f.avgSentence.toFixed(1)}</td>
-                <td>{Math.round(f.dialoguePercent)}%</td>
+                <td>{tenth(f.avgSentence)}</td>
+                <td>{percent(Math.round(f.dialoguePercent))}</td>
               </tr>
             ))}
           </tbody>
@@ -577,7 +580,7 @@ function Characters({ s }: { s: InsightsSummary }) {
   const tracked = s.characters.map(({ name, aliases, color }) => ({ name, aliases, color }))
   return (
     <>
-      <PageHead title={t('Characters')} sub={`${n(total)} mentions across ${s.characters.length} tracked character${s.characters.length === 1 ? '' : 's'}`}>
+      <PageHead title={t('Characters')} sub={tn('{mentions} across {n} tracked characters', s.characters.length, { one: '{mentions} across {n} tracked character', mentions: tn('{n} mentions', total, { one: '{n} mention' }) })}>
         <button className="tw-btn tw-btn-sm" onClick={() => setEditing((e) => !e)}>
           <PeopleIcon size={14} />
           {t('Edit characters')}
@@ -609,7 +612,7 @@ function Characters({ s }: { s: InsightsSummary }) {
                     <span style={{ width: `${(c.mentions / max) * 100}%`, '--c': c.color } as React.CSSProperties} />
                   </span>
                   <span className="char-n">
-                    {n(c.mentions)} · {Math.round(c.share)}%
+                    {n(c.mentions)} · {percent(Math.round(c.share))}
                   </span>
                 </li>
               ))}
@@ -625,7 +628,7 @@ function Characters({ s }: { s: InsightsSummary }) {
                     <span>
                       <b style={{ color: colorOf.get(p.a) }}>{p.a}</b> <span className="pair-x">×</span> <b style={{ color: colorOf.get(p.b) }}>{p.b}</b>
                     </span>
-                    <span className="pair-n">{t('{scenes} scenes', { scenes: n(p.scenes) })}</span>
+                    <span className="pair-n">{tn('{n} scenes', p.scenes, { one: '{n} scene' })}</span>
                   </li>
                 ))}
                 {s.pairs.length === 0 && <li className="ins-card-note">{t('No two tracked characters share a paragraph yet.')}</li>}
@@ -708,14 +711,14 @@ function AchievementCard({ def, value, unlockedAt }: { def: AchievementDef; valu
         <span className="ach-icon">{unlockedAt ? <Ico size={20} /> : <LockIcon size={18} />}</span>
         {unlockedAt && <TrophyIcon size={16} className="ach-trophy" />}
       </div>
-      <h4 className="ach-name">{def.name}</h4>
-      <p className="ach-goal">{def.goal}</p>
+      <h4 className="ach-name">{achievementName(def.name)}</h4>
+      <p className="ach-goal">{achievementGoal(def)}</p>
       <div className="ach-bar">
         <span style={{ width: `${pct}%` }} />
       </div>
       <div className="ach-foot">
-        <span>{Math.floor(pct)}%</span>
-        {unlockedAt && <span>{new Date(unlockedAt).toLocaleDateString()}</span>}
+        <span>{percent(Math.floor(pct))}</span>
+        {unlockedAt && <span>{dated(unlockedAt, { year: 'numeric', month: 'numeric', day: 'numeric' })}</span>}
       </div>
     </article>
   )
@@ -727,11 +730,11 @@ function Achievements({ s }: { s: InsightsSummary }) {
   const shown = s.achievements.filter((a) => (filter === 'all' ? true : filter === 'on' ? a.unlockedAt : !a.unlockedAt))
   return (
     <>
-      <PageHead title={t('Achievements')} sub={`${on} of ${s.achievements.length} unlocked`}>
+      <PageHead title={t('Achievements')} sub={t('{unlocked} of {all} unlocked', { unlocked: on, all: s.achievements.length })}>
         <div className="tw-seg ins-seg" role="group" aria-label={t('Show')}>
           {(['all', 'on', 'off'] as const).map((f) => (
             <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'All' : f === 'on' ? 'Unlocked' : 'Locked'}
+              {f === 'all' ? t('All') : f === 'on' ? t('Unlocked') : t('Locked')}
             </button>
           ))}
         </div>

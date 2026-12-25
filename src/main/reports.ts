@@ -5,23 +5,24 @@
 import { app, shell } from 'electron'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { overallStory, type DayCount } from '@shared/insights'
+import { achievementGoal, achievementName, overallStory, percent, tenth, type DayCount } from '@shared/insights'
 import * as db from './db'
 import { dayOf, summary } from './insights'
 import { state as aiState } from './insightsAi'
-import { key, t } from '@shared/words'
+import { date, key, lang, number, t, tn } from '@shared/words'
 
 export type ReportKind = 'week' | 'month' | 'year' | 'all'
 
 const TITLES: Record<ReportKind, string> = { week: key('Week in Writing'), month: key('Month in Writing'), year: key('Year in Writing'), all: key('All-Time Retrospective') }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
-const n = (v: number): string => Math.round(v).toLocaleString('en-US')
+const n = (v: number): string => number(Math.round(v))
+const wordsOf = (v: number): string => tn('{n} words', Math.round(v), { one: '{n} word' })
 const parse = (day: string): Date => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(y, m - 1, d)
 }
-const label = (day: string, opts: Intl.DateTimeFormatOptions): string => parse(day).toLocaleDateString('en-US', opts)
+const label = (day: string, opts: Intl.DateTimeFormatOptions): string => date(parse(day), opts)
 
 export function reportsFolder(): string {
   return join(app.getPath('userData'), 'reports')
@@ -35,13 +36,13 @@ function bars(points: { label: string; value: number }[]): string {
   const slot = w / Math.max(1, points.length)
   const bw = Math.min(48, slot * 0.7)
   const every = Math.ceil(points.length / 16)
-  return `<svg viewBox="0 0 ${w} ${h + 28}" class="chart" role="img" aria-label="Words written">
+  return `<svg viewBox="0 0 ${w} ${h + 28}" class="chart" role="img" aria-label="${esc(t('Words written'))}">
     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4a0ff"/><stop offset="1" stop-color="#9497ff"/></linearGradient></defs>
     ${points
       .map((p, i) => {
         const bh = (p.value / max) * h
         const x = i * slot + (slot - bw) / 2
-        return `<rect x="${x.toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(bh, p.value ? 2 : 0).toFixed(1)}" rx="5" fill="url(#g)"><title>${esc(p.label)}: ${n(p.value)} words</title></rect>${
+        return `<rect x="${x.toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(bh, p.value ? 2 : 0).toFixed(1)}" rx="5" fill="url(#g)"><title>${esc(p.label)}: ${esc(wordsOf(p.value))}</title></rect>${
           i % every === 0 ? `<text x="${(i * slot + slot / 2).toFixed(1)}" y="${h + 20}" text-anchor="middle">${esc(p.label)}</text>` : ''
         }`
       })
@@ -60,13 +61,13 @@ function heatmap(days: DayCount[], year: number): string {
   let cells = ''
   for (let w = 0; w < 54; w++)
     for (let d = 0; d < 7; d++) {
-      const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + w * 7 + d)
-      if (date.getFullYear() !== year) continue
-      const words = by.get(dayOf(date)) ?? 0
+      const at = new Date(first.getFullYear(), first.getMonth(), first.getDate() + w * 7 + d)
+      if (at.getFullYear() !== year) continue
+      const words = by.get(dayOf(at)) ?? 0
       const l = words <= 0 ? 0 : words <= cut[0] ? 1 : words <= cut[1] ? 2 : words <= cut[2] ? 3 : 4
-      cells += `<rect x="${w * 14}" y="${d * 14}" width="11" height="11" rx="2" fill="${colors[l]}"><title>${dayOf(date)}: ${n(words)} words</title></rect>`
+      cells += `<rect x="${w * 14}" y="${d * 14}" width="11" height="11" rx="2" fill="${colors[l]}"><title>${dayOf(at)}: ${esc(wordsOf(words))}</title></rect>`
     }
-  return `<svg viewBox="0 0 ${54 * 14} ${7 * 14}" class="heat" role="img" aria-label="Writing heatmap ${year}">${cells}</svg>`
+  return `<svg viewBox="0 0 ${54 * 14} ${7 * 14}" class="heat" role="img" aria-label="${esc(t('Writing heatmap {year}', { year }))}">${cells}</svg>`
 }
 
 export async function exportReport(kind: ReportKind, includeAi: boolean): Promise<string> {
@@ -99,15 +100,16 @@ export async function exportReport(kind: ReportKind, includeAi: boolean): Promis
     points = [...months].map(([m, value]) => ({ label: label(`${m}-01`, kind === 'year' ? { month: 'short' } : { month: 'short', year: '2-digit' }), value }))
   }
 
-  const range = kind === 'all' ? `Since ${label(from, { month: 'long', day: 'numeric', year: 'numeric' })}` : `${label(from, { month: 'long', day: 'numeric' })} – ${label(today, { month: 'long', day: 'numeric', year: 'numeric' })}`
-  const stat = (v: string, l: string): string => `<div class="stat"><b>${v}</b><span>${l}</span></div>`
+  const range = kind === 'all' ? t('Since {date}', { date: label(from, { month: 'long', day: 'numeric', year: 'numeric' }) }) : `${label(from, { month: 'long', day: 'numeric' })} – ${label(today, { month: 'long', day: 'numeric', year: 'numeric' })}`
+  const stat = (v: string, l: string): string => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`
   const ai = includeAi ? aiState() : null
   const story = ai ? overallStory(ai) : null
   const maxChar = Math.max(1, ...s.characters.map((c) => c.mentions))
 
+  const title = t(TITLES[kind])
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${TITLES[kind]} · ${esc(range)}</title>
+<html lang="${lang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · ${esc(range)}</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -141,29 +143,29 @@ p.ai{margin:0 0 10px}
 footer{margin-top:48px;font-size:12px;color:#8a90c4;text-align:center}
 </style></head>
 <body><main>
-<section class="hero"><div class="eyebrow">黄昏</div><h1>${TITLES[kind]}</h1><div class="range">${esc(range)}</div></section>
+<section class="hero"><div class="eyebrow">黄昏</div><h1>${esc(title)}</h1><div class="range">${esc(range)}</div></section>
 <div class="stats">
-${stat(n(written), 'words written')}
-${stat(n(days.length), `active day${days.length === 1 ? '' : 's'}`)}
-${stat(best ? n(best.words) : '0', best ? `best day · ${esc(label(best.day, { month: 'short', day: 'numeric' }))}` : 'best day')}
-${stat(`${s.streak}`, `day streak · longest ${s.longestStreak}`)}
-${stat(n(s.storyTotal), `words in ${n(s.files)} file${s.files === 1 ? '' : 's'}`)}
+${stat(n(written), tn('words written', written, { one: 'word written' }))}
+${stat(n(days.length), tn('active days', days.length, { one: 'active day' }))}
+${stat(best ? n(best.words) : '0', best ? t('best day · {date}', { date: label(best.day, { month: 'short', day: 'numeric' }) }) : t('best day'))}
+${stat(`${s.streak}`, tn('day streak · longest {longest}', s.streak, { one: 'day streak · longest {longest}', longest: s.longestStreak }))}
+${stat(n(s.storyTotal), tn('words in {n} files', s.files, { one: 'words in {n} file' }))}
 </div>
-<h2>Words written</h2><div class="card">${bars(points)}</div>
-${kind === 'year' || kind === 'all' ? t('<h2>Every day of {t}</h2><div class="card">{days}</div>', { t: one.getFullYear(), days: heatmap(s.days, one.getFullYear()) }) : ''}
-<h2>Your prose</h2>
+<h2>${esc(t('Words written'))}</h2><div class="card">${bars(points)}</div>
+${kind === 'year' || kind === 'all' ? `<h2>${esc(t('Every day of {year}', { year: one.getFullYear() }))}</h2><div class="card">${heatmap(s.days, one.getFullYear())}</div>` : ''}
+<h2>${esc(t('Your prose'))}</h2>
 <div class="stats">
-${stat(s.style.avgSentence.toFixed(1), t('words per sentence'))}
-${stat(`${Math.round(s.style.dialoguePercent)}%`, 'dialogue')}
-${stat(s.style.adverbsPer1k.toFixed(1), t('-ly words per 1,000'))}
-${stat(n(s.style.vocabulary), 'different words')}
+${stat(tenth(s.style.avgSentence), t('words per sentence'))}
+${stat(percent(Math.round(s.style.dialoguePercent)), t('dialogue'))}
+${stat(tenth(s.style.adverbsPer1k), t('-ly words per 1,000'))}
+${stat(n(s.style.vocabulary), tn('different words', s.style.vocabulary, { one: 'different word' }))}
 </div>
 <div class="card"><div class="words">${s.style.topWords.slice(0, 24).map((w) => `<span>${esc(w.word)} <b>${n(w.count)}</b></span>`).join('')}</div></div>
-${s.characters.length ? `<h2>Screen time</h2><div class="card">${[...s.characters].sort((a, b) => b.mentions - a.mentions).slice(0, 10).map((c) => `<div class="bar"><span style="color:${esc(c.color)}">${esc(c.name)}</span><i style="width:${((c.mentions / maxChar) * 100).toFixed(1)}%;--c:${esc(c.color)}"></i><em>${n(c.mentions)}</em></div>`).join('')}</div>` : ''}
-${earned.length ? `<h2>Achievements unlocked</h2><div class="ach">${earned.map((a) => `<div><b>${esc(a.def.name)}</b><span>${esc(a.def.goal)}</span></div>`).join('')}</div>` : ''}
-${ai?.notes ? `<h2>Insights</h2><div class="card">${ai.notes.observations.map((o) => `<p class="ai"><b>${esc(o.title)}.</b> ${esc(o.text)}</p>`).join('')}${ai.notes.nextStep ? `<p class="ai"><b>Next:</b> ${esc(ai.notes.nextStep)}</p>` : ''}</div>` : ''}
-${story ? `<h2>The story</h2><div class="card"><p class="ai">${esc(story.summary)}</p>${story.themes.map((th) => `<p class="theme"><b>${esc(th.name)}</b> · ${esc(th.description)}</p>`).join('')}</div>` : ''}
-<footer>Made by Tasogare on ${esc(label(today, { month: 'long', day: 'numeric', year: 'numeric' }))}. This file was made on your computer and links to nothing.</footer>
+${s.characters.length ? `<h2>${esc(t('Screen time'))}</h2><div class="card">${[...s.characters].sort((a, b) => b.mentions - a.mentions).slice(0, 10).map((c) => `<div class="bar"><span style="color:${esc(c.color)}">${esc(c.name)}</span><i style="width:${((c.mentions / maxChar) * 100).toFixed(1)}%;--c:${esc(c.color)}"></i><em>${n(c.mentions)}</em></div>`).join('')}</div>` : ''}
+${earned.length ? `<h2>${esc(t('Achievements unlocked'))}</h2><div class="ach">${earned.map((a) => `<div><b>${esc(achievementName(a.def.name))}</b><span>${esc(achievementGoal(a.def))}</span></div>`).join('')}</div>` : ''}
+${ai?.notes ? `<h2>${esc(t('Insights'))}</h2><div class="card">${ai.notes.observations.map((o) => `<p class="ai"><b>${esc(o.title)}.</b> ${esc(o.text)}</p>`).join('')}${ai.notes.nextStep ? `<p class="ai"><b>${esc(t('Next:'))}</b> ${esc(ai.notes.nextStep)}</p>` : ''}</div>` : ''}
+${story ? `<h2>${esc(t('The story'))}</h2><div class="card"><p class="ai">${esc(story.summary)}</p>${story.themes.map((th) => `<p class="theme"><b>${esc(th.name)}</b> · ${esc(th.description)}</p>`).join('')}</div>` : ''}
+<footer>${esc(t('Made by Tasogare on {date}. This file was made on your computer and links to nothing.', { date: label(today, { month: 'long', day: 'numeric', year: 'numeric' }) }))}</footer>
 </main></body></html>`
 
   await mkdir(reportsFolder(), { recursive: true })

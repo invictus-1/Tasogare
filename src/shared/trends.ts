@@ -1,5 +1,5 @@
 import type { DayCount } from './insights'
-import { t } from './words'
+import { tn } from './words'
 
 // What Writer insights' Trends, Records, Dashboard and Heatmap work out from the days with words.
 // A day is the key it was counted under ("2026-12-16", this PC's date at the scan). Adding and
@@ -144,7 +144,7 @@ const DAILY = [10_000, 5000, 3000, 2000, 1000, 500, 250]
 /** What to celebrate, if anything: a milestone of all the words counts for more than one of the day's. */
 export function crossed(dailyBefore: number, today: number, totalBefore: number, written: number): string | null {
   const mark = milestones(written).last
-  if (mark > totalBefore) return t('{mark} words since tracking began', { mark })
+  if (mark > totalBefore) return tn('{n} words since tracking began', mark, { one: '{n} word since tracking began' })
   const daily = DAILY.find((n) => today >= n && dailyBefore < n)
-  return daily ? `${daily.toLocaleString()} words today` : null
+  return daily ? tn('{n} words today', daily, { one: '{n} word today' }) : null
 }

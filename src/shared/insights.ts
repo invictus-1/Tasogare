@@ -1,5 +1,5 @@
 import type { ChatSettings } from './types'
-import { key, t } from './words'
+import { again, key, lang, number, t, tn } from './words'
 // Writer insights: what a manuscript says about the writing. analyzeText runs in a worker thread
 // over every file in the writing folder; the main process keeps the results per file (so only
 // changed files are read again) and a day-by-day history of words written. Nothing here leaves
@@ -53,11 +53,11 @@ function countWords(text: string): number {
 
 // -ly words that aren't adverbs (or aren't the kind worth counting).
 const NOT_ADVERBS = new Set(
-  key('only family early reply holy ugly belly lily rely supply apply fly july italy ally bully jelly silly friendly lovely lonely likely daily elderly costly lively deadly curly chilly jolly smelly wobbly sly comply assembly anomaly monopoly rally gully folly tally sally emily molly kelly holly polly billy willy dolly woolly hourly weekly monthly yearly nightly unlikely heavenly manly womanly kindly orderly').split(' ')
+  'only family early reply holy ugly belly lily rely supply apply fly july italy ally bully jelly silly friendly lovely lonely likely daily elderly costly lively deadly curly chilly jolly smelly wobbly sly comply assembly anomaly monopoly rally gully folly tally sally emily molly kelly holly polly billy willy dolly woolly hourly weekly monthly yearly nightly unlikely heavenly manly womanly kindly orderly'.split(' ')
 )
 // Capitalised words that are rarely names.
 const NOT_NAMES = new Set(
-  key('I I’m I’d I’ll I’ve OK Mr Mrs Ms Dr Sir Lady Lord God Oh Ah Yes No Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Christmas TV').split(
+  'I I’m I’d I’ll I’ve OK Mr Mrs Ms Dr Sir Lady Lord God Oh Ah Yes No Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Christmas TV'.split(
     ' '
   )
 )
@@ -135,7 +135,7 @@ export function analyzeText(raw: string, characters: TrackedCharacter[] = []): D
 
 /** Common words left out of "most used" lists. */
 export const STOPWORDS = new Set(
-  key("the a an and or but if then so of to in on at by for with from up down out over under into onto about as is are was were be been being have has had do does did not no nor it its it's he she they them their his her hers him we us our you your i me my mine this that these those there here what which who whom whose when where why how all any both each few more most other some such than too very can will just would could should shall may might must said says say like one two also back again still even well get got go went come came now then into through after before while because i'm don't didn't she'd he'd they'd i'd you'd it'd that's there's she's he's let's what's can't won't wasn't weren't isn't aren't hadn't hasn't haven't couldn't wouldn't shouldn't i've you've we've they've i'll you'll we'll they'll she'll he'll it'll you're we're they're oh ah yes yeah okay just only own same off around away down toward towards against between onto upon").split(
+  "the a an and or but if then so of to in on at by for with from up down out over under into onto about as is are was were be been being have has had do does did not no nor it its it's he she they them their his her hers him we us our you your i me my mine this that these those there here what which who whom whose when where why how all any both each few more most other some such than too very can will just would could should shall may might must said says say like one two also back again still even well get got go went come came now then into through after before while because i'm don't didn't she'd he'd they'd i'd you'd it'd that's there's she's he's let's what's can't won't wasn't weren't isn't aren't hadn't hasn't haven't couldn't wouldn't shouldn't i've you've we've they've i'll you'll we'll they'll she'll he'll it'll you're we're they're oh ah yes yeah okay just only own same off around away down toward towards against between onto upon".split(
     ' '
   )
 )
@@ -147,7 +147,6 @@ export interface AchievementDef {
   family: string
   name: string
   /** What it takes, in the user's terms. */
-  goal: string
   icon: string
   metric: keyof AchievementStats
   target: number
@@ -167,32 +166,105 @@ export interface AchievementStats {
   judgments: number
 }
 
-const fmt = (n: number): string => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}k` : String(n))
 const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
-const tiers = (family: string, icon: string, metric: keyof AchievementStats, targets: number[], goal: (t: number) => string): AchievementDef[] =>
+const tiers = (family: string, icon: string, metric: keyof AchievementStats, targets: number[]): AchievementDef[] =>
   targets.map((target, i) => ({
     id: `${family.toLowerCase().replace(/\W+/g, '-')}-${i + 1}`,
     family,
     name: `${family} ${roman[i]}`,
-    goal: goal(target),
     icon,
     metric,
     target
   }))
 
 export const ACHIEVEMENTS: AchievementDef[] = [
-  ...tiers(key('Magnum Opus'), 'book', 'storyTotal', [50e3, 100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6, 10e6, 25e6], (one) => t('A manuscript of {t} words', { t: fmt(one) })),
-  ...tiers(key('Ink Spilled'), 'pen', 'written', [10e3, 50e3, 100e3, 250e3, 500e3, 1e6, 5e6, 10e6], (one) => t('{t} words written since tracking began', { t: fmt(one) })),
-  ...tiers(key('Big Day'), 'bolt', 'bestDay', [1e3, 2.5e3, 5e3, 10e3, 20e3], (item) => t('{t} words in one day', { t: fmt(item) })),
-  ...tiers('Unbroken', 'flame', 'longestStreak', [3, 7, 14, 30, 60, 100, 365], (one) => t('Write {t} days in a row', { t: one })),
-  ...tiers('Regular', 'calendar', 'activeDays', [10, 30, 100, 250], (one) => t('Write on {t} different days', { t: one })),
-  ...tiers(key('Full Cast'), 'people', 'characters', [5, 10, 25], (one) => t('Track {t} characters', { t: one })),
-  ...tiers('Wordsmith', 'feather', 'vocabulary', [10e3, 25e3, 50e3], (one) => t('Use {t} different words', { t: fmt(one) })),
-  { id: 'night-owl', family: 'Hours', name: key('Night Owl'), goal: key('1k words between midnight and 4 am'), icon: 'moon', metric: 'nightWords', target: 1000 },
-  { id: 'early-bird', family: 'Hours', name: key('Early Bird'), goal: '1k words between 5 and 8 am', icon: 'sun', metric: 'dawnWords', target: 1000 },
-  { id: 'chatterbox', family: 'Style', name: key('Chatterbox'), goal: key('A manuscript that is 30% dialogue'), icon: 'speech', metric: 'dialoguePercent', target: 30 },
-  { id: 'second-opinion', family: 'Judge', name: key('Second Opinion'), goal: key('Judge 10 pairs of passages'), icon: 'scale', metric: 'judgments', target: 10 }
+  ...tiers(key('Magnum Opus'), 'book', 'storyTotal', [50e3, 100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6, 10e6, 25e6]),
+  ...tiers(key('Ink Spilled'), 'pen', 'written', [10e3, 50e3, 100e3, 250e3, 500e3, 1e6, 5e6, 10e6]),
+  ...tiers(key('Big Day'), 'bolt', 'bestDay', [1e3, 2.5e3, 5e3, 10e3, 20e3]),
+  ...tiers(key('Unbroken'), 'flame', 'longestStreak', [3, 7, 14, 30, 60, 100, 365]),
+  ...tiers(key('Regular'), 'calendar', 'activeDays', [10, 30, 100, 250]),
+  ...tiers(key('Full Cast'), 'people', 'characters', [5, 10, 25]),
+  ...tiers(key('Wordsmith'), 'feather', 'vocabulary', [10e3, 25e3, 50e3]),
+  { id: 'night-owl', family: 'Hours', name: key('Night Owl'), icon: 'moon', metric: 'nightWords', target: 1000 },
+  { id: 'early-bird', family: 'Hours', name: key('Early Bird'), icon: 'sun', metric: 'dawnWords', target: 1000 },
+  { id: 'chatterbox', family: 'Style', name: key('Chatterbox'), icon: 'speech', metric: 'dialoguePercent', target: 30 },
+  { id: 'second-opinion', family: 'Judge', name: key('Second Opinion'), icon: 'scale', metric: 'judgments', target: 10 }
 ]
+
+/** An achievement's name as it's shown: names are kept, and sent to the window, in English. */
+export function achievementName(name: string): string {
+  const tier = / [IVX]+$/.exec(name)?.[0] ?? ''
+  return t(name.slice(0, name.length - tier.length)) + tier
+}
+
+/** What an achievement asks for. A thousand words or more are written as short as the language does: 50k, 5万. */
+export function achievementGoal({ metric, target }: Pick<AchievementDef, 'metric' | 'target'>): string {
+  const words = { n: short(target, lang() === 'en' ? 1e3 : 1e4) }
+  switch (metric) {
+    case 'storyTotal':
+      return tn('A manuscript of {n} words', target, { one: 'A manuscript of {n} word', ...words })
+    case 'written':
+      return tn('{n} words written since tracking began', target, { one: '{n} word written since tracking began', ...words })
+    case 'bestDay':
+      return tn('{n} words in one day', target, { one: '{n} word in one day', ...words })
+    case 'longestStreak':
+      return tn('Write {n} days in a row', target, { one: 'Write {n} day in a row' })
+    case 'activeDays':
+      return tn('Write on {n} different days', target, { one: 'Write on {n} day' })
+    case 'characters':
+      return tn('Track {n} characters', target, { one: 'Track {n} character' })
+    case 'vocabulary':
+      return tn('Use {n} different words', target, { one: 'Use {n} word', ...words })
+    case 'nightWords':
+      return tn('{n} words between midnight and 4 am', target, { one: '{n} word between midnight and 4 am', ...words })
+    case 'dawnWords':
+      return tn('{n} words between 5 and 8 am', target, { one: '{n} word between 5 and 8 am', ...words })
+    case 'dialoguePercent':
+      return t('A manuscript that is {percent} dialogue', { percent: percent(target) })
+    case 'judgments':
+      return tn('Judge {n} pairs of passages', target, { one: 'Judge {n} pair of passages' })
+  }
+}
+
+// ——— Numbers as the pages write them ———
+
+/** 12k and 1.2M, or how the language shortens a large number; whole below `from`. */
+export function short(v: number, from = 1e4): string {
+  if (v < from) return number(Math.round(v))
+  if (lang() === 'en') return v >= 1e6 ? `${Number((v / 1e6).toFixed(v >= 1e7 ? 0 : 1))}M` : `${Number((v / 1e3).toFixed(1))}k`
+  return number(v, { notation: 'compact', maximumFractionDigits: 1 })
+}
+
+/** Of a hundred, to so many places: 30%, or 30 % where the language leaves room. */
+export const percent = (v: number, places = 0): string => number(v / 100, { style: 'percent', minimumFractionDigits: places, maximumFractionDigits: places })
+
+/** To one place, always: 12.0. */
+export const tenth = (v: number): string => number(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+// ——— What a call can fail with ———
+
+// These are kept with a result, so they're in English there, and `saidAgain` says them in the chosen language.
+export const NO_ROOM = key('The model ran out of room for its answer.')
+export const NO_ROOM_RAISE = key("The model ran out of room for its answer. Raise Max output tokens in this model's settings, or lower its effort.")
+export const NO_ROOM_THOUGHT = key("The model ran out of room for its answer, most of it spent thinking. Raise Max output tokens in this model's settings, or lower its effort.")
+export const NOT_JSON = key("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.")
+export const NO_SECTIONS = key("The model's answer had no sections in it.")
+export const EMPTY_SECTIONS = key("The model's sections held none of the tags.")
+export const NO_TAGS = key("The model's answer had no tags in it.")
+export const NO_CATEGORIES = key("The model's answer had no categories in it.")
+export const EMPTY_CATEGORIES = key("The model's categories held none of the subtags found.")
+export const NOT_COMBINED = key("The tags couldn't be combined.")
+export const ENGINE_OFF = key("llama.cpp isn't running. Start it in Settings → Models on this PC, then try again.")
+
+/** A kept failure in the chosen language; one that came from a provider stays as it came. */
+export function saidAgain(kept: string): string {
+  const some = /^Some similar tags couldn't be combined: ([^]+)$/.exec(kept)
+  if (some) return t("Some similar tags couldn't be combined: {error}", { error: saidAgain(some[1]) })
+  return again(kept, [NO_ROOM, NO_ROOM_RAISE, NO_ROOM_THOUGHT, NOT_JSON, NO_SECTIONS, EMPTY_SECTIONS, NO_TAGS, NO_CATEGORIES, EMPTY_CATEGORIES, NOT_COMBINED, ENGINE_OFF])
+}
+
+/** A tag's section or category as it's shown: the model's own words, but for the last one, which Tasogare adds. */
+export const sectionName = (name: string): string => (name === 'Other' ? t('Other||the rest of the tags') : name)
 
 // ——— What the Insights pages show ———
 
@@ -498,11 +570,11 @@ export interface StoryEstimate {
 /** A stretch of time in words: "40 s", "3 min 20 s", "25 min", "1 h 10 min". */
 export function spanOf(ms: number): string {
   const s = Math.max(1, Math.round(ms / 1000))
-  if (s < 60) return `${s} s`
+  if (s < 60) return t('{s} s', { s })
   const m = Math.floor(s / 60)
-  if (m < 10) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`
-  if (m < 60) return `${m} min`
-  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+  if (m < 10 && s % 60) return t('{m} min {s} s', { m, s: s % 60 })
+  if (m < 60) return t('{m} min', { m })
+  return m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} h', { h: m / 60 })
 }
 
 /** Calls a stage must finish before its pace says how long the rest will take. */
@@ -517,8 +589,8 @@ export function timingOf(running: NonNullable<AiState['running']>, now: number):
   const elapsed = now - running.since
   const doneHere = running.from === undefined ? 0 : running.done - running.from
   const left = running.total - running.done
-  if (doneHere >= PACE_FROM && left > 0) return `about ${spanOf((elapsed / doneHere) * left)} left`
-  return elapsed >= 5000 ? `${spanOf(elapsed)} so far` : ''
+  if (doneHere >= PACE_FROM && left > 0) return t('about {time} left', { time: spanOf((elapsed / doneHere) * left) })
+  return elapsed >= 5000 ? t('{time} so far', { time: spanOf(elapsed) }) : ''
 }
 
 /** Every document with how much of it is read, and what analysing the chosen ones would send. */

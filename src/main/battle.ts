@@ -5,7 +5,7 @@
 
 import type { WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_CONTINUE, MAX_PASSES, passageOf, passReady, sideWriting, writerSettings, type Battle, type BattleSetup, type BattleSide, type BattleSummary, type BattleTurn, type BattleView, type BattleWriter, type WriterSettings } from '@shared/battle'
+import { CLOSED, DEFAULT_CONTINUE, MAX_PASSES, passageOf, passReady, sideWriting, writerSettings, type Battle, type BattleSetup, type BattleSide, type BattleSummary, type BattleTurn, type BattleView, type BattleWriter, type WriterSettings } from '@shared/battle'
 import type { JudgeInput } from '@shared/judge'
 import type { ChatSettings, StreamEvent } from '@shared/types'
 import { getDefaults, modelDefaultsFor, STORE_EVERY } from './chat'
@@ -37,7 +37,7 @@ function load(id: string): Battle | undefined {
       for (const one of side.turns)
         if (one.status === 'streaming') {
           one.status = 'stopped'
-          one.error ??= t('Tasogare closed before this finished.')
+          one.error ??= CLOSED
         }
     })
   )
@@ -124,7 +124,7 @@ export function ownSettings(raw: unknown): WriterSettings {
     const extra = r.extraParams.trim()
     try {
       const parsed: unknown = extra ? JSON.parse(extra) : {}
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(t('not an object'))
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
       out.extraParams = extra
     } catch {
       throw new Error(t('Extra request parameters must be a JSON object.'))
@@ -169,7 +169,7 @@ export function createBattle(contents: WebContents, raw: BattleSetup): BattleVie
 /** Another pass: both models write from the same setup again, with nothing of the earlier passes. */
 export function addPass(contents: WebContents, id: string): BattleView {
   const b = need(id)
-  if (b.passes.length >= MAX_PASSES) throw new Error(t('A battle takes up to {MAX_PASSES} passes.', { MAX_PASSES }))
+  if (b.passes.length >= MAX_PASSES) throw new Error(t('A battle takes up to {most} passes.', { most: MAX_PASSES }))
   if (b.passes.at(-1)?.sides.some(sideWriting)) throw new Error(t('This pass is still being written. Let it finish, or stop it, before starting another.'))
   b.passes.push({ sides: [{ turns: [], finished: false }, { turns: [], finished: false }] })
   save(b)
@@ -383,7 +383,7 @@ export function judgePasses(contents: WebContents, id: string, passes: number[])
   const wanted = [...new Set(Array.isArray(passes) ? passes : [])].filter((p) => Number.isInteger(p) && p >= 0 && p < b.passes.length).sort((x, y) => x - y)
   if (!wanted.length) throw new Error(t('Choose at least one pass to judge.'))
   const unready = wanted.find((p) => !passReady(b.passes[p]))
-  if (unready !== undefined) throw new Error(t("Pass {what} isn't marked finished on both sides yet.", { what: unready + 1 }))
+  if (unready !== undefined) throw new Error(t("Pass {pass} isn't marked finished on both sides yet.", { pass: unready + 1 }))
   for (const p of wanted) dropJudgment(b, p)
   const judgments = judge.runPasses(contents, wanted.map((p) => inputFor(b, p)), id)
   wanted.forEach((p, i) => (b.passes[p].judgmentId = judgments[i].id))

@@ -8,16 +8,26 @@ import { isWorld } from '@shared/sky'
 import { t } from '@/words'
 
 const visitors: [Egg, string][] = [
-  ['pumpkin', 'Pumpkin'],
-  ['platypus-trot', 'Platypus'],
-  ['platypus', 'Peekaboo'],
-  ['whale', 'Whale'],
+  ['pumpkin', t('Pumpkin')],
+  ['platypus-trot', t('Platypus')],
+  ['platypus', t('Peekaboo')],
+  ['whale', t('Whale')],
   ['ufo', t('Flying saucer')],
-  ['comet', 'Comet'],
-  ['balloon', 'Balloon'],
-  ['satellite', 'Satellite'],
-  ['lighthouse', 'Lighthouse'],
-  ['lantern', 'Lantern']
+  ['comet', t('Comet')],
+  ['balloon', t('Balloon')],
+  ['satellite', t('Satellite')],
+  ['lighthouse', t('Lighthouse')],
+  ['lantern', t('Lantern')]
+]
+
+const scenes: [SceneChoice, string][] = [
+  ['grid', t('Grid')],
+  ['ocean', t('Ocean')],
+  ['mountains', t('Mountains')],
+  ['city', t('City')],
+  ['dunes', t('Dunes')],
+  ['cyberpunk', t('Cyberpunk')],
+  ['space', t('Space')]
 ]
 
 /** Settings → Appearance: any scene with the theme you're on, and its visitors on call. Nothing is kept until you choose it. */
@@ -72,9 +82,9 @@ export function Studio({ theme }: { theme: string }) {
             onChange={(e) => setPreview(e.target.value as SceneChoice)}
           >
             {!isWorld(theme) && (extras.pixelArt || scene === 'palette') && <option value="palette">{t('This theme’s scene')}</option>}
-            {['grid', 'ocean', 'mountains', 'city', 'dunes', 'cyberpunk', 'space'].map((v) => (
+            {scenes.map(([v, name]) => (
               <option key={v} value={v}>
-                {v[0].toUpperCase() + v.slice(1)}
+                {name}
               </option>
             ))}
             {THEMES.filter((t) => isWorld(t.id)).map((t) => (

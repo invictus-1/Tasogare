@@ -1,6 +1,6 @@
-import { computeVerdict, type Judgment, type Rubric, type Verdict } from './judge'
+import { computeVerdict, inARow, score, shownText, type Judgment, type Rubric, type Verdict } from './judge'
 import type { Attachment, ChatSettings, Usage } from './types'
-import { t } from './words'
+import { again, key, list, number, t } from './words'
 
 // A fresh battle: two models write from the same prompt, system prompt and reference files, with
 // no chat behind them, and the Judge compares what they wrote. Each side is written in turns (the
@@ -39,9 +39,9 @@ export function writerSettings(usual: ChatSettings, model: Partial<ChatSettings>
 export function describeSettings(s: WriterSettings | undefined): string {
   if (!s) return ''
   const parts: string[] = []
-  if (s.temperature != null) parts.push(`temperature ${s.temperature}`)
-  if (s.maxTokens != null) parts.push(`up to ${s.maxTokens.toLocaleString()} tokens a turn`)
-  if (s.caching === false) parts.push('caching off')
+  if (s.temperature != null) parts.push(t('temperature {value}', { value: s.temperature }))
+  if (s.maxTokens != null) parts.push(t('up to {most} tokens a turn', { most: s.maxTokens }))
+  if (s.caching === false) parts.push(t('caching off'))
   const samplers = Object.entries(s.samplers ?? {}).filter(([, v]) => v !== null && v !== undefined)
   if (samplers.length) parts.push(samplers.map(([k, v]) => `${k} ${v}`).join(', '))
   if (s.extraParams?.trim()) parts.push(t('extra request parameters'))
@@ -115,6 +115,10 @@ export interface BattleSummary {
   running: boolean
 }
 
+/** Kept with a turn that a close cut short, so in English; `turnError` says it in the chosen language. */
+export const CLOSED = key('Tasogare closed before this finished.')
+export const turnError = (kept: string): string => again(kept, [CLOSED])
+
 /** The most passes a battle takes. */
 export const MAX_PASSES = 6
 
@@ -182,11 +186,7 @@ export interface BattleTally {
 }
 
 const mean = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
-const one = (n: number): string => n.toFixed(1)
-const listOf = (items: number[]): string => {
-  const names = items.map((p) => String(p + 1))
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '')
-}
+const listOf = (items: number[]): string => list(items.map((p) => String(p + 1)))
 
 /** The margin under which two averages count as level. */
 export const LEVEL_MARGIN = 0.25
@@ -227,24 +227,24 @@ export function tallyBattle(rubric: Rubric, judged: { pass: number; judgment: Ju
     else if (b.length === done.length) notes.push(t('B took every pass.'))
     else {
       const parts = [
-        a.length ? t('A took pass {a}', { a: listOf(a) }) : '',
-        b.length ? t('B took pass {b}', { b: listOf(b) }) : '',
-        drawnPasses.length ? t('pass {drawnPasses} was too close to call', { drawnPasses: listOf(drawnPasses) }) : ''
+        a.length ? t('A took pass {passes}', { passes: listOf(a) }) : '',
+        b.length ? t('B took pass {passes}', { passes: listOf(b) }) : '',
+        drawnPasses.length ? t('pass {passes} was too close to call', { passes: listOf(drawnPasses) }) : ''
       ].filter(Boolean)
-      notes.push(t('The passes disagree: {what}.', { what: parts.join(', ') }))
+      notes.push(t('The passes disagree: {how}.', { how: inARow(parts) }))
     }
     for (const [side, scores] of [['A', scoresA], ['B', scoresB]] as const) {
       const low = Math.min(...scores)
       const high = Math.max(...scores)
-      if (high - low >= 1) notes.push(t('{side} was uneven from pass to pass: its overall score ran from {low} to {high}.', { side, low: one(low), high: one(high) }))
+      if (high - low >= 1) notes.push(t('{side} was uneven from pass to pass: its overall score ran from {low} to {high}.', { side, low: score(low), high: score(high) }))
     }
-    if (averageA !== null && averageB !== null && winner === 'tie') notes.push(t('On average they are level (within {LEVEL_MARGIN} of a point).', { LEVEL_MARGIN }))
+    if (averageA !== null && averageB !== null && winner === 'tie') notes.push(t('On average they are level (within {margin} of a point).', { margin: LEVEL_MARGIN }))
   }
   const widest = criteria
     .filter((c) => c.A !== null && c.B !== null)
     .sort((x, y) => Math.abs((y.A as number) - (y.B as number)) - Math.abs((x.A as number) - (x.B as number)))[0]
   if (done.length && widest && Math.abs((widest.A as number) - (widest.B as number)) >= 0.5)
-    notes.push(t('The widest gap is {name}: A {what}, B {what2}.', { name: widest.name, what: one(widest.A as number), what2: one(widest.B as number) }))
+    notes.push(t('The widest gap is {criterion}: A {scoreA}, B {scoreB}.', { criterion: shownText(rubric, widest.name), scoreA: score(widest.A as number), scoreB: score(widest.B as number) }))
 
   return { passes, counted: done.length, averageA, averageB, winsA: took('A').length, winsB: took('B').length, drawn: drawnPasses.length, criteria, winner, notes }
 }

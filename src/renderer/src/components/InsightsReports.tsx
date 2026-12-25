@@ -51,7 +51,7 @@ export function ReportsPage(_: { s: InsightsSummary }) {
             <p>{r.text}</p>
             <button className="tw-btn tw-btn-primary report-btn" disabled={busy !== null} onClick={() => void exportOne(r.kind)}>
               <ExportIcon size={15} />
-              {busy === r.kind ? 'Making…' : 'Export'}
+              {busy === r.kind ? t('Making…') : t('Export')}
             </button>
           </article>
         ))}
@@ -61,7 +61,7 @@ export function ReportsPage(_: { s: InsightsSummary }) {
           <FolderIcon size={14} />
           {t('Open the reports folder')}
         </button>
-        {last && <span className="field-note">{t('Saved {last}', { last: last.split(/[\\/]/).pop() ?? '' })}</span>}
+        {last && <span className="field-note">{t('Saved {file}', { file: last.split(/[\\/]/).pop() ?? '' })}</span>}
       </div>
     </>
   )

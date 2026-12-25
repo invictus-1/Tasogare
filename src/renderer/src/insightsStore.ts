@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useStore } from './store'
-import type { AiState, InsightsSummary, TrackedCharacter } from '@shared/insights'
-import { t } from '@/words'
+import { achievementName, type AiState, type InsightsSummary, type TrackedCharacter } from '@shared/insights'
+import { date, tn } from '@/words'
 
 export type InsightsPage = 'dashboard' | 'heatmap' | 'trends' | 'records' | 'words' | 'characters' | 'story' | 'focus' | 'insights' | 'achievements' | 'reports'
 
@@ -52,7 +52,7 @@ export const useInsights = create<InsightsState>((set, get) => ({
     started = true
     api.onInsights((event) => {
       if (event.kind === 'progress') set({ progress: event.done < event.total ? { done: event.done, total: event.total } : null })
-      else if (event.kind === 'unlocked') set({ unlocked: [...get().unlocked, ...event.names] })
+      else if (event.kind === 'unlocked') set({ unlocked: [...get().unlocked, ...event.names.map(achievementName)] })
       else if (event.kind === 'ai') set({ ai: event.state })
       else if (event.kind === 'aiRunning') {
         const ai = get().ai
@@ -84,7 +84,7 @@ export const useInsights = create<InsightsState>((set, get) => ({
     const gone = get().summary?.additions.find((a) => a.id === id)
     set({ summary: await api.removeWordAddition(id) })
     if (!gone) return
-    const day = new Date(gone.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    useStore.getState().offerUndo(t('{words} words taken off {day}', { words: gone.words, day }), async () => set({ summary: await api.restoreWordAddition(id) }))
+    const day = date(gone.at, { month: 'short', day: 'numeric' })
+    useStore.getState().offerUndo(tn('{n} words taken off {day}', gone.words, { one: '{n} word taken off {day}', day }), async () => set({ summary: await api.restoreWordAddition(id) }))
   }
 }))

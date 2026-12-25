@@ -1,9 +1,29 @@
 import type { Attachment, Usage } from './types'
+import { again, key, lang, number, t } from './words'
 
 // The Judge compares two passages written from the same prompt and context. Passages are shown
 // to the judge blind, as X and Y, and (by default) judged twice with the order swapped, because
 // judges lean toward whichever passage comes first. Scores from both runs are mapped back to A
 // and B and averaged; if the two orders disagree on the winner, that's reported as too close.
+
+/** Why a run has no result. Kept with it, so in English; `runError` says it in the chosen language. */
+export const RUN_CLOSED = key('Tasogare closed before this run finished.')
+export const REPORT_CUT = key("The judge's report was cut off at the output limit before its scores, so this run isn't counted. Lower the judge's effort and judge it again.")
+export const NO_SCORES = key("The judge's report has no readable score block, so this run isn't counted.")
+export const runError = (kept: string): string => again(kept, [RUN_CLOSED, REPORT_CUT, NO_SCORES])
+
+/** A comparison's title as it's shown: the ones Tasogare gives are kept in English. */
+export const titleOf = (kept: string): string => again(kept, [key('Untitled comparison'), key('Battle · pass {pass}'), key('{title} · pass {pass}')])
+
+/** The built-in rubric is kept, and told to the judge, in English; where it's drawn it's in the chosen language. One of your own is as you wrote it. */
+export const shownText = (rubric: Pick<Rubric, 'builtIn'>, text: string): string => (rubric.builtIn ? t(text) : text)
+
+/** Names or short phrases one after another, with the language's own comma. */
+export const inARow = (items: string[]): string => items.join(lang() === 'zh' || lang() === 'ja' ? '、' : ', ')
+export const criteriaOf = (rubric: Pick<Rubric, 'builtIn' | 'criteria'>): string => inARow(rubric.criteria.map((c) => shownText(rubric, c.name)))
+
+/** A score, or an average of scores, to one place. */
+export const score = (n: number): string => number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 export interface RubricCriterion {
   id: string

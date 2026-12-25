@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, timingOf, TAG_COUNT, TAG_NOTE_MAX, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_DEFAULT_WORDS, CHUNK_LIMITS, clampChunk, clampTags, crowdedAt, percent, saidAgain, sectionName, timingOf, TAG_COUNT, TAG_NOTE_MAX, TAG_STYLES, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import type { AiModelSettings, AiState, ChunkUnit, InsightsSummary, StoryAnalysis, StoryEstimate, StoryFileState, StoryPlan, StoryTag, TagSection, TagStyle } from '@shared/insights'
 import { formatCost } from '@shared/pricing'
@@ -8,13 +8,16 @@ import { modelName, optionsFor, useStore } from '../store'
 import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
 import { BulbIcon, ChevronDown, ChevronRight, CloseIcon, HistoryIcon, SlidersIcon, SparkIcon, StopIcon, TargetIcon } from './Icons'
 import { ReportsPage as Reports } from './InsightsReports'
-import { t, tn } from '@/words'
+import { date, list, number, sentences, t, tn, tx } from '@/words'
 
 // The AI pages of Writer insights: story analysis, focus and insights. Nothing runs until asked,
 // and the page says what will be sent where before it is.
 
 const PALETTE = ['#e48ef5', '#9d7bf5', '#38d4e6', '#f5c76a', '#a3e635', '#f472b6', '#b4a2ff', '#7c5cf2', '#c084fc', '#22d3ee', '#fbbf24', '#fb7185']
-const ago = (ms: number): string => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const ago = (ms: number): string => date(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const wordsOf = (n: number): string => tn('{n} words', n, { one: '{n} word' })
+const tokensOf = (n: number): string => tn('{n} tokens', n, { one: '{n} token' })
+const filesOf = (n: number, all: number): string => tn('{chosen} of {n} files', all, { one: '{chosen} of {n} file', chosen: n })
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 function useAi(): AiState | null {
@@ -106,7 +109,7 @@ function AiSettingsDialog({ ai, onClose }: { ai: AiState; onClose: () => void })
           note={
             own.maxTokens
               ? t('The most each answer can be. A thinking model needs room for its thinking too.')
-              : t('Off: {CHUNK_ANSWER} for each chunk of a deep scan, 6,000 for its closing analysis, 8,000 for a quick sample.', { CHUNK_ANSWER })
+              : t('Off: {chunk} for each chunk of a deep scan, {closing} for its closing analysis, {quick} for a quick sample.', { chunk: CHUNK_ANSWER, closing: 6000, quick: 8000 })
           }
           onChange={(maxTokens) => set({ maxTokens })}
         />
@@ -158,10 +161,10 @@ function AiSettingsDialog({ ai, onClose }: { ai: AiState; onClose: () => void })
 function describeOwn(s: AiModelSettings | undefined): string {
   if (!s) return ''
   const parts: string[] = []
-  if (s.temperature != null) parts.push(`temperature ${s.temperature}`)
-  if (s.maxTokens != null) parts.push(`up to ${s.maxTokens.toLocaleString()} tokens`)
-  if (s.samplers) parts.push('samplers')
-  if (s.extraParams?.trim()) parts.push('extra parameters')
+  if (s.temperature != null) parts.push(t('temperature {value}', { value: s.temperature }))
+  if (s.maxTokens != null) parts.push(t('up to {tokens}', { tokens: tokensOf(s.maxTokens) }))
+  if (s.samplers) parts.push(t('samplers'))
+  if (s.extraParams?.trim()) parts.push(t('extra parameters'))
   return parts.join(' · ')
 }
 
@@ -211,10 +214,10 @@ function ModelBar({ ai, sends }: { ai: AiState; sends: string }) {
       <button className="tw-btn ai-settings-open" title={changed ? t('Changed for this model: {changed}', { changed }) : t('Temperature, answer length, samplers and extra parameters for this model')} onClick={() => setEditing(true)}>
         <SlidersIcon size={15} />
         {t('Settings')}
-        {changed && <span className="ai-settings-dot" aria-label="changed" />}
+        {changed && <span className="ai-settings-dot" aria-label={t('changed')} />}
       </button>
       <p className="ai-sends">
-        {t('Sends {sends} to', { sends })} {provider?.name ?? ai.config.providerId}{t('. Nothing runs until you press the button.')}
+        {t('Sends {what} to {provider}. Nothing runs until you press the button.', { what: sends, provider: provider?.name ?? ai.config.providerId })}
       </p>
       {editing && <AiSettingsDialog ai={ai} onClose={() => setEditing(false)} />}
     </div>
@@ -240,7 +243,11 @@ function RunState({ ai, kind }: { ai: AiState; kind: 'story' | 'focus' | 'notes'
           <span style={{ width: `${Math.max(3, pct)}%` }} />
         </div>
         <span className="field-note ai-progress-label">
-          {r.total > 1 ? `${r.label ? `${r.label}: ` : ''}${r.done} of ${r.total} calls` : (r.label ?? t('Waiting for the model…'))}
+          {r.total > 1
+            ? r.label
+              ? tn('{label}: {done} of {n} calls', r.total, { one: '{label}: {done} of {n} call', label: r.label, done: r.done })
+              : tn('{done} of {n} calls', r.total, { one: '{done} of {n} call', done: r.done })
+            : (r.label ?? t('Waiting for the model…'))}
           {timing && <span className="ai-progress-time"> · {timing}</span>}
         </span>
         <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => void window.twilight.stopAi()}>
@@ -250,7 +257,7 @@ function RunState({ ai, kind }: { ai: AiState; kind: 'story' | 'focus' | 'notes'
       </div>
     )
   }
-  return ai.error ? <div className="tw-msg-error">{ai.error}</div> : null
+  return ai.error ? <div className="tw-msg-error">{saidAgain(ai.error)}</div> : null
 }
 
 function Head({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
@@ -285,8 +292,7 @@ function History<T extends { at: number; model: string }>(props: {
         <select value={viewing ?? items[0].at} onChange={(e) => props.onView(Number(e.target.value) === items[0].at ? null : Number(e.target.value))}>
           {items.map((item, i) => (
             <option key={item.at} value={item.at}>
-              {i === 0 ? 'Latest · ' : ''}
-              {ago(item.at)} · {modelName(models, item.model)}
+              {i === 0 ? t('Latest · {when}', { when: ago(item.at) }) : ago(item.at)} · {modelName(models, item.model)}
               {props.describe ? ` · ${props.describe(item)}` : ''}
             </option>
           ))}
@@ -340,7 +346,7 @@ function Donut({ parts }: { parts: { name: string; percent: number }[] }) {
               strokeDashoffset={-offset}
               transform="rotate(-90 100 100)"
             >
-              <title>{`${p.name}: ${p.percent.toFixed(1)}%`}</title>
+              <title>{`${p.name}: ${percent(p.percent, 1)}`}</title>
             </circle>
           )
           offset += len
@@ -351,7 +357,7 @@ function Donut({ parts }: { parts: { name: string; percent: number }[] }) {
         {parts.map((p, i) => (
           <li key={p.name}>
             <span className="donut-swatch" style={{ background: PALETTE[i % PALETTE.length] }} />
-            {p.name} <b>{p.percent.toFixed(1)}%</b>
+            {p.name} <b>{percent(p.percent, 1)}</b>
           </li>
         ))}
       </ul>
@@ -377,7 +383,7 @@ function TagChips({ names }: { names: string[] }) {
       ))}
       {names.length > SUBTAGS_SHOWN && (
         <button className="word-chip word-chip-add tag-subs-more" onClick={() => setAll(!all)}>
-          {all ? 'Fewer' : `${names.length - SUBTAGS_SHOWN} more`}
+          {all ? t('Fewer') : t('{n} more', { n: names.length - SUBTAGS_SHOWN })}
         </button>
       )}
     </div>
@@ -393,7 +399,7 @@ function TagCategories({ groups }: { groups: NonNullable<StoryTag['groups']> }) 
         <div key={g.name} className={`tag-group ${open === g.name ? 'open' : ''}`}>
           <button className="tag-head tag-category" aria-expanded={open === g.name} title={inChunks(g.chunks)} onClick={() => setOpen(open === g.name ? null : g.name)}>
             {open === g.name ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            {g.name}
+            {sectionName(g.name)}
             <span className="tag-count">{g.types.length}</span>
           </button>
           {open === g.name && <TagChips names={g.types} />}
@@ -428,7 +434,7 @@ function TagSectionCard({ name, tags, open, onOpen }: { name: string; tags: Stor
   return (
     <section className="tag-section">
       <h4 className="tag-section-title">
-        {name}
+        {sectionName(name)}
         <span className="tag-count">{tags.length}</span>
       </h4>
       <div className="tag-groups">
@@ -438,7 +444,7 @@ function TagSectionCard({ name, tags, open, onOpen }: { name: string; tags: Stor
       </div>
       {tags.length > SECTION_SHOWN && (
         <button className="link-btn tag-section-more" onClick={() => setAll(!all)}>
-          {all ? 'Fewer' : `${tags.length - SECTION_SHOWN} more`}
+          {all ? t('Fewer') : t('{n} more', { n: tags.length - SECTION_SHOWN })}
         </button>
       )}
     </section>
@@ -464,7 +470,7 @@ function Tags({ tags, sections }: { tags: StoryAnalysis['tags']; sections?: TagS
     if (rest.length) {
       const other = out.find((s) => s.name === 'Other')
       if (other) other.tags.push(...rest)
-      else out.push({ name: t('Other'), tags: rest })
+      else out.push({ name: 'Other', tags: rest })
     }
     return out
   }, [tags, sections])
@@ -484,7 +490,7 @@ function Tags({ tags, sections }: { tags: StoryAnalysis['tags']; sections?: TagS
       ))}
       {tags.length > TAGS_SHOWN && (
         <button className="link-btn tag-more" onClick={() => setAllTags(!allTags)}>
-          {allTags ? t('Show the first {TAGS_SHOWN}', { TAGS_SHOWN }) : t('Show all {length} tags', { length: tags.length })}
+          {allTags ? t('Show the first {count}', { count: TAGS_SHOWN }) : t('Show all {count} tags', { count: tags.length })}
         </button>
       )}
     </div>
@@ -593,14 +599,16 @@ function TagTools({ at, arranged }: { at: number; arranged: boolean }) {
 }
 
 const docName = (path: string): string => path.replace(/\.md$/i, '')
-const listed = (names: string[], max = 6): string => (names.length > max ? `${names.slice(0, max).join(', ')} and ${names.length - max} more` : names.join(', '))
+const listed = (names: string[], max = 6): string => (names.length > max ? t('{names} and {n} more', { names: names.slice(0, max).join(', '), n: names.length - max }) : names.join(', '))
+
+const styledTags = (style: TagStyle): string => (style === 'explicit' ? t('explicit tags') : style === 'doujin' ? t('anime and doujin tags') : t('standard tags'))
 
 /** What a result covers, in a few words: the folder, one document, or some of them. */
 function covers(r: StoryAnalysis): string {
-  if (!r.files) return r.scope ? docName(r.scope) : 'the folder'
+  if (!r.files) return r.scope ? docName(r.scope) : t('the folder')
   if (r.files.length === 1) return docName(r.files[0].path)
   const total = r.files.length + (r.leftOut?.length ?? 0)
-  return r.files.length === total ? `all ${total} files` : `${r.files.length} of ${total} files`
+  return r.files.length === total ? tn('all {n} files', total, { one: 'all {n} files' }) : filesOf(r.files.length, total)
 }
 
 /** A result, with what it covers: the files a model would not read and the ones left out can be chosen from here. */
@@ -608,23 +616,30 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
   const models = useStore((s) => s.models)
   const closing = modelName(models, r.model)
   const readBy = [...new Set((r.files ?? []).flatMap((f) => f.models).filter(Boolean).map((m) => modelName(models, m)))]
-  const who = readBy.length > 1 || (readBy.length === 1 && readBy[0] !== closing) ? `read by ${readBy.join(' and ')}` : closing
+  const who = readBy.length > 1 || (readBy.length === 1 && readBy[0] !== closing) ? t('read by {models}', { models: list(readBy) }) : closing
   const covered = (r.files ?? []).map((f) => f.path)
   const missed = (r.files ?? []).filter((f) => f.read < f.words)
   const left = r.leftOut ?? []
   return (
     <>
       <p className="ins-note">
-        {r.mode === 'deep' ? 'Deep scan' : 'Quick sample'} of {r.words.toLocaleString()} words{r.files ? ` in ${covers(r)}` : ''} · {who}
-        {r.tagStyle ? ` · ${TAG_STYLES.find((s) => s.id === r.tagStyle)?.label.toLowerCase()} tags` : ''} · {ago(r.at)}
+        {r.files
+          ? r.mode === 'deep'
+            ? t('Deep scan of {words} in {files}', { words: wordsOf(r.words), files: covers(r) })
+            : t('Quick sample of {words} in {files}', { words: wordsOf(r.words), files: covers(r) })
+          : r.mode === 'deep'
+            ? t('Deep scan of {words}', { words: wordsOf(r.words) })
+            : t('Quick sample of {words}', { words: wordsOf(r.words) })}{' '}
+        · {who}
+        {r.tagStyle ? ` · ${styledTags(r.tagStyle)}` : ''} · {ago(r.at)}
         {r.costUsd !== null ? ` · ${formatCost(r.costUsd)}` : ''}
       </p>
       {(missed.length > 0 || left.length > 0 || r.note || r.tagNote) && (
         <div className="story-covers">
           {missed.length > 0 && (
             <p className="story-missed">
-              <b>{t('Not read:')}</b> {listed(missed.map((f) => (f.read ? `${docName(f.path)} (${(f.words - f.read).toLocaleString()} of ${f.words.toLocaleString()} words)` : docName(f.path))))}.{' '}
-              {missed.find((f) => f.error)?.error}{' '}
+              {tx('<b>Not read:</b> {files}.', { b: (x) => <b>{x}</b>, files: listed(missed.map((f) => (f.read ? tn('{file} ({unread} of {n} words)', f.words, { one: '{file} ({unread} of {n} word)', file: docName(f.path), unread: f.words - f.read }) : docName(f.path)))) })}{' '}
+              {saidAgain(missed.find((f) => f.error)?.error ?? '')}{' '}
               <button className="link-btn" title={t('Chooses these files again. Pick another model if this one will not read them: a deep scan then reads only what is missing.')} onClick={() => onChoose(covered)}>
                 {t('Try again')}
               </button>
@@ -632,7 +647,7 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
           )}
           {left.length > 0 && (
             <p>
-              <b>{t('Left out:')}</b> {listed(left.map(docName))}.{' '}
+              {tx('<b>Left out:</b> {files}.', { b: (x) => <b>{x}</b>, files: listed(left.map(docName)) })}{' '}
               <button className="link-btn" title={t('Chooses them along with the files already covered. A deep scan then reads only them, with the model you pick.')} onClick={() => onChoose([...covered, ...left])}>
                 {t('Add back')}
               </button>
@@ -671,7 +686,7 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
                 <span className="word-bars-track">
                   <span style={{ width: `${Math.min(100, g.percent)}%` }} />
                 </span>
-                <span className="word-bars-n">{Math.round(g.percent)}%</span>
+                <span className="word-bars-n">{percent(Math.round(g.percent))}</span>
               </li>
             ))}
           </ol>
@@ -683,17 +698,19 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
           <p className="ins-card-note">{t('Click one for its categories, and a category for its kinds.')}</p>
           {r.tagsUncombined && (
             <TagWarning at={r.at} which="uncombined">
-              {t("Similar tags couldn't be combined: {tagsUncombined} Redo tags tries again.", { tagsUncombined: r.tagsUncombined })}
+              {t("Similar tags couldn't be combined: {reason} Redo tags tries again.", { reason: saidAgain(r.tagsUncombined) })}
             </TagWarning>
           )}
           {r.tagsUnsorted && (
             <TagWarning at={r.at} which="unsorted">
-              {tn('{what} be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.', r.tagsUnsorted.tags.length, { one: '{what} be sorted into categories, so it shows their kinds in one list. {reason} Redo tags tries again.', what: r.tagsUnsorted.tags.length === 1 ? `${r.tagsUnsorted.tags[0]} couldn't` : `${r.tagsUnsorted.tags.length} tags couldn't`, reason: r.tagsUnsorted.reason })}
+              {r.tagsUnsorted.tags.length === 1
+                ? t("{tag} couldn't be sorted into categories, so it shows its kinds in one list. {reason} Redo tags tries again.", { tag: r.tagsUnsorted.tags[0], reason: saidAgain(r.tagsUnsorted.reason) })
+                : tn("{n} tags couldn't be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.", r.tagsUnsorted.tags.length, { one: "{n} tag couldn't be sorted into categories, so it shows its kinds in one list. {reason} Redo tags tries again.", reason: saidAgain(r.tagsUnsorted.reason) })}
             </TagWarning>
           )}
           {r.tagsUnarranged && (
             <TagWarning at={r.at} which="unarranged">
-              {t("The tags couldn't be put into sections: {tagsUnarranged} Arrange in sections tries again.", { tagsUnarranged: r.tagsUnarranged })}
+              {t("The tags couldn't be put into sections: {reason} Arrange in sections tries again.", { reason: saidAgain(r.tagsUnarranged) })}
             </TagWarning>
           )}
           <Tags tags={r.tags} sections={r.tagSections} />
@@ -720,9 +737,9 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
 /** How much of a document a deep scan has read, in a few words. */
 function fileState(f: StoryFileState, by: string): { label: string; tone: 'read' | 'part' | 'none' | 'failed'; title?: string } {
   if (!f.parts) return { label: f.words ? '' : t('Empty'), tone: 'none' }
-  if (f.read === f.parts) return { label: t('Read by {by}', { by }), tone: 'read' }
-  if (f.read) return { label: t('Part read: {read} of {parts}', { read: f.read, parts: f.parts }), tone: 'part', title: f.error ?? t('It has changed since it was read, or part of it has not been read yet') }
-  return f.error ? { label: t("Couldn't be read"), tone: 'failed', title: f.error } : { label: t('Not read'), tone: 'none' }
+  if (f.read === f.parts) return { label: t('Read by {models}', { models: by }), tone: 'read' }
+  if (f.read) return { label: t('Part read: {read} of {parts}', { read: f.read, parts: f.parts }), tone: 'part', title: f.error ? saidAgain(f.error) : t('It has changed since it was read, or part of it has not been read yet') }
+  return f.error ? { label: t("Couldn't be read"), tone: 'failed', title: saidAgain(f.error) } : { label: t('Not read'), tone: 'none' }
 }
 
 /**
@@ -746,7 +763,7 @@ function ChunkSize({ size, unit, disabled, onSave }: { size: number; unit: Chunk
   return (
     <label
       className="ai-parallel ai-chunk"
-      title={t('How much text each call of a deep scan reads, from {min} to {max} {unit}. Chunks end at paragraph breaks, so each runs a little over or under. Smaller chunks mean more calls and a closer read; a new size reads the files again, and reads in an earlier size are kept for when you go back to it.', { min, max, unit })}
+      title={t('How much text each call of a deep scan reads, from {min} to {max}. Chunks end at paragraph breaks, so each runs a little over or under. Smaller chunks mean more calls and a closer read; a new size reads the files again, and reads in an earlier size are kept for when you go back to it.', { min, max: unit === 'tokens' ? tokensOf(max) : wordsOf(max) })}
     >
       <span>{t('Chunk size')}</span>
       <input
@@ -756,7 +773,7 @@ function ChunkSize({ size, unit, disabled, onSave }: { size: number; unit: Chunk
         step={500}
         value={draft}
         disabled={disabled}
-        aria-label={t('Chunk size in {unit}', { unit })}
+        aria-label={unit === 'tokens' ? t('Chunk size in tokens') : t('Chunk size in words')}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
@@ -817,7 +834,15 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
     void window.twilight.runStory(mode, files, { own, note }).catch((err) => useStore.getState().setError(errText(err)))
   }
   const cost = (e: StoryEstimate | null): string =>
-    e?.costUsd == null ? t('cost unknown for this model') : e.costUsd === 0 ? 'free on a local model' : `about ${formatCost(e.costUsd)}`
+    e?.costUsd == null ? t('cost unknown for this model') : e.costUsd === 0 ? t('free on a local model') : t('about {cost}', { cost: formatCost(e.costUsd) })
+
+  /** The parts of what a deep scan would do, for its sentence. */
+  const deepScan = (e: StoryEstimate): { words: string; chunk: string; cost: string; parallel: number } => ({
+    words: wordsOf(e.words),
+    chunk: chunkUnit === 'tokens' ? tokensOf(chunkSize) : wordsOf(chunkSize),
+    cost: cost(e),
+    parallel: ai.config.parallel
+  })
 
   const total = docs.length
   const label = !total
@@ -827,8 +852,8 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
       : chosen.length === 1
         ? docName(chosen[0])
         : chosen.length === total
-          ? t('All {total} files', { total })
-          : `${chosen.length} of ${total} files`
+          ? tn('All {n} files', total, { one: 'All {n} files' })
+          : filesOf(chosen.length, total)
   const unread = docs.filter((d) => d.parts > 0 && d.read < d.parts).map((d) => d.path)
   const othersRead = !!plan?.files.some((f) => !skip.has(f.path) && f.models.some((m) => m !== ai.config.modelId))
   const quick = plan?.quick ?? null
@@ -845,7 +870,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
   return (
     <>
       <Head title={t('Story analysis')} sub={t('What your story is made of: content, genres, tags and themes, read by a model you choose')} />
-      <ModelBar ai={ai} sends={chosen.length === 1 ? 'this document' : t('the documents you choose')} />
+      <ModelBar ai={ai} sends={chosen.length === 1 ? t('this document') : t('the documents you choose')} />
       <section className="ins-card ai-run" ref={card}>
         <div className="ai-run-row">
           <button className="story-pick" aria-expanded={open} aria-label={t('Files to analyse')} title={t('Choose which files are analysed')} onClick={() => setOpen((o) => !o)}>
@@ -879,7 +904,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
             <select value={tagStyleOf(ai.config.tagStyle)} disabled={busy} onChange={(e) => saveConfig({ tagStyle: e.target.value as TagStyle })}>
               {TAG_STYLES.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.label}
+                  {t(s.label)}
                 </option>
               ))}
             </select>
@@ -901,7 +926,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
             </div>
             <ul className="story-file-list">
               {docs.map((f) => {
-                const st = fileState(f, f.models.map((m) => modelName(models, m)).join(' and '))
+                const st = fileState(f, list(f.models.map((m) => modelName(models, m))))
                 return (
                   <li key={f.path}>
                     <label className="story-file">
@@ -917,7 +942,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
                           {t('Note')}
                         </span>
                       )}
-                      <span className="story-file-words">{t('{words} words', { words: f.words })}</span>
+                      <span className="story-file-words">{wordsOf(f.words)}</span>
                       <span className={`story-file-state story-${st.tone}`} title={st.title}>
                         {st.label}
                       </span>
@@ -943,25 +968,46 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
         {(own || othersRead) && (
           <label className="check story-own">
             <input type="checkbox" checked={own} disabled={busy} onChange={(e) => setOwn(e.target.checked)} />
-            {t('Read everything with {models}, even what another model has read', { models: modelName(models, ai.config.modelId) })}
+            {t('Read everything with {model}, even what another model has read', { model: modelName(models, ai.config.modelId) })}
           </label>
         )}
         <p className="field-note">
-          Quick sample: one call reading {quick ? `${quick.words > 25000 ? 'about 25,000 words of excerpts' : `all ${quick.words.toLocaleString()} words`}` : '…'}, {cost(quick)}. Deep scan:{' '}
-          {deep ? `${deep.calls} call${deep.calls === 1 ? '' : 's'} over ${deep.words.toLocaleString()} words in chunks of about ${chunkSize.toLocaleString()} ${chunkUnit}` : '…'}
-          {deep && deep.cached > 0 ? ` (${deep.cached} parts already read, never billed twice)` : ''}, {cost(deep)}, {ai.config.parallel} at a time; the same model writes the final themes{deep?.tagCalls ? `, then makes up to ${deep.tagCalls} smaller calls to tidy the tags` : ''}. A part a
-          model will not read is set aside, and the rest is still analysed.{note.trim() ? ' Your note goes with what is read in this run.' : ''}
+          {sentences(
+            !quick
+              ? t('Quick sample: one call reading …')
+              : quick.words > 25000
+                ? t('Quick sample: one call reading about {words} words of excerpts, {cost}.', { words: 25000, cost: cost(quick) })
+                : tn('Quick sample: one call reading all {n} words, {cost}.', quick.words, { one: 'Quick sample: one call reading {n} word, {cost}.', cost: cost(quick) }),
+            !deep
+              ? t('Deep scan: …')
+              : deep.cached > 0
+                ? tn('Deep scan: {n} calls over {words} in chunks of about {chunk} ({cached}), {cost}, {parallel} at a time;', deep.calls, { one: 'Deep scan: {n} call over {words} in chunks of about {chunk} ({cached}), {cost}, {parallel} at a time;', ...deepScan(deep), cached: tn('{n} parts already read, never billed twice', deep.cached, { one: '{n} part already read, never billed twice' }) })
+                : tn('Deep scan: {n} calls over {words} in chunks of about {chunk}, {cost}, {parallel} at a time;', deep.calls, { one: 'Deep scan: {n} call over {words} in chunks of about {chunk}, {cost}, {parallel} at a time;', ...deepScan(deep) }),
+            deep?.tagCalls
+              ? tn('the same model writes the final themes, then makes up to {n} smaller calls to tidy the tags.', deep.tagCalls, { one: 'the same model writes the final themes, then makes up to {n} smaller call to tidy the tags.' })
+              : t('the same model writes the final themes.'),
+            t('A part a model will not read is set aside, and the rest is still analysed.'),
+            note.trim() && t('Your note goes with what is read in this run.')
+          )}
         </p>
         {tooBig && fit?.context && (
           <p className="form-error story-fit">
-            The largest chunk to read needs about {fit.largest.toLocaleString()} tokens with its answer, more than the {fit.context.toLocaleString()} this model has, so it would not be read.{' '}
-            {fitsWords >= CHUNK_LIMITS.words.min ? `A chunk size of about ${fits.toLocaleString()} ${chunkUnit} fits, or give the model more context.` : 'Give the model more context.'}
+            {sentences(
+              tn('The largest chunk to read needs about {n} tokens with its answer, more than the {context} this model has, so it would not be read.', fit.largest, { one: 'The largest chunk to read needs about {n} token with its answer, more than the {context} this model has, so it would not be read.', context: fit.context }),
+              fitsWords >= CHUNK_LIMITS.words.min
+                ? t('A chunk size of about {size} fits, or give the model more context.', { size: chunkUnit === 'tokens' ? tokensOf(fits) : wordsOf(fits) })
+                : t('Give the model more context.')
+            )}
           </p>
         )}
         {crowded !== null && fit?.context && (
           <p className="form-error story-crowded">
-            Calls at once share this model's {fit.context.toLocaleString()} tokens on this PC, and the largest chunk needs about {fit.largest.toLocaleString()} with its answer, so{' '}
-            {fit.shared} at once can cut answers short. {crowded === 1 ? 'One at a time fits' : `Up to ${crowded} at a time fit`}; a part cut short is read again by itself at the end.
+            {sentences(
+              tn("Calls at once share this model's {n} tokens on this PC, and the largest chunk needs about {largest} with its answer, so {shared} at once can cut answers short.", fit.context, { one: "Calls at once share this model's {n} token on this PC, and the largest chunk needs about {largest} with its answer, so {shared} at once can cut answers short.", largest: fit.largest, shared: fit.shared }),
+              crowded === 1
+                ? t('One at a time fits; a part cut short is read again by itself at the end.')
+                : t('Up to {crowded} at a time fit; a part cut short is read again by itself at the end.', { crowded })
+            )}
           </p>
         )}
         <RunState ai={ai} kind="story" />
@@ -971,7 +1017,7 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
         viewing={viewing}
         onView={setViewing}
         onForget={(at) => forget('story', at)}
-        describe={(r) => `${r.mode === 'deep' ? 'deep scan' : 'quick sample'} · ${covers(r)}`}
+        describe={(r) => `${r.mode === 'deep' ? t('deep scan') : t('quick sample')} · ${covers(r)}`}
       />
       {result ? <StoryResult key={result.at} r={result} onChoose={fromResult} /> : !busy && <div className="ins-empty">{t('No analysis yet. A quick sample is a good start.')}</div>}
     </>
@@ -1042,7 +1088,7 @@ function NotesPage({ ai }: { ai: AiState }) {
       <Head title={t('Insights')} sub={t('What your numbers say about how you write: habits, rhythms and trends')}>
         <button className="tw-btn tw-btn-primary" disabled={!!ai.running} onClick={() => void window.twilight.runNotes().catch((e) => useStore.getState().setError(errText(e)))}>
           <BulbIcon size={15} />
-          {n ? 'Refresh' : t('Read my numbers')}
+          {n ? t('Refresh') : t('Read my numbers')}
         </button>
       </Head>
       <ModelBar ai={ai} sends={t('your statistics only (no manuscript text)')} />
