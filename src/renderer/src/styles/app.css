@@ -411,9 +411,9 @@ body.resizing .resize-handle { pointer-events: auto; }
 .usage-chat-trashed { color: var(--ink-muted); }
 .usage-chat-trashed .tw-badge { margin-left: var(--space-2); }
 .usage-models .ins-table-file { width: 100%; max-width: 0; }
-.usage-models th:first-child { min-width: 104px; }
+.ins-two:has(.usage-models) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); }
 .usage-models .usage-provider { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
-.usage-models td:not(:first-child) { white-space: nowrap; }
+.usage-models :is(th, td):not(:first-child) { white-space: nowrap; }
 .usage-nocost { color: var(--ink-faint); }
 .shortcut-table { border-collapse: collapse; font-size: 13px; }
 .shortcut-table td { padding: 6px var(--space-3) 6px 0; border-top: 1px solid var(--line); }
