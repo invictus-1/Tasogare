@@ -245,10 +245,10 @@ async function tryOut(exe: string, calls: (first: Given) => [string, object][], 
   try {
     const { error } = await runOpenCode(exe, {
       ...turn,
-      text: t('Is the lamp lit?'),
+      text: 'Is the lamp lit?',
       effort: '',
       resume: null,
-      source: { kind: 'provider', model: 'proof', config: { id: 'proof', kind: 'openai', name: t('The test model'), baseUrl: `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`, enabled: true } },
+      source: { kind: 'provider', model: 'proof', config: { id: 'proof', kind: 'openai', name: 'The test model', baseUrl: `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`, enabled: true } },
       signal: limit.signal,
       on: { started() {}, text() {}, delta: (words) => void (reply += words), tool() {}, input() {}, at() {}, request() {}, output() {}, limit() {}, compacted() {} }
     })
@@ -275,9 +275,9 @@ export async function proveOpenCode(exe: string, version?: string): Promise<void
   const rules = 'You keep a lighthouse log. {file:opencode.json}'
   const ruled = (first: Given | undefined): boolean => JSON.stringify(first?.messages.filter((m) => m.role === 'system') ?? '').includes(JSON.stringify(rules).slice(1, -1))
   const written: unknown[] = []
-  const story = await tryOut(exe, (first) => [[first.tools?.[0]?.function.name ?? 'none', { text: t('The lamp is lit.') }]], {
+  const story = await tryOut(exe, (first) => [[first.tools?.[0]?.function.name ?? 'none', { text: 'The lamp is lit.' }]], {
     system: rules,
-    tools: [{ name: 'write_line', description: t('Writes a line.'), input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }],
+    tools: [{ name: 'write_line', description: 'Writes a line.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }],
     call: async (name, input) => (written.push([name, input]), { content: 'Written.' })
   })
   if (story.error || story.reply !== 'Done.' || JSON.stringify(written) !== '[["write_line",{"text":"The lamp is lit."}]]' || story.asked.length !== 2 || story.asked[0].tools?.length !== 1 || !ruled(story.asked[0])) throw failed(story.error)

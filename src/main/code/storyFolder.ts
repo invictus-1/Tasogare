@@ -7,7 +7,6 @@ import { kvGet, kvSet } from '../db'
 import { castWith } from './storyCast'
 import { reviewWith } from './storyReview'
 import * as ws from './workspace'
-import { key } from '@shared/words'
 
 // A story folder as Story mode reads it: the rules it asks the model to work by (yours to agree to
 // first), the documents its index wants loaded at the start, and the notes a new session picks up
@@ -156,11 +155,11 @@ export function copySettings(from: string, to: string): void {
 }
 
 const LEVELS: Record<StoryLevel, string> = {
-  open: key('free to change'),
-  ask: key('the author is asked about each change'),
+  open: 'free to change',
+  ask: 'the author is asked about each change',
   small: `small changes go through (up to ${SMALL_CHANGE.toLocaleString('en-US')} characters taken out and as many put in); the author is asked about larger ones`,
-  add: key('only adding to it: every line that is there stays as it is'),
-  end: key('only while the author completes a session'),
+  add: 'only adding to it: every line that is there stays as it is',
+  end: 'only while the author completes a session',
   locked: 'locked'
 }
 

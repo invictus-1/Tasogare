@@ -50,7 +50,7 @@ export function failedRestore(missed: string[], reason: unknown, version: boolea
   const why = missed.includes('private notes') ? t('Private file unavailable') : reason instanceof Error ? reason.message : String(reason)
   if (!missed.length) return new Error(version
     ? t("A file couldn't be put back, so nothing was changed. Close it if it is open in another program. ({why})", { why })
-    : t("A file couldn't be written, so all of them are as they were. Ask the author to close it if it is open in another program. ({why})", { why }))
+    : `A file couldn't be written, so all of them are as they were. Ask the author to close it if it is open in another program. (${why})`)
   const names = missed.length === 1 ? missed[0] : `${missed.slice(0, -1).join(', ')} and ${missed.at(-1)}`
   return new Error(t("Tasogare couldn't restore {names}. Some changes may still be present. Check the recovery copies before going on. ({why})", { names, why }))
 }

@@ -539,7 +539,7 @@ export function endCompleting(id: string): CodeSessionView {
   const s = idle(id)
   if (s.story?.completing) {
     s.story.completing = undefined
-    s.notes.push(t('The author has ended the completing of the session. Files kept for that are closed again.'))
+    s.notes.push('The author has ended the completing of the session. Files kept for that are closed again.')
     s.entries.push({ kind: 'note', text: t('You ended the completing of the session. Sections that were not gone over come up again the next time.') })
     push(s)
   }
@@ -832,7 +832,7 @@ export function stop(id: string): void {
   if (!l) return
   l.controller.abort()
   ws.stopCommand(id)
-  l.pending?.resolve({ approve: false, text: t('Stopped by the user.') })
+  l.pending?.resolve({ approve: false, text: 'Stopped by the user.' })
 }
 
 export function respond(id: string, pendingId: string, response: CodeResponse): void {

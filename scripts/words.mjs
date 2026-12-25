@@ -36,6 +36,8 @@ const MODEL = {
   'main/code/attached.ts': 'fileNote fileText mediaBlock',
   'main/code/coder.ts': 'openRules STOPPED WEB_OFF missed shownResult',
   'main/code/engine.ts': 'recap askAside',
+  // Asks OpenCode a made-up question before it is used.
+  'main/code/openCodeSetup.ts': 'tryOut',
   'main/code/openCode.ts': 'SHELL_TOOL USUAL sendTool settings bodyOf ofAide',
   'main/code/claudeCode.ts': 'toolServer coding',
   'main/code/prompt.ts': '*',
@@ -43,7 +45,7 @@ const MODEL = {
   'main/code/storyAgents.ts': 'consult proposal design whyNot reason',
   'main/code/storyArcs.ts': 'BUILT_IN arcNote ARC_OVER draftArc',
   'main/code/storyCast.ts': 'partsOf reading asking castNote asked HOUSE_FIXED written CAST_OFF',
-  'main/code/storyFolder.ts': 'buildPrompt permissionsText HOUSE NO_GUIDE startingNotes trackingNotes',
+  'main/code/storyFolder.ts': 'buildPrompt permissionsText HOUSE NO_GUIDE startingNotes trackingNotes LEVELS',
   'main/code/storyMemory.ts': 'completeNote written chapterNote',
   'main/code/storyOpen.ts': 'openWith openChanged openNote continueNote',
   'main/code/storyReady.ts': 'HOUSE FACTS contradictions',

@@ -231,7 +231,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   markOpenRouterCache(base, req.modelId, messages, req.cacheTtl === undefined ? '5m' : req.cacheTtl)
   const res = await patientFetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(req.apiKey ? { authorization: t('Bearer {apiKey}', { apiKey: req.apiKey }) } : {}) },
+    headers: { 'content-type': 'application/json', ...(req.apiKey ? { authorization: `Bearer ${req.apiKey}` } : {}) },
     body: JSON.stringify({
       model: req.modelId,
       messages,
