@@ -53,7 +53,7 @@
   "Approve": "Aprobar",
   "Approve all edits": "Aprobar todas las ediciones",
   "Approve, and let later edits in this session through without asking": "Aprobar y dejar pasar sin preguntar las ediciones posteriores de esta sesión",
-  "Ask first": "Preguntar antes",
+  "Ask first": "Preguntar",
   "Ask for something in <b>{folder}</b>: fix a bug, explain a file, add a feature, run the tests.": "Pide algo en <b>{folder}</b>: corregir un error, explicar un archivo, añadir una función, ejecutar las pruebas.",
   "Ask the agent": "Pregunta al agente",
   "Asked: {question}": "Pregunta: {question}",
