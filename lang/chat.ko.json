@@ -451,7 +451,7 @@
   "Sent as a PDF: pages are read as text and images": "PDF로 보내요: 페이지를 텍스트와 그림으로 읽어요",
   "Sent in full and cached, so after the first run they cost little.": "전체를 보내고 캐시하므로 처음 한 번 뒤에는 비용이 적어요.",
   "Server reused {n} cached tokens": ["서버가 캐시된 {n}토큰을 다시 썼어요"],
-  "Settings · Tasogare {version} is available": "설정 · Tasogare {version}을(를) 쓸 수 있어요",
+  "Settings · Tasogare {version} is available": "설정 · Tasogare {version} 버전이 나왔어요",
   "Settings → Model providers": "설정 → 모델 공급자",
   "Settings, Problems says where it happened, unless the list is switched off.": "목록을 꺼 두지 않았다면 설정, 문제에서 어디서 생겼는지 볼 수 있어요.",
   "Settings||rail": "설정",
