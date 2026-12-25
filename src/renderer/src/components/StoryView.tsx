@@ -755,7 +755,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           ) : null
         )}
         {story.arcUnsent && !current.running && (
-          <div className="code-note story-left" role="group" aria-label={t('Nothing was sent in this arc yet')}>
+          <div className="code-note story-left story-arc-cancel" role="group" aria-label={t('Nothing was sent in this arc yet')}>
             <CancelArc key={story.arc?.started} how={story.arcUnsent} busy={false} />
           </div>
         )}

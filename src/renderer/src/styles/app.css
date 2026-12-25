@@ -2339,6 +2339,7 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .story-user-row:hover .story-user-tools, .story-user-tools:focus-within { opacity: 1; }
 .code-user-row:has(.edit-box) { width: 85%; }
 .story-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.story-arc-cancel { justify-content: center; }
 .story-scene { border-left: 2px solid var(--horizon); padding: var(--space-1) 0 var(--space-1) var(--space-6); }
 /* The book's own type, a step above the chat text size. */
 .story-scene-body { font-family: var(--font-serif); font-size: calc(var(--chat-size) + 2px); line-height: calc(var(--chat-line) + 5px); max-width: calc(68ch + max(0px, var(--thread) - 760px)); overflow-wrap: anywhere; }
