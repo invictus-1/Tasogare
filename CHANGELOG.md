@@ -8,6 +8,8 @@ Each version's section becomes its release notes on the releases page (`npm run 
 - **What comes late goes where it belongs:** a refused message and dictated words go back to their own chat, though you're in another by then. Files you attached before a restart join what you've added since.
 - **Closing isn't dropping.** Esc in a changed message keeps your words for the next Edit. A comparison or battle you leave is there with the next new one, and so are the messages for several drafts and an idea for a story's agent. Cancel drops them.
 - **A session you click while the Code tab is still loading** is the one that opens. The one it opens by itself could come after and take its place.
+- **A softer look in every theme, in its own colours:** rounder corners, soft shadows in place of thin bright lines, more room and calmer movement. High contrast stays sharp, and Phosphor and Synthwave keep their glow.
+- **Shortcuts are shown as keys again.** In the list of shortcuts and the command menu, "Ctrl", "Shift" and "N" ran together into one word.
 
 ## 3.5.0
 
