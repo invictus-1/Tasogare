@@ -469,7 +469,10 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     await new Promise((r) => setTimeout(r, 400))
     const coder = (await code.newSession(null, join(outDir, 'boat shed')))!
     await js(`${TO_CODE}`)
+    // The checks before this one end in Story mode, which the page remembers.
     await ui(`!!document.querySelector('.code-kind')`)
+    await press('Code', '.code-kind')
+    await ui(`!!document.querySelector('.code-session-item')`)
     const coding = await js<number>(`document.querySelectorAll('.code-session-item').length`)
     await press('Story mode', '.code-kind')
     check('story: Story mode is a button in the Code tab, with a list of its own', (await ui(`document.querySelector('.story-view h2')?.textContent === "Write in your story's folder"`)) && coding > 0 && (await js<number>(`document.querySelectorAll('.code-session-item').length`)) === 0)
