@@ -58,6 +58,7 @@ Also run the e2e suite against the packaged build after `npm run dist`: `node sc
 
 ## How things are built
 
+- **Languages:** every text a person reads goes through `t()` (`src/shared/words.ts`; in the window from `@/words`), with the English text as its key, and its translations are in `lang/<area>.<language>.json`. The language is fixed until the next start. `node scripts/words.mjs` finds what has no translation and refuses what doesn't fit, and so does the build; a language is offered only once it is complete. Nothing a model is sent may go through `t()` (prompts, tools, tool answers, errors inside tools), or changing the language would cost every chat its cache: the table `MODEL` in that script, the part `words` of the checks, and `TWILIGHT_LANG=marked` watch over it. What is kept (step titles, stored errors) stays English and is translated when shown (`step()`, `again()`).
 - Requests are built append-only so the prompt cache keeps working: stored assistant blocks are replayed byte-for-byte, history trims in steps, and anything new goes at the end.
 - Claude signs each block of thinking against the system prompt, the tools and every message before it, and refuses it once any of that has changed. Anything that changes an earlier message must leave the thinking written below it out of later requests (`freshThinking` in `chat.ts`); a refusal for it is retried once without thinking.
 - The interface never reaches the network; model calls and the daily update check run in the main process.
