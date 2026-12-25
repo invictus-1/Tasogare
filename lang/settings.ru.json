@@ -183,7 +183,7 @@
   "Delete {name}": "Удалить {name}",
   "Dictation needs a speech model: download one in Settings → Voice.": "Для диктовки нужна модель речи: скачайте её в «Настройки → Голос».",
   "Dictation needs whisper.cpp: get it in Settings → Voice.": "Для диктовки нужен whisper.cpp: скачайте его в «Настройки → Голос».",
-  "Documents are plain .md files. Tasogare's per-document context and edit history stay in its own database, never in your files.": "Документы — это обычные файлы .md. Контекст каждого документа и история правок хранятся в собственной базе данных Tasogare, а не в ваших файлах.",
+  "Documents are plain .md files. Tasogare's per-document context and edit history stay in its own database, never in your files.": "Документы — это обычные файлы .md. Контекст каждого документа и история правок хранятся в собственной базе данных Tasogare и никогда не попадают в ваши файлы.",
   "Documents are plain markdown files in a folder you choose. An Obsidian vault works as is, and both apps can edit the same files. Writer insights reads this folder too.": "Документы — обычные файлы markdown в папке, которую вы выбираете. Хранилище Obsidian подходит как есть, и обе программы могут менять одни и те же файлы. Обзор вашей работы тоже читает эту папку.",
   "Download": "Скачать",
   "Download failed ({status}).": "Не удалось скачать ({status}).",
