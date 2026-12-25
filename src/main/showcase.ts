@@ -15,6 +15,8 @@ import * as updates from './updates'
 import * as workspaces from './workspaces'
 import * as code from './code/agent'
 import { reindex as reindexLibrary, setLibrarySettings } from './docLibrary'
+import * as backups from './backups'
+import { localState } from './localModels'
 import { useTestHome } from './code/extras'
 import { lineDiff, type CodePending, type CodeSessionView } from '@shared/code'
 import type { EngineView } from '@shared/story'
@@ -570,6 +572,27 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
         await look(`${name}${i}`)
       }
       if (name.startsWith('storypanel')) await js(`document.querySelector('.story-panel-open')?.click()`)
+    }
+    // Only when named: a backup about to be put back (a made-up one, in the throwaway folder), and models llama.cpp has loaded.
+    if (pages?.includes('backup')) {
+      if (!(await backups.listBackups()).length) await backups.createBackup('manual')
+      await again('chat', theme)
+      await js(`document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[2]?.click();
+        for (let i = 0; i < 100 && !document.querySelector('.backup-item'); i++) await wait(50);
+        document.querySelector('.backup-item .tw-btn-sm')?.click(); document.querySelector('.backup-list')?.scrollIntoView({ block: 'end' }); await wait(400)`)
+      await look('backup')
+    }
+    if (pages?.includes('loadedmodels')) {
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[11]?.click(); await wait(8000)`)
+      const as = await localState()
+      const GB = 1024 ** 3
+      win.webContents.send('twilight:localModels', {
+        ...as,
+        folder: 'D:\\Models',
+        engine: { ...as.engine, version: 'b12015', kind: 'vulkan', previous: 'b11980', running: true, port: 1, checked: Date.now(), loaded: [{ id: 'gull-point-8b-instruct-Q4_K_M', state: 'loaded', ctx: 32_768, gpu: 6.4 * GB, ram: 1.2 * GB }, { id: 'lamp-3b-Q8_0', state: 'sleeping', ctx: 8192, gpu: 3.1 * GB, ram: 0 }] }
+      })
+      await js(`await wait(400); document.querySelector('.local-loaded')?.scrollIntoView({ block: 'center' }); await wait(300)`)
+      await look('loadedmodels')
     }
     // Only when named: every Settings page by its place in the list, and every step of the first start.
     if (pages?.includes('settingsall')) {

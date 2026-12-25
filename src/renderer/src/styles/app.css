@@ -1884,8 +1884,9 @@ div.continuity-target { padding: var(--space-2) var(--space-3); border-radius: v
 .data-keep input { width: 64px; height: var(--control-sm, 28px); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-2); font: inherit; }
 .data-last { margin-top: var(--space-1); }
 .backup-list { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); }
-.backup-item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-.backup-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.backup-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+/* The words that ask once more can be long: then the buttons get a line of their own. */
+.backup-what { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .backup-name { font-weight: 500; }
 
 /* The Roadmap's side panel: only on a window wide enough to have room beside the page. */
@@ -2222,6 +2223,7 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .local-loaded { display: flex; flex-direction: column; gap: var(--space-1); }
 .local-loaded p { margin: 0; }
 .local-loaded-model { gap: var(--space-2); }
+.local-unload { flex: none; }
 .local-starter { gap: var(--space-2); padding: var(--space-1) 0; }
 .local-starter-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .local-starter-name { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink); }
