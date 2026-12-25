@@ -155,7 +155,7 @@ export const COMMANDS: Command[] = [
   },
   { id: 'go-start', title: t('Start page'), group: 'Go to', hint: t('home welcome begin'), run: () => s().showStart() },
   { id: 'go-chat', title: t('Chats'), group: 'Go to', keys: 'Ctrl+1', run: openChats },
-  { id: 'go-write', title: t('Writing'), group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
+  { id: 'go-write', title: t('Writing||rail'), group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
   { id: 'go-judge', title: t('Judge'), group: 'Go to', keys: 'Ctrl+3', run: () => go('judge') },
   { id: 'go-insights', title: t('Writer insights'), group: 'Go to', keys: 'Ctrl+4', run: () => go('insights') },
   { id: 'go-code', title: t('Code'), group: 'Go to', keys: 'Ctrl+5', hint: t('agent project folder'), run: () => go('code') },
@@ -191,7 +191,7 @@ export const COMMANDS: Command[] = [
 export const GROUP_NAMES: Readonly<Record<Command['group'], string>> = {
   'Go to': t('Go to'),
   Chat: t('Chat'),
-  Writing: t('Writing'),
+  Writing: t('Writing||rail'),
   Code: t('Code'),
   App: t('App'),
   Theme: t('Theme')

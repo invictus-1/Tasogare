@@ -1,4 +1,5 @@
 import type { Usage } from './types'
+import { number } from './words'
 
 // What a reply cost, in order of trust: the provider's own figure (OpenRouter reports one), then
 // your own price list (Settings → Prices), then Anthropic's first-party list prices below. Prices
@@ -116,6 +117,6 @@ export function formatCost(usd: number): string {
 
 export function formatTokens(n: number): string {
   if (n < 1000) return String(n)
-  if (n < 100_000) return `${(n / 1000).toFixed(1)}k`
+  if (n < 100_000) return `${number(n / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}k`
   return `${Math.round(n / 1000)}k`
 }
