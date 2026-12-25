@@ -5,13 +5,14 @@ import { followTheme, follows, pickScene, sceneChoice, setExtras, useExtras, typ
 import { ArtControls, useSkyMotion } from '../pixel/Backdrop'
 import { useBackdrop } from '../look'
 import { isWorld } from '@shared/sky'
+import { t } from '@/words'
 
 const visitors: [Egg, string][] = [
   ['pumpkin', 'Pumpkin'],
   ['platypus-trot', 'Platypus'],
   ['platypus', 'Peekaboo'],
   ['whale', 'Whale'],
-  ['ufo', 'Flying saucer'],
+  ['ufo', t('Flying saucer')],
   ['comet', 'Comet'],
   ['balloon', 'Balloon'],
   ['satellite', 'Satellite'],
@@ -42,14 +43,14 @@ export function Studio({ theme }: { theme: string }) {
   return (
     <div className="ag-studio">
       <div>
-        <b>Scenes &amp; surprises</b>
-        <p className="field-note">Try a sky with this palette. Visitors appear in idle chats when Surprises is on.</p>
+        <b>{t('Scenes & surprises')}</b>
+        <p className="field-note">{t('Try a sky with this palette. Visitors appear in idle chats when Surprises is on.')}</p>
       </div>
       <ArtControls scene={selected} />
       {painted && (
         <label className="check ag-theme-scene">
           <input type="checkbox" checked={follows(extras, theme)} onChange={(e) => setExtras(followTheme(extras, theme, e.target.checked))} />
-          This theme's scene in the sky
+          {t("This theme's scene in the sky")}
         </label>
       )}
       <button
@@ -60,17 +61,17 @@ export function Studio({ theme }: { theme: string }) {
           ref.current?.showModal()
         }}
       >
-        Preview scenes
+        {t('Preview scenes')}
       </button>
-      <dialog ref={ref} aria-label="Scene preview" onClose={() => setOpen(false)}>
+      <dialog ref={ref} aria-label={t('Scene preview')} onClose={() => setOpen(false)}>
         <div className="ag-row">
           <select
             className="ins-select"
-            aria-label="Preview scene"
+            aria-label={t('Preview scene')}
             value={scene}
             onChange={(e) => setPreview(e.target.value as SceneChoice)}
           >
-            {!isWorld(theme) && (extras.pixelArt || scene === 'palette') && <option value="palette">This theme’s scene</option>}
+            {!isWorld(theme) && (extras.pixelArt || scene === 'palette') && <option value="palette">{t('This theme’s scene')}</option>}
             {['grid', 'ocean', 'mountains', 'city', 'dunes', 'cyberpunk', 'space'].map((v) => (
               <option key={v} value={v}>
                 {v[0].toUpperCase() + v.slice(1)}
@@ -84,12 +85,12 @@ export function Studio({ theme }: { theme: string }) {
           </select>
           <select
             className="ins-select"
-            aria-label="Visitor"
+            aria-label={t('Visitor')}
             disabled={!moving}
             value={guest}
             onChange={(e) => setGuest(e.target.value as Egg | '')}
           >
-            <option value="">No visitor</option>
+            <option value="">{t('No visitor')}</option>
             {visitors.map(([v, name]) => (
               <option key={v} value={v}>
                 {name}
@@ -97,7 +98,7 @@ export function Studio({ theme }: { theme: string }) {
             ))}
           </select>
           <button className="tw-btn" disabled={!moving || !guest} onClick={() => setRun(run + 1)}>
-            Replay
+            {t('Replay')}
           </button>
           <button
             className="tw-btn"
@@ -108,10 +109,10 @@ export function Studio({ theme }: { theme: string }) {
               setRun(run + 1)
             }}
           >
-            Next act
+            {t('Next act')}
           </button>
           <button className="tw-btn" onClick={() => ref.current?.close()}>
-            Close
+            {t('Close')}
           </button>
         </div>
         <div className="empty ag-stage">
@@ -120,20 +121,20 @@ export function Studio({ theme }: { theme: string }) {
         <div className="ag-row">
           <span>
             {extras.skyPaused
-              ? 'Background paused.'
+              ? t('Background paused.')
               : !moving
-                ? 'Full motion is needed to play visitors.'
+                ? t('Full motion is needed to play visitors.')
                 : backdrop.kind !== 'none'
-                  ? 'Choose Theme under Background to see skies in chats.'
-                  : 'Choose “Use this scene” to save the sky. Switches apply immediately.'}
+                  ? t('Choose Theme under Background to see skies in chats.')
+                  : t('Choose “Use this scene” to save the sky. Switches apply immediately.')}
           </span>
           <ArtControls scene={scene} />
           <label className="check">
             <input type="checkbox" checked={extras.easterEggs} onChange={(e) => setExtras({ easterEggs: e.target.checked })} />
-            Surprises
+            {t('Surprises')}
           </label>
           <button className="tw-btn" onClick={saveScene}>
-            Use this scene
+            {t('Use this scene')}
           </button>
         </div>
       </dialog>

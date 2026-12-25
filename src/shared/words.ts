@@ -47,7 +47,7 @@ let formats = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
 /** Sets the language and its texts. */
 export function speak(lang: Lang, texts: Table = {}): void {
   now = lang
-  table = lang === 'en' ? {} : texts
+  table = texts
   formats = new Map()
 }
 

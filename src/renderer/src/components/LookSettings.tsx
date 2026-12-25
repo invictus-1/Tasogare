@@ -3,6 +3,7 @@ import { contrast, customTokens, DEFAULT_CUSTOM, loadCustom, saveCustom, type Cu
 import { setTheme } from '../theme'
 import { GRADIENTS, backdropImage, framing, setBackdrop, setChatText, setEmphasis, setMotion, setScrollFx, useBackdrop, useChatText, useEmphasis, useMotion, useScrollFx, type Backdrop, type ChatText, type Emphasis, type Motion, type ScrollFxStyle } from '../look'
 import { useStore } from '../store'
+import { t } from '@/words'
 
 /** None, a built-in gradient, or your own picture; then how dark and soft it sits behind the text. */
 export function BackgroundPicker() {
@@ -21,11 +22,11 @@ export function BackgroundPicker() {
   }
   return (
     <div className="look-block">
-      <span className="field-label">Background</span>
-      <div className="bg-picker" role="group" aria-label="Background">
+      <span className="field-label">{t('Background')}</span>
+      <div className="bg-picker" role="group" aria-label={t('Background')}>
         <button className="bg-option bg-none" aria-pressed={b.kind === 'none'} onClick={() => setBackdrop({ kind: 'none' })}>
           <span className="bg-swatch" />
-          <small>Theme</small>
+          <small>{t('Theme')}</small>
         </button>
         {GRADIENTS.map((g) => (
           <button key={g.id} className="bg-option" data-gradient={g.id} aria-pressed={b.kind === 'gradient' && b.gradient === g.id} onClick={() => setBackdrop({ kind: 'gradient', gradient: g.id })}>
@@ -37,26 +38,26 @@ export function BackgroundPicker() {
           <span className="bg-swatch" style={b.image ? { backgroundImage: backdropImage({ ...b, kind: 'image' }) ?? undefined } : undefined}>
             {!b.image && '+'}
           </span>
-          <small>{b.image ? 'Your picture' : 'Your own…'}</small>
+          <small>{b.image ? t('Your picture') : t('Your own…')}</small>
         </button>
       </div>
       {b.kind !== 'none' && (
         <div className="bg-controls">
           <label className="bg-slider">
-            <span>Darken</span>
+            <span>{t('Darken')}</span>
             <input type="range" min={0} max={90} step={5} value={b.dim} onChange={(e) => setBackdrop({ dim: Number(e.target.value) })} />
             <span className="bg-value">{b.dim}%</span>
           </label>
           <label className="bg-slider">
-            <span>Blur</span>
+            <span>{t('Blur')}</span>
             <input type="range" min={0} max={24} step={2} value={b.blur} onChange={(e) => setBackdrop({ blur: Number(e.target.value) })} />
-            <span className="bg-value">{b.blur}px</span>
+            <span className="bg-value">{t('{blur}px', { blur: b.blur })}</span>
           </label>
           {b.kind === 'image' && <Framing b={b} />}
           {b.kind === 'image' && (
             <span className="bg-image-actions">
               <button className="tw-btn tw-btn-sm" disabled={busy} onClick={() => void choose()}>
-                Choose another
+                {t('Choose another')}
               </button>
               <button
                 className="tw-btn tw-btn-ghost tw-btn-sm"
@@ -65,13 +66,13 @@ export function BackgroundPicker() {
                   setBackdrop({ kind: 'none', image: null })
                 }}
               >
-                Remove the picture
+                {t('Remove the picture')}
               </button>
             </span>
           )}
         </div>
       )}
-      <p className="field-note">Shown behind the whole window. Darken it until text reads comfortably; your picture stays on this PC, copied into Tasogare's data folder.</p>
+      <p className="field-note">{t("Shown behind the whole window. Darken it until text reads comfortably; your picture stays on this PC, copied into Tasogare's data folder.")}</p>
     </div>
   )
 }
@@ -88,7 +89,7 @@ function Framing({ b }: { b: Backdrop }) {
       <div
         className={`bg-frame ${drag ? 'dragging' : ''}`}
         style={{ aspectRatio: `${window.innerWidth} / ${window.innerHeight}` }}
-        title="Drag to choose which part shows"
+        title={t('Drag to choose which part shows')}
         onPointerDown={(e) => {
           try {
             e.currentTarget.setPointerCapture(e.pointerId)
@@ -111,23 +112,23 @@ function Framing({ b }: { b: Backdrop }) {
       </div>
       <div className="bg-frame-controls">
         <label className="bg-slider">
-          <span>Zoom</span>
+          <span>{t('Zoom')}</span>
           <input type="range" min={100} max={300} step={5} value={b.zoom} onChange={(e) => setBackdrop({ zoom: Number(e.target.value) })} />
           <span className="bg-value">{b.zoom}%</span>
         </label>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={b.posX === 50 && b.posY === 50 && b.zoom === 100} onClick={() => setBackdrop({ posX: 50, posY: 50, zoom: 100 })}>
-          Centre it again
+          {t('Centre it again')}
         </button>
-        <span className="field-note">Drag the picture to choose which part shows.</span>
+        <span className="field-note">{t('Drag the picture to choose which part shows.')}</span>
       </div>
     </div>
   )
 }
 
 const MOTIONS: { id: Motion; label: string; note: string }[] = [
-  { id: 'full', label: 'Full', note: 'Pages fade in, messages ease in, the evening glows at startup.' },
-  { id: 'reduced', label: 'Gentle', note: 'Fades only; nothing slides or moves.' },
-  { id: 'off', label: 'Off', note: 'Everything appears at once.' }
+  { id: 'full', label: t('Full'), note: t('Pages fade in, messages ease in, the evening glows at startup.') },
+  { id: 'reduced', label: t('Gentle'), note: t('Fades only; nothing slides or moves.') },
+  { id: 'off', label: t('Off'), note: t('Everything appears at once.') }
 ]
 
 /** How much moves. Windows' own "reduce motion" setting also tones things down. */
@@ -135,8 +136,8 @@ export function MotionPicker() {
   const motion = useMotion()
   return (
     <div className="look-block">
-      <span className="field-label">Motion</span>
-      <div className="tw-seg motion-seg" role="radiogroup" aria-label="Motion">
+      <span className="field-label">{t('Motion')}</span>
+      <div className="tw-seg motion-seg" role="radiogroup" aria-label={t('Motion')}>
         {MOTIONS.map((m) => (
           <button key={m.id} role="radio" aria-checked={motion === m.id} aria-pressed={motion === m.id} onClick={() => setMotion(m.id)}>
             {m.label}
@@ -149,9 +150,9 @@ export function MotionPicker() {
 }
 
 const CHAT_TEXTS: { id: ChatText; label: string }[] = [
-  { id: 'small', label: 'Small' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'large', label: 'Large' }
+  { id: 'small', label: t('Small') },
+  { id: 'medium', label: t('Medium') },
+  { id: 'large', label: t('Large') }
 ]
 
 // The theme's own colour for each, as the page draws it.
@@ -180,24 +181,24 @@ function EmphasisRow({ kind, label }: { kind: Emphasis; label: string }) {
     <div className={`emphasis-row ${kind}-color-row`}>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => setEmphasis(kind, { on: e.target.checked })} />
-        Colour {label} text in chats
+        {t('Colour {label} text in chats', { label })}
       </label>
       {on && (
         <>
           <input
             type="color"
             className={`emphasis-tint ${kind}-tint`}
-            aria-label={`Colour for ${label} text`}
-            title={`Pick any colour for ${label} text`}
+            aria-label={t('Colour for {label} text', { label })}
+            title={t('Pick any colour for {label} text', { label })}
             value={tint ?? themeTint(kind)}
             onChange={(e) => setEmphasis(kind, { tint: e.target.value })}
           />
           {tint ? (
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEmphasis(kind, { tint: null })}>
-              Use the theme's
+              {t("Use the theme's")}
             </button>
           ) : (
-            <span className="field-note">The theme's own</span>
+            <span className="field-note">{t("The theme's own")}</span>
           )}
         </>
       )}
@@ -210,15 +211,15 @@ export function ChatTextPicker() {
   const size = useChatText()
   return (
     <div className="look-block">
-      <span className="field-label">Chat text size</span>
-      <div className="tw-seg motion-seg" role="radiogroup" aria-label="Chat text size">
+      <span className="field-label">{t('Chat text size')}</span>
+      <div className="tw-seg motion-seg" role="radiogroup" aria-label={t('Chat text size')}>
         {CHAT_TEXTS.map((t) => (
           <button key={t.id} role="radio" aria-checked={size === t.id} aria-pressed={size === t.id} onClick={() => setChatText(t.id)}>
             {t.label}
           </button>
         ))}
       </div>
-      <p className="field-note">The words in chats, your messages and the message box. Menus and labels stay as they are.</p>
+      <p className="field-note">{t('The words in chats, your messages and the message box. Menus and labels stay as they are.')}</p>
       <EmphasisRow kind="bold" label="bold" />
       <EmphasisRow kind="italic" label="italic" />
     </div>
@@ -226,12 +227,12 @@ export function ChatTextPicker() {
 }
 
 const FX_STYLES: { id: ScrollFxStyle; label: string; note: string }[] = [
-  { id: 'stardust', label: 'Stardust', note: 'Fine twinkling light that drifts against the scroll.' },
-  { id: 'sparks', label: 'Sparks', note: 'Bright streaks thrown in from the edge the text comes from.' },
-  { id: 'fireflies', label: 'Fireflies', note: 'A few soft, warm glows that wander and pulse.' },
-  { id: 'snow', label: 'Snow', note: 'Flakes swept along by the scroll that settle into falling.' },
-  { id: 'constellations', label: 'Constellations', note: 'Blue stars that join up into constellations as they drift.' },
-  { id: 'bats', label: 'Bats', note: 'Dark bats outlined in green that flap up and swoop around.' }
+  { id: 'stardust', label: t('Stardust'), note: t('Fine twinkling light that drifts against the scroll.') },
+  { id: 'sparks', label: t('Sparks'), note: t('Bright streaks thrown in from the edge the text comes from.') },
+  { id: 'fireflies', label: t('Fireflies'), note: t('A few soft, warm glows that wander and pulse.') },
+  { id: 'snow', label: t('Snow'), note: t('Flakes swept along by the scroll that settle into falling.') },
+  { id: 'constellations', label: t('Constellations'), note: t('Blue stars that join up into constellations as they drift.') },
+  { id: 'bats', label: t('Bats'), note: t('Dark bats outlined in green that flap up and swoop around.') }
 ]
 
 /** Particles while you scroll a chat: a few when you go slowly, a shower when you fling. */
@@ -242,11 +243,11 @@ export function ScrollFxPicker() {
     <div className="look-block">
       <label className="check">
         <input type="checkbox" checked={fx.on} onChange={(e) => setScrollFx({ on: e.target.checked })} />
-        Particles when scrolling chats
+        {t('Particles when scrolling chats')}
       </label>
       {fx.on && (
         <>
-          <div className="tw-seg fx-seg" role="radiogroup" aria-label="Particle style">
+          <div className="tw-seg fx-seg" role="radiogroup" aria-label={t('Particle style')}>
             {FX_STYLES.map((s) => (
               <button key={s.id} role="radio" aria-checked={fx.style === s.id} aria-pressed={fx.style === s.id} onClick={() => setScrollFx({ style: s.id })}>
                 {s.label}
@@ -254,7 +255,7 @@ export function ScrollFxPicker() {
             ))}
           </div>
           <p className="field-note">
-            {FX_STYLES.find((s) => s.id === fx.style)?.note} The faster you scroll, the more there are.
+            {t('{what} The faster you scroll, the more there are.', { what: FX_STYLES.find((s) => s.id === fx.style)?.note ?? '' })}
             {motion !== 'full' && ' They show only with Motion set to Full.'}
           </p>
         </>
@@ -264,10 +265,10 @@ export function ScrollFxPicker() {
 }
 
 const FIELDS: { key: keyof CustomTheme; label: string; note: string }[] = [
-  { key: 'ground', label: 'Ground', note: 'The darkest colour, behind everything' },
-  { key: 'actions', label: 'Actions', note: 'Buttons, selection, links' },
-  { key: 'tools', label: 'Tools', note: 'AI pages, highlights, code keywords' },
-  { key: 'writing', label: 'Writing', note: 'Warm accents, the sun, pane B' }
+  { key: 'ground', label: t('Ground'), note: t('The darkest colour, behind everything') },
+  { key: 'actions', label: t('Actions'), note: t('Buttons, selection, links') },
+  { key: 'tools', label: t('Tools'), note: 'AI pages, highlights, code keywords' },
+  { key: 'writing', label: t('Writing'), note: t('Warm accents, the sun, pane B') }
 ]
 
 /** Your own theme: four colours in, a full readable palette out (see customTheme.ts). */
@@ -285,7 +286,7 @@ export function ThemeBuilder() {
   const adjusted = FIELDS.filter((f) => contrast(shown[f.key], theme[f.key]) > 1.15)
   return (
     <div className="look-block theme-builder">
-      <span className="field-label">Your own theme</span>
+      <span className="field-label">{t('Your own theme')}</span>
       <div className="builder-grid">
         {FIELDS.map((f) => (
           <label key={f.key} className="builder-field" data-field={f.key}>
@@ -298,22 +299,22 @@ export function ThemeBuilder() {
         ))}
       </div>
       <div className="builder-preview" aria-hidden="true" style={{ background: tokens['--surface'], color: tokens['--ink'], borderColor: tokens['--line'] }}>
-        <span style={{ color: tokens['--ink-muted'] }}>Preview</span>
-        <b>A quiet place to write.</b>
+        <span style={{ color: tokens['--ink-muted'] }}>{t('Preview')}</span>
+        <b>{t('A quiet place to write.')}</b>
         <span className="builder-chips">
-          <span style={{ background: tokens['--iris'], color: tokens['--on-iris'] }}>Send</span>
-          <span style={{ background: tokens['--dusk-soft'], color: tokens['--dusk'] }}>Insights</span>
-          <span style={{ background: tokens['--horizon-soft'], color: tokens['--horizon'] }}>Pane B</span>
+          <span style={{ background: tokens['--iris'], color: tokens['--on-iris'] }}>{t('Send')}</span>
+          <span style={{ background: tokens['--dusk-soft'], color: tokens['--dusk'] }}>{t('Insights')}</span>
+          <span style={{ background: tokens['--horizon-soft'], color: tokens['--horizon'] }}>{t('Pane B')}</span>
         </span>
-        <small style={{ color: tokens['--ink-faint'] }}>Text contrast {contrast(tokens['--ink'], tokens['--surface']).toFixed(1)}:1</small>
+        <small style={{ color: tokens['--ink-faint'] }}>{t('Text contrast {what}:1', { what: contrast(tokens['--ink'], tokens['--surface']).toFixed(1) })}</small>
       </div>
       <p className="field-note">
         {adjusted.length
-          ? `Adjusted to stay readable: ${adjusted.map((f) => f.label.toLowerCase()).join(', ')}. Every colour keeps text at 4.5:1 or better.`
-          : 'Every colour keeps text at 4.5:1 or better; ones that would not are lightened (or, for the ground, darkened) automatically.'}
+          ? t('Adjusted to stay readable: {what}. Every colour keeps text at 4.5:1 or better.', { what: adjusted.map((f) => f.label.toLowerCase()).join(', ') })
+          : t('Every colour keeps text at 4.5:1 or better; ones that would not are lightened (or, for the ground, darkened) automatically.')}
       </p>
       <button className="tw-btn tw-btn-ghost tw-btn-sm builder-reset" onClick={() => change(DEFAULT_CUSTOM)}>
-        Start from Twilight's colours
+        {t("Start from Twilight's colours")}
       </button>
     </div>
   )

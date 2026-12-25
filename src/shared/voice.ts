@@ -1,6 +1,8 @@
 // Offline voice: replies read aloud with Windows' own voices, and dictation transcribed on this PC
 // by whisper.cpp. Nothing is sent anywhere; whisper.cpp and its model are fetched once, on request.
 
+import { key } from './words'
+
 /** A whisper.cpp model Tasogare offers, from ggerganov/whisper.cpp on Hugging Face. */
 export interface VoiceModel {
   file: string
@@ -13,9 +15,9 @@ export interface VoiceModel {
 }
 
 export const VOICE_MODELS: VoiceModel[] = [
-  { file: 'ggml-base.en.bin', label: 'Base (English)', note: 'Quick and light; good for clear speech.', size: 148_000_000, multilingual: false },
-  { file: 'ggml-small.en.bin', label: 'Small (English)', note: 'More accurate, a little slower.', size: 488_000_000, multilingual: false },
-  { file: 'ggml-large-v3-turbo-q5_0.bin', label: 'Large v3 Turbo', note: 'The most accurate, in any language; best with a recent processor.', size: 574_000_000, multilingual: true }
+  { file: 'ggml-base.en.bin', label: key('Base (English)'), note: key('Quick and light; good for clear speech.'), size: 148_000_000, multilingual: false },
+  { file: 'ggml-small.en.bin', label: key('Small (English)'), note: key('More accurate, a little slower.'), size: 488_000_000, multilingual: false },
+  { file: 'ggml-large-v3-turbo-q5_0.bin', label: key('Large v3 Turbo'), note: key('The most accurate, in any language; best with a recent processor.'), size: 574_000_000, multilingual: true }
 ]
 
 export interface VoiceState {

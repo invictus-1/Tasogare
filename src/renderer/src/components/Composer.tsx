@@ -13,17 +13,18 @@ import { useCompacting } from './Compaction'
 import { DictateButton } from './Dictate'
 import { PromptPicker } from './PromptPicker'
 import { Hint, ToolsMenu } from './ToolsMenu'
+import { t } from '@/words'
 
 const MAX_LINES = 12
 const LINE = 22
 
 const TARGETS: { value: SendTarget; label: string; hint: string }[] = [
-  { value: 'a', label: 'A', hint: 'Alt+1' },
-  { value: 'b', label: 'B', hint: 'Alt+2' },
-  { value: 'both', label: 'Both', hint: 'Alt+3' }
+  { value: 'a', label: 'A', hint: t('Alt+1') },
+  { value: 'b', label: 'B', hint: t('Alt+2') },
+  { value: 'both', label: t('Both'), hint: t('Alt+3') }
 ]
 
-const PLACEHOLDER: Record<SendTarget, string> = { a: 'Message A', b: 'Message B', both: 'Message both panes' }
+const PLACEHOLDER: Record<SendTarget, string> = { a: t('Message A'), b: t('Message B'), both: t('Message both panes') }
 
 /** Below this many tokens a message isn't worth a word about its size. */
 const BIG_SEND = 8000
@@ -42,8 +43,8 @@ function SendSize({ text, attachments }: { text: string; attachments: Attachment
   const usage = { input: settings.caching ? 0 : tokens, cacheWrite: settings.caching ? tokens : 0, cacheRead: 0, output: 0, ms: 0, cacheTtl: settings.cacheTtl }
   const cost = local ? null : costOf(settings.modelId, usage, false)
   return (
-    <div className="send-size" title="An estimate from the length of what's in the box and attached; the model counts exactly">
-      ~{formatTokens(tokens)} tokens to send
+    <div className="send-size" title={t("An estimate from the length of what's in the box and attached; the model counts exactly")}>
+      {t('~{tokens} tokens to send', { tokens: formatTokens(tokens) })}
       {cost !== null && <> · about {formatCost(cost)}{settings.caching ? ' the first time, then cached' : ''}</>}
     </div>
   )
@@ -58,7 +59,7 @@ export function AttachChips({ files, onRemove }: { files: Attachment[]; onRemove
         <span
           key={`${a.name}-${i}`}
           className={`tw-badge attach-chip ${a.kind === 'image' ? 'attach-image' : ''}`}
-          title={a.kind === 'image' ? 'Sent as an image' : a.kind === 'pdf' ? 'Sent as a PDF: pages are read as text and images' : `${a.text.length.toLocaleString()} characters, sent in full`}
+          title={a.kind === 'image' ? t('Sent as an image') : a.kind === 'pdf' ? t('Sent as a PDF: pages are read as text and images') : t('{length} characters, sent in full', { length: a.text.length })}
         >
           {a.kind === 'image' && a.data ? (
             <img className="attach-thumb" src={`data:${a.mediaType};base64,${a.data}`} alt="" />
@@ -69,7 +70,7 @@ export function AttachChips({ files, onRemove }: { files: Attachment[]; onRemove
           )}
           {a.name}
           <span className="attach-size">{chipSize(a)}</span>
-          <button className="attach-remove" aria-label={`Remove ${a.name}`} onClick={() => onRemove(i)}>
+          <button className="attach-remove" aria-label={t('Remove {name}', { name: a.name })} onClick={() => onRemove(i)}>
             <CloseIcon size={11} />
           </button>
         </span>
@@ -83,9 +84,9 @@ export function NotKept({ attached, busy }: { attached: Attached; busy: boolean 
   if (!attached.failed.length) return null
   return (
     <div className="attachment-retry" role="status">
-      <div>Not saved · {attached.failed.join(', ')}</div>
-      <details><summary>Last saved · {attached.lastSaved.length}</summary>{attached.lastSaved.join(', ') || 'No attachments saved yet.'}</details>
-      <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={busy} onClick={attached.retry}>Retry failed attachments</button>
+      <div>{t('Not saved · {what}', { what: attached.failed.join(', ') })}</div>
+      <details><summary>{t('Last saved · {length}', { length: attached.lastSaved.length })}</summary>{attached.lastSaved.join(', ') || t('No attachments saved yet.')}</details>
+      <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={busy} onClick={attached.retry}>{t('Retry failed attachments')}</button>
     </div>
   )
 }
@@ -204,14 +205,14 @@ export function Composer() {
           void addFiles([...e.dataTransfer.files])
         }}
       >
-        {dragging && <div className="drop-hint">Drop to attach: text, images and PDFs</div>}
+        {dragging && <div className="drop-hint">{t('Drop to attach: text, images and PDFs')}</div>}
         {pending && (
           <div className="pending-chip" title={pending}>
             <SlidersIcon size={13} />
-            <span>Instruction change goes with this message: {pending}</span>
+            <span>{t('Instruction change goes with this message: {pending}', { pending })}</span>
             <button
               className="attach-remove"
-              aria-label="Drop the instruction change"
+              aria-label={t('Drop the instruction change')}
               onClick={() => {
                 const s = useStore.getState()
                 if (target !== 'b') void s.updateSettings({ pendingInstruction: '' }, 'a')
@@ -231,7 +232,7 @@ export function Composer() {
           ref={area}
           rows={split ? 1 : 2}
           value={text}
-          placeholder={split ? PLACEHOLDER[target] : 'Ask anything'}
+          placeholder={split ? PLACEHOLDER[target] : t('Ask anything')}
           onChange={(e) => setDraft(box, e.target.value)}
           onPaste={(e) => {
             const files = [...e.clipboardData.files]
@@ -247,7 +248,7 @@ export function Composer() {
           }}
         />
         <div className="tw-composer-bar">
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Attach files" title="Attach files: text, images or PDFs (or drop them here, or paste a screenshot)" onClick={() => void attach()}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Attach files')} title={t('Attach files: text, images or PDFs (or drop them here, or paste a screenshot)')} onClick={() => void attach()}>
             <PaperclipIcon />
           </button>
           <DocPicker
@@ -260,34 +261,34 @@ export function Composer() {
           {currentId && <ToolsMenu />}
           {currentId && (
             <Hint
-              title={choiceCards ? 'Choice cards: on' : 'Choice cards: off'}
-              text="When the story reaches a decision, the model's options become a card you can click, edit, or answer in your own words. How the options arrive (a tool call, a choices block, or plain numbered text) is set in Tools."
+              title={choiceCards ? t('Choice cards: on') : t('Choice cards: off')}
+              text={t("When the story reaches a decision, the model's options become a card you can click, edit, or answer in your own words. How the options arrive (a tool call, a choices block, or plain numbered text) is set in Tools.")}
             >
               <button
                 className="tw-btn tw-btn-ghost tw-btn-sm tw-toggle"
                 aria-pressed={choiceCards}
-                aria-label="Choice cards"
+                aria-label={t('Choice cards')}
                 onClick={() => {
                   const s = useStore.getState()
                   void s.updateSettings({ choiceCards: !choiceCards }, 'a')
                   if (split) void s.updateSettings({ choiceCards: !choiceCards }, 'b')
                 }}
               >
-                Choices
+                {t('Choices')}
               </button>
             </Hint>
           )}
           {split && (
-            <div className="tw-seg" role="group" aria-label="Send to">
-              {TARGETS.map((t) => (
+            <div className="tw-seg" role="group" aria-label={t('Send to')}>
+              {TARGETS.map((one) => (
                 <button
-                  key={t.value}
-                  className={t.value === 'a' ? 'tw-seg-a' : t.value === 'b' ? 'tw-seg-b' : undefined}
-                  aria-pressed={target === t.value}
-                  title={`Send to ${t.label} (${t.hint})`}
-                  onClick={() => useStore.getState().setTarget(t.value)}
+                  key={one.value}
+                  className={one.value === 'a' ? 'tw-seg-a' : one.value === 'b' ? 'tw-seg-b' : undefined}
+                  aria-pressed={target === one.value}
+                  title={t('Send to {label} ({hint})', { label: one.label, hint: one.hint })}
+                  onClick={() => useStore.getState().setTarget(one.value)}
                 >
-                  {t.label}
+                  {one.label}
                 </button>
               ))}
             </div>
@@ -297,14 +298,14 @@ export function Composer() {
             {!streaming && <DictateButton onText={insert} />}
             {!split && <ModelPicker />}
             {streaming ? (
-              <button className="tw-send" aria-label="Stop (Esc)" title="Stop (Esc)" onClick={() => void stop(target)}>
+              <button className="tw-send" aria-label={t('Stop (Esc)')} title={t('Stop (Esc)')} onClick={() => void stop(target)}>
                 <StopIcon />
               </button>
             ) : (
               <button
                 className="tw-send"
-                aria-label="Send (Enter)"
-                title="Send (Enter)"
+                aria-label={t('Send (Enter)')}
+                title={t('Send (Enter)')}
                 disabled={!text.trim() && attachments.length === 0}
                 onClick={submit}
               >

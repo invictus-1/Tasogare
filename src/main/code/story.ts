@@ -12,6 +12,7 @@ import { cannotComplete, chapterDone, chapterNote, completeNote } from './storyM
 import { continueNote, openChanged, openNote, openOf } from './storyOpen'
 import { REVIEW_OFF, reviewNote } from './storyReview'
 import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './storyTools'
+import { t } from '@shared/words'
 
 // A Story mode session: a Code session whose agent writes a story. It shares the session list, the
 // transcript, approvals, undo and rewind with the Code tab (agent.ts); what differs is here: the
@@ -233,7 +234,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}), ...(helpers ? { agents: short(helpers) } : {}) }
   const was = fresh ? {} : (st.told ?? {})
   const news = [
-    ...(knows.house && knows.house !== was.house ? [`Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n${HOUSE}`] : []),
+    ...(knows.house && knows.house !== was.house ? [t("Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n{HOUSE}", { HOUSE })] : []),
     ...(knows.arc !== was.arc ? [arc || ARC_OVER] : []),
     ...(knows.cast !== was.cast ? [cast || CAST_OFF] : []),
     ...(knows.review !== was.review ? [review || REVIEW_OFF] : []),
@@ -338,8 +339,8 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
         stale = true
       },
       words: {
-        moved: (where) => `This story now goes on in ${where}, which was given the recent part.`,
-        summed: 'The conversation grew long, so its earlier part was summarized. Your rules and loaded documents are still there in full.'
+        moved: (where) => t('This story now goes on in {where}, which was given the recent part.', { where }),
+        summed: t('The conversation grew long, so its earlier part was summarized. Your rules and loaded documents are still there in full.')
       }
     })
     if (sent) {

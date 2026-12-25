@@ -3,6 +3,7 @@ import type { NodeView } from '@shared/types'
 import { renderMarkdown } from '../markdown'
 import { useStore } from '../store'
 import { ChevronLeft, CloseIcon, UndoIcon } from './Icons'
+import { t } from '@/words'
 
 function ago(ms: number): string {
   const s = Math.round((Date.now() - ms) / 1000)
@@ -38,18 +39,18 @@ export function DeletedPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <section className="panel deleted-panel" aria-label="Recently deleted">
+    <section className="panel deleted-panel" aria-label={t('Recently deleted')}>
       <div className="panel-head">
         {viewing ? (
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setViewing(null)}>
             <ChevronLeft />
-            Back
+            {t('Back')}
           </button>
         ) : (
-          <h2 className="t-heading">Recently deleted</h2>
+          <h2 className="t-heading">{t('Recently deleted')}</h2>
         )}
         {current.split && (
-          <div className="tw-seg" role="group" aria-label="Restore into pane" title="Which pane a restore shows in">
+          <div className="tw-seg" role="group" aria-label={t('Restore into pane')} title={t('Which pane a restore shows in')}>
             <button className="tw-seg-a" aria-pressed={pane === 'a'} onClick={() => setPane('a')}>
               A
             </button>
@@ -58,7 +59,7 @@ export function DeletedPanel({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         )}
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
@@ -74,30 +75,30 @@ export function DeletedPanel({ onClose }: { onClose: () => void }) {
           </div>
           <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void restore(viewing.id)}>
             <UndoIcon />
-            Restore
+            {t('Restore')}
           </button>
         </>
       ) : deletions.length === 0 ? (
-        <p className="field-note">Nothing deleted in this chat. Deleted messages wait here so you can read or restore them.</p>
+        <p className="field-note">{t('Nothing deleted in this chat. Deleted messages wait here so you can read or restore them.')}</p>
       ) : (
         <>
-          <p className="field-note">A restore comes back as another version of that point in the chat, so later messages stay too.</p>
+          <p className="field-note">{t('A restore comes back as another version of that point in the chat, so later messages stay too.')}</p>
           <ul className="deleted-list">
             {deletions.map((d) => (
               <li key={d.id} className="deleted-item">
                 <div className="deleted-meta">
                   <span>{d.role === 'user' ? 'You' : 'Reply'}</span>
-                  {d.count > 1 && <span className="tw-badge">+{d.count - 1} below</span>}
+                  {d.count > 1 && <span className="tw-badge">{t('+{what} below', { what: d.count - 1 })}</span>}
                   <span className="deleted-when">{ago(d.createdAt)}</span>
                 </div>
                 <p className="deleted-preview">{d.preview}</p>
                 <div className="deleted-actions">
                   <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void view(d.id)}>
-                    View
+                    {t('View')}
                   </button>
                   <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void restore(d.id)}>
                     <UndoIcon />
-                    Restore
+                    {t('Restore')}
                   </button>
                 </div>
               </li>

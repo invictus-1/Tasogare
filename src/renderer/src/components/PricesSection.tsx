@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react'
 import { BUILT_IN_PRICES, type CustomPrice } from '@shared/pricing'
 import { useStore } from '../store'
 import { PlusIcon, TrashIcon } from './Icons'
+import { t } from '@/words'
 
 const num = (v: string): number | null => (v.trim() === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
 
@@ -37,15 +38,15 @@ function PriceRow({ price, index, models }: { price: CustomPrice; index: number;
   const invalid = !draft.model.trim() || num(draft.input) === null || num(draft.output) === null
   return (
     <tr className={invalid ? 'price-invalid' : ''} data-price={price.model}>
-      <td>{field('model', 'Model id or pattern', models[0] ?? 'openai/gpt-*')}</td>
-      <td>{field('input', 'Input, per million tokens')}</td>
-      <td>{field('output', 'Output, per million tokens')}</td>
-      <td>{field('cacheRead', 'Cache read, per million tokens', 'auto')}</td>
-      <td>{field('cacheWrite', 'Cache write, per million tokens', 'auto')}</td>
+      <td>{field('model', t('Model id or pattern'), models[0] ?? 'openai/gpt-*')}</td>
+      <td>{field('input', t('Input, per million tokens'))}</td>
+      <td>{field('output', t('Output, per million tokens'))}</td>
+      <td>{field('cacheRead', t('Cache read, per million tokens'), 'auto')}</td>
+      <td>{field('cacheWrite', t('Cache write, per million tokens'), 'auto')}</td>
       <td>
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label={`Remove the price for ${price.model}`}
+          aria-label={t('Remove the price for {model}', { model: price.model })}
           onClick={() => void useStore.getState().setPrices(useStore.getState().prices.filter((_, j) => j !== index))}
         >
           <TrashIcon size={14} />
@@ -65,26 +66,24 @@ export function PricesSection() {
     <>
       <div className="settings-card">
         <div className="panel-head">
-          <h3 className="t-heading">Your prices</h3>
+          <h3 className="t-heading">{t('Your prices')}</h3>
           <button className="tw-btn tw-btn-sm" onClick={() => add()}>
             <PlusIcon size={14} />
-            Add a price
+            {t('Add a price')}
           </button>
         </div>
         <p className="field-note">
-          US dollars per million tokens. Match a model by its id, or use * for a whole family (openai/gpt-*). Yours come before the built-in prices, and a
-          provider that reports its own cost (OpenRouter does) comes before both. Leave the cache prices empty for the usual tenth of input to read and
-          1.25× (or 2× for the hour-long cache) to write.
+          {t('US dollars per million tokens. Match a model by its id, or use * for a whole family (openai/gpt-*). Yours come before the built-in prices, and a provider that reports its own cost (OpenRouter does) comes before both. Leave the cache prices empty for the usual tenth of input to read and 1.25× (or 2× for the hour-long cache) to write.')}
         </p>
         {prices.length > 0 ? (
           <table className="price-table">
             <thead>
               <tr>
-                <th>Model</th>
-                <th>Input</th>
-                <th>Output</th>
-                <th>Cache read</th>
-                <th>Cache write</th>
+                <th>{t('Model')}</th>
+                <th>{t('Input')}</th>
+                <th>{t('Output')}</th>
+                <th>{t('Cache read')}</th>
+                <th>{t('Cache write')}</th>
                 <th />
               </tr>
             </thead>
@@ -95,7 +94,7 @@ export function PricesSection() {
             </tbody>
           </table>
         ) : (
-          <p className="field-note">None yet. Local models are free unless you price them here.</p>
+          <p className="field-note">{t('None yet. Local models are free unless you price them here.')}</p>
         )}
         <datalist id="price-models">
           {ids.map((id) => (
@@ -104,15 +103,15 @@ export function PricesSection() {
         </datalist>
       </div>
       <div className="settings-card">
-        <h3 className="t-heading">Built in</h3>
-        <p className="field-note">Anthropic's list prices. Add a price above with the same model to use your own instead.</p>
+        <h3 className="t-heading">{t('Built in')}</h3>
+        <p className="field-note">{t("Anthropic's list prices. Add a price above with the same model to use your own instead.")}</p>
         <table className="price-table price-builtin">
           <thead>
             <tr>
-              <th>Models</th>
-              <th>Input</th>
-              <th>Output</th>
-              <th>Cache read</th>
+              <th>{t('Models')}</th>
+              <th>{t('Input')}</th>
+              <th>{t('Output')}</th>
+              <th>{t('Cache read')}</th>
             </tr>
           </thead>
           <tbody>

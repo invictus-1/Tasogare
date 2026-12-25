@@ -4,6 +4,7 @@ import { useJudge } from '../judgeStore'
 import { useStore } from '../store'
 import { usePanelDraft } from '../typed'
 import { CloseIcon, ExportIcon, FolderPlusIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
+import { t, tx } from '@/words'
 
 // Rubrics, wherever they are chosen or kept: the editor, the actions beside a rubric picker (in a
 // new comparison and a new battle), and the list in Settings.
@@ -47,35 +48,35 @@ export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubri
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && draft === start && onClose()}>
-      <div className="dialog rubric-dialog" role="dialog" aria-modal="true" aria-label="Rubric">
+      <div className="dialog rubric-dialog" role="dialog" aria-modal="true" aria-label={t('Rubric')}>
         <div className="panel-head">
-          <h2 className="t-title">{copy ? 'Copy rubric' : isNew ? 'New rubric' : 'Edit rubric'}</h2>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+          <h2 className="t-title">{copy ? t('Copy rubric') : isNew ? t('New rubric') : t('Edit rubric')}</h2>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
-        {copy && <p className="field-note">Built-in rubrics stay as they are; changes save as your own copy.</p>}
+        {copy && <p className="field-note">{t('Built-in rubrics stay as they are; changes save as your own copy.')}</p>}
         <label className="field">
-          <span className="field-label">Name</span>
+          <span className="field-label">{t('Name')}</span>
           <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         </label>
         <label className="field">
-          <span className="field-label">Description</span>
+          <span className="field-label">{t('Description')}</span>
           <input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
         </label>
         {draft.criteria.map((c, i) => (
           <div key={i} className="criterion">
             <div className="criterion-head">
-              <input value={c.name} placeholder="Criterion" onChange={(e) => setCriterion(i, { name: e.target.value })} />
+              <input value={c.name} placeholder={t('Criterion')} onChange={(e) => setCriterion(i, { name: e.target.value })} />
               <label className="criterion-weight">
-                weight
+                {t('weight')}
                 <input type="number" min={0.5} max={5} step={0.5} value={c.weight} onChange={(e) => setCriterion(i, { weight: Number(e.target.value) || 1 })} />
               </label>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Remove ${c.name}`} onClick={() => setDraft({ ...draft, criteria: draft.criteria.filter((_, j) => j !== i) })}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Remove {name}', { name: c.name })} onClick={() => setDraft({ ...draft, criteria: draft.criteria.filter((_, j) => j !== i) })}>
                 <TrashIcon size={14} />
               </button>
             </div>
-            <textarea rows={3} value={c.guide} placeholder="What the judge should look for" onChange={(e) => setCriterion(i, { guide: e.target.value })} />
+            <textarea rows={3} value={c.guide} placeholder={t('What the judge should look for')} onChange={(e) => setCriterion(i, { guide: e.target.value })} />
           </div>
         ))}
         <button
@@ -83,7 +84,7 @@ export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubri
           onClick={() => setDraft({ ...draft, criteria: [...draft.criteria, { id: `c${Date.now()}`, name: '', weight: 1, guide: '' }] })}
         >
           <PlusIcon size={14} />
-          Add criterion
+          {t('Add criterion')}
         </button>
         <div className="dialog-actions">
           {!copy && !isNew && (
@@ -91,12 +92,12 @@ export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubri
               className="tw-btn tw-btn-ghost danger-text"
               onClick={() => void done(() => window.twilight.deleteRubric(rubric.id), 'general-fiction')}
             >
-              Delete rubric
+              {t('Delete rubric')}
             </button>
           )}
           <span className="tw-spacer" />
           <button className="tw-btn tw-btn-ghost" onClick={() => (forget(), onClose())}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             className="tw-btn tw-btn-primary rubric-save"
@@ -106,7 +107,7 @@ export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubri
               void done(() => window.twilight.saveRubric(cleaned), cleaned.id)
             }}
           >
-            Save
+            {t('Save')}
           </button>
         </div>
       </div>
@@ -126,18 +127,18 @@ export function RubricActions({ rubric, locked, onPick }: { rubric: Rubric | und
       {rubric && !locked && (
         <button type="button" className="chip-action rubric-edit" onClick={() => setEditing(rubric)}>
           <PenIcon size={12} />
-          {rubric.builtIn ? 'View or copy' : 'Edit'}
+          {rubric.builtIn ? t('View or copy') : 'Edit'}
         </button>
       )}
       {rubric && !locked && !rubric.builtIn && (
-        <button type="button" className="chip-action" title="Save this rubric to a file" onClick={() => void window.twilight.exportRubric(rubric.id).catch(failed)}>
+        <button type="button" className="chip-action" title={t('Save this rubric to a file')} onClick={() => void window.twilight.exportRubric(rubric.id).catch(failed)}>
           <ExportIcon size={12} />
-          Export
+          {t('Export')}
         </button>
       )}
-      <button type="button" className="chip-action" title="Add a rubric from a file" onClick={() => void importRubric(onPick)}>
+      <button type="button" className="chip-action" title={t('Add a rubric from a file')} onClick={() => void importRubric(onPick)}>
         <FolderPlusIcon size={12} />
-        Import
+        {t('Import')}
       </button>
       {editing && <RubricEditor rubric={editing} onClose={() => setEditing(null)} onPick={onPick} />}
     </span>
@@ -151,45 +152,44 @@ export function RubricSettings() {
   const rubrics = useJudge((s) => s.rubrics)
   const [editing, setEditing] = useState<{ rubric: Rubric; isNew?: boolean } | null>(null)
   return (
-    <section className="settings-card library-card" data-kind="rubrics" aria-label="Rubrics">
+    <section className="settings-card library-card" data-kind="rubrics" aria-label={t('Rubrics')}>
       <div className="panel-head">
         <h3 className="t-heading">
-          Rubrics <span className="rm-heading-count">{rubrics.length}</span>
+          {tx('Rubrics <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: rubrics.length })}
         </h3>
-        <button className="tw-btn tw-btn-sm" title="Add a rubric from a file" onClick={() => void importRubric()}>
+        <button className="tw-btn tw-btn-sm" title={t('Add a rubric from a file')} onClick={() => void importRubric()}>
           <FolderPlusIcon size={14} />
-          Import
+          {t('Import')}
         </button>
         <button className="tw-btn tw-btn-sm rubric-new" onClick={() => setEditing({ rubric: { ...BLANK, id: `custom-${Date.now()}` }, isNew: true })}>
           <PlusIcon size={14} />
-          New rubric
+          {t('New rubric')}
         </button>
       </div>
       <p className="field-note">
-        What the Judge scores against, criterion by criterion. The built-in rubric stays as it is; copy it to make your own. A comparison keeps the rubric as it was when it was judged, so changing one
-        here never changes an earlier result.
+        {t('What the Judge scores against, criterion by criterion. The built-in rubric stays as it is; copy it to make your own. A comparison keeps the rubric as it was when it was judged, so changing one here never changes an earlier result.')}
       </p>
       {rubrics.map((r) => (
         <div key={r.id} className="library-item" data-rubric={r.id}>
           <div className="library-text">
             <span className="library-name">
-              {r.name} {r.builtIn && <span className="tw-badge">Built in</span>}
+              {r.name} {r.builtIn && <span className="tw-badge">{t('Built in')}</span>}
             </span>
             <span className="library-meta">
               <span className="library-preview">
-                {r.criteria.length} criteria: {r.criteria.map((c) => c.name).join(', ')}
+                {t('{length} criteria: {what}', { length: r.criteria.length, what: r.criteria.map((c) => c.name).join(', ') })}
               </span>
             </span>
           </div>
           <span className="library-actions">
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEditing({ rubric: r })}>
               <PenIcon size={14} />
-              {r.builtIn ? 'View or copy' : 'Edit'}
+              {r.builtIn ? t('View or copy') : 'Edit'}
             </button>
             {!r.builtIn && (
-              <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Save this rubric to a file" onClick={() => void window.twilight.exportRubric(r.id).catch(failed)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('Save this rubric to a file')} onClick={() => void window.twilight.exportRubric(r.id).catch(failed)}>
                 <ExportIcon size={14} />
-                Export
+                {t('Export')}
               </button>
             )}
           </span>

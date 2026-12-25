@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BranchMap, MapNode } from '@shared/branchMap'
 import { useStore } from '../store'
 import { BranchIcon, CloseIcon } from './Icons'
+import { t } from '@/words'
 
 // The branch map (Ctrl+Shift+B): the open chat's whole tree, every version and regeneration, with
 // the thread shown now drawn in the accent colour. Straight runs fold into their edge with a
@@ -57,10 +58,10 @@ export function BranchMapPanel() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette branch-panel" role="dialog" aria-modal="true" aria-label="Branch map">
+      <div className="palette branch-panel" role="dialog" aria-modal="true" aria-label={t('Branch map')}>
         <div className="branch-head">
           <BranchIcon size={16} />
-          <span className="branch-title">Branch map</span>
+          <span className="branch-title">{t('Branch map')}</span>
           {map && (
             <span className="field-note branch-count">
               {map.total.toLocaleString()} {map.total === 1 ? 'message' : 'messages'} · {map.branches} {map.branches === 1 ? 'branch' : 'branches'}
@@ -71,15 +72,15 @@ export function BranchMapPanel() {
             <span className="branch-key branch-key-user" /> You
             <span className="branch-key branch-key-ai" /> Reply
           </span>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={close}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={close}>
             <CloseIcon />
           </button>
         </div>
         <div className="branch-scroll" ref={scroller}>
           {!map ? (
-            <div className="palette-empty">{current ? 'Drawing the map…' : 'Open a chat to see its branches.'}</div>
+            <div className="palette-empty">{current ? t('Drawing the map…') : t('Open a chat to see its branches.')}</div>
           ) : map.nodes.length === 0 ? (
-            <div className="palette-empty">Nothing here yet. Send a message and its branches show up here.</div>
+            <div className="palette-empty">{t('Nothing here yet. Send a message and its branches show up here.')}</div>
           ) : (
             <svg className="branch-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
               {map.nodes.map((n) => {
@@ -129,7 +130,7 @@ export function BranchMapPanel() {
               <strong>{shown.role === 'user' ? 'You' : 'Reply'}</strong>
               {shown.modelId && shown.role === 'assistant' && <span>{modelName(shown.modelId)}</span>}
               <span>{when(shown.createdAt)}</span>
-              {shown.id === map?.current ? <span className="branch-here">Shown now</span> : shown.leaf ? <span>End of a branch</span> : null}
+              {shown.id === map?.current ? <span className="branch-here">{t('Shown now')}</span> : shown.leaf ? <span>{t('End of a branch')}</span> : null}
             </div>
             <p className="branch-preview">{shown.preview || '(empty)'}</p>
           </div>

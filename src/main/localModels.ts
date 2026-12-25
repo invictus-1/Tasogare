@@ -11,6 +11,7 @@ import { kvGet, kvSet } from './db'
 import { ENGINE_KEY } from './engineKey'
 import { getProviders, runningProvider, saveProvider } from './providers'
 import { because, note, Problem, system, webError } from './problems'
+import { key, t } from '@shared/words'
 
 // Models on this PC (see shared/localModels.ts). Everything that reaches the network is here, in
 // the main process, and only when you ask: a search, a download, fetching llama.cpp.
@@ -200,7 +201,7 @@ export async function downloadModel(repo: string, variant: HubVariant): Promise<
   try {
     // Two makers can give their files the same name. What is here is only this model if it came from there.
     const from = settings().sources[name]
-    if (from && from !== repo && (await fs.stat(join(target, basename(variant.files[0]))).catch(() => null))) throw new Error(`A model with this name is here already, from ${from}. Remove that one first, then download this.`)
+    if (from && from !== repo && (await fs.stat(join(target, basename(variant.files[0]))).catch(() => null))) throw new Error(t('A model with this name is here already, from {from}. Remove that one first, then download this.', { from }))
     await fs.mkdir(target, { recursive: true })
     for (const file of variant.files) {
       const dest = join(target, basename(file))
@@ -252,10 +253,10 @@ const TUNING: FetchTuning = { connections: 8, block: 32 * 2 ** 20, from: 64 * 2 
 const WRITE_AT = 2 ** 20
 const BLOCK_TRIES = 4
 
-const ENDED_EARLY = 'The download ended early. Start it again and it picks up where it left off.'
-const MISMATCH = "The download didn't match the file's size. Start it again."
+const ENDED_EARLY = key('The download ended early. Start it again and it picks up where it left off.')
+const MISMATCH = key("The download didn't match the file's size. Start it again.")
 const failedWith = (status: number): Error =>
-  webError(status, status === 401 || status === 403 ? 'This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.' : `The download failed: ${status}.`)
+  webError(status, status === 401 || status === 403 ? t('This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.') : t('The download failed: {status}.', { status }))
 
 /** Which blocks of a download are on disk, kept beside its .part so a stopped download resumes. */
 interface BlockMap {
@@ -478,7 +479,7 @@ async function fetchWhole(url: string, dest: string, signal: AbortSignal, progre
 /** Sends a model to the Recycle Bin (a model in parts goes as its folder). */
 export async function removeModel(name: string): Promise<void> {
   const full = join(modelsFolder(), name)
-  if (!name || name !== basename(name) || relative(modelsFolder(), full).startsWith('..')) throw new Error('That model is not in the models folder.')
+  if (!name || name !== basename(name) || relative(modelsFolder(), full).startsWith('..')) throw new Error(t('That model is not in the models folder.'))
   await shell.trashItem(full)
   const { options } = settings()
   if (options[name]) save({ options: Object.fromEntries(Object.entries(options).filter(([n]) => n !== name)) })
@@ -646,7 +647,7 @@ export async function unpack(zip: string, digest?: string | null): Promise<void>
   if (want) for await (const chunk of createReadStream(zip)) hash.update(chunk as Buffer)
   if (!want || hash.digest('hex') !== want) {
     await fs.unlink(zip).catch(() => undefined)
-    throw new Error(want ? "The download didn't match GitHub's checksum, so it was thrown away. Try again." : 'GitHub gave no checksum for this download, so it was thrown away.')
+    throw new Error(want ? t("The download didn't match GitHub's checksum, so it was thrown away. Try again.") : t('GitHub gave no checksum for this download, so it was thrown away.'))
   }
   // Windows' own tar unpacks zip files. It runs in the folder, as it can't take every letter in a path.
   await new Promise<void>((resolve, reject) => execFile(TAR, ['-xf', basename(zip)], { windowsHide: true, cwd: dirname(zip) }, (err) => (err ? reject(err) : resolve())))
@@ -694,7 +695,7 @@ async function offered(channel: EngineChannel, gpu: boolean): Promise<(EnginePic
   if (named) {
     const res = await fetch(named.browser_download_url)
     const tag = res.ok ? (await res.text()).trim() : ''
-    if (!buildOf(tag)) throw new Error(`llama.cpp's stable release ${latest.tag_name} doesn't say which build it is.`)
+    if (!buildOf(tag)) throw new Error(t("llama.cpp's stable release {tag_name} doesn't say which build it is.", { tag_name: latest.tag_name }))
     release = await getJson<Release>(`${GITHUB}/releases/tags/${tag}`)
   }
   const pick = pickEngine([release], gpu)
@@ -740,7 +741,7 @@ export async function checkEngine(now = false): Promise<void> {
     const channel = s.channel ?? 'stable'
     kvSet(CHECK_KEY, { at: Date.now(), pick: await offered(channel, !!(await hardware()).gpu), channel } satisfies EngineCheck)
   } catch (err) {
-    checkError = `Couldn't look for a newer llama.cpp: ${(err as Error).message}`
+    checkError = t("Couldn't look for a newer llama.cpp: {message}", { message: (err as Error).message })
     note(__HERE__, Problem.LlamaCheck, because(err))
   } finally {
     checking = false
@@ -758,7 +759,7 @@ function runProgram(exe: string, args: string[], timeout: number): Promise<{ ok:
   const [command, all] = runAsNode ? [runAsNode, [exe, ...args]] : [exe, args]
   return new Promise((resolve) =>
     execFile(command, all, { windowsHide: true, cwd: dirname(exe), timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...(runAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}) } }, (err, stdout, stderr) =>
-      resolve({ ok: !err, said: `${stdout}\n${stderr}`, why: !err ? '' : err.killed ? `It hadn't answered after ${timeout / 1000} seconds.` : `It ended with error ${err.code ?? err.signal ?? 'unknown'}.` })
+      resolve({ ok: !err, said: `${stdout}\n${stderr}`, why: !err ? '' : err.killed ? t("It hadn't answered after {what} seconds.", { what: timeout / 1000 }) : `It ended with error ${err.code ?? err.signal ?? 'unknown'}.` })
     )
   )
 }
@@ -782,15 +783,15 @@ export async function installEngine(): Promise<void> {
     // Asked again rather than taken from the last look, so what is checked is what GitHub has now.
     const found = await offered(s.channel ?? 'stable', !!(await hardware()).gpu)
     const pick = found && (!old || (buildOf(found.tag) ?? 0) > (buildOf(old.version) ?? 0)) ? found : null
-    if (!pick) throw new Error(old ? 'There is no newer llama.cpp to get. Look again with Check for updates.' : 'No Windows build of llama.cpp was found in its latest releases.')
-    if (!pick.digest) throw new Error(`GitHub gave no checksum for llama.cpp ${pick.tag}, so Tasogare won't install it.`)
+    if (!pick) throw new Error(old ? t('There is no newer llama.cpp to get. Look again with Check for updates.') : t('No Windows build of llama.cpp was found in its latest releases.'))
+    if (!pick.digest) throw new Error(t("GitHub gave no checksum for llama.cpp {tag}, so Tasogare won't install it.", { tag: pick.tag }))
     installing = { done: 0, total: pick.size }
     announce()
     const name = `${pick.tag}-${pick.kind}`
     dir = join(llamaDir(), name)
     // A copy left from before (one that failed its test, say) is never trusted: it comes again.
     if (await fs.stat(dir).catch(() => null)) {
-      if (old && ownProgram(old.exe, llamaDir())?.startsWith(dir + sep)) throw new Error(`llama.cpp ${pick.tag} is the one in use.`)
+      if (old && ownProgram(old.exe, llamaDir())?.startsWith(dir + sep)) throw new Error(t('llama.cpp {tag} is the one in use.', { tag: pick.tag }))
       await shell.trashItem(dir)
     }
     await fs.mkdir(dir, { recursive: true })
@@ -801,11 +802,11 @@ export async function installEngine(): Promise<void> {
     })
     await unpack(zip, pick.digest)
     const exe = await findFile(dir, 'llama-server.exe')
-    if (!exe) throw new Error("The llama.cpp download didn't hold llama-server.exe.")
+    if (!exe) throw new Error(t("The llama.cpp download didn't hold llama-server.exe."))
     installing = { ...installing, testing: true }
     announce()
     const test = await runProgram(exe, ['--version'], 30_000)
-    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(`llama.cpp ${pick.tag} didn't run on this PC${old ? `, so Tasogare kept ${old.version}` : ''}. ${[test.why, test.said.trim().split(/\r?\n/).slice(-1)[0]].filter(Boolean).join(' ')}`.trim())
+    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(t("llama.cpp {tag} didn't run on this PC{what}. {what2}", { tag: pick.tag, what: old ? `, so Tasogare kept ${old.version}` : '', what2: [test.why, test.said.trim().split(/\r?\n/).slice(-1)[0]].filter(Boolean).join(' ') }).trim())
     dir = null
     await moveTo({ version: pick.tag, kind: pick.kind, exe }, old, true)
   } catch (err) {
@@ -844,7 +845,7 @@ async function moveTo(next: Build, from: Build | null, fresh: boolean): Promise<
     save({ engine: from, previous: fresh ? before : next })
     helpCache.clear()
     await startEngine()
-    engineError = `llama.cpp ${next.version} didn't start, so Tasogare went back to ${from.version}.${why ? ` ${why}` : ''}`
+    engineError = t("llama.cpp {version} didn't start, so Tasogare went back to {version2}.{what}", { version: next.version, version2: from.version, what: why ? ` ${why}` : '' })
   }
   await tidyCopies()
 }
@@ -948,7 +949,7 @@ export async function startEngine(): Promise<void> {
     // Up when it answers its health check (within half a minute).
     const base = `http://127.0.0.1:${port}`
     for (let end = Date.now() + 30_000; ; ) {
-      if (!engine) throw new Error(engineError ?? 'llama.cpp stopped as it started.')
+      if (!engine) throw new Error(engineError ?? t('llama.cpp stopped as it started.'))
       const ok = await fetch(`${base}/health`).then((r) => r.ok).catch(() => false)
       if (ok) break
       if (Date.now() > end) {

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { setAside } from './damaged'
 import { because, note, Problem } from './problems'
+import { key, t } from '@shared/words'
 
 // Where Tasogare keeps its data. The standard place is %APPDATA%\Twilight (the name it had before
 // 1.6, kept so existing data stays where it is: the database holds full paths into it); you can choose another
@@ -27,7 +28,7 @@ interface Pointer {
 }
 
 /** Chromium's caches are rebuilt on their own; copying them would only slow a move. */
-const SKIP = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GPUPersistentCache', 'GrShaderCache', 'ShaderCache', 'blob_storage', POINTER])
+const SKIP = new Set(['Cache', key('Code Cache'), 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GPUPersistentCache', 'GrShaderCache', 'ShaderCache', 'blob_storage', POINTER])
 
 export const standardFolder = (): string => join(app.getPath('appData'), LEGACY_NAME)
 
@@ -53,11 +54,11 @@ function write(standard: string, pointer: Pointer): void {
 
 /** A folder you can move to: new, or empty (the standard place may still hold the old copy). */
 export function checkTarget(target: string, current: string, standard = standardFolder()): string | null {
-  if (!target.trim()) return 'Choose a folder.'
+  if (!target.trim()) return t('Choose a folder.')
   const norm = (p: string): string => p.replace(/[\\/]+$/, '').toLowerCase()
-  if (norm(target) === norm(current)) return 'Tasogare already keeps its data there.'
-  if (norm(target).startsWith(`${norm(current)}\\`) || norm(target).startsWith(`${norm(current)}/`)) return "That folder is inside the current data folder; choose one outside it."
-  if (norm(target) !== norm(standard) && existsSync(target) && readdirSync(target).length) return 'Choose an empty folder (or a new one), so nothing in it is mixed with Tasogare\'s data.'
+  if (norm(target) === norm(current)) return t('Tasogare already keeps its data there.')
+  if (norm(target).startsWith(`${norm(current)}\\`) || norm(target).startsWith(`${norm(current)}/`)) return t('That folder is inside the current data folder; choose one outside it.')
+  if (norm(target) !== norm(standard) && existsSync(target) && readdirSync(target).length) return t("Choose an empty folder (or a new one), so nothing in it is mixed with Tasogare's data.")
   return null
 }
 
@@ -93,7 +94,7 @@ export function startFolder(standard = standardFolder()): StartFolder {
 export function forgetMoved(standard = standardFolder()): void {
   const pointer = read(standard)
   if (!pointer.path) return
-  write(standard, { last: { kind: 'move-failed', detail: `${pointer.path} could not be found, so Tasogare went back to its standard folder.`, at: Date.now() } })
+  write(standard, { last: { kind: 'move-failed', detail: t('{path} could not be found, so Tasogare went back to its standard folder.', { path: pointer.path }), at: Date.now() } })
 }
 
 /** Settles a note that couldn't be read: it is kept beside, and the folder you chose is written down (none: the standard one). */
@@ -130,12 +131,12 @@ export async function moveData(standard = standardFolder(), onProgress?: (p: Mov
   if (!target) return { folder: current }
   delete pointer.pendingMove
   try {
-    if (!existsSync(current)) throw new Error(`${current} could not be found.`)
+    if (!existsSync(current)) throw new Error(t('{current} could not be found.', { current }))
     await fs.mkdir(target, { recursive: true })
     const files = await listData(current)
     const total = files.reduce((sum, f) => sum + f.size, 0)
     const room = await freeSpace(target)
-    if (room !== null && room < total) throw new Error(`There isn't room there: the data is ${sizeLabel(total)} and the drive has ${sizeLabel(room)} free.`)
+    if (room !== null && room < total) throw new Error(t("There isn't room there: the data is {total} and the drive has {room} free.", { total: sizeLabel(total), room: sizeLabel(room) }))
     // The standard folder can still hold what an earlier crash left beside its old database. SQLite would
     // read that into the one copied in now, so it steps aside.
     for (const end of ['-wal', '-shm']) {

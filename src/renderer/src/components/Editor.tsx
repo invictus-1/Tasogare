@@ -25,17 +25,18 @@ import {
 import { twilightEditorTheme } from '../editor/theme'
 import { FIX_EVENT, OPEN_EVENT } from './ContinuityPanel'
 import { ChevronDown, CloseIcon, RedoIcon, UndoIcon } from './Icons'
+import { t, tx } from '@/words'
 
 /** Accepted-edit history per document, kept across switching documents for this session. */
 const savedEdits = new Map<string, { text: string; edits: AppliedEdit[] }>()
 
 const FORMAT = [
-  { label: 'B', title: 'Bold (Ctrl+B)', run: toggleWrap('**'), className: 'fmt-bold' },
-  { label: 'I', title: 'Italic (Ctrl+I)', run: toggleWrap('*'), className: 'fmt-italic' },
-  { label: 'S', title: 'Strikethrough (Ctrl+Shift+X)', run: toggleWrap('~~'), className: 'fmt-strike' },
-  { label: '</>', title: 'Inline code (Ctrl+E)', run: toggleWrap('`'), className: 'fmt-code' },
-  { label: 'H', title: 'Heading: cycles #, ##, ###', run: cycleHeading, className: '' },
-  { label: '❝', title: 'Quote', run: toggleQuote, className: '' }
+  { label: 'B', title: t('Bold (Ctrl+B)'), run: toggleWrap('**'), className: 'fmt-bold' },
+  { label: 'I', title: t('Italic (Ctrl+I)'), run: toggleWrap('*'), className: 'fmt-italic' },
+  { label: 'S', title: t('Strikethrough (Ctrl+Shift+X)'), run: toggleWrap('~~'), className: 'fmt-strike' },
+  { label: '</>', title: t('Inline code (Ctrl+E)'), run: toggleWrap('`'), className: 'fmt-code' },
+  { label: 'H', title: t('Heading: cycles #, ##, ###'), run: cycleHeading, className: '' },
+  { label: '❝', title: t('Quote'), run: toggleQuote, className: '' }
 ]
 
 const timeOf = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -47,9 +48,9 @@ const CONTEXT_BEFORE = 6000
 const CONTEXT_AFTER = 3000
 
 const TOOLS = {
-  Rewrite: 'Rewrite this passage so it reads better, keeping its meaning.',
-  Tighten: 'Tighten this passage: cut redundancy and filler, keep every important detail.',
-  Expand: 'Expand this passage with more concrete detail and texture, about one and a half to two times as long.'
+  Rewrite: t('Rewrite this passage so it reads better, keeping its meaning.'),
+  Tighten: t('Tighten this passage: cut redundancy and filler, keep every important detail.'),
+  Expand: t('Expand this passage with more concrete detail and texture, about one and a half to two times as long.')
 } as const
 
 const TONES = ['warmer', 'darker', 'plainer', 'more vivid', 'more formal']
@@ -100,7 +101,7 @@ export function Editor({ docPath }: { docPath: string }) {
   const revert = (id: string): void => {
     const view = viewRef.current
     if (!view) return
-    if (!revertEdit(view, id)) useWriting.setState({ error: 'That passage was edited after the change, so it can’t be reverted on its own. Use Ctrl+Z.' })
+    if (!revertEdit(view, id)) useWriting.setState({ error: t('That passage was edited after the change, so it can’t be reverted on its own. Use Ctrl+Z.') })
     setApplied(null)
     view.focus()
   }
@@ -205,7 +206,7 @@ export function Editor({ docPath }: { docPath: string }) {
           ]),
           markdown({ base: markdownLanguage }),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Manuscript' }),
+          EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': t('Manuscript') }),
           twilightEditorTheme,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) {
@@ -301,7 +302,7 @@ export function Editor({ docPath }: { docPath: string }) {
           effects: updateProposed.of({
             proposed: event.node.text,
             status: event.node.status === 'done' && event.node.text ? 'ready' : 'error',
-            error: event.node.error ?? (event.node.text ? undefined : 'The model returned nothing.')
+            error: event.node.error ?? (event.node.text ? undefined : t('The model returned nothing.'))
           })
         })
       }),
@@ -381,7 +382,7 @@ export function Editor({ docPath }: { docPath: string }) {
         <div
           className="tw-seltool"
           role="toolbar"
-          aria-label="Writing tools"
+          aria-label={t('Writing tools')}
           style={{ top: toolbar.top, left: toolbar.left }}
           onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
         >
@@ -394,12 +395,12 @@ export function Editor({ docPath }: { docPath: string }) {
                 if (value) runTool('Ask', value)
               }}
             >
-              <input name="ask" autoFocus placeholder="What should change? Enter to run" onKeyDown={(e) => e.key === 'Escape' && setAsking(false)} />
+              <input name="ask" autoFocus placeholder={t('What should change? Enter to run')} onKeyDown={(e) => e.key === 'Escape' && setAsking(false)} />
             </form>
           ) : (
             <>
-              <button className="tw-btn tw-btn-ghost tw-btn-sm tw-ask" title="Ask (Ctrl+J)" onClick={() => setAsking(true)}>
-                Ask
+              <button className="tw-btn tw-btn-ghost tw-btn-sm tw-ask" title={t('Ask (Ctrl+J)')} onClick={() => setAsking(true)}>
+                {t('Ask')}
               </button>
               <span className="tw-sep" />
               {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((name) => (
@@ -409,13 +410,13 @@ export function Editor({ docPath }: { docPath: string }) {
               ))}
               <span className="tone">
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-expanded={toneOpen} onClick={() => setToneOpen((o) => !o)}>
-                  Tone
+                  {t('Tone')}
                   <ChevronDown size={12} />
                 </button>
                 {toneOpen && (
                   <div className="tw-menu tone-menu">
                     {TONES.map((tone) => (
-                      <div key={tone} className="tw-menu-item" onClick={() => runTool(`Tone: ${tone}`, `Rewrite this passage in a ${tone} tone.`)}>
+                      <div key={tone} className="tw-menu-item" onClick={() => runTool(t('Tone: {tone}', { tone }), t('Rewrite this passage in a {tone} tone.', { tone }))}>
                         {tone[0].toUpperCase() + tone.slice(1)}
                       </div>
                     ))}
@@ -424,7 +425,7 @@ export function Editor({ docPath }: { docPath: string }) {
               </span>
               <button
                 className="tw-btn tw-btn-ghost tw-btn-sm seltool-continuity"
-                title="Check this passage against documents you pick, or ask about it"
+                title={t('Check this passage against documents you pick, or ask about it')}
                 onClick={() => {
                   const view = viewRef.current
                   if (!view) return
@@ -432,7 +433,7 @@ export function Editor({ docPath }: { docPath: string }) {
                   if (sel.from !== sel.to) window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { text: view.state.doc.sliceString(sel.from, sel.to) } }))
                 }}
               >
-                Continuity
+                {t('Continuity')}
               </button>
               <span className="tw-sep" />
               {FORMAT.map((f) => (
@@ -447,10 +448,10 @@ export function Editor({ docPath }: { docPath: string }) {
                 </button>
               ))}
               <span className="tw-sep" />
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={() => viewRef.current && undo(viewRef.current)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" title={t('Undo (Ctrl+Z)')} aria-label={t('Undo')} onClick={() => viewRef.current && undo(viewRef.current)}>
                 <UndoIcon size={15} />
               </button>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={() => viewRef.current && redo(viewRef.current)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" title={t('Redo (Ctrl+Y)')} aria-label={t('Redo')} onClick={() => viewRef.current && redo(viewRef.current)}>
                 <RedoIcon size={15} />
               </button>
             </>
@@ -460,12 +461,12 @@ export function Editor({ docPath }: { docPath: string }) {
       {applied && !bar && (
         <div className="applied-pill" role="status">
           <span>
-            <b>{applied.label}</b> applied
+            {tx('<b>{label}</b> applied', { b: (s) => <b>{s}</b>, label: applied.label })}
           </span>
           <button className="tw-btn tw-btn-sm" onClick={() => revert(applied.id)}>
-            Revert
+            {t('Revert')}
           </button>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={() => setApplied(null)}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Dismiss')} onClick={() => setApplied(null)}>
             <CloseIcon size={14} />
           </button>
         </div>
@@ -473,12 +474,12 @@ export function Editor({ docPath }: { docPath: string }) {
       {historyOpen && (
         <aside className="edit-history" aria-label="AI edits">
           <div className="panel-head">
-            <h2 className="t-heading">AI edits this session</h2>
-            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={() => useWriting.getState().toggleHistory()}>
+            <h2 className="t-heading">{t('AI edits this session')}</h2>
+            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={() => useWriting.getState().toggleHistory()}>
               <CloseIcon />
             </button>
           </div>
-          {edits.length === 0 && <p className="field-note">Accepted suggestions appear here, each with a way back.</p>}
+          {edits.length === 0 && <p className="field-note">{t('Accepted suggestions appear here, each with a way back.')}</p>}
           {edits.map((e) => (
             <div key={e.id} className={`edit-item edit-${e.state}`}>
               <div className="edit-meta">
@@ -501,21 +502,21 @@ export function Editor({ docPath }: { docPath: string }) {
                         v.focus()
                       }}
                     >
-                      Show
+                      {t('Show')}
                     </button>
                     <button className="tw-btn tw-btn-sm" onClick={() => revert(e.id)}>
-                      Revert
+                      {t('Revert')}
                     </button>
                   </>
                 )}
-                {e.state === 'changed' && <span className="field-note">Use Ctrl+Z to step back past later typing.</span>}
+                {e.state === 'changed' && <span className="field-note">{t('Use Ctrl+Z to step back past later typing.')}</span>}
               </div>
             </div>
           ))}
         </aside>
       )}
       {bar && (
-        <div className="tw-suggest" role="group" aria-label="Suggestion" style={{ top: bar.top, left: bar.left }} onMouseDown={(e) => e.preventDefault()}>
+        <div className="tw-suggest" role="group" aria-label={t('Suggestion')} style={{ top: bar.top, left: bar.left }} onMouseDown={(e) => e.preventDefault()}>
           {bar.suggestion.status === 'error' ? (
             <span className="suggest-error">{bar.suggestion.error}</span>
           ) : (
@@ -525,21 +526,21 @@ export function Editor({ docPath }: { docPath: string }) {
             </span>
           )}
           <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={retry}>
-            Retry
+            {t('Retry')}
           </button>
-          <button className="tw-btn tw-btn-sm" onClick={reject} title="Reject (Alt+Backspace)">
+          <button className="tw-btn tw-btn-sm" onClick={reject} title={t('Reject (Alt+Backspace)')}>
             {bar.suggestion.status === 'streaming' ? 'Stop' : 'Reject'}
           </button>
           {bar.suggestion.status === 'ready' && (
             <button
               className="tw-btn tw-btn-sm tw-btn-accept"
-              title="Accept (Alt+Enter)"
+              title={t('Accept (Alt+Enter)')}
               onClick={() => {
                 if (viewRef.current) acceptSuggestion(viewRef.current)
                 viewRef.current?.focus()
               }}
             >
-              Accept <span className="tw-kbd accept-kbd">Alt+Enter</span>
+              {tx('Accept <span>Alt+Enter</span>', { span: (s) => <span className="tw-kbd accept-kbd">{s}</span> })}
             </button>
           )}
         </div>

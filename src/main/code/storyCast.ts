@@ -4,6 +4,7 @@ import { ARC_STATE, CAST, CAST_ACTING, castName, castOf, docSections, findSectio
 import { arcRules } from './storyArcs'
 import { framed, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
+import { t } from '@shared/words'
 
 // Characters that act for themselves. The model that writes the story is the Director: it says what
 // is in front of a character, and the character decides what they do and say in a small conversation
@@ -277,7 +278,7 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(host.atOnce, parts.length)) }, work))
-  if (host.signal.aborted) throw new Error('Stopped by the author before they were done.')
+  if (host.signal.aborted) throw new Error(t('Stopped by the author before they were done.'))
   const missing = parts.length - did.length
   return {
     files,

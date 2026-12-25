@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useStore } from './store'
 import type { DocContent, DocContext, DocEntry } from '@shared/types'
+import { t } from '@/words'
 
 const api = window.twilight
 
@@ -166,7 +167,7 @@ export const useWriting = create<WritingState>((set, get) => ({
     const { open, status } = get()
     // The editor saves to the open path; moving mid-save could leave a copy behind.
     if (open?.path === path && status !== 'saved') {
-      set({ error: 'Still saving this document. Try the move again in a moment.' })
+      set({ error: t('Still saving this document. Try the move again in a moment.') })
       return
     }
     try {
@@ -184,11 +185,11 @@ export const useWriting = create<WritingState>((set, get) => ({
     const { open, status } = get()
     const inside = !!open && (open.path === path || open.path.startsWith(`${path}/`))
     // The editor saves to the open path; renaming mid-save could leave a copy behind.
-    if (inside && status !== 'saved') return set({ error: 'Still saving. Try again in a moment.' })
+    if (inside && status !== 'saved') return set({ error: t('Still saving. Try again in a moment.') })
     try {
       const renamed = kind === 'doc' ? await api.renameDoc(path, name) : await api.renameDocFolder(path, name)
       const oldName = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
-      useStore.getState().offerUndo(`Renamed to ${name}`, () => get().rename(renamed, oldName, kind))
+      useStore.getState().offerUndo(t('Renamed to {name}', { name }), () => get().rename(renamed, oldName, kind))
       if (inside && open) set({ open: { ...open, path: renamed + open.path.slice(path.length) } })
       if (kind === 'folder' && get().collapsed.has(path)) {
         const collapsed = new Set(get().collapsed)
@@ -242,7 +243,7 @@ export const useWriting = create<WritingState>((set, get) => ({
 
   saveLater(path, text, base) {
     late.set(lateKey(path, base.folder), { path, text, base })
-    set({ error: `“${path.split('/').pop()}” couldn't be saved. Your words are kept, and Tasogare keeps trying.` })
+    set({ error: t("“{path}” couldn't be saved. Your words are kept, and Tasogare keeps trying.", { path: path.split('/').pop() ?? '' }) })
     window.clearTimeout(lateTimer)
     lateTimer = window.setTimeout(async () => {
       for (const [key, d] of [...late]) {
@@ -266,7 +267,7 @@ export const useWriting = create<WritingState>((set, get) => ({
   },
   savedLate: (path, folder) => void late.delete(lateKey(path, folder)),
   keptOther(name) {
-    useStore.getState().setError(`This document was also changed outside Tasogare. That version is kept as “${name}”.`)
+    useStore.getState().setError(t('This document was also changed outside Tasogare. That version is kept as “{name}”.', { name }))
     void get().refresh()
   }
 }))

@@ -29,6 +29,7 @@ import {
   TrophyIcon
 } from './Icons'
 import { AiPage, ReportsPage } from './InsightsAi'
+import { t, tn } from '@/words'
 
 // Writer insights: the writing folder seen as numbers. Every page reads the one summary the main
 // process keeps up to date; the AI pages live in InsightsAi.tsx.
@@ -201,18 +202,18 @@ function TodayHero({ s }: { s: InsightsSummary }) {
         <span className="rm-eyebrow">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         <div className="ins-hero-count">
           <span className="ins-hero-n">{n(today)}</span>
-          <span className="ins-hero-unit">word{s.today === 1 ? '' : 's'} today</span>
+          <span className="ins-hero-unit">{tn('words today', s.today, { one: 'word today' })}</span>
         </div>
         <div className="ins-hero-chips">
           <span className={`ins-chip ${s.streak ? 'lit' : ''}`}>
             <FlameIcon size={14} />
-            {s.streak ? `${s.streak}-day streak` : 'No streak yet'}
-            {s.longestStreak > s.streak && <em>best {s.longestStreak}</em>}
+            {s.streak ? `${s.streak}-day streak` : t('No streak yet')}
+            {s.longestStreak > s.streak && <em>{t('best {longestStreak}', { longestStreak: s.longestStreak })}</em>}
           </span>
           {s.bestDay && (
             <span className="ins-chip">
               <TrophyIcon size={14} />
-              Best day {n(s.bestDay.words)}
+              {t('Best day {words}', { words: n(s.bestDay.words) })}
             </span>
           )}
           {s.trackingSince && (
@@ -242,25 +243,25 @@ function Additions({ list }: { list: WordAddition[] }) {
   if (!list.length) return null
   const latest = list[0]
   return (
-    <section className="ins-card ins-additions" aria-label="Large additions">
+    <section className="ins-card ins-additions" aria-label={t('Large additions')}>
       <button className="ins-additions-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <strong>
-          {n(list.length)} large {list.length === 1 ? 'addition' : 'additions'} counted
+          {tn('{length} large additions counted', list.length, { one: '{length} large addition counted', length: n(list.length) })}
         </strong>
         <span>
-          Latest: {n(latest.words)} words in {fileName(latest.path)}, {when(latest.at)}
+          {t('Latest: {words} words in {path}, {at}', { words: n(latest.words), path: fileName(latest.path), at: when(latest.at) })}
         </span>
       </button>
       {open && (
         <>
           <p className="field-note">
-            Anything over {n(ADDITION_LOGGED)} words at once is counted as writing and listed here. If one was a paste or an import, remove it and its words come off its day.
+            {t('Anything over {ADDITION_LOGGED} words at once is counted as writing and listed here. If one was a paste or an import, remove it and its words come off its day.', { ADDITION_LOGGED: n(ADDITION_LOGGED) })}
           </p>
           <ul className="ins-additions-list">
             {list.map((a) => (
               <li key={a.id} className="ins-addition" data-addition={a.id}>
-                <span className="ins-addition-words">{n(a.words)} words</span>
+                <span className="ins-addition-words">{t('{words} words', { words: n(a.words) })}</span>
                 <span className="ins-addition-file" title={a.path}>
                   {fileName(a.path)}
                 </span>
@@ -278,12 +279,12 @@ function Additions({ list }: { list: WordAddition[] }) {
                         Take {n(a.words)} words off {dayLabel(a.day, { month: 'short', day: 'numeric' })}
                       </button>
                       <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setConfirming(null)}>
-                        Keep
+                        {t('Keep')}
                       </button>
                     </>
                   ) : (
                     <button className="tw-btn tw-btn-ghost tw-btn-sm ins-addition-remove" onClick={() => setConfirming(a.id)}>
-                      Remove
+                      {t('Remove')}
                     </button>
                   )}
                 </span>
@@ -311,8 +312,8 @@ function WrappedBanner() {
       </button>
       <button
         className="tw-btn tw-btn-ghost tw-btn-icon wrapped-banner-hide"
-        aria-label="Put away"
-        title="Put this away. Wrapped stays in the Insights sidebar all December, and in Settings → Wrapped after."
+        aria-label={t('Put away')}
+        title={t('Put this away. Wrapped stays in the Insights sidebar all December, and in Settings → Wrapped after.')}
         onClick={() => useInsights.getState().hideWrappedBanner()}
       >
         <CloseIcon size={14} />
@@ -325,18 +326,18 @@ function Dashboard({ s }: { s: InsightsSummary }) {
   const avg = s.activeDays ? s.written / s.activeDays : 0
   return (
     <>
-      <PageHead title="Dashboard" sub="Words written, counted as your files grow, wherever you write them" />
+      <PageHead title={t('Dashboard')} sub={t('Words written, counted as your files grow, wherever you write them')} />
       <WrappedBanner />
       <TodayHero s={s} />
       <Additions list={s.additions} />
       <div className="ins-grid3">
-        <Stat index={0} label="This week" value={s.week} sub="last 7 days" icon={<FeatherIcon />} tone="var(--dusk)" />
-        <Stat index={1} label="This month" value={s.month} sub={new Date().toLocaleDateString(undefined, { month: 'long' })} icon={<TrendIcon />} tone="var(--horizon)" />
-        <Stat index={2} label="This year" value={s.year} sub={String(new Date().getFullYear())} icon={<CalendarIcon />} tone="var(--success)" />
-        <Stat index={3} label="Story total" value={s.storyTotal} sub={`${n(s.files)} file${s.files === 1 ? '' : 's'}`} icon={<BookIcon />} tone="var(--iris)" />
+        <Stat index={0} label={t('This week')} value={s.week} sub="last 7 days" icon={<FeatherIcon />} tone="var(--dusk)" />
+        <Stat index={1} label={t('This month')} value={s.month} sub={new Date().toLocaleDateString(undefined, { month: 'long' })} icon={<TrendIcon />} tone="var(--horizon)" />
+        <Stat index={2} label={t('This year')} value={s.year} sub={String(new Date().getFullYear())} icon={<CalendarIcon />} tone="var(--success)" />
+        <Stat index={3} label={t('Story total')} value={s.storyTotal} sub={`${n(s.files)} file${s.files === 1 ? '' : 's'}`} icon={<BookIcon />} tone="var(--iris)" />
         <Stat
           index={4}
-          label="Written since tracking"
+          label={t('Written since tracking')}
           value={s.written}
           sub={`${n(s.activeDays)} active day${s.activeDays === 1 ? '' : 's'} · ${n(avg)} a day`}
           icon={<PulseIcon />}
@@ -344,7 +345,7 @@ function Dashboard({ s }: { s: InsightsSummary }) {
         />
         <Stat
           index={5}
-          label="Best day"
+          label={t('Best day')}
           value={s.bestDay?.words ?? 0}
           sub={s.bestDay ? dayLabel(s.bestDay.day, { month: 'short', day: 'numeric', year: 'numeric' }) : 'not yet'}
           icon={<BoltIcon />}
@@ -354,8 +355,7 @@ function Dashboard({ s }: { s: InsightsSummary }) {
       <Recent s={s} />
       {s.written === 0 && (
         <p className="ins-note">
-          Your folder's existing {n(s.storyTotal)} words are the starting point, not today's work. From here on, words you add (in Tasogare, Obsidian or anywhere
-          else) are counted on the day you write them.
+          {t("Your folder's existing {storyTotal} words are the starting point, not today's work. From here on, words you add (in Tasogare, Obsidian or anywhere else) are counted on the day you write them.", { storyTotal: n(s.storyTotal) })}
         </p>
       )}
     </>
@@ -403,8 +403,8 @@ function Heatmap({ s }: { s: InsightsSummary }) {
   }
   return (
     <>
-      <PageHead title="Writing heatmap" sub={`${n(total)} words across ${inYear.length} active day${inYear.length === 1 ? '' : 's'} in ${year}`}>
-        <select className="ins-select" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">
+      <PageHead title={t('Writing heatmap')} sub={`${n(total)} words across ${inYear.length} active day${inYear.length === 1 ? '' : 's'} in ${year}`}>
+        <select className="ins-select" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={t('Year')}>
           {years.map((y) => (
             <option key={y} value={y}>
               {y}
@@ -423,13 +423,13 @@ function Heatmap({ s }: { s: InsightsSummary }) {
             ))}
           </div>
           <div className="heatmap-days">
-            <span>Sun</span>
+            <span>{t('Sun')}</span>
             <span />
             <span />
-            <span>Wed</span>
+            <span>{t('Wed')}</span>
             <span />
             <span />
-            <span>Sat</span>
+            <span>{t('Sat')}</span>
           </div>
           <div className="heatmap-grid" {...tipOn}>
             {weeks.map((col, i) => (
@@ -446,11 +446,11 @@ function Heatmap({ s }: { s: InsightsSummary }) {
           </div>
         </div>
         <div className="heatmap-legend">
-          Less
+          {t('Less')}
           {[0, 1, 2, 3, 4].map((l) => (
             <span key={l} className={`heatmap-cell l${l}`} />
           ))}
-          More
+          {t('More')}
         </div>
         {tip}
       </section>
@@ -466,17 +466,17 @@ function Words({ s }: { s: InsightsSummary }) {
   const maxWord = st.topWords[0]?.count ?? 1
   return (
     <>
-      <PageHead title="Word analysis" sub="Prose health and vocabulary across the whole writing folder" />
+      <PageHead title={t('Word analysis')} sub={t('Prose health and vocabulary across the whole writing folder')} />
       <div className="ins-grid4">
-        <Stat index={0} label="Avg sentence" value={st.avgSentence} format={(v) => `${v.toFixed(1)} words`} sub={`longest: ${n(st.longestSentence)} words`} icon={<PulseIcon />} tone="var(--horizon)" />
-        <Stat index={1} label="Dialogue" value={st.dialoguePercent} format={(v) => `${Math.round(v)}%`} sub="of the prose is spoken" icon={<SpeechIcon />} tone="var(--dusk)" />
-        <Stat index={2} label="Adverb density" value={st.adverbsPer1k} format={(v) => v.toFixed(1)} sub="-ly words per 1,000" icon={<FeatherIcon />} tone="var(--warning)" />
-        <Stat index={3} label="Vocabulary" value={st.vocabulary} sub={`different words · richness ${st.richness.toFixed(2)}%`} icon={<BookIcon />} tone="var(--success)" />
+        <Stat index={0} label={t('Avg sentence')} value={st.avgSentence} format={(v) => `${v.toFixed(1)} words`} sub={`longest: ${n(st.longestSentence)} words`} icon={<PulseIcon />} tone="var(--horizon)" />
+        <Stat index={1} label={t('Dialogue')} value={st.dialoguePercent} format={(v) => `${Math.round(v)}%`} sub={t('of the prose is spoken')} icon={<SpeechIcon />} tone="var(--dusk)" />
+        <Stat index={2} label={t('Adverb density')} value={st.adverbsPer1k} format={(v) => v.toFixed(1)} sub={t('-ly words per 1,000')} icon={<FeatherIcon />} tone="var(--warning)" />
+        <Stat index={3} label={t('Vocabulary')} value={st.vocabulary} sub={`different words · richness ${st.richness.toFixed(2)}%`} icon={<BookIcon />} tone="var(--success)" />
       </div>
       <div className="ins-two">
         <section className="ins-card">
-          <h3 className="ins-card-title">Most used words</h3>
-          <p className="ins-card-note">Common words like "the" and "said", and your tracked characters, are left out.</p>
+          <h3 className="ins-card-title">{t('Most used words')}</h3>
+          <p className="ins-card-note">{t('Common words like "the" and "said", and your tracked characters, are left out.')}</p>
           <ol className="word-bars">
             {st.topWords.slice(0, 20).map((w) => (
               <li key={w.word}>
@@ -490,27 +490,27 @@ function Words({ s }: { s: InsightsSummary }) {
           </ol>
         </section>
         <section className="ins-card">
-          <h3 className="ins-card-title">Most used -ly words</h3>
-          <p className="ins-card-note">Worth a look when one keeps coming back.</p>
+          <h3 className="ins-card-title">{t('Most used -ly words')}</h3>
+          <p className="ins-card-note">{t('Worth a look when one keeps coming back.')}</p>
           <div className="word-chips">
             {st.topAdverbs.map((w) => (
               <span key={w.word} className="word-chip">
                 {w.word} <b>{n(w.count)}</b>
               </span>
             ))}
-            {st.topAdverbs.length === 0 && <span className="ins-card-note">None yet.</span>}
+            {st.topAdverbs.length === 0 && <span className="ins-card-note">{t('None yet.')}</span>}
           </div>
         </section>
       </div>
       <section className="ins-card">
-        <h3 className="ins-card-title">By file</h3>
+        <h3 className="ins-card-title">{t('By file')}</h3>
         <table className="ins-table">
           <thead>
             <tr>
-              <th>File</th>
-              <th>Words</th>
-              <th>Avg sentence</th>
-              <th>Dialogue</th>
+              <th>{t('File')}</th>
+              <th>{t('Words')}</th>
+              <th>{t('Avg sentence')}</th>
+              <th>{t('Dialogue')}</th>
             </tr>
           </thead>
           <tbody>
@@ -535,14 +535,14 @@ function CharacterEditor({ list, onSave, onClose }: { list: TrackedCharacter[]; 
   const [draft, setDraft] = useState(list.map((c) => ({ ...c, aliasText: c.aliases.join(', ') })))
   return (
     <section className="ins-card char-editor">
-      <h3 className="ins-card-title">Tracked characters</h3>
-      <p className="ins-card-note">Aliases count as the same character (nicknames, titles). Separate them with commas.</p>
+      <h3 className="ins-card-title">{t('Tracked characters')}</h3>
+      <p className="ins-card-note">{t('Aliases count as the same character (nicknames, titles). Separate them with commas.')}</p>
       {draft.map((c, i) => (
         <div key={i} className="char-edit-row">
-          <input type="color" value={c.color || '#9497ff'} aria-label={`Color for ${c.name}`} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))} />
-          <input value={c.name} placeholder="Name" onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-          <input value={c.aliasText} placeholder="Aliases" onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, aliasText: e.target.value } : x)))} />
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Stop tracking ${c.name}`} onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
+          <input type="color" value={c.color || '#9497ff'} aria-label={t('Color for {name}', { name: c.name })} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))} />
+          <input value={c.name} placeholder={t('Name')} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+          <input value={c.aliasText} placeholder={t('Aliases')} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, aliasText: e.target.value } : x)))} />
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Stop tracking {name}', { name: c.name })} onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
             <CloseIcon size={14} />
           </button>
         </div>
@@ -550,17 +550,17 @@ function CharacterEditor({ list, onSave, onClose }: { list: TrackedCharacter[]; 
       <div className="field-inline">
         <button className="tw-btn tw-btn-sm" onClick={() => setDraft([...draft, { name: '', aliases: [], color: '', aliasText: '' }])}>
           <PlusIcon size={14} />
-          Add character
+          {t('Add character')}
         </button>
         <span className="tw-spacer" />
         <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           className="tw-btn tw-btn-sm tw-btn-primary"
           onClick={() => onSave(draft.map(({ aliasText, ...c }) => ({ ...c, aliases: aliasText.split(',').map((a) => a.trim()).filter(Boolean) })))}
         >
-          Save and recount
+          {t('Save and recount')}
         </button>
       </div>
     </section>
@@ -577,10 +577,10 @@ function Characters({ s }: { s: InsightsSummary }) {
   const tracked = s.characters.map(({ name, aliases, color }) => ({ name, aliases, color }))
   return (
     <>
-      <PageHead title="Characters" sub={`${n(total)} mentions across ${s.characters.length} tracked character${s.characters.length === 1 ? '' : 's'}`}>
+      <PageHead title={t('Characters')} sub={`${n(total)} mentions across ${s.characters.length} tracked character${s.characters.length === 1 ? '' : 's'}`}>
         <button className="tw-btn tw-btn-sm" onClick={() => setEditing((e) => !e)}>
           <PeopleIcon size={14} />
-          Edit characters
+          {t('Edit characters')}
         </button>
       </PageHead>
       {editing && (
@@ -594,11 +594,11 @@ function Characters({ s }: { s: InsightsSummary }) {
         />
       )}
       {s.characters.length === 0 ? (
-        <Empty>No characters tracked yet. Add names above, or pick from the suggestions below.</Empty>
+        <Empty>{t('No characters tracked yet. Add names above, or pick from the suggestions below.')}</Empty>
       ) : (
         <div className="ins-two">
           <section className="ins-card">
-            <h3 className="ins-card-title">Screen time</h3>
+            <h3 className="ins-card-title">{t('Screen time')}</h3>
             <ol className="char-bars">
               {ranked.map((c) => (
                 <li key={c.name}>
@@ -617,22 +617,22 @@ function Characters({ s }: { s: InsightsSummary }) {
           </section>
           <div className="ins-stack">
             <section className="ins-card">
-              <h3 className="ins-card-title">Most paired</h3>
-              <p className="ins-card-note">Characters named in the same paragraph.</p>
+              <h3 className="ins-card-title">{t('Most paired')}</h3>
+              <p className="ins-card-note">{t('Characters named in the same paragraph.')}</p>
               <ul className="pair-list">
                 {s.pairs.map((p) => (
                   <li key={`${p.a}|${p.b}`}>
                     <span>
                       <b style={{ color: colorOf.get(p.a) }}>{p.a}</b> <span className="pair-x">×</span> <b style={{ color: colorOf.get(p.b) }}>{p.b}</b>
                     </span>
-                    <span className="pair-n">{n(p.scenes)} scenes</span>
+                    <span className="pair-n">{t('{scenes} scenes', { scenes: n(p.scenes) })}</span>
                   </li>
                 ))}
-                {s.pairs.length === 0 && <li className="ins-card-note">No two tracked characters share a paragraph yet.</li>}
+                {s.pairs.length === 0 && <li className="ins-card-note">{t('No two tracked characters share a paragraph yet.')}</li>}
               </ul>
             </section>
             <section className="ins-card">
-              <h3 className="ins-card-title">Where they live</h3>
+              <h3 className="ins-card-title">{t('Where they live')}</h3>
               <ul className="pair-list where-list">
                 {s.perFile
                   .filter((f) => f.topCharacter)
@@ -651,15 +651,15 @@ function Characters({ s }: { s: InsightsSummary }) {
       )}
       {s.suggestions.length > 0 && (
         <section className="ins-card">
-          <h3 className="ins-card-title">Names Tasogare noticed</h3>
-          <p className="ins-card-note">Capitalised words that keep turning up mid-sentence. Click one to track it.</p>
+          <h3 className="ins-card-title">{t('Names Tasogare noticed')}</h3>
+          <p className="ins-card-note">{t('Capitalised words that keep turning up mid-sentence. Click one to track it.')}</p>
           <div className="word-chips">
             {s.suggestions.map((sg) => (
               <button
                 key={sg.name}
                 className="word-chip word-chip-add"
                 onClick={() => void setCharacters([...tracked, { name: sg.name, aliases: [], color: '' }])}
-                title={`Track ${sg.name}`}
+                title={t('Track {name}', { name: sg.name })}
               >
                 <PlusIcon size={12} /> {sg.name} <b>{n(sg.count)}</b>
               </button>
@@ -727,8 +727,8 @@ function Achievements({ s }: { s: InsightsSummary }) {
   const shown = s.achievements.filter((a) => (filter === 'all' ? true : filter === 'on' ? a.unlockedAt : !a.unlockedAt))
   return (
     <>
-      <PageHead title="Achievements" sub={`${on} of ${s.achievements.length} unlocked`}>
-        <div className="tw-seg ins-seg" role="group" aria-label="Show">
+      <PageHead title={t('Achievements')} sub={`${on} of ${s.achievements.length} unlocked`}>
+        <div className="tw-seg ins-seg" role="group" aria-label={t('Show')}>
           {(['all', 'on', 'off'] as const).map((f) => (
             <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === 'all' ? 'All' : f === 'on' ? 'Unlocked' : 'Locked'}
@@ -754,19 +754,18 @@ export function InsightsView() {
   return (
     <main className="chat insights-view">
       <header className="chat-head drag">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" title="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} title={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
-        <h1 className="chat-title">Insights</h1>
+        <h1 className="chat-title">{t('Insights')}</h1>
       </header>
       <div className="insights-scroll">
         <div className="insights-page" key={page}>
           {!summary ? (
-            <Empty>Reading your writing folder…</Empty>
+            <Empty>{t('Reading your writing folder…')}</Empty>
           ) : summary.files === 0 && !summary.scanning ? (
             <Empty>
-              No documents yet. Insights read the markdown files in your writing folder ({summary.folder}). Write in the Writing tab, or point Settings → Documents
-              at your manuscript folder.
+              {t('No documents yet. Insights read the markdown files in your writing folder ({folder}). Write in the Writing tab, or point Settings → Documents at your manuscript folder.', { folder: summary.folder })}
             </Empty>
           ) : (
             <PageBody page={page} s={summary} />

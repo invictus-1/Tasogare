@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult } from '@shared/docLibrary'
 import { useStore } from '../store'
 import { FolderPlusIcon, RefreshIcon, SearchIcon, TrashIcon } from './Icons'
+import { t } from '@/words'
 
 // Settings → Writing → Document library: the folders searched, how the index is doing, the
 // embedding model for search by meaning, the scout that picks passages for each message, and a
@@ -50,35 +51,35 @@ export function LibraryCard() {
   const p = status.progress
   return (
     <div className="settings-card library-card">
-      <h3 className="t-heading">Document library</h3>
+      <h3 className="t-heading">{t('Document library')}</h3>
       <p className="field-note">
-        Folders of your own writing and notes. With Document library on in a chat's Tools menu, each message brings the passages that bear on it, and models that call tools can search for more themselves. Word search runs on this PC; an embedding model adds search by meaning.
+        {t("Folders of your own writing and notes. With Document library on in a chat's Tools menu, each message brings the passages that bear on it, and models that call tools can search for more themselves. Word search runs on this PC; an embedding model adds search by meaning.")}
       </p>
       <div className="library-folders">
         {settings.folders.map((f) => (
           <div key={f} className="field-inline library-folder">
             <span className="folder-path log-path">{f}</span>
-            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Remove ${f} from the library`} title="Remove from the library (your files stay as they are)" onClick={() => void api.removeDocLibraryFolder(f).then(setSettings)}>
+            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Remove {f} from the library', { f })} title={t('Remove from the library (your files stay as they are)')} onClick={() => void api.removeDocLibraryFolder(f).then(setSettings)}>
               <TrashIcon size={14} />
             </button>
           </div>
         ))}
-        {settings.folders.length === 0 && <p className="sidebar-empty">No folders yet.</p>}
+        {settings.folders.length === 0 && <p className="sidebar-empty">{t('No folders yet.')}</p>}
       </div>
       <div className="data-actions">
         <button className="tw-btn tw-btn-sm" onClick={() => void api.addDocLibraryFolder().then((s) => s && setSettings(s))}>
           <FolderPlusIcon size={14} />
-          Add folder…
+          {t('Add folder…')}
         </button>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={status.indexing || !settings.folders.length} onClick={() => void api.reindexDocLibrary().then(setStatus)}>
           <RefreshIcon size={14} />
-          Re-index
+          {t('Re-index')}
         </button>
       </div>
       <p className="field-note library-status" aria-live="polite">
         {status.indexing
           ? p
-            ? `${p.phase === 'reading' ? 'Reading files' : 'Working out meanings'}: ${p.done.toLocaleString()} of ${p.total.toLocaleString()}…`
+            ? `${p.phase === 'reading' ? t('Reading files') : t('Working out meanings')}: ${p.done.toLocaleString()} of ${p.total.toLocaleString()}…`
             : 'Indexing…'
           : `${status.files.toLocaleString()} files · ${status.passages.toLocaleString()} passages${chosen ? ` · ${status.embedded.toLocaleString()} searchable by meaning` : ''}${status.lastIndexed ? ` · checked ${when(status.lastIndexed)}` : ''}`}
       </p>
@@ -90,7 +91,7 @@ export function LibraryCard() {
       {status.error && <p className="form-error">{status.error}</p>}
       <div className="field-row">
         <label className="field">
-          <span className="field-label">Search by meaning</span>
+          <span className="field-label">{t('Search by meaning')}</span>
           <select
             value={chosen}
             onChange={(e) => {
@@ -98,7 +99,7 @@ export function LibraryCard() {
               change({ embedProviderId: providerId, embedModelId: modelId })
             }}
           >
-            <option value="">Off: word search only</option>
+            <option value="">{t('Off: word search only')}</option>
             {chosen && !embedders.some((m) => `${m.providerId}::${m.id}` === chosen) && <option value={chosen}>{settings.embedModelId}</option>}
             {embedders.map((m) => (
               <option key={`${m.providerId}::${m.id}`} value={`${m.providerId}::${m.id}`}>
@@ -106,16 +107,16 @@ export function LibraryCard() {
               </option>
             ))}
           </select>
-          <span className="field-note">An embedding model, like nomic-embed-text on Ollama. On a local server it never leaves this PC.</span>
+          <span className="field-note">{t('An embedding model, like nomic-embed-text on Ollama. On a local server it never leaves this PC.')}</span>
         </label>
         <label className="field library-count">
-          <span className="field-label">Passages per message</span>
+          <span className="field-label">{t('Passages per message')}</span>
           <input type="number" min={1} max={24} value={settings.passages} onChange={(e) => change({ passages: Number(e.target.value) || 1 })} />
         </label>
       </div>
       <div className="field-row">
         <label className="field">
-          <span className="field-label">Scout</span>
+          <span className="field-label">{t('Scout')}</span>
           <select
             className="library-scout"
             value={scoutChosen}
@@ -124,7 +125,7 @@ export function LibraryCard() {
               change({ scoutProviderId: providerId, scoutModelId: modelId })
             }}
           >
-            <option value="">Off: plain search</option>
+            <option value="">{t('Off: plain search')}</option>
             {scoutChosen && !models.some((m) => `${m.providerId}::${m.id}` === scoutChosen) && <option value={scoutChosen}>{settings.scoutModelId}</option>}
             {models.map((m) => (
               <option key={`${m.providerId}::${m.id}`} value={`${m.providerId}::${m.id}`}>
@@ -133,11 +134,11 @@ export function LibraryCard() {
             ))}
           </select>
           <span className="field-note">
-            A small fast model, like Claude Haiku or a local one, reads the best candidates for each message first and picks what the reply needs. They come as whole scenes in story order. It adds a moment before each reply.
+            {t('A small fast model, like Claude Haiku or a local one, reads the best candidates for each message first and picks what the reply needs. They come as whole scenes in story order. It adds a moment before each reply.')}
           </span>
         </label>
         <label className="field library-count">
-          <span className="field-label">Scout's words</span>
+          <span className="field-label">{t("Scout's words")}</span>
           <input type="number" min={300} max={20000} step={100} value={settings.scoutWords} disabled={!scoutChosen} onChange={(e) => change({ scoutWords: Number(e.target.value) || 300 })} />
         </label>
       </div>
@@ -162,10 +163,10 @@ export function LibraryCard() {
             })
         }}
       >
-        <input value={query} placeholder="Try a search: what would a message about this bring?" onChange={(e) => setQuery(e.target.value)} />
+        <input value={query} placeholder={t('Try a search: what would a message about this bring?')} onChange={(e) => setQuery(e.target.value)} />
         <button className="tw-btn tw-btn-sm" type="submit" value="search" disabled={!query.trim() || !status.passages || !!busy}>
           <SearchIcon size={14} />
-          Search
+          {t('Search')}
         </button>
         {scoutChosen && (
           <button className="tw-btn tw-btn-sm library-scout-try" type="submit" value="scout" disabled={!query.trim() || !status.passages || !!busy}>
@@ -176,16 +177,16 @@ export function LibraryCard() {
       {scoutChosen && (
         <div className="data-actions">
           <button className="tw-btn tw-btn-ghost tw-btn-sm library-scout-test" disabled={!status.passages || !!busy} onClick={() => void run('test', () => api.testScout()).then((r) => r && setTried(r))}>
-            {busy === 'test' ? 'Testing the scout…' : 'Test the scout…'}
+            {busy === 'test' ? t('Testing the scout…') : t('Test the scout…')}
           </button>
-          <span className="field-note">A JSON file of questions, each {'{"ask": "…", "expect": ["words the right passages contain"]}'}. Each runs through plain search and through the scout.</span>
+          <span className="field-note">{t('A JSON file of questions, each {"ask": "…", "expect": ["words the right passages contain"]}. Each runs through plain search and through the scout.')}</span>
         </div>
       )}
       {error && <p className="form-error">{error}</p>}
       {tried && <ScoutReport file={tried.file} results={tried.results} />}
       {scouted && hits && (
         <p className="field-note library-scouted">
-          Read {scouted.read} candidates{scouted.searches.length ? `, searched for ${scouted.searches.map((s) => `“${s}”`).join(', ')}` : ''}, in {(scouted.ms / 1000).toFixed(1)}s.
+          {t('Read {read} candidates{what}, in {what2}s.', { read: scouted.read, what: scouted.searches.length ? `, searched for ${scouted.searches.map((s) => `“${s}”`).join(', ')}` : '', what2: (scouted.ms / 1000).toFixed(1) })}
         </p>
       )}
       {hits && (
@@ -193,13 +194,12 @@ export function LibraryCard() {
           {hits.map((h, i) => (
             <li key={i}>
               <span className="library-hit-source">
-                {h.source}
-                {h.section ? ` › ${h.section}` : ''}, line {h.line}
+                {t('{source}{what}, line {line}', { source: h.source, what: h.section ? ` › ${h.section}` : '', line: h.line })}
               </span>
               <span className="library-hit-text">{h.text.length > 240 ? `${h.text.slice(0, 240)}…` : h.text}</span>
             </li>
           ))}
-          {hits.length === 0 && <li className="field-note">{scouted ? 'The scout found nothing this needs.' : 'Nothing matched.'}</li>}
+          {hits.length === 0 && <li className="field-note">{scouted ? t('The scout found nothing this needs.') : t('Nothing matched.')}</li>}
         </ol>
       )}
     </div>
@@ -224,9 +224,9 @@ function ScoutReport({ file, results }: { file: string; results: ScoutCaseResult
       <table className="scout-table">
         <thead>
           <tr>
-            <th>Question</th>
-            <th>Plain</th>
-            <th>Scout</th>
+            <th>{t('Question')}</th>
+            <th>{t('Plain')}</th>
+            <th>{t('Scout')}</th>
           </tr>
         </thead>
         <tbody>

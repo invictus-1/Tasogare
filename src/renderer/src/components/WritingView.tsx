@@ -10,8 +10,9 @@ import { Editor } from './Editor'
 import { BookIcon, CloseIcon, PlusIcon, SidebarIcon, SlidersIcon, UndoIcon } from './Icons'
 import { ContinuityPanel, OPEN_EVENT } from './ContinuityPanel'
 import { ModelPicker } from './ModelPicker'
+import { t } from '@/words'
 
-const STATUS = { saved: 'Saved', unsaved: 'Edited', saving: 'Saving…', error: "Couldn't save" } as const
+const STATUS = { saved: 'Saved', unsaved: 'Edited', saving: 'Saving…', error: t("Couldn't save") } as const
 
 /** Rough token count (~4 characters a token) for the cost hints. */
 const tokensOf = (chars: number): number => Math.round(chars / 4)
@@ -34,33 +35,32 @@ function ContextPanel({ onClose }: { onClose: () => void }) {
   const docChars = open.text.length
 
   return (
-    <section className="panel context-panel" aria-label="Document context">
+    <section className="panel context-panel" aria-label={t('Document context')}>
       <div className="panel-head">
-        <h2 className="t-heading">Context for writing tools</h2>
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+        <h2 className="t-heading">{t('Context for writing tools')}</h2>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
       <p className="field-note">
-        Ask, Rewrite and the other tools send this along with your selection, like a chat would. Only the selected passage ever
-        changes.
+        {t('Ask, Rewrite and the other tools send this along with your selection, like a chat would. Only the selected passage ever changes.')}
       </p>
 
       <label className="field">
-        <span className="field-label">Instructions for this document</span>
+        <span className="field-label">{t('Instructions for this document')}</span>
         <textarea
           rows={4}
           defaultValue={context.instructions}
-          placeholder="Voice, tense, rules: “Close third person on Wren, past tense, no adverbs in dialogue tags.”"
+          placeholder={t('Voice, tense, rules: “Close third person on Wren, past tense, no adverbs in dialogue tags.”')}
           onBlur={(e) => e.currentTarget.value !== context.instructions && save({ instructions: e.currentTarget.value })}
         />
       </label>
 
       <div className="field">
         <span className="field-label">
-          Reference documents {context.references.length > 0 && `· ${context.references.length} · ~${formatTokens(tokensOf(refChars))} tokens`}
+          {t('Reference documents')} {context.references.length > 0 && `· ${context.references.length} · ~${formatTokens(tokensOf(refChars))} tokens`}
         </span>
-        <input placeholder="Filter documents" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input placeholder={t('Filter documents')} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <div className="ref-list">
           {candidates.map((d) => (
             <label key={d.path} className="check ref-item">
@@ -77,17 +77,16 @@ function ContextPanel({ onClose }: { onClose: () => void }) {
           ))}
           {candidates.length === 0 && <p className="field-note">No other documents{filter ? ' match' : ''}.</p>}
         </div>
-        <span className="field-note">Sent in full and cached, so after the first run they cost little.</span>
+        <span className="field-note">{t('Sent in full and cached, so after the first run they cost little.')}</span>
       </div>
 
       <label className="check">
         <input type="checkbox" checked={context.wholeManuscript} onChange={(e) => save({ wholeManuscript: e.target.checked })} />
-        Send the whole manuscript (~{formatTokens(tokensOf(docChars))} tokens) instead of about 1,000 words around the selection
+        {t('Send the whole manuscript (~{tokensOf} tokens) instead of about 1,000 words around the selection', { tokensOf: formatTokens(tokensOf(docChars)) })}
       </label>
       {context.wholeManuscript && (
         <p className="field-note">
-          Best continuity. The manuscript is cached between runs, but every edit you make changes it, so the next run pays to cache it
-          again.
+          {t('Best continuity. The manuscript is cached between runs, but every edit you make changes it, so the next run pays to cache it again.')}
         </p>
       )}
     </section>
@@ -119,59 +118,59 @@ export function WritingView() {
   return (
     <main className="chat writing">
       <header className="chat-head drag">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" title="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} title={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
         <h1 className="chat-title">{open ? open.path.replace(/\.md$/i, '') : 'Writing'}</h1>
         {open && (
           <>
             <span className={`doc-status doc-status-${status}`}>
-              {words.toLocaleString()} words · {STATUS[status]}
+              {t('{words} words · {status}', { words, status: STATUS[status] })}
             </span>
             <button
               className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
               aria-pressed={historyOpen}
-              title="AI edits you accepted, with Revert"
+              title={t('AI edits you accepted, with Revert')}
               onClick={() => useWriting.getState().toggleHistory()}
             >
               <UndoIcon />
-              Edits{editCount > 0 && ` · ${editCount}`}
+              {t('Edits')}{editCount > 0 && ` · ${editCount}`}
             </button>
             <button
               className="tw-btn tw-btn-ghost tw-btn-sm no-drag game-format-btn"
-              title="Copy for a game: the selection, or the whole document when nothing is selected, with paragraphs joined by single line breaks (options in Settings)"
+              title={t('Copy for a game: the selection, or the whole document when nothing is selected, with paragraphs joined by single line breaks (options in Settings)')}
               onClick={() => {
                 void window.twilight.copyText(gameFormat(editorText.get?.() ?? open.text, readGameFormat()))
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1200)
               }}
             >
-              {copied ? 'Copied' : 'Game Format'}
+              {copied ? 'Copied' : t('Game Format')}
             </button>
             <button
               className={`tw-btn tw-btn-ghost tw-btn-sm no-drag ${hasContext ? 'has-context' : ''}`}
               aria-expanded={contextOpen}
-              title="What the writing tools know: instructions, references, manuscript"
+              title={t('What the writing tools know: instructions, references, manuscript')}
               onClick={() => setContextOpen((o) => !o)}
             >
               <SlidersIcon />
-              Context
+              {t('Context')}
             </button>
             <button
               className="tw-btn tw-btn-ghost tw-btn-sm no-drag continuity-open"
               aria-expanded={continuityOpen}
-              title="Check the selection, or the document, against documents you pick"
+              title={t('Check the selection, or the document, against documents you pick')}
               onClick={() => {
                 setContinuityPassage(null)
                 setContinuityOpen((o) => !o)
               }}
             >
               <BookIcon />
-              Continuity
+              {t('Continuity')}
             </button>
           </>
         )}
-        <div className="no-drag" title="Model used by the writing tools">
+        <div className="no-drag" title={t('Model used by the writing tools')}>
           <ModelPicker placement="down" scope="defaults" />
         </div>
       </header>
@@ -181,11 +180,11 @@ export function WritingView() {
         <Editor key={open.path} docPath={open.path} />
       ) : (
         <div className="empty">
-          <h2 className="t-display">Write something</h2>
-          <p className="empty-sub">Open a document from the sidebar, or start a new one.</p>
+          <h2 className="t-display">{t('Write something')}</h2>
+          <p className="empty-sub">{t('Open a document from the sidebar, or start a new one.')}</p>
           <button className="tw-btn tw-btn-primary" onClick={() => void useWriting.getState().newDoc()}>
             <PlusIcon />
-            New document
+            {t('New document')}
           </button>
         </div>
       )}

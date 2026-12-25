@@ -3,6 +3,7 @@ import { extractChoices } from '@shared/choices'
 import { compareTexts, plainProse, type Comparison } from '@shared/diff'
 import type { ChatSettings, NodeView, Pane } from '@shared/types'
 import { paneOf, useStore } from '../store'
+import { t } from '@/words'
 
 // Split differences: each pane's latest reply drawn as a word diff against the other's, words
 // only in A in A's colour and words only in B in B's. Only the drawing changes; the stored
@@ -80,7 +81,7 @@ export function DiffSummary() {
   if (diff.state === 'waiting') {
     return (
       <div className="split-diff-bar" role="status">
-        Differences show once both panes have a finished reply.
+        {t('Differences show once both panes have a finished reply.')}
       </div>
     )
   }
@@ -89,18 +90,18 @@ export function DiffSummary() {
   return (
     <div className="split-diff-bar" role="status">
       {n === 0 ? (
-        <span className="diff-count">The latest replies match word for word</span>
+        <span className="diff-count">{t('The latest replies match word for word')}</span>
       ) : (
         <>
           <span className="diff-count">
             {n.toLocaleString()} {n === 1 ? 'word differs' : 'words differ'}
           </span>
-          <span className="diff-key diff-key-a">{onlyA.toLocaleString()} only in A</span>
-          <span className="diff-key diff-key-b">{onlyB.toLocaleString()} only in B</span>
-          <span className="diff-similar">{percent(similarity)}% similar</span>
+          <span className="diff-key diff-key-a">{t('{onlyA} only in A', { onlyA })}</span>
+          <span className="diff-key diff-key-b">{t('{onlyB} only in B', { onlyB })}</span>
+          <span className="diff-similar">{t('{similarity}% similar', { similarity: percent(similarity) })}</span>
         </>
       )}
-      {by === 'paragraphs' && <span className="diff-mode">Long replies, so compared paragraph by paragraph</span>}
+      {by === 'paragraphs' && <span className="diff-mode">{t('Long replies, so compared paragraph by paragraph')}</span>}
     </div>
   )
 }
@@ -111,10 +112,10 @@ export function DiffToggle() {
     <button
       className="tw-btn tw-btn-ghost tw-btn-sm no-drag diff-toggle"
       aria-pressed={on}
-      title={on ? 'Back to the replies as written' : "Mark the words that differ between the panes' latest replies"}
+      title={on ? t('Back to the replies as written') : t("Mark the words that differ between the panes' latest replies")}
       onClick={() => useStore.getState().setSplitDiff(!on)}
     >
-      Differences
+      {t('Differences')}
     </button>
   )
 }

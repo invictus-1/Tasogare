@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { sentLabel } from '@shared/time'
+import { t } from '@/words'
 
 // When a message of yours was sent, as "5 min ago", with the exact date and time on hover. One
 // timer for the whole chat ticks once a minute, and only these labels redraw when it does.
@@ -29,7 +30,7 @@ export function SentAt({ at, about }: { at: number; /** It is only about right. 
   useSyncExternalStore(subscribe, () => minute)
   const exact = new Date(at).toLocaleString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
   return (
-    <time className="sent-at" dateTime={new Date(at).toISOString()} title={about ? `About ${exact}. The exact time wasn't kept.` : exact}>
+    <time className="sent-at" dateTime={new Date(at).toISOString()} title={about ? t("About {exact}. The exact time wasn't kept.", { exact }) : exact}>
       {about && 'about '}
       {sentLabel(at)}
     </time>

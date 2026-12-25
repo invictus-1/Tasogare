@@ -4,6 +4,7 @@ import { useLibrary } from '../libraryStore'
 import { modelName, useStore } from '../store'
 import { Keys } from './CommandMenu'
 import { PeopleIcon } from './Icons'
+import { t } from '@/words'
 
 /** "New chat from a persona…": pick one and a new chat starts with its prompt, model and choice setting. */
 export function PersonaChooser() {
@@ -38,14 +39,14 @@ export function PersonaChooser() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette persona-chooser" role="dialog" aria-modal="true" aria-label="New chat from a persona">
+      <div className="palette persona-chooser" role="dialog" aria-modal="true" aria-label={t('New chat from a persona')}>
         <div className="palette-input">
           <PeopleIcon size={16} />
           <input
             autoFocus
             value={query}
-            placeholder="New chat from a persona…"
-            aria-label="Find a persona"
+            placeholder={t('New chat from a persona…')}
+            aria-label={t('Find a persona')}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -66,12 +67,12 @@ export function PersonaChooser() {
           {shown.length === 0 && (
             <div className="palette-empty">
               {personas.length ? (
-                'Nothing matches.'
+                t('Nothing matches.')
               ) : (
                 <>
-                  No personas yet.{' '}
+                  {t('No personas yet.')}
                   <button className="link-btn" onClick={() => (close(), useStore.getState().setSettingsOpen(true, 'library'))}>
-                    Make one in the Library
+                    {t('Make one in the Library')}
                   </button>
                 </>
               )}
@@ -91,8 +92,8 @@ export function PersonaChooser() {
                 <span className="palette-title">{p.name}</span>
                 {p.description && <span className="persona-item-desc">{p.description}</span>}
               </span>
-              {p.choiceCards && <span className="tw-badge">Choices</span>}
-              <span className="palette-group">{p.modelId ? modelName(models, p.modelId) : 'Chat default'}</span>
+              {p.choiceCards && <span className="tw-badge">{t('Choices')}</span>}
+              <span className="palette-group">{p.modelId ? modelName(models, p.modelId) : t('Chat default')}</span>
             </div>
           ))}
         </div>

@@ -16,13 +16,14 @@ import { StartPlaces } from './StartPage'
 import { SystemPromptCard } from './ChatTop'
 import { EmptySky } from './Sky'
 import { Thread } from './Thread'
+import { t } from '@/words'
 
 function greeting(): string {
   const h = new Date().getHours()
-  if (h < 5) return 'Up late'
-  if (h < 12) return 'Good morning'
-  if (h < 18) return 'Good afternoon'
-  return 'Good evening'
+  if (h < 5) return t('Up late')
+  if (h < 12) return t('Good morning')
+  if (h < 18) return t('Good afternoon')
+  return t('Good evening')
 }
 
 /** The bookmarks on this branch, and a button that goes to the next one. */
@@ -32,7 +33,7 @@ function BookmarkJump() {
   const here = path ? path.filter((n) => marks.includes(n.id)).map((n) => n.id) : []
   if (!here.length) return null
   return (
-    <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag bookmark-jump" title="Go to the next bookmarked reply" onClick={() => nextBookmark(here)}>
+    <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag bookmark-jump" title={t('Go to the next bookmarked reply')} onClick={() => nextBookmark(here)}>
       <StarIcon />
       {here.length}
     </button>
@@ -53,7 +54,7 @@ function JudgeSplitButton() {
     <button
       className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
       disabled={!a || !b}
-      title="Compare the two panes' latest replies with a judge model"
+      title={t("Compare the two panes' latest replies with a judge model")}
       onClick={() => {
         if (!a || !b) return
         useJudge.getState().newDraft({
@@ -63,12 +64,12 @@ function JudgeSplitButton() {
           labelA: modelName(models, a.modelId),
           labelB: modelName(models, b.modelId),
           authorPrompt: prompt,
-          systemPrompt: sysA === sysB ? sysA : `Pane A's system prompt:\n${sysA}\n\nPane B's system prompt:\n${sysB}`
+          systemPrompt: sysA === sysB ? sysA : t("Pane A's system prompt:\n{sysA}\n\nPane B's system prompt:\n{sysB}", { sysA, sysB })
         })
         useStore.getState().setMode('judge')
       }}
     >
-      Judge A vs B
+      {t('Judge A vs B')}
     </button>
   )
 }
@@ -84,16 +85,16 @@ function ChatHeadTools({ panel, setPanel, openSettings }: { panel: Panel; setPan
   const branched = !!current?.path.some((n) => n.siblingCount > 1)
   return (
     <>
-      <h1 className="chat-title">{current?.title ?? 'New chat'}</h1>
+      <h1 className="chat-title">{current?.title ?? t('New chat')}</h1>
       <button
         className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
         aria-pressed={split}
         disabled={!current || current.path.length === 0}
-        title={split ? 'Close split (keeps A)' : 'Clone into split (Ctrl+Shift+S)'}
+        title={split ? t('Close split (keeps A)') : t('Clone into split (Ctrl+Shift+S)')}
         onClick={() => void (split ? useStore.getState().closeSplit('a') : useStore.getState().cloneIntoSplit())}
       >
         <SplitIcon />
-        {split ? 'Close split' : 'Split'}
+        {split ? t('Close split') : 'Split'}
       </button>
       {split && <DiffToggle />}
       {split && <JudgeSplitButton />}
@@ -102,18 +103,18 @@ function ChatHeadTools({ panel, setPanel, openSettings }: { panel: Panel; setPan
       {branched && (
         <button
           className="tw-btn tw-btn-ghost tw-btn-sm no-drag branch-open"
-          title="Branch map: every version of this chat, drawn (Ctrl+Shift+B)"
+          title={t('Branch map: every version of this chat, drawn (Ctrl+Shift+B)')}
           onClick={() => useStore.getState().setOverlay('branches')}
         >
           <BranchIcon />
-          Branches
+          {t('Branches')}
         </button>
       )}
       {deleted > 0 && (
         <button
           className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
           aria-expanded={panel === 'deleted'}
-          title="Recently deleted messages: read or restore them"
+          title={t('Recently deleted messages: read or restore them')}
           onClick={() => setPanel((p) => (p === 'deleted' ? null : 'deleted'))}
         >
           <TrashIcon />
@@ -126,7 +127,7 @@ function ChatHeadTools({ panel, setPanel, openSettings }: { panel: Panel; setPan
         onClick={() => (panel === 'settings' ? setPanel(null) : void openSettings())}
       >
         <SlidersIcon />
-        Model settings
+        {t('Model settings')}
       </button>
     </>
   )
@@ -170,15 +171,15 @@ export function ChatView() {
   return (
     <main className={`chat ${bare ? 'chat-bare' : ''} ${arriving ? 'chat-arriving' : ''}`}>
       <header className="chat-head drag">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" title="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} title={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
         {bare && <span className="tw-spacer" />}
         {/* With the sidebar and its + put away, the way to a chat is here. */}
         {bare && !sidebarOpen && (
-          <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag sky-new" title="New chat (Ctrl+N)" onClick={() => void useStore.getState().newChat()}>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag sky-new" title={t('New chat (Ctrl+N)')} onClick={() => void useStore.getState().newChat()}>
             <PlusIcon />
-            New chat
+            {t('New chat')}
           </button>
         )}
         {!bare && <ChatHeadTools panel={panel} setPanel={setPanel} openSettings={openSettings} />}
@@ -202,11 +203,11 @@ export function ChatView() {
           {!bare && (
           <div className="empty-copy">
             <h2 className="t-display empty-title">{greeting()}</h2>
-            <p className="empty-sub">{ready ? `${ready} is ready. Start typing.` : 'Pick a model below and start typing.'}</p>
+            <p className="empty-sub">{ready ? `${ready} is ready. Start typing.` : t('Pick a model below and start typing.')}</p>
             {current && (
-              <button className="empty-prompt-chip" aria-expanded={promptOpen} onClick={() => setPromptOpen((o) => !o)} title="Check or set this chat's system prompt">
+              <button className="empty-prompt-chip" aria-expanded={promptOpen} onClick={() => setPromptOpen((o) => !o)} title={t("Check or set this chat's system prompt")}>
                 <SlidersIcon size={13} />
-                {current.settings.systemPrompt.trim() ? 'System prompt' : 'No system prompt'}
+                {current.settings.systemPrompt.trim() ? t('System prompt') : t('No system prompt')}
               </button>
             )}
             {current && promptOpen && <SystemPromptCard key={current.id} compact />}

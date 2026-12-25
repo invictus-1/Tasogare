@@ -42,6 +42,7 @@ import { bringBack, forgetTakes, joinFork, keepNewer, leaveFork, setAside, type 
 import { keep, whileWriting } from '../unkept'
 import * as ws from './workspace'
 import { noteModel } from '../providers/failures'
+import { t } from '@shared/words'
 
 // The Code tab's agent. A session is a folder (and any you add), a model and a transcript. The agent works in
 // steps: it answers, may call tools, gets their results, and goes on until it has nothing left
@@ -185,7 +186,7 @@ function folderProblem(folder: string): string | null {
   try {
     at = ws.real(folder)
   } catch {
-    return "That folder doesn't exist."
+    return t("That folder doesn't exist.")
   }
   const known = (p: string | undefined): string | null => {
     if (!p) return null
@@ -208,24 +209,24 @@ function folderProblem(folder: string): string | null {
       return null
     }
   }
-  const all = 'The agent can read everything in the folder it works in.'
-  if (ended(parse(at).root) === here) return `Choose a project folder rather than a whole drive. ${all}`
+  const all = t('The agent can read everything in the folder it works in.')
+  if (ended(parse(at).root) === here) return t('Choose a project folder rather than a whole drive. {all}', { all })
   const home = known(homedir())
-  if (holds(home)) return `Choose a project folder rather than your whole user folder. ${all}`
+  if (holds(home)) return t('Choose a project folder rather than your whole user folder. {all}', { all })
   for (const name of ['desktop', 'documents', 'downloads'] as const) {
     const place = path(name)
-    if (place && ended(place) === here) return `Choose a folder inside ${basename(place)} rather than ${basename(place)} itself. ${all}`
+    if (place && ended(place) === here) return t('Choose a folder inside {place} rather than {place} itself. {all}', { place: basename(place), all })
   }
   // Git acts on what is in there by itself, so the agent changes nothing in it wherever it is opened.
-  if (at.toLowerCase().split(sep).includes('.git')) return "That is where git keeps a project's history, so the agent doesn't work there."
+  if (at.toLowerCase().split(sep).includes('.git')) return t("That is where git keeps a project's history, so the agent doesn't work there.")
   if ([process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData].some((p) => within(known(p))))
-    return "That folder belongs to Windows or to installed programs, so the agent doesn't work there."
+    return t("That folder belongs to Windows or to installed programs, so the agent doesn't work there.")
   const data = path('userData')
-  if (within(data) || holds(data)) return "That is where Tasogare keeps its own data, keys included, so the agent doesn't work there."
-  if (holds(path('appData')) || holds(known(process.env.LOCALAPPDATA))) return "That is where programs keep their settings and sign-ins, so the agent doesn't work there."
+  if (within(data) || holds(data)) return t("That is where Tasogare keeps its own data, keys included, so the agent doesn't work there.")
+  if (holds(path('appData')) || holds(known(process.env.LOCALAPPDATA))) return t("That is where programs keep their settings and sign-ins, so the agent doesn't work there.")
   // Claude Code's own folders: `.claude`, and one per further account (claudeAccounts.ts).
   const signIns = home && here.startsWith(ended(home)) && /^\.claude(-[^\\/]*)?[\\/]/.test(here.slice(ended(home).length))
-  if (signIns || (home && ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker'].some((name) => within(join(home, name))))) return "That folder holds keys and sign-ins, so the agent doesn't work there."
+  if (signIns || (home && ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker'].some((name) => within(join(home, name))))) return t("That folder holds keys and sign-ins, so the agent doesn't work there.")
   return null
 }
 
@@ -237,7 +238,7 @@ function load(id: string): Stored {
   const cached = sessions.get(id)
   if (cached) return cached
   const s = kvGet<Stored>(key(id))
-  if (!s) throw new Error('That code session no longer exists.')
+  if (!s) throw new Error(t('That code session no longer exists.'))
   sessions.set(id, s)
   return s
 }
@@ -372,7 +373,7 @@ export async function newSession(win: BrowserWindow | null, folder?: string, sto
     if (result.canceled || !result.filePaths[0]) return null
     chosen = result.filePaths[0]
   }
-  if (!existsSync(chosen)) throw new Error("That folder doesn't exist.")
+  if (!existsSync(chosen)) throw new Error(t("That folder doesn't exist."))
   const problem = folderProblem(chosen)
   if (problem) throw new Error(problem)
   const defaults = getDefaults()
@@ -420,7 +421,7 @@ export function setOptions(id: string, patch: { mode?: CodeMode; providerId?: st
 
 const idle = (id: string): Stored => {
   const s = load(id)
-  if (live.has(id) || moving.has(id)) throw new Error('Stop the reply first, or wait for it.')
+  if (live.has(id) || moving.has(id)) throw new Error(t('Stop the reply first, or wait for it.'))
   return s
 }
 
@@ -450,19 +451,19 @@ export async function addFolder(win: BrowserWindow | null, id: string, folder?: 
     chosen = result.filePaths[0]
   }
   const s = idle(id)
-  if (s.story) throw new Error("A story keeps to its own folder. Attach a file instead to show it something from elsewhere.")
+  if (s.story) throw new Error(t('A story keeps to its own folder. Attach a file instead to show it something from elsewhere.'))
   const problem = folderProblem(chosen)
   if (problem) throw new Error(problem)
-  if (!(await fs.stat(chosen)).isDirectory()) throw new Error("That isn't a folder.")
+  if (!(await fs.stat(chosen)).isDirectory()) throw new Error(t("That isn't a folder."))
   const at = ws.real(chosen)
   const under = (inner: string, outer: string): boolean => `${inner}${sep}`.toLowerCase().startsWith(`${outer.replace(/\\$/, '')}${sep}`.toLowerCase())
   const have = s.folders ?? []
-  if ([ws.real(s.folder), ...have].some((f) => under(at, f))) throw new Error('The agent can already work in that folder.')
+  if ([ws.real(s.folder), ...have].some((f) => under(at, f))) throw new Error(t('The agent can already work in that folder.'))
   // One that holds others you added takes their place.
   const folders = [...have.filter((f) => !under(f, at)), at]
-  if (folders.length > MOST_FOLDERS) throw new Error(`A session can have ${MOST_FOLDERS} added folders at most.`)
+  if (folders.length > MOST_FOLDERS) throw new Error(t('A session can have {MOST_FOLDERS} added folders at most.', { MOST_FOLDERS }))
   s.folders = folders
-  s.entries.push({ kind: 'note', text: `You added the folder ${at}.` })
+  s.entries.push({ kind: 'note', text: t('You added the folder {at}.', { at }) })
   push(s)
   return view(s)
 }
@@ -471,7 +472,7 @@ export function removeFolder(id: string, folder: string): CodeSessionView {
   const s = idle(id)
   if (s.folders?.includes(folder)) {
     s.folders = s.folders.filter((f) => f !== folder)
-    s.entries.push({ kind: 'note', text: `You took the folder ${folder} off this session.` })
+    s.entries.push({ kind: 'note', text: t('You took the folder {folder} off this session.', { folder }) })
     push(s)
   }
   return view(s)
@@ -538,8 +539,8 @@ export function endCompleting(id: string): CodeSessionView {
   const s = idle(id)
   if (s.story?.completing) {
     s.story.completing = undefined
-    s.notes.push('The author has ended the completing of the session. Files kept for that are closed again.')
-    s.entries.push({ kind: 'note', text: 'You ended the completing of the session. Sections that were not gone over come up again the next time.' })
+    s.notes.push(t('The author has ended the completing of the session. Files kept for that are closed again.'))
+    s.entries.push({ kind: 'note', text: t('You ended the completing of the session. Sections that were not gone over come up again the next time.') })
     push(s)
   }
   return view(s)
@@ -551,7 +552,7 @@ export function endCompleting(id: string): CodeSessionView {
  */
 export function prepareStory(id: string): { view: CodeSessionView; ready: StoryReady } {
   const s = idle(id)
-  if (!s.story) throw new Error('This is no story.')
+  if (!s.story) throw new Error(t('This is no story.'))
   const begun = !!s.story.engine
   if (!begun && storyView(s)?.trusted) {
     renewStory(s)
@@ -564,7 +565,7 @@ const checks = new Map<string, AbortController>()
 /** Has the story's notes compared by its model, as you asked for it. Sending a message or stopping ends it. */
 export async function checkStory(id: string): Promise<StoryConflicts> {
   const s = idle(id)
-  if (!s.story) throw new Error('This is no story.')
+  if (!s.story) throw new Error(t('This is no story.'))
   mayWrite(s)
   checks.get(id)?.abort()
   const controller = new AbortController()
@@ -594,7 +595,7 @@ export function storyArcs(id: string, name = ''): StoryArcs {
 
 export async function changeArcArchive(id: string, entry: string, shown?: string): Promise<StoryArcs> {
   const s = idle(id)
-  if (!s.story) throw new Error('Choose a story first.')
+  if (!s.story) throw new Error(t('Choose a story first.'))
   await inTurn(s.folder, async () => {
     idle(id)
     if (shown === undefined) restoreArc(s.folder, entry)
@@ -608,9 +609,9 @@ export const arcTextOf = (id: string, path: string): string | null => arcText(lo
 async function agentWork<T>(id: string, model: boolean, work: (s: Stored, st: StoryState, signal: AbortSignal) => Promise<T>): Promise<T> {
   const s = idle(id)
   const st = s.story
-  if (!st) throw new Error('Choose a story first.')
+  if (!st) throw new Error(t('Choose a story first.'))
   if (model) mayWrite(s)
-  if (checks.has(id)) throw new Error('Wait for the story check to finish first.')
+  if (checks.has(id)) throw new Error(t('Wait for the story check to finish first.'))
   const controller = new AbortController()
   checks.set(id, controller)
   try {
@@ -636,10 +637,10 @@ export function updateStoryAgent(id: string, action: AgentAction): Promise<Agent
 export async function answerProposedAgent(id: string, key: string, add: boolean): Promise<CodeSessionView> {
   const s = idle(id)
   const shown = storyView(s)?.proposedAgent
-  if (!s.story || !shown || shown.key !== key) throw new Error('This proposal changed. Read it again before deciding.')
+  if (!s.story || !shown || shown.key !== key) throw new Error(t('This proposal changed. Read it again before deciding.'))
   if (add) {
-    await agentWork(id, false, (s2, _st, signal) => editAgent(s2.folder, { type: 'save', storyKey: shown.storyKey, agent: proposedAgent(shown) }, s2.entries, () => Promise.reject(new Error('Nothing is asked to add an agent.')), signal))
-    s.entries.push({ kind: 'note', text: `You added the agent ${shown.name}. Change it or turn it off in Custom agents.` })
+    await agentWork(id, false, (s2, _st, signal) => editAgent(s2.folder, { type: 'save', storyKey: shown.storyKey, agent: proposedAgent(shown) }, s2.entries, () => Promise.reject(new Error(t('Nothing is asked to add an agent.'))), signal))
+    s.entries.push({ kind: 'note', text: t('You added the agent {name}. Change it or turn it off in Custom agents.', { name: shown.name }) })
   }
   if (s.story.proposedAgent?.key === key) s.story.proposedAgent = undefined
   push(s)
@@ -649,14 +650,14 @@ export async function answerProposedAgent(id: string, key: string, add: boolean)
 export async function writeArcDraft(id: string, name: string, template: string, idea: string): Promise<string> {
   const s = idle(id)
   const st = s.story
-  if (!st) throw new Error('Choose a story first.')
+  if (!st) throw new Error(t('Choose a story first.'))
   mayWrite(s)
-  if (checks.has(id)) throw new Error('Wait for the story check to finish first.')
+  if (checks.has(id)) throw new Error(t('Wait for the story check to finish first.'))
   const controller = new AbortController()
   checks.set(id, controller)
   try {
     const text = await moved(s, () => draftArc(name, template, idea, (job) => askAside(s, st, { ...job, model: '', signal: controller.signal })))
-    if (controller.signal.aborted || sessions.get(id) !== s) throw new Error('Stopped. Your idea is still here.')
+    if (controller.signal.aborted || sessions.get(id) !== s) throw new Error(t('Stopped. Your idea is still here.'))
     return text
   } finally {
     if (checks.get(id) === controller) checks.delete(id)
@@ -666,7 +667,7 @@ export async function writeArcDraft(id: string, name: string, template: string, 
 
 export async function saveWrittenArc(id: string, name: string, text: string): Promise<{ arcs: StoryArcs; path: string }> {
   const s = idle(id)
-  if (!s.story) throw new Error('Choose a story first.')
+  if (!s.story) throw new Error(t('Choose a story first.'))
   const path = await moved(s, () => inTurn(s.folder, () => saveArcDocument(s.folder, name, text)))
   return { arcs: storyArcs(id), path }
 }
@@ -697,7 +698,7 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
   if (kind === 'canon' || storyView(s)?.arc?.path === path) {
     const on = storyView(s)?.arc
     startArc(s.folder, path, shown, 'canon')
-    s.entries.push({ kind: 'note', text: on ? 'You took up the changed rules of the arc. They go with your next message.' : `You started the arc "${storyView(s)!.arc!.name}". Its rules go with your next message and hold until you end it.` })
+    s.entries.push({ kind: 'note', text: on ? t('You took up the changed rules of the arc. They go with your next message.') : t('You started the arc "{name}". Its rules go with your next message and hold until you end it.', { name: storyView(s)!.arc!.name }) })
     push(s)
     return view(s)
   }
@@ -709,7 +710,7 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
   const own = load(made!.id)
   // It goes on with the engine and model this story has, whatever was used last elsewhere.
   Object.assign(own.story!, { runner, open, billing, account, model, effort, askSaves: s.story.askSaves, choices: s.story.choices })
-  own.entries.push({ kind: 'note', text: `This is a copy of the story, for the arc "${storyView(own)!.arc!.name}". Nothing written here reaches the story it was copied from.` })
+  own.entries.push({ kind: 'note', text: t('This is a copy of the story, for the arc "{name}". Nothing written here reaches the story it was copied from.', { name: storyView(own)!.arc!.name }) })
   push(own)
   return view(own)
 }
@@ -723,7 +724,7 @@ export async function finishArc(id: string, expected?: string, keep = false): Pr
   await moved(s, () => inTurn(s.folder, async () => {
     if (!s.story || arcIdentity(storyView(s)?.arc ?? null) !== key ||
         (expected !== undefined && (expected !== key || s.story.suggestedEnd !== key))) {
-      throw new Error('The active arc changed. Read it again before deciding.')
+      throw new Error(t('The active arc changed. Read it again before deciding.'))
     }
     if (!keep) await endArc(s.folder)
     s.story.suggestedEnd = undefined
@@ -732,7 +733,7 @@ export async function finishArc(id: string, expected?: string, keep = false): Pr
     push(s)
     return view(s)
   }
-  s.entries.push({ kind: 'note', text: `You ended the arc "${on.name}". Its rules no longer hold.` })
+  s.entries.push({ kind: 'note', text: t('You ended the arc "{name}". Its rules no longer hold.', { name: on.name }) })
   push(s)
   return view(s)
 }
@@ -758,7 +759,7 @@ export function agreeToRules(id: string, restart: boolean): CodeSessionView {
   const s = idle(id)
   if (restart) {
     restartStory(s)
-    s.entries.push({ kind: 'note', text: "The folder's rules and documents were read again. The next reply costs more, as everything is sent afresh." })
+    s.entries.push({ kind: 'note', text: t("The folder's rules and documents were read again. The next reply costs more, as everything is sent afresh.") })
   } else trustStory(s)
   push(s)
   return view(s)
@@ -831,7 +832,7 @@ export function stop(id: string): void {
   if (!l) return
   l.controller.abort()
   ws.stopCommand(id)
-  l.pending?.resolve({ approve: false, text: 'Stopped by the user.' })
+  l.pending?.resolve({ approve: false, text: t('Stopped by the user.') })
 }
 
 export function respond(id: string, pendingId: string, response: CodeResponse): void {
@@ -842,7 +843,7 @@ export function respond(id: string, pendingId: string, response: CodeResponse): 
 /** Undoes the newest change (or every change) still in place. */
 export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
   const s = load(id)
-  if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before undoing.')
+  if (live.has(id) || moving.has(id)) throw new Error(t('Stop the agent before undoing.'))
   const open = s.snapshots.filter((x) => !x.undone).reverse()
   let upto = open.findIndex((x) => !x.quiet) + 1
   // Only what led to it in the same message: what came of an earlier one has nothing to do with it.
@@ -856,7 +857,7 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
     snap.undone = true
     for (const e of s.entries) if ((e.kind === 'tool' || e.kind === 'scene') && e.snapshot === snap.n) e.status = 'undone'
     if (snap.quiet) continue
-    s.entries.push({ kind: 'note', text: `Undid: ${snap.label}` })
+    s.entries.push({ kind: 'note', text: t('Undid: {label}', { label: snap.label }) })
     s.notes.push(`The ${s.story ? 'author' : 'user'} undid your change "${snap.label}"; ${files.join(', ')} ${files.length === 1 ? 'is' : 'are'} back as before it.`)
     if (yours.length) s.entries.push({ kind: 'note', text: `${yours.join(' and ')} had changed since. A copy from just before this is in the backups folder${yours.includes('the secret notes') ? ' (the secret notes: state/archive)' : ''}.` })
   }
@@ -871,7 +872,7 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
  */
 export async function rewind(id: string, entryIndex: number): Promise<{ view: CodeSessionView; text: string; files: CodeFile[] }> {
   const s = load(id)
-  if (live.has(id) || moving.has(id)) throw new Error('Stop the agent before rewinding.')
+  if (live.has(id) || moving.has(id)) throw new Error(t('Stop the agent before rewinding.'))
   const entry = s.entries[entryIndex]
   if (s.story && entry?.kind === 'user') {
     await moved(s, () => setAside(s, entryIndex))
@@ -879,7 +880,7 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
     emit({ kind: 'list' })
     return { view: view(s), text: entry.text, files: entry.files ?? [] }
   }
-  if (entry?.kind !== 'user' || !entry.checkpoint) throw new Error("This message can't be rewound to.")
+  if (entry?.kind !== 'user' || !entry.checkpoint) throw new Error(t("This message can't be rewound to."))
   const cp = entry.checkpoint
   const later = s.snapshots.slice(cp.snapshots)
   for (const snap of [...later].reverse()) if (!snap.undone) await ws.restore(id, snap.n, s.folder)
@@ -914,10 +915,10 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
 export async function sendAgain(id: string, entryIndex: number, text?: string): Promise<CodeSessionView> {
   const s = idle(id)
   const entry = s.entries[entryIndex]
-  if (!s.story || entry?.kind !== 'user') throw new Error("That message can't be sent again.")
+  if (!s.story || entry?.kind !== 'user') throw new Error(t("That message can't be sent again."))
   const words = (text ?? entry.text).trim()
   const files = entry.files ?? []
-  if (!words && !files.length) throw new Error('Write something first.')
+  if (!words && !files.length) throw new Error(t('Write something first.'))
   const attached = filesBack(id, files)
   await moved(s, () => setAside(s, entryIndex))
   try {
@@ -958,7 +959,7 @@ export async function tryModel(id: string, index: number, choices: EngineChoices
   setEngine(st, runner === 'opencode' ? { runner, open: byOpen } : { runner, ...byClaude })
   const called = stripHidden(String(name)).replace(/[\p{Cc}<>"]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'another model'
   const attached = filesBack(id, yours.files ?? [])
-  if (attached.length !== (yours.files?.length ?? 0)) throw new Error("Tasogare no longer has the files that went with this message, so the test wouldn't be the same.")
+  if (attached.length !== (yours.files?.length ?? 0)) throw new Error(t("Tasogare no longer has the files that went with this message, so the test wouldn't be the same."))
   const to = await inTurn(s.folder, () => copyBefore(s, index, called))
   let made: string | null = null
   try {
@@ -968,7 +969,7 @@ export async function tryModel(id: string, index: number, choices: EngineChoices
     const { runner, open, billing, account, model, effort } = st
     Object.assign(own.story!, { runner, open, billing, account, model, effort, paidBy: null, plan: null })
     send(made, yours.text, attached)
-    own.title = `Test, ${called}: ${s.title}`.slice(0, 80)
+    own.title = t('Test, {called}: {title}', { called, title: s.title }).slice(0, 80)
     push(own)
     emit({ kind: 'list' })
     return view(own)
@@ -982,7 +983,7 @@ export async function tryModel(id: string, index: number, choices: EngineChoices
 
 const trialOf = (id: string): Stored & { trial: Trial } => {
   const own = idle(id)
-  if (!own.trial) throw new Error("This session isn't a test.")
+  if (!own.trial) throw new Error(t("This session isn't a test."))
   return own as Stored & { trial: Trial }
 }
 
@@ -993,9 +994,9 @@ export function nextInTrial(id: string): CodeSessionView {
   const was = users(own.trial.was)
   const had = users(own.entries.slice(own.trial.at))
   const next = was[had.length]
-  if (!next || had.some((e, i) => e.text !== was[i].text)) throw new Error('There is no next message of the story to send.')
+  if (!next || had.some((e, i) => e.text !== was[i].text)) throw new Error(t('There is no next message of the story to send.'))
   const attached = filesBack(own.trial.of, next.files ?? [])
-  if (attached.length !== (next.files?.length ?? 0)) throw new Error('Tasogare no longer has the files that went with that message.')
+  if (attached.length !== (next.files?.length ?? 0)) throw new Error(t('Tasogare no longer has the files that went with that message.'))
   return send(id, next.text, attached)
 }
 
@@ -1058,9 +1059,9 @@ function changesOf(s: Stored, told: { lastMode?: CodeMode; instructions?: Stored
 /** Your message; starts the agent if it isn't already working. */
 export function send(id: string, text: string, attached: Attachment[] = []): CodeSessionView {
   const s = load(id)
-  if (live.has(id) || moving.has(id)) throw new Error('The agent is still working. Stop it first, or wait.')
+  if (live.has(id) || moving.has(id)) throw new Error(t('The agent is still working. Stop it first, or wait.'))
   if (!text.trim() && !attached.length) return view(s)
-  if (!existsSync(s.folder)) throw new Error("This session's folder is gone, so the agent has nowhere to work.")
+  if (!existsSync(s.folder)) throw new Error(t("This session's folder is gone, so the agent has nowhere to work."))
   const problem = folderProblem(s.folder)
   if (problem) throw new Error(problem)
   if (s.story) mayWrite(s)
@@ -1072,10 +1073,10 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
     const why = folderProblem(folder)
     if (!why) continue
     s.folders = s.folders!.filter((f) => f !== folder)
-    s.entries.push({ kind: 'note', text: `The added folder ${folder} was taken off this session. ${why}` })
+    s.entries.push({ kind: 'note', text: t('The added folder {folder} was taken off this session. {why}', { folder, why }) })
   }
   const files = keepFiles(id, attached)
-  if (files.some((f) => secretFile(f.name))) keyInView(s, 'a file that holds keys is attached')
+  if (files.some((f) => secretFile(f.name))) keyInView(s, t('a file that holds keys is attached'))
   if (s.story) return sendStory(s, text, files)
   if (s.coder?.on) return sendCoder(s, text, files)
   if ((s.promptVersion ?? 1) < PROMPT_VERSION) {
@@ -1118,7 +1119,7 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
 const titleOf = (text: string, files: CodeFile[]): string => (text.trim().split('\n')[0] || files[0]?.name || '').slice(0, 60)
 
 function mayWrite(s: Stored): void {
-  if (!storyView(s)?.trusted && !s.story!.engine) throw new Error("Read the folder's rules and agree to them first.")
+  if (!storyView(s)?.trusted && !s.story!.engine) throw new Error(t("Read the folder's rules and agree to them first."))
 }
 
 const sendStory = (s: Stored, text: string, files: CodeFile[]): CodeSessionView =>
@@ -1265,7 +1266,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
         if (yours?.checkpoint && said?.role === 'user' && s.messages.length === yours.checkpoint.messages + 1) {
           said.content = said.content.filter((b) => b.type === 'text' && String(b.text).startsWith('<note>\n'))
           if (!said.content.length) s.messages.pop()
-          s.error = `${result.error} It no longer sees that message, so what you write next starts afresh from the one before.`
+          s.error = t('{error} It no longer sees that message, so what you write next starts afresh from the one before.', { error: result.error ?? '' })
         }
         return
       }
@@ -1294,7 +1295,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       push(s)
       if (signal.aborted) return
     }
-    s.entries.push({ kind: 'note', text: `Paused after ${MAX_STEPS} steps. Say "go on" to continue.` })
+    s.entries.push({ kind: 'note', text: t('Paused after {MAX_STEPS} steps. Say "go on" to continue.', { MAX_STEPS }) })
   } catch (err) {
     if (!signal.aborted) {
       noteModel(__HERE__, err)
@@ -1366,14 +1367,14 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
     }
     switch (call.name) {
       case 'list_files': {
-        entry.title = `Listed ${path}`
+        entry.title = t('Listed {path}', { path })
         s.entries.push(entry)
         const out = await ws.listFiles(root(), path, Math.min(4, Math.max(1, Number(i.depth) || 2)))
         entry.output = out
         return finish('done', out)
       }
       case 'read_file': {
-        entry.title = `Read ${path}`
+        entry.title = t('Read {path}', { path })
         s.entries.push(entry)
         const no = await secretGate(s, path, asks)
         if (no) return finish('declined', no)
@@ -1403,7 +1404,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
           // file that holds keys is asked about before the edit is even tried.
           const no = await secretGate(s, path, asks)
           if (no) {
-            entry.title = `Edit ${path}`
+            entry.title = t('Edit {path}', { path })
             s.entries.push(entry)
             return finish('declined', no)
           }
@@ -1431,7 +1432,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         return finish('done', `${verb} ${path} (+${added} −${removed} lines).`)
       }
       case 'delete_file': {
-        entry.title = `Moved ${path} to the Recycle Bin`
+        entry.title = t('Moved {path} to the Recycle Bin', { path })
         s.entries.push(entry)
         const no = await deleteGate(s, path, asks)
         if (no) return finish('declined', no.content, no.error)
@@ -1440,20 +1441,20 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         await ws.removeFile(root(), path)
         s.snapshots.push({ n, label: `delete ${path}`, undone: false })
         entry.snapshot = n
-        return finish('done', `Moved ${path} to the Recycle Bin.`)
+        return finish('done', t('Moved {path} to the Recycle Bin.', { path }))
       }
       case 'run_command': {
         const command = str(i.command).trim()
-        entry.title = `Ran ${stripHidden(command)}`
+        entry.title = t('Ran {command}', { command: stripHidden(command) })
         s.entries.push(entry)
         const no = await commandGate(s, command, asks)
         if (no) return finish('declined', no.content, no.error)
         entry.status = 'running'
         push(s)
         const res = await ws.runCommand(s.id, s.folder, command, Number(i.timeout_seconds) || 120)
-        if (signal.aborted) return finish('error', 'Stopped by the user while it ran.', true)
-        entry.output = res.output || '(no output)'
-        const head = res.timedOut ? 'Timed out and was stopped.' : `Exit code ${res.code}.`
+        if (signal.aborted) return finish('error', t('Stopped by the user while it ran.'), true)
+        entry.output = res.output || t('(no output)')
+        const head = res.timedOut ? t('Timed out and was stopped.') : t('Exit code {code}.', { code: res.code ?? '' })
         return finish(res.code === 0 ? 'done' : 'error', `${head}\n${res.output}`.trim(), res.code !== 0)
       }
       case 'ask_user': {
@@ -1463,10 +1464,10 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         s.entries.push(q)
         const r = await ask(s, { kind: 'question', title: 'A question', question, options })
         if (signal.aborted) {
-          q.answer = 'Stopped before answering'
+          q.answer = t('Stopped before answering')
           return { content: 'Stopped by the user before answering.', error: true }
         }
-        q.answer = r.text ?? (r.approve ? 'Yes' : 'No answer')
+        q.answer = r.text ?? (r.approve ? 'Yes' : t('No answer'))
         push(s)
         return { content: r.text ? `The user answered: ${r.text}` : 'The user gave no answer.' }
       }

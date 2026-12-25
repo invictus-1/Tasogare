@@ -5,6 +5,7 @@ import { basename, extname, join } from 'node:path'
 import { IMAGE_EXTENSIONS } from '@shared/attachments'
 import { kvGet, kvSet } from './db'
 import { readGenerated } from './generated'
+import { t } from '@shared/words'
 
 // Your own background picture. The chosen file is copied into Tasogare's data folder (so moving
 // or deleting the original changes nothing) and served to the window as twilight-bg://image,
@@ -47,9 +48,9 @@ export function backgroundVersion(): string | null {
 
 export async function chooseBackground(win: BrowserWindow | null): Promise<string | null> {
   const options: Electron.OpenDialogOptions = {
-    title: 'Choose a background picture',
+    title: t('Choose a background picture'),
     properties: ['openFile'],
-    filters: [{ name: 'Pictures', extensions: IMAGE_EXTENSIONS }]
+    filters: [{ name: t('Pictures'), extensions: IMAGE_EXTENSIONS }]
   }
   const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
   if (result.canceled || !result.filePaths[0]) return null
@@ -59,7 +60,7 @@ export async function chooseBackground(win: BrowserWindow | null): Promise<strin
 /** Copies a picture in as the background; returns its new version stamp. */
 export async function setBackgroundFile(source: string): Promise<string> {
   const ext = extname(source).toLowerCase()
-  if (!TYPES[ext]) throw new Error('Pick a PNG, JPEG, WebP or GIF picture.')
+  if (!TYPES[ext]) throw new Error(t('Pick a PNG, JPEG, WebP or GIF picture.'))
   await mkdir(folder(), { recursive: true })
   // Copied in under a spare name first: a picture that can't be read leaves the one you have.
   const next = join(folder(), `next${ext}`)

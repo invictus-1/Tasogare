@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { bind, COMMANDS, comboOf, FIXED_KEYS, isCustom, keysFor, resetBindings, useBindings } from '../commands'
 import { Keys } from './CommandMenu'
+import { t } from '@/words'
 
 let recording = false
 /** True while a new shortcut is being recorded, so the app doesn't act on the keys pressed. */
@@ -26,12 +27,12 @@ export function ShortcutsSection() {
       const combo = comboOf(e)
       if (!combo) return
       if (!/^(Ctrl|Alt)\+/.test(combo) && !/^F\d/.test(combo)) {
-        setNote('Use Ctrl or Alt with a key (or an F key), so typing never triggers it.')
+        setNote(t('Use Ctrl or Alt with a key (or an F key), so typing never triggers it.'))
         return
       }
       const taken = COMMANDS.find((c) => c.id !== editing && keysFor(c.id) === combo)
       bind(editing, combo)
-      setNote(taken ? `${combo} moved here from “${taken.title}”, which now has no shortcut.` : '')
+      setNote(taken ? t('{combo} moved here from “{title}”, which now has no shortcut.', { combo, title: taken.title }) : '')
       setEditing(null)
     }
     window.addEventListener('keydown', onKey, true)
@@ -45,12 +46,12 @@ export function ShortcutsSection() {
     <>
       <div className="settings-card">
         <div className="panel-head">
-          <h3 className="t-heading">Commands</h3>
+          <h3 className="t-heading">{t('Commands')}</h3>
           <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!Object.keys(bindings).length} onClick={() => (resetBindings(), setNote(''))}>
-            Reset all
+            {t('Reset all')}
           </button>
         </div>
-        <p className="field-note">Everything here is also in the command menu ({keysFor('menu') || 'no shortcut'}). Click Change and press the new keys; Backspace removes a shortcut, Esc cancels.</p>
+        <p className="field-note">{t('Everything here is also in the command menu (')}{keysFor('menu') || 'no shortcut'}{t('). Click Change and press the new keys; Backspace removes a shortcut, Esc cancels.')}</p>
         {note && <p className="field-note keys-note">{note}</p>}
         <table className="shortcut-table keys-table">
           <tbody>
@@ -58,12 +59,12 @@ export function ShortcutsSection() {
               const keys = keysFor(c.id)
               return (
                 <tr key={c.id} data-command={c.id}>
-                  <td>{c.group === 'Theme' ? `Theme: ${c.title}` : c.group === 'Go to' ? `Go to ${c.title}` : c.title}</td>
-                  <td className="keys-cell">{editing === c.id ? <span className="keys-recording">Press keys…</span> : keys ? <Keys keys={keys} /> : <span className="field-note">None</span>}</td>
+                  <td>{c.group === 'Theme' ? t('Theme: {title}', { title: c.title }) : c.group === 'Go to' ? t('Go to {title}', { title: c.title }) : c.title}</td>
+                  <td className="keys-cell">{editing === c.id ? <span className="keys-recording">{t('Press keys…')}</span> : keys ? <Keys keys={keys} /> : <span className="field-note">{t('None')}</span>}</td>
                   <td className="keys-actions">
                     {isCustom(c.id) && editing !== c.id && (
                       <button className="tw-btn tw-btn-ghost tw-btn-sm" title={`Back to ${c.keys ?? 'none'}`} onClick={() => bind(c.id, c.keys ?? '')}>
-                        Reset
+                        {t('Reset')}
                       </button>
                     )}
                     <button className="tw-btn tw-btn-sm" onClick={() => setEditing(editing === c.id ? null : c.id)}>
@@ -77,7 +78,7 @@ export function ShortcutsSection() {
         </table>
       </div>
       <div className="settings-card">
-        <h3 className="t-heading">Fixed keys</h3>
+        <h3 className="t-heading">{t('Fixed keys')}</h3>
         <table className="shortcut-table">
           <tbody>
             {FIXED_KEYS.map(([keys, what, where]) => (

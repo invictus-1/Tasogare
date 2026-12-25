@@ -27,6 +27,7 @@ import { StoryPlaces } from './StoryPlaces'
 import { StoryPrepare } from './StoryPrepare'
 import { StoryReview, whenName } from './StoryReview'
 import { TrialBar, TrialPage, TryModel } from './StoryTrial'
+import { date, t, tn, tx } from '@/words'
 
 // Story mode, in the Code tab: you and a model writing in a folder that holds your story. Its
 // sections appear here as they are written, in the manuscript's own type; the files are kept by
@@ -40,8 +41,8 @@ const SCENE_STATE: Record<Extract<CodeEntry, { kind: 'scene' }>['status'], strin
   writing: 'Writing',
   draft: 'Draft',
   saved: 'Saved',
-  declined: 'Not kept',
-  stopped: 'Stopped before the end, not saved',
+  declined: t('Not kept'),
+  stopped: t('Stopped before the end, not saved'),
   undone: 'Undone'
 }
 
@@ -58,16 +59,16 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
         <span className="tw-spin" />
         <span>{writing ? 'Writing the section.' : 'Going over the section.'} You see it when it is finished.</span>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEarly(true)}>
-          Show it now
+          {t('Show it now')}
         </button>
       </div>
     )
   return (
-    <article className={`story-scene story-scene-${e.status} ${came}`} data-node={e.id} aria-label="A section of the story" aria-busy={writing}>
+    <article className={`story-scene story-scene-${e.status} ${came}`} data-node={e.id} aria-label={t('A section of the story')} aria-busy={writing}>
       <SessionText text={e.text} live={writing} className="story-scene-body md" />
       <footer className="story-scene-foot">
         {writing && <span className="tw-spin" />}
-        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? `Saved to ${e.chapter}` : SCENE_STATE[e.status]}
+        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? t('Saved to {chapter}', { chapter: e.chapter }) : SCENE_STATE[e.status]}
           {(e.status === 'saved' || e.status === 'draft') && e.reviewed && (e.reviewed === 'yes' ? ' · reviewed' : ' · not reviewed')}
         </span>
         {!writing && e.text && <SessionTools session={session} id={e.id} text={e.text} />}
@@ -109,7 +110,7 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
         <div className="edit-box">
           <textarea
             autoFocus
-            aria-label="Change your message"
+            aria-label={t('Change your message')}
             value={draft}
             rows={Math.min(16, Math.max(3, draft.split('\n').length + 1))}
             onChange={(x) => change(x.target.value)}
@@ -119,18 +120,18 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
                 // Kept for the next Edit; Cancel drops it.
                 if (draft === e.text) return change(null)
                 setOpen(false)
-                useStore.getState().offerUndo('Your change was put aside', async () => setOpen(true))
+                useStore.getState().offerUndo(t('Your change was put aside'), async () => setOpen(true))
               }
               if (x.key === 'Enter' && (x.ctrlKey || x.metaKey) && canSend && draft.trim()) again(draft)
             }}
           />
           <div className="edit-box-actions">
-            <span className="field-note">Sent as a new version. This one stays in ‹ › with its files.</span>
+            <span className="field-note">{t('Sent as a new version. This one stays in ‹ › with its files.')}</span>
             <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => change(null)}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!canSend || !draft.trim()} onClick={() => again(draft)}>
-              Send (Ctrl+Enter)
+              {t('Send (Ctrl+Enter)')}
             </button>
           </div>
         </div>
@@ -148,27 +149,27 @@ function Message({ e, index, version, busy, canSend, onTry, onRewound, onSend }:
           {!busy && (
             <span className="story-user-tools">
               {e.text && <CopyIconButton text={() => e.text} />}
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Change this message and send it as a new version" onClick={() => change(draft ?? e.text)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Edit')} title={t('Change this message and send it as a new version')} onClick={() => change(draft ?? e.text)}>
                 <PenIcon size={14} />
               </button>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Another version" title="Send it again for another version of what followed. This one is kept." disabled={!canSend} onClick={() => again()}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Another version')} title={t('Send it again for another version of what followed. This one is kept.')} disabled={!canSend} onClick={() => again()}>
                 <RefreshIcon size={14} />
               </button>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Try with another model" title="See how another model answers this, side by side. It works in a copy, so your story stays as it is." onClick={() => onTry(index)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Try with another model')} title={t('See how another model answers this, side by side. It works in a copy, so your story stays as it is.')} onClick={() => onTry(index)}>
                 <SplitIcon size={14} />
               </button>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Go back to here" title="Go back to just before this message, files too. What followed is kept." onClick={() => void rewind(index).then((back) => back && onRewound(back))}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Go back to here')} title={t('Go back to just before this message, files too. What followed is kept.')} onClick={() => void rewind(index).then((back) => back && onRewound(back))}>
                 <UndoIcon size={14} />
               </button>
             </span>
           )}
           {version && version.of > 1 && (
-            <span className="tw-branch" role="group" aria-label={`Version ${version.here + 1} of ${version.of}`} title="Each version has its own draft, notes and chapters. Going to another puts its files in your folder.">
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Previous version" disabled={busy || version.here === 0} onClick={() => void showVersion(index, version.here - 1)}>
+            <span className="tw-branch" role="group" aria-label={t('Version {what} of {of}', { what: version.here + 1, of: version.of })} title={t('Each version has its own draft, notes and chapters. Going to another puts its files in your folder.')}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Previous version')} disabled={busy || version.here === 0} onClick={() => void showVersion(index, version.here - 1)}>
                 <ChevronLeft size={14} />
               </button>
               {version.here + 1} / {version.of}
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Next version" disabled={busy || version.here === version.of - 1} onClick={() => void showVersion(index, version.here + 1)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Next version')} disabled={busy || version.here === version.of - 1} onClick={() => void showVersion(index, version.here + 1)}>
                 <ChevronRight size={14} />
               </button>
             </span>
@@ -199,12 +200,12 @@ function Rules({ story }: { story: Story }) {
   const read = async (file: string): Promise<void> => {
     if (open?.file === file) return setOpen(null)
     const text = id ? await window.twilight.storyRuleText(id, file) : null
-    setOpen({ file, text: text ?? 'This file can no longer be read.' })
+    setOpen({ file, text: text ?? t('This file can no longer be read.') })
   }
   return (
-    <section className="code-pending story-rules" aria-label="The folder's rules">
-      <div className="code-pending-head">{fresh.some((r) => r.state === 'changed') ? "The folder's rules have changed" : 'Use the rules in this folder?'}</div>
-      <p className="field-note">The model will follow these files as if you had said them yourself. Read them first if the folder came from someone else.</p>
+    <section className="code-pending story-rules" aria-label={t("The folder's rules")}>
+      <div className="code-pending-head">{fresh.some((r) => r.state === 'changed') ? t("The folder's rules have changed") : t('Use the rules in this folder?')}</div>
+      <p className="field-note">{t('The model will follow these files as if you had said them yourself. Read them first if the folder came from someone else.')}</p>
       <ul className="story-rule-list">
         {story.rules.map((r) => (
           <li key={r.file}>
@@ -212,7 +213,7 @@ function Rules({ story }: { story: Story }) {
               {r.file}
             </button>
             <span className="field-note">
-              {r.state === 'new' ? 'New' : r.state === 'changed' ? 'Changed since you last agreed' : 'As before'} · {words(r.characters)}
+              {r.state === 'new' ? 'New' : r.state === 'changed' ? t('Changed since you last agreed') : t('As before')} · {words(r.characters)}
             </span>
             {open?.file === r.file && <pre className="code-output story-rule-text">{open.text}</pre>}
           </li>
@@ -220,7 +221,7 @@ function Rules({ story }: { story: Story }) {
       </ul>
       <div className="code-pending-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} onClick={() => void useCode.getState().agreeToRules()}>
-          Use these rules
+          {t('Use these rules')}
         </button>
       </div>
     </section>
@@ -229,11 +230,11 @@ function Rules({ story }: { story: Story }) {
 
 /** Why a document isn't in front of the model, in a few words. */
 function whyLeft(x: LeftOut): string {
-  if (x.why === 'long') return `too long to load (${words(x.characters ?? 0)})`
+  if (x.why === 'long') return t('too long to load ({what})', { what: words(x.characters ?? 0) })
   if (x.why === 'cut') return `too long: its last ${words(x.characters ?? 0)} are missing`
-  if (x.why === 'missing') return "isn't in the folder, or isn't a .md or .txt file"
+  if (x.why === 'missing') return t("isn't in the folder, or isn't a .md or .txt file")
   if (x.why === 'empty') return 'is empty'
-  if (x.why === 'sealed') return 'is a secret note, so it only goes with the first message'
+  if (x.why === 'sealed') return t('is a secret note, so it only goes with the first message')
   return `has no heading ${x.sections!.map((h) => `"${h}"`).join(' or ')}`
 }
 
@@ -251,11 +252,11 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
         <div className="story-left-out" role="status">
           <AlertIcon size={14} />
           <div>
-            <b>{left.some((x) => x.essential) ? 'Something essential is missing from what it always has in view' : "Some documents couldn't be loaded from the start"}</b>
+            <b>{left.some((x) => x.essential) ? t('Something essential is missing from what it always has in view') : t("Some documents couldn't be loaded from the start")}</b>
             <ul>
               {left.map((x, i) => (
                 <li key={i}>
-                  {x.essential && <span className="tw-badge">Essential</span>} {x.path} {whyLeft(x)}
+                  {x.essential && <span className="tw-badge">{t('Essential')}</span>} {x.path} {whyLeft(x)}
                 </li>
               ))}
             </ul>
@@ -265,53 +266,53 @@ function Loaded({ story, sizable }: { story: Story; sizable: boolean }) {
       {story.loaded.length ? (
         <details className="story-loaded">
           <summary>
-            {story.loaded.length} {story.loaded.length === 1 ? 'document' : 'documents'} always in view, {words(total)}. It looks the rest up as it needs them.
+            {tn('{n} documents always in view, {total}. It looks the rest up as it needs them.', story.loaded.length, { one: '{n} document always in view, {total}. It looks the rest up as it needs them.', total: words(total) })}
           </summary>
           <ul>
             {story.loaded.map((d) => (
               <li key={d.path}>
                 {nameOf(d.path)}
-                {d.sections.length > 0 && <span className="field-note"> · only {d.sections.join(', ')}</span>}
+                {d.sections.length > 0 && <span className="field-note"> {t('· only {what}', { what: d.sections.join(', ') })}</span>}
                 <span className="field-note"> · {words(d.characters)}</span>
               </li>
             ))}
           </ul>
         </details>
       ) : (
-        <p className="field-note">No documents are loaded from the start. List the ones it should always have under an "Essential" heading in index.md; it looks the rest up as it needs them.</p>
+        <p className="field-note">{t('No documents are loaded from the start. List the ones it should always have under an "Essential" heading in index.md; it looks the rest up as it needs them.')}</p>
       )}
-      <label className="field-note story-recent" title="Sent when a conversation begins, after it was summarized, and when you change engine or account">
-        A new conversation also gets the story's last
-        <select className="code-model" aria-label="How many of the story's last words a new conversation gets" value={recent} onChange={(e) => void useCode.getState().setStorySettings({ recentWords: Number(e.target.value) })}>
+      <label className="field-note story-recent" title={t('Sent when a conversation begins, after it was summarized, and when you change engine or account')}>
+        {t("A new conversation also gets the story's last")}
+        <select className="code-model" aria-label={t("How many of the story's last words a new conversation gets")} value={recent} onChange={(e) => void useCode.getState().setStorySettings({ recentWords: Number(e.target.value) })}>
           {[...new Set([...RECENT, recent])].sort((a, b) => a - b).map((n) => (
             <option key={n} value={n}>
               {n.toLocaleString('en-US')} words
             </option>
           ))}
         </select>
-        and your tracking notes.
+        {t('and your tracking notes.')}
       </label>
       {sizable ? (
-        <label className="field-note story-recent" title="The engine then sums up what came before and goes on. Your files, the story's last words and the tracking notes are given to it again in full. It never starts Complete session.">
-          A long conversation is summarized
-          <select className="code-model" aria-label="When a long conversation is summarized" value={sumAt} onChange={(e) => void useCode.getState().setStorySettings({ summarizeAt: Number(e.target.value) })}>
+        <label className="field-note story-recent" title={t("The engine then sums up what came before and goes on. Your files, the story's last words and the tracking notes are given to it again in full. It never starts Complete session.")}>
+          {t('A long conversation is summarized')}
+          <select className="code-model" aria-label={t('When a long conversation is summarized')} value={sumAt} onChange={(e) => void useCode.getState().setStorySettings({ summarizeAt: Number(e.target.value) })}>
             {[...new Set([...SUMMARIZE_AT, sumAt])].sort((a, b) => a - b).map((n) => (
               <option key={n} value={n}>
-                {n ? `at ${tokens(n)} tokens` : 'when the engine decides'}
+                {n ? `at ${tokens(n)} tokens` : t('when the engine decides')}
               </option>
             ))}
           </select>
         </label>
       ) : (
-        <p className="field-note">OpenCode decides by itself when a long conversation is summarized here.</p>
+        <p className="field-note">{t('OpenCode decides by itself when a long conversation is summarized here.')}</p>
       )}
-      <label className="check field-note" title="Reading several files in one call goes over the conversation once rather than once a file, which costs less. Turned off, it reads them one at a time.">
+      <label className="check field-note" title={t('Reading several files in one call goes over the conversation once rather than once a file, which costs less. Turned off, it reads them one at a time.')}>
         <input type="checkbox" checked={story.settings.readMany !== false} onChange={(e) => void useCode.getState().setStorySettings({ readMany: e.target.checked })} />
-        Let the writer read several files in one call
+        {t('Let the writer read several files in one call')}
       </label>
-      <label className="check field-note" title="Once a session is completed, the writer is told to save the next section to a new chapter, and the one before takes no more.">
+      <label className="check field-note" title={t('Once a session is completed, the writer is told to save the next section to a new chapter, and the one before takes no more.')}>
         <input type="checkbox" checked={story.settings.chapterPerSession === true} onChange={(e) => void useCode.getState().setStorySettings({ chapterPerSession: e.target.checked })} />
-        Start a new chapter after each completed session
+        {t('Start a new chapter after each completed session')}
       </label>
     </div>
   )
@@ -323,7 +324,7 @@ const answerTo = (entries: CodeEntry[], i: number): string | null => {
   return next?.kind === 'user' ? next.text : null
 }
 
-const WAYS = { plan: 'Claude plan', api: 'API key', opencode: 'OpenCode' } as const
+const WAYS = { plan: t('Claude plan'), api: 'API key', opencode: 'OpenCode' } as const
 type Way = keyof typeof WAYS
 
 /** A choice that would empty the cache, waiting for you to say it's worth it. */
@@ -352,25 +353,25 @@ export function StoryView() {
   return (
     <main className="chat code-view story-view">
       <header className="chat-head drag">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
-        <h1 className="chat-title">Story mode</h1>
+        <h1 className="chat-title">{t('Story mode')}</h1>
       </header>
       <div className="empty">
         <EmptySky watch />
         <div className="empty-copy">
-          <h2 className="t-display empty-title">Write in your story's folder</h2>
-          <p className="empty-sub">Choose the folder with your documents. Claude reads what it needs, writes each section here, and saves it to your chapters. Your documents stay as they are.</p>
+          <h2 className="t-display empty-title">{t("Write in your story's folder")}</h2>
+          <p className="empty-sub">{t('Choose the folder with your documents. Claude reads what it needs, writes each section here, and saves it to your chapters. Your documents stay as they are.')}</p>
           <button className="tw-btn tw-btn-primary" onClick={() => void useCode.getState().create()}>
             <FolderIcon />
-            Open a story folder
+            {t('Open a story folder')}
           </button>
           {engine?.problem && (
             <p className="field-note story-engine-note" role="status">
-              {engine.problem} You can also use OpenCode, with any provider, once a folder is open.{' '}
+              {t('{problem} You can also use OpenCode, with any provider, once a folder is open.', { problem: engine.problem })}
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
-                Check again
+                {t('Check again')}
               </button>
             </p>
           )}
@@ -431,7 +432,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       const view = await window.twilight.answerArcEnd(id, key, end)
       if (useCode.getState().current?.id === id) useCode.setState({ current: view })
     } catch {
-      setArcProblem('The decision could not be saved. Check the active arc before trying again.')
+      setArcProblem(t('The decision could not be saved. Check the active arc before trying again.'))
     } finally {
       setAnsweringArc(false)
     }
@@ -471,7 +472,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     } catch (e) {
       // Main's messages are written for you: too many agents, a name in use, a card that changed.
       const why = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : ''
-      setAgentProblem((why || 'The agent could not be added.') + ' Use Edit first to change it.')
+      setAgentProblem((why || t('The agent could not be added.')) + ' Use Edit first to change it.')
     } finally {
       setAnsweringAgent(false)
     }
@@ -611,7 +612,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const mode = castOf(story.settings).mode
   const review = reviewOf(story.settings)
   const writtenWith = [
-    byOpenCode ? `OpenCode, ${openModel?.name ?? (story.open?.model || 'no model chosen yet')}` : `Claude Code, ${model?.name ?? story.model}`,
+    byOpenCode ? `OpenCode, ${openModel?.name ?? (story.open?.model || t('no model chosen yet'))}` : t('Claude Code, {what}', { what: model?.name ?? story.model }),
     mode === 'standard' ? 'one writer' : `characters: ${modeName(mode)}`,
     review.when === 'off' ? 'no reviewer' : `reviewer: ${whenName(review.when).toLowerCase()}`
   ].join(' · ')
@@ -622,7 +623,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   return (
     <main ref={page} className={`chat code-view story-view${docs && docsWidth !== null ? ' story-beside' : ''}`} style={docs && docsWidth !== null ? { paddingRight: docsWidth } : undefined}>
       <header className="chat-head drag">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
         <h1 className="chat-title">{current.title}</h1>
@@ -631,7 +632,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           {current.folder.split(/[\\/]/).pop()}
         </span>
         <span className="tw-spacer" />
-        <div className="tw-seg no-drag story-pay" role="radiogroup" aria-label="How this session reaches the model">
+        <div className="tw-seg no-drag story-pay" role="radiogroup" aria-label={t('How this session reaches the model')}>
           {(['plan', 'api', 'opencode'] as const).filter((b) => plans || b !== 'plan').map((b) => (
             <button
               key={b}
@@ -639,7 +640,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               aria-checked={way === b}
               aria-pressed={way === b}
               disabled={current.running || (b === 'api' && engine?.apiKey === false)}
-              title={b === 'opencode' ? 'Runs on OpenCode instead of Claude Code, with any provider or a model on this PC' : b === 'plan' ? "Uses your Claude plan's limits, through Claude Code's own sign-in" : engine?.apiKey === false ? 'Add an Anthropic key in Settings → Model providers first' : 'Billed to your Anthropic API key'}
+              title={b === 'opencode' ? t('Runs on OpenCode instead of Claude Code, with any provider or a model on this PC') : b === 'plan' ? t("Uses your Claude plan's limits, through Claude Code's own sign-in") : engine?.apiKey === false ? t('Add an Anthropic key in Settings → Model providers first') : t('Billed to your Anthropic API key')}
               onClick={() => chooseWay(b)}
             >
               {WAYS[b]}
@@ -649,7 +650,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {byOpenCode ? (
           <OpenModelSelect engine={story} models={models} disabled={current.running} onChoose={(name, open) => choose(name, { open })} />
         ) : (
-          <select className="code-model no-drag" aria-label="Model" disabled={current.running} value={model?.value ?? story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
+          <select className="code-model no-drag" aria-label={t('Model')} disabled={current.running} value={model?.value ?? story.model} onChange={(e) => choose(models.find((m) => m.value === e.target.value)?.name ?? e.target.value, { model: e.target.value })}>
             {!model && <option value={story.model}>{story.model}</option>}
             {models.map((m) => (
               <option key={m.value} value={m.value} title={m.note}>
@@ -658,16 +659,16 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             ))}
           </select>
         )}
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="What it may change" aria-expanded={places} title="What it may change in this folder" onClick={() => show(places ? null : 'places')}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('What it may change')} aria-expanded={places} title={t('What it may change in this folder')} onClick={() => show(places ? null : 'places')}>
           <LockIcon />
         </button>
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag story-panel-open" aria-label="Story panel" aria-pressed={docs} title="Status, roster and other documents beside the story" onClick={() => showDocs(!docs)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag story-panel-open" aria-label={t('Story panel')} aria-pressed={docs} title={t('Status, roster and other documents beside the story')} onClick={() => showDocs(!docs)}>
           <PanelIcon />
         </button>
         <SessionBookmarks session={id} ids={current.entries.map((e) => ('id' in e ? e.id : undefined))} />
-        <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" disabled={current.running || current.undoable.length === 0} title={current.undoable.length ? `Undo: ${current.undoable.at(-1)!.label}` : 'Nothing to undo'} onClick={() => void useCode.getState().undo(false)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" disabled={current.running || current.undoable.length === 0} title={current.undoable.length ? t('Undo: {label}', { label: current.undoable.at(-1)!.label }) : t('Nothing to undo')} onClick={() => void useCode.getState().undo(false)}>
           <UndoIcon size={14} />
-          Undo
+          {t('Undo')}
         </button>
       </header>
       <SessionThread
@@ -686,20 +687,19 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {current.entries.length === 0 && (
           <div className="code-intro story-intro">
             <p>
-              Say what happens next in <b>{current.folder.split(/[\\/]/).pop()}</b>, and where to stop.
+              {tx('Say what happens next in <b>{folder}</b>, and where to stop.', { b: (s) => <b>{s}</b>, folder: current.folder.split(/[\\/]/).pop() })}
             </p>
             <Loaded story={story} sizable={sizable} />
             <p className="field-note">
               <LockIcon size={13} /> {Object.values(story.settings.permissions).some((l) => l !== 'locked') ? 'It can change what you opened for it, and' : 'Your documents are locked. It can'} write the draft, its notes and your chapters. Every change can be undone.
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => show('places')}>
-                Choose what it may change
+                {t('Choose what it may change')}
               </button>
             </p>
             <p className="field-note">
               <button className="tw-btn tw-btn-sm" onClick={() => show('prepare')}>
-                Prepare writing session
-              </button>{' '}
-              shows where the story stands and whether everything is loaded. Or just write.
+                {t('Prepare writing session')}
+              </button>{t('shows where the story stands and whether everything is loaded. Or just write.')}
             </p>
           </div>
         )}
@@ -725,10 +725,10 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           ) : null
         )}
         {left && !current.running && (
-          <div className="code-note story-left" role="group" aria-label="What followed is kept">
-            You went back to here. What followed is kept{left.of > 1 ? `, ${left.of} versions of it` : ''}.
+          <div className="code-note story-left" role="group" aria-label={t('What followed is kept')}>
+            {t('You went back to here. What followed is kept{what}.', { what: left.of > 1 ? `, ${left.of} versions of it` : '' })}
             <button className="tw-btn tw-btn-sm" onClick={() => void bringBack(left)}>
-              Show it again
+              {t('Show it again')}
             </button>
           </div>
         )}
@@ -747,9 +747,9 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
       </SessionThread>
       {change && (
-        <div className="code-plan-bar story-change" role="group" aria-label={`Change to ${change.label}`}>
+        <div className="code-plan-bar story-change" role="group" aria-label={t('Change to {label}', { label: change.label })}>
           <span>
-            Change to {change.label}? {change.why ?? `The next reply sends the whole session again (${tokens(story.context)} tokens) instead of reading it from the cache.`}
+            {t('Change to {label}?', { label: change.label })} {change.why ?? t('The next reply sends the whole session again ({context} tokens) instead of reading it from the cache.', { context: tokens(story.context) })}
           </span>
           <button
             className="tw-btn tw-btn-primary tw-btn-sm"
@@ -758,28 +758,28 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               void useCode.getState().setStoryOptions(change.patch)
             }}
           >
-            Change
+            {t('Change')}
           </button>
           <button className="tw-btn tw-btn-sm" onClick={() => setChange(null)}>
-            Keep it as it is
+            {t('Keep it as it is')}
           </button>
         </div>
       )}
       {story.completing && !current.running && (
-        <div className="code-plan-bar story-completing" role="group" aria-label="Completing the session">
-          <span>Completing the session. What is kept for that can be changed until it is done, each time with your yes.</span>
+        <div className="code-plan-bar story-completing" role="group" aria-label={t('Completing the session')}>
+          <span>{t('Completing the session. What is kept for that can be changed until it is done, each time with your yes.')}</span>
           <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().endCompleting()}>
-            End it here
+            {t('End it here')}
           </button>
         </div>
       )}
       {begun && story.changed.length > 0 && !current.running && (
-        <div className="code-plan-bar story-changed" role="group" aria-label="The rules changed">
+        <div className="code-plan-bar story-changed" role="group" aria-label={t('The rules changed')}>
           <span>
             {story.changed.join(' and ')} changed. This session keeps the version it began with, so the cache holds; a new session uses the new one.
           </span>
           <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().agreeToRules(true)}>
-            Use the changes now
+            {t('Use the changes now')}
           </button>
         </div>
       )}
@@ -790,7 +790,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <p className="field-note story-engine-note" role="status">
             {problem}{' '}
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().checkEngine(true)}>
-              Check again
+              {t('Check again')}
             </button>
           </p>
         )}
@@ -816,14 +816,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {sheet === 'cast' && <StoryCast id={id} story={story} models={models} onArcs={() => show('arcs')} onClose={() => show(null)} />}
         {sheet === 'compare' && current.restoreReview && (
-          <section className="story-accounts story-cast restore-compare" aria-label="Compare after restore" onKeyDown={e => {
+          <section className="story-accounts story-cast restore-compare" aria-label={t('Compare after restore')} onKeyDown={e => {
             if (e.key === 'Escape') { e.stopPropagation(); show(null) }
           }}>
             <div className="story-accounts-head">
-              <b>Partial restore · read only</b>
-              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => show(null)}>Done</button>
+              <b>{t('Partial restore · read only')}</b>
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => show(null)}>{t('Done')}</button>
             </div>
-            <p className="field-note">Captured at {new Date(current.restoreReview.at).toLocaleString()}. Minus shows the recovery copy. Plus shows what remained after the failure. Later edits are not shown.</p>
+            <p className="field-note">{t('Captured at {when}. Minus shows the recovery copy. Plus shows what remained after the failure. Later edits are not shown.', { when: date(current.restoreReview.at, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
             {current.restoreReview.files.map((f, n) => (
               <details key={n} open={n === 0}>
                 <summary>{f.name}</summary>
@@ -861,39 +861,39 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             onClose={() => setAccounts(false)}
             onChoose={(account, name) => {
               setAccounts(false)
-              choose(name, { account }, 'Each account keeps its own conversations, so the story goes on there from the recent part, and your rules and documents are sent in full once.')
+              choose(name, { account }, t('Each account keeps its own conversations, so the story goes on there from the recent part, and your rules and documents are sent in full once.'))
             }}
           />
         )}
         {story.proposedAgent && !current.running && !sheet && !panel && !accounts && !places && (
-          <section className="story-arc-question story-agent-question" role="group" aria-label="Add this agent?">
+          <section className="story-arc-question story-agent-question" role="group" aria-label={t('Add this agent?')}>
             <div aria-live="polite">
-              <b>Add the agent {story.proposedAgent.name}?</b>
+              <b>{t('Add the agent {name}?', { name: story.proposedAgent.name })}</b>
               <span> {({ off: 'Kept, not run', manual: 'Runs when you choose Run now', needed: 'The writer may ask it once a turn', every: 'Updates after every reply' } as const)[story.proposedAgent.when]}{story.proposedAgent.share ? ', and the writer sees its tracker' : ''}. Each run is a request that can cost money.</span>
               <details>
-                <summary>Its instructions</summary>
+                <summary>{t('Its instructions')}</summary>
                 <p>{story.proposedAgent.job}</p>
-                {story.proposedAgent.tracker && <p className="field-note">Starts with: {story.proposedAgent.tracker}</p>}
+                {story.proposedAgent.tracker && <p className="field-note">{t('Starts with: {tracker}', { tracker: story.proposedAgent.tracker })}</p>}
               </details>
               {agentProblem && <div role="alert">{agentProblem}</div>}
             </div>
             <div className="story-account-row">
-              <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('no')}>Not now</button>
-              <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('edit')}>Edit first</button>
-              <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('add')}>Add agent</button>
+              <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('no')}>{t('Not now')}</button>
+              <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('edit')}>{t('Edit first')}</button>
+              <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('add')}>{t('Add agent')}</button>
             </div>
           </section>
         )}
         {story.arc && story.suggestedEnd && !current.running && !sheet && !panel && !accounts && !places && (
-          <section className="story-arc-question" role="group" aria-label="End this arc?">
+          <section className="story-arc-question" role="group" aria-label={t('End this arc?')}>
             <div aria-live="polite">
-              <b>Should I end this arc?</b>
-              <span> The model thinks “{story.arc.name}” is complete. Ending it keeps the story and saves its progress.</span>
+              <b>{t('Should I end this arc?')}</b>
+              <span> {t('The model thinks “{name}” is complete. Ending it keeps the story and saves its progress.', { name: story.arc.name })}</span>
               {arcProblem && <div role="alert">{arcProblem}</div>}
             </div>
             <div className="story-account-row">
-              <button className="tw-btn tw-btn-sm" disabled={answeringArc} onClick={() => void answerArc(story.suggestedEnd!, false)}>Keep going</button>
-              <button className="tw-btn tw-btn-sm" disabled={answeringArc} onClick={() => void answerArc(story.suggestedEnd!, true)}>End arc</button>
+              <button className="tw-btn tw-btn-sm" disabled={answeringArc} onClick={() => void answerArc(story.suggestedEnd!, false)}>{t('Keep going')}</button>
+              <button className="tw-btn tw-btn-sm" disabled={answeringArc} onClick={() => void answerArc(story.suggestedEnd!, true)}>{t('End arc')}</button>
             </div>
           </section>
         )}
@@ -901,7 +901,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <textarea
             rows={3}
             value={text}
-            placeholder={current.running ? 'Writing…' : 'What happens next?'}
+            placeholder={current.running ? t('Writing…') : t('What happens next?')}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -917,26 +917,26 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
                 className={`code-chip story-paid story-paid-${signIn ? 'plan' : paid}`}
                 disabled={current.running || !plan || !plans}
                 aria-expanded={accounts}
-                title={signIn ? `Uses your ${signIn.name} plan, through OpenCode's own sign-in` : byOpenCode && !plan ? (local ? 'It runs on this PC, so it costs nothing' : 'Billed to your key for this provider') : `${paid === 'plan' && accountName ? `${accountName}. ` : ''}${story.paidBy ? 'What Claude Code says it used for the last reply' : 'Checked with Claude Code before anything is sent'}${plan ? `${engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : ''}. Click to choose another Claude account.` : ''}`}
+                title={signIn ? t("Uses your {name} plan, through OpenCode's own sign-in", { name: signIn.name }) : byOpenCode && !plan ? (local ? t('It runs on this PC, so it costs nothing') : t('Billed to your key for this provider')) : `${paid === 'plan' && accountName ? `${accountName}. ` : ''}${story.paidBy ? t('What Claude Code says it used for the last reply') : t('Checked with Claude Code before anything is sent')}${plan ? t('{what}. Click to choose another Claude account.', { what: engine?.account === story.account && engine.email ? `. Signed in as ${engine.email}` : '' }) : ''}`}
                 onClick={() => setAccounts(!accounts)}
               >
                 <BookIcon size={13} />
                 <span className="chip-text">
                   {!signIn && paid === 'plan' && known.length > 1 && (accountName ? <span className="chip-who">{accountName} · </span> : 'Choose an account · ')}
-                  {signIn ? `${signIn.name} plan` : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? 'Claude plan') : local ? 'This PC' : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
+                  {signIn ? `${signIn.name} plan` : paid === 'plan' ? ((engine?.account === story.account ? engine.plan : null) ?? story.plan ?? t('Claude plan')) : local ? t('This PC') : `API key${story.cost ? ` · $${story.cost.toFixed(2)}` : ''}`}
                 </span>
               </button>
               {byOpenCode && (
-                <button className="code-chip" disabled={current.running} aria-expanded={panel} title="The copy of OpenCode Tasogare runs this session on" onClick={() => setPanel(!panel)}>
-                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : 'Get OpenCode'}
+                <button className="code-chip" disabled={current.running} aria-expanded={panel} title={t('The copy of OpenCode Tasogare runs this session on')} onClick={() => setPanel(!panel)}>
+                  {openCode?.installed ? `OpenCode ${openCode.installed}${openCode.latest ? ' · update' : ''}` : t('Get OpenCode')}
                 </button>
               )}
             </span>
             {/* Beside the rest while there's room; otherwise a second row that starts at the left as well. */}
             <span className="composer-end">
               {effortsOf.length > 0 && (
-                <select className="code-model story-effort" aria-label="Effort" title="How much the model thinks before it writes" disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
-                  <option value="">Default effort</option>
+                <select className="code-model story-effort" aria-label={t('Effort')} title={t('How much the model thinks before it writes')} disabled={current.running} value={effort} onChange={(e) => choose(`${EFFORTS[e.target.value] ?? (e.target.value || 'Default')} effort`, byOpenCode ? { open: { effort: e.target.value } } : { effort: e.target.value })}>
+                  <option value="">{t('Default effort')}</option>
                   {effortsOf.map((x) => (
                     <option key={x} value={x}>
                       {EFFORTS[x] ?? x}
@@ -947,25 +947,25 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               <button
                 className="code-chip story-ask"
                 aria-pressed={story.askSaves}
-                title={story.askSaves ? 'Every save waits for you' : 'Drafts, chapters and notes are saved without asking. Each can be undone, and changing a finished chapter always asks.'}
+                title={story.askSaves ? t('Every save waits for you') : t('Drafts, chapters and notes are saved without asking. Each can be undone, and changing a finished chapter always asks.')}
                 onClick={() => void useCode.getState().setStoryOptions({ askSaves: !story.askSaves })}
               >
-                Ask before saving
+                {t('Ask before saving')}
               </button>
               <button
                 className="code-chip story-choices"
                 aria-pressed={story.choices}
-                title={story.choices ? 'Replies end in a card of choices when what happens next is yours to decide' : 'Off: replies end without choices. Turn it on to be offered a few ways the story could go.'}
+                title={story.choices ? t('Replies end in a card of choices when what happens next is yours to decide') : t('Off: replies end without choices. Turn it on to be offered a few ways the story could go.')}
                 onClick={() => void useCode.getState().setStoryOptions({ choices: !story.choices })}
               >
-                Choices
+                {t('Choices')}
               </button>
               {current.running ? (
-                <button className="tw-send" aria-label="Stop" title="Stop" onClick={() => void useCode.getState().stop()}>
+                <button className="tw-send" aria-label={t('Stop')} title={t('Stop')} onClick={() => void useCode.getState().stop()}>
                   <StopIcon />
                 </button>
               ) : (
-                <button className="tw-send" aria-label="Send (Enter)" disabled={!isPrepare(text) && (!(text.trim() || attached.files.length) || !ready || !!problem)} onClick={send}>
+                <button className="tw-send" aria-label={t('Send (Enter)')} disabled={!isPrepare(text) && (!(text.trim() || attached.files.length) || !ready || !!problem)} onClick={send}>
                   <SendIcon />
                 </button>
               )}
@@ -973,35 +973,35 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </div>
         </CodeBox>
         <div className="story-under">
-          {current.restoreReview && <button className="story-finish story-compare-button" aria-expanded={sheet === 'compare'} onClick={() => show(sheet === 'compare' ? null : 'compare')}>Compare partial restore</button>}
-          <button className="story-finish" aria-expanded={sheet === 'prepare'} title={`See where the story stands and whether everything is loaded, before you write (${PREPARE_COMMAND})`} onClick={() => show(sheet === 'prepare' ? null : 'prepare')}>
-            Prepare
+          {current.restoreReview && <button className="story-finish story-compare-button" aria-expanded={sheet === 'compare'} onClick={() => show(sheet === 'compare' ? null : 'compare')}>{t('Compare partial restore')}</button>}
+          <button className="story-finish" aria-expanded={sheet === 'prepare'} title={t('See where the story stands and whether everything is loaded, before you write ({PREPARE_COMMAND})', { PREPARE_COMMAND })} onClick={() => show(sheet === 'prepare' ? null : 'prepare')}>
+            {t('Prepare')}
           </button>
           <button
             className="story-finish"
             aria-expanded={completing}
-            title={`Go over what was written since the last time and bring the story's memory up to date (${COMPLETE_COMMAND})`}
+            title={t("Go over what was written since the last time and bring the story's memory up to date ({COMPLETE_COMMAND})", { COMPLETE_COMMAND })}
             onClick={() => show(completing ? null : 'complete')}
           >
-            Complete session
+            {t('Complete session')}
           </button>
-          <button className="story-finish" aria-expanded={sheet === 'cast'} title="Let characters decide for themselves what they do and say" onClick={() => show(sheet === 'cast' ? null : 'cast')}>
+          <button className="story-finish" aria-expanded={sheet === 'cast'} title={t('Let characters decide for themselves what they do and say')} onClick={() => show(sheet === 'cast' ? null : 'cast')}>
             Characters{mode === 'standard' ? '' : `: ${modeName(mode)}`}
           </button>
-          <button className="story-finish story-arc-button" aria-expanded={sheet === 'arcs'} title={story.arc ? `${story.arc.name} is on` : 'Adventures and other arcs with rules of their own'} onClick={() => show(sheet === 'arcs' ? null : 'arcs')}>
-            {story.arc ? `Arc: ${story.arc.name}` : 'Arcs'}
+          <button className="story-finish story-arc-button" aria-expanded={sheet === 'arcs'} title={story.arc ? `${story.arc.name} is on` : t('Adventures and other arcs with rules of their own')} onClick={() => show(sheet === 'arcs' ? null : 'arcs')}>
+            {story.arc ? t('Arc: {name}', { name: story.arc.name }) : 'Arcs'}
           </button>
-          <button className="story-finish" aria-expanded={sheet === 'review'} title="Have sections read over with fresh eyes before they are saved" onClick={() => show(sheet === 'review' ? null : 'review')}>
+          <button className="story-finish" aria-expanded={sheet === 'review'} title={t('Have sections read over with fresh eyes before they are saved')} onClick={() => show(sheet === 'review' ? null : 'review')}>
             Review{review.when === 'off' ? '' : `: ${whenName(review.when).toLowerCase()}`}
           </button>
           <button className="story-finish story-agents-button" aria-expanded={sheet === 'agents'} onClick={() => show(sheet === 'agents' ? null : 'agents')}>
-            Custom agents
+            {t('Custom agents')}
           </button>
           <div className="field-note code-usage">
             <ContextMenu key={id} engine={story} busy={current.running} onSave={(n) => void useCode.getState().setStorySettings({ summarizeAt: n })} />
             {[
               story.limit && plan && paid === 'plan' && story.limit.percent >= 75 && `${story.limit.percent}% of your ${story.limit.window} limit used`,
-              begun && `${tokens(story.context)} tokens in view`,
+              begun && t('{context} tokens in view', { context: tokens(story.context) }),
               story.cached !== null && `${Math.round(story.cached * 100)}% cached`
             ]
               .filter(Boolean)

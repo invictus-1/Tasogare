@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
 import { ChevronDown, CloseIcon } from './Icons'
+import { t } from '@/words'
 
 // Open or closed, outside React so the command (Ctrl+F) can open it from anywhere.
 let open = false
@@ -176,8 +177,8 @@ export function FindBar() {
       <input
         ref={input}
         value={query}
-        placeholder="Find"
-        aria-label="Find on the page"
+        placeholder={t('Find')}
+        aria-label={t('Find on the page')}
         spellCheck={false}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -191,15 +192,15 @@ export function FindBar() {
         }}
       />
       <span className="find-count" aria-live="polite">
-        {query ? (count ? `${index + 1} of ${count}` : 'No matches') : ''}
+        {query ? (count ? `${index + 1} of ${count}` : t('No matches')) : ''}
       </span>
-      <button className="tw-btn tw-btn-ghost tw-btn-icon find-prev" aria-label="Previous match (Shift+Enter)" title="Previous (Shift+Enter)" disabled={!count} onClick={() => step(-1)}>
+      <button className="tw-btn tw-btn-ghost tw-btn-icon find-prev" aria-label={t('Previous match (Shift+Enter)')} title={t('Previous (Shift+Enter)')} disabled={!count} onClick={() => step(-1)}>
         <ChevronDown size={14} />
       </button>
-      <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Next match (Enter)" title="Next (Enter)" disabled={!count} onClick={() => step(1)}>
+      <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Next match (Enter)')} title={t('Next (Enter)')} disabled={!count} onClick={() => step(1)}>
         <ChevronDown size={14} />
       </button>
-      <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close find (Esc)" title="Close (Esc)" onClick={close}>
+      <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close find (Esc)')} title={t('Close (Esc)')} onClick={close}>
         <CloseIcon size={14} />
       </button>
     </div>

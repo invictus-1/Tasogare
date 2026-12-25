@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { StoryConflicts, StoryReady } from '@shared/story'
 import { useCode } from '../codeStore'
 import { AlertIcon } from './Icons'
+import { t } from '@/words'
 
 const said = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
@@ -48,7 +49,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
   return (
     <section
       className="story-accounts story-prepare"
-      aria-label="Prepare writing session"
+      aria-label={t('Prepare writing session')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -56,9 +57,9 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
       }}
     >
       <div className="story-accounts-head">
-        <b>{!ready ? 'Preparing the writing session' : concerns.length ? `Prepared, with ${concerns.length === 1 ? 'one thing' : `${concerns.length} things`} to look at` : 'Writing session prepared'}</b>
+        <b>{!ready ? t('Preparing the writing session') : concerns.length ? `Prepared, with ${concerns.length === 1 ? 'one thing' : `${concerns.length} things`} to look at` : t('Writing session prepared')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
       {concerns.length > 0 && (
@@ -73,7 +74,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
       )}
       {ready && (
         <dl className="story-ready">
-          {[...ready.rows, { name: 'Written with', value: engine, state: problem ? 'look' : 'ok' } as const].map((r) => (
+          {[...ready.rows, { name: t('Written with'), value: engine, state: problem ? 'look' : 'ok' } as const].map((r) => (
             <div key={r.name} className={`story-ready-${r.state}`}>
               <dt>{r.name}</dt>
               <dd>{r.value}</dd>
@@ -83,24 +84,24 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
       )}
       {ready?.stale && (
         <div className="story-account-row">
-          <button className="tw-btn tw-btn-sm" disabled={busy} title="Your rules and documents are read again and sent in full once" onClick={() => void useCode.getState().agreeToRules(true).then(look)}>
-            Read everything again
+          <button className="tw-btn tw-btn-sm" disabled={busy} title={t('Your rules and documents are read again and sent in full once')} onClick={() => void useCode.getState().agreeToRules(true).then(look)}>
+            {t('Read everything again')}
           </button>
-          <span className="field-note">The next reply then costs more, once.</span>
+          <span className="field-note">{t('The next reply then costs more, once.')}</span>
         </div>
       )}
-      <p className="field-note">Read from your files, without asking a model. Whether they contradict each other hasn't been checked.</p>
+      <p className="field-note">{t("Read from your files, without asking a model. Whether they contradict each other hasn't been checked.")}</p>
       <div className="story-account-row">
         {checking ? (
           <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().stop()}>
-            Stop the check
+            {t('Stop the check')}
           </button>
         ) : (
           <button className="tw-btn tw-btn-sm" disabled={busy || !ready || !!problem} onClick={() => void check()}>
-            Look for contradictions
+            {t('Look for contradictions')}
           </button>
         )}
-        <span className="field-note">{checking ? 'The model is comparing your notes…' : 'One request to the model with your notes, documents and the end of the story.'}</span>
+        <span className="field-note">{checking ? t('The model is comparing your notes…') : t('One request to the model with your notes, documents and the end of the story.')}</span>
       </div>
       {error && (
         <p className="field-note" role="alert">
@@ -109,7 +110,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
       )}
       {conflicts && (
         <div className="story-conflicts" role="status">
-          <b>{conflicts.found.length ? `${conflicts.found.length} possible ${conflicts.found.length === 1 ? 'contradiction' : 'contradictions'} in ${conflicts.compared} texts` : `No contradictions found in ${conflicts.compared} texts`}</b>
+          <b>{conflicts.found.length ? `${conflicts.found.length} possible ${conflicts.found.length === 1 ? 'contradiction' : 'contradictions'} in ${conflicts.compared} texts` : t('No contradictions found in {compared} texts', { compared: conflicts.compared })}</b>
           {conflicts.found.map((c, i) => (
             <div key={i}>
               <span>
@@ -122,7 +123,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
               ))}
             </div>
           ))}
-          <span className="field-note">A model can miss something or be wrong. Nothing was changed.</span>
+          <span className="field-note">{t('A model can miss something or be wrong. Nothing was changed.')}</span>
         </div>
       )}
     </section>

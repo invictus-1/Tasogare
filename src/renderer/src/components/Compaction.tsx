@@ -96,10 +96,10 @@ export function CompactBar() {
     return (
       <div className="compact-bar" role="status">
         <span>
-          <span className="tw-spin" /> Compacting… <Elapsed since={run.since} />. A big chat can take a few minutes; the summary arrives all at once.
+          <span className="tw-spin" /> Compacting… <Elapsed since={run.since} />{t('. A big chat can take a few minutes; the summary arrives all at once.')}
         </span>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void window.twilight.cancelCompaction(current.id)}>
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     )
@@ -114,11 +114,10 @@ export function CompactBar() {
   return (
     <div className="compact-bar" role="status">
       <span>
-        This chat is at {formatTokens(use.used)} tokens. Compacting sums up everything before your latest message, which goes on word for word with its reply, so the chat stays quick and cheaper
-        {settings.keepDocs ? '; your attached documents come along' : ''}. Everything stays here to read.
+        {t('This chat is at {used} tokens. Compacting sums up everything before your latest message, which goes on word for word with its reply, so the chat stays quick and cheaper{what}. Everything stays here to read.', { used: formatTokens(use.used), what: settings.keepDocs ? '; your attached documents come along' : '' })}
       </span>
       <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!!run} onClick={() => void compactOpenChat()}>
-        Compact chat
+        {t('Compact chat')}
       </button>
       <button
         className="tw-btn tw-btn-ghost tw-btn-sm"
@@ -127,7 +126,7 @@ export function CompactBar() {
           rerender((n) => n + 1)
         }}
       >
-        Not now
+        {t('Not now')}
       </button>
     </div>
   )
@@ -145,21 +144,17 @@ export function CompactionMarker({ node }: { node: NodeView }) {
     <div className="msg compaction-marker" data-node={node.id}>
       <div className="compaction-line">
         <span>
-          Compacted here
+          {t('Compacted here')}
           {node.usage && (
             <span className="compaction-cost">
-              {' '}
-              · {formatTokens(node.usage.input + node.usage.cacheRead + node.usage.cacheWrite)} read, {formatTokens(node.usage.output)} written
-              {cost !== null ? ` · ${formatCost(cost)}` : ''}
+              {t('· {what} read, {output} written{what2}', { what: formatTokens(node.usage.input + node.usage.cacheRead + node.usage.cacheWrite), output: formatTokens(node.usage.output), what2: cost !== null ? ` · ${formatCost(cost)}` : '' })}
             </span>
           )}
         </span>
       </div>
       <details className="compaction-summary">
         <summary>
-          Everything above is sent as a {words.toLocaleString()}-word summary{carried ? `, with ${carried} attachment${carried === 1 ? '' : 's'} carried over` : ''}
-          {node.compaction?.local ? ' (written by the model)' : ''}
-          {node.compaction?.kept ? '; from here on, word for word' : ''}
+          {t('Everything above is sent as a {words}-word summary{what}{what2}{what3}', { words, what: carried ? `, with ${carried} attachment${carried === 1 ? '' : 's'} carried over` : '', what2: node.compaction?.local ? ' (written by the model)' : '', what3: node.compaction?.kept ? '; from here on, word for word' : '' })}
         </summary>
         <div className="compaction-text">{node.text}</div>
       </details>

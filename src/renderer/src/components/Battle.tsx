@@ -14,13 +14,14 @@ import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
 import { CloseIcon, PaperclipIcon, PlusIcon, SlidersIcon, StopIcon, TrophyIcon } from './Icons'
 import { ModelField } from './ModelPicker'
 import { RubricActions } from './Rubrics'
+import { t, tn, tx } from '@/words'
 
 // A fresh battle (see @shared/battle): the form that sets one up, and the battle itself, where
 // both models write side by side, pass after pass, and the passes you choose are judged.
 
 const LETTERS = ['A', 'B'] as const
 const fmt = (v: number | null): string => (v === null ? '–' : v.toFixed(1))
-const WON = { A: 'A won', B: 'B won', tie: 'Tie', close: 'Too close to call' } as const
+const WON = { A: t('A won'), B: t('B won'), tie: 'Tie', close: t('Too close to call') } as const
 
 async function pickText(): Promise<{ name: string; text: string }[]> {
   try {
@@ -55,59 +56,59 @@ function WriterSettingsDialog({ index, modelDefaults, onClose }: { index: number
     if (!extra.trim()) return null
     try {
       const v: unknown = JSON.parse(extra)
-      return typeof v === 'object' && v && !Array.isArray(v) ? null : 'Must be a JSON object'
+      return typeof v === 'object' && v && !Array.isArray(v) ? null : t('Must be a JSON object')
     } catch {
-      return 'Not valid JSON yet'
+      return t('Not valid JSON yet')
     }
   })()
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog writer-settings" role="dialog" aria-modal="true" aria-label={`Settings for writer ${LETTERS[index]}`}>
+      <div className="dialog writer-settings" role="dialog" aria-modal="true" aria-label={t('Settings for writer {index}', { index: LETTERS[index] })}>
         <div className="panel-head">
           <h2 className="t-title">
-            Writer {LETTERS[index]} · {modelName(models, writer.modelId)}
+            {t('Writer {index} · {models}', { index: LETTERS[index], models: modelName(models, writer.modelId) })}
           </h2>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
-        <p className="field-note">How this model is asked in every pass of the battle. It starts from the model's usual settings; what you change here is for this battle only.</p>
+        <p className="field-note">{t("How this model is asked in every pass of the battle. It starts from the model's usual settings; what you change here is for this battle only.")}</p>
         <NumberSetting
-          label="Temperature"
+          label={t('Temperature')}
           value={options.temperature ? (shown.temperature ?? null) : null}
           fallback={0.7}
           min={0}
           max={2}
           step={0.05}
-          disabled={options.temperature ? undefined : 'This model doesn’t accept temperature.'}
+          disabled={options.temperature ? undefined : t('This model doesn’t accept temperature.')}
           onChange={(temperature) => set({ temperature })}
         />
         <NumberSetting
-          label="Max output tokens"
+          label={t('Max output tokens')}
           value={shown.maxTokens ?? null}
           fallback={Math.min(16000, options.maxOutput ?? 16000)}
           min={256}
           max={options.maxOutput ?? 128000}
           step={256}
           inputStep={1}
-          note={shown.maxTokens ? 'The most one turn can write; Continue goes on from there.' : provider?.kind === 'anthropic' ? `Off: up to ${Math.min(64000, options.maxOutput ?? 64000).toLocaleString()} a turn.` : 'Off: the server decides.'}
+          note={shown.maxTokens ? t('The most one turn can write; Continue goes on from there.') : provider?.kind === 'anthropic' ? t('Off: up to {Math} a turn.', { Math: Math.min(64000, options.maxOutput ?? 64000) }) : t('Off: the server decides.')}
           onChange={(maxTokens) => set({ maxTokens })}
         />
         {options.caching && (
           <div className="field">
             <label className="check">
               <input type="checkbox" checked={shown.caching ?? true} onChange={(e) => set({ caching: e.target.checked })} />
-              <span className="t-label">Prompt caching</span>
+              <span className="t-label">{t('Prompt caching')}</span>
             </label>
             <select value={shown.cacheTtl ?? '1h'} disabled={shown.caching === false} onChange={(e) => set({ cacheTtl: e.target.value as CacheTtl })}>
-              <option value="1h">1 hour (for pauses between turns)</option>
-              <option value="5m">5 minutes (rapid back-and-forth)</option>
+              <option value="1h">{t('1 hour (for pauses between turns)')}</option>
+              <option value="5m">{t('5 minutes (rapid back-and-forth)')}</option>
             </select>
           </div>
         )}
         {local && shown.samplers && <SamplerSettings samplers={shown.samplers} onChange={(samplers) => set({ samplers })} />}
         <label className="field">
-          <span className="field-label">Extra request parameters (JSON)</span>
+          <span className="field-label">{t('Extra request parameters (JSON)')}</span>
           <textarea
             className="code-input"
             rows={4}
@@ -124,7 +125,7 @@ function WriterSettingsDialog({ index, modelDefaults, onClose }: { index: number
               }
             }}
           />
-          <span className={`field-note ${extraError ? 'danger-text' : ''}`}>{extraError ?? 'Merged into the request last, so it can set anything the provider accepts, in its own format.'}</span>
+          <span className={`field-note ${extraError ? 'danger-text' : ''}`}>{extraError ?? t('Merged into the request last, so it can set anything the provider accepts, in its own format.')}</span>
         </label>
         <div className="dialog-actions">
           <button
@@ -136,10 +137,10 @@ function WriterSettingsDialog({ index, modelDefaults, onClose }: { index: number
               setExtra('')
             }}
           >
-            Back to this model's usual settings
+            {t("Back to this model's usual settings")}
           </button>
           <button className="tw-btn tw-btn-primary writer-settings-done" disabled={!!extraError} onClick={onClose}>
-            Done
+            {t('Done')}
           </button>
         </div>
       </div>
@@ -165,9 +166,9 @@ function WriterField({ index, modelDefaults }: { index: number; modelDefaults: M
       <div className="battle-writer" data-writer={LETTERS[index]}>
         <span className={`tw-pane-tag judge-tag-${LETTERS[index].toLowerCase()}`}>{LETTERS[index]}</span>
         <div className="field">
-          <span className="field-label">Model</span>
+          <span className="field-label">{t('Model')}</span>
           <ModelField
-            label={`Writer ${LETTERS[index]} model`}
+            label={t('Writer {index} model', { index: LETTERS[index] })}
             providerId={writer.providerId}
             modelId={writer.modelId}
             onPick={(providerId, modelId) => {
@@ -181,9 +182,9 @@ function WriterField({ index, modelDefaults }: { index: number; modelDefaults: M
         </div>
         {options.efforts.length > 0 ? (
           <label className="field">
-            <span className="field-label">Effort</span>
+            <span className="field-label">{t('Effort')}</span>
             <select value={writer.effort ?? ''} onChange={(e) => set({ effort: e.target.value || null })}>
-              <option value="">{options.defaultEffort ? `Model default (${options.defaultEffort})` : 'Model default'}</option>
+              <option value="">{options.defaultEffort ? t('Model default ({defaultEffort})', { defaultEffort: options.defaultEffort }) : t('Model default')}</option>
               {options.efforts.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </label>
@@ -191,15 +192,15 @@ function WriterField({ index, modelDefaults }: { index: number; modelDefaults: M
           <span />
         )}
         <label className="field">
-          <span className="field-label">Name in the result</span>
+          <span className="field-label">{t('Name in the result')}</span>
           <input className="battle-label" value={writer.label} placeholder="e.g. the model's name" onChange={(e) => set({ label: e.target.value })} />
         </label>
-        <button className="tw-btn battle-settings" title="Temperature, length and the rest of how this model is asked" onClick={() => setEditing(true)}>
+        <button className="tw-btn battle-settings" title={t('Temperature, length and the rest of how this model is asked')} onClick={() => setEditing(true)}>
           <SlidersIcon size={15} />
-          Settings
+          {t('Settings')}
         </button>
       </div>
-      {writer.settings && <p className="field-note battle-own">Changed for this battle{own ? `: ${own}` : ''}</p>}
+      {writer.settings && <p className="field-note battle-own">{t('Changed for this battle{what}', { what: own ? `: ${own}` : '' })}</p>}
       {editing && <WriterSettingsDialog index={index} modelDefaults={modelDefaults} onClose={() => setEditing(false)} />}
     </>
   )
@@ -212,7 +213,7 @@ function addKept(field: 'authorPrompt' | 'systemPrompt', text: string, others: s
   if (typed === text) return
   if (!typed.trim() || others.includes(typed)) return updateBattleDraft({ [field]: text })
   updateBattleDraft({ [field]: together(typed, text) })
-  useStore.getState().offerUndo('Added after what you wrote', async () => useJudge.getState().updateBattleDraft({ [field]: typed }))
+  useStore.getState().offerUndo(t('Added after what you wrote'), async () => useJudge.getState().updateBattleDraft({ [field]: typed }))
 }
 
 export function BattleForm() {
@@ -242,33 +243,31 @@ export function BattleForm() {
   }
   const labels = draft.writers.map((w) => w.label.trim().toLowerCase())
   const problem = !draft.authorPrompt.trim()
-    ? 'Write the prompt both models will answer'
+    ? t('Write the prompt both models will answer')
     : labels.some((l) => !l)
-      ? 'Give both writers a name'
+      ? t('Give both writers a name')
       : labels[0] === labels[1]
-        ? 'Give the two writers different names'
+        ? t('Give the two writers different names')
         : null
 
   return (
     <div className="judge-form battle-form">
       <p className="field-note judge-carried">
-        Both models write from exactly what is on this page, with no chat behind them. You say when each is finished, run it again as often as you like, and
-        the Judge compares the passes you choose.
+        {t('Both models write from exactly what is on this page, with no chat behind them. You say when each is finished, run it again as often as you like, and the Judge compares the passes you choose.')}
       </p>
       <label className="field">
-        <span className="field-label">Title</span>
+        <span className="field-label">{t('Title')}</span>
         <input value={draft.title} placeholder="e.g. Harbour scene — two models, fresh" onChange={(e) => update({ title: e.target.value })} />
       </label>
 
-      <h3 className="settings-section">The two writers</h3>
+      <h3 className="settings-section">{t('The two writers')}</h3>
       <WriterField index={0} modelDefaults={modelDefaults} />
       <WriterField index={1} modelDefaults={modelDefaults} />
       <p className="field-note">
-        Each writes with that model's usual settings for length and temperature unless you change them under Settings. They are fixed when the battle starts, so every pass is asked the same way. Search, tools and
-        pictures are off, so nothing but this page reaches the writers.
+        {t("Each writes with that model's usual settings for length and temperature unless you change them under Settings. They are fixed when the battle starts, so every pass is asked the same way. Search, tools and pictures are off, so nothing but this page reaches the writers.")}
       </p>
 
-      <h3 className="settings-section">What both write from</h3>
+      <h3 className="settings-section">{t('What both write from')}</h3>
       <div className="field">
         <span className="field-label judge-row">
           Prompt
@@ -307,7 +306,7 @@ export function BattleForm() {
               autoFocus
               className="battle-save-name"
               value={savingAs}
-              placeholder="A name for this prompt"
+              placeholder={t('A name for this prompt')}
               onChange={(e) => setSavingAs(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void savePrompt()
@@ -318,12 +317,12 @@ export function BattleForm() {
               {sameName ? 'Replace' : 'Save'}
             </button>
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setSavingAs(null)}>
-              Cancel
+              {t('Cancel')}
             </button>
-            <span className="field-note">{sameName ? 'A prompt is already saved under this name; this replaces it.' : 'Saved prompts are changed and removed in Settings, under Personas and prompts.'}</span>
+            <span className="field-note">{sameName ? t('A prompt is already saved under this name; this replaces it.') : t('Saved prompts are changed and removed in Settings, under Personas and prompts.')}</span>
           </div>
         )}
-        <textarea className="battle-prompt" rows={6} value={draft.authorPrompt} placeholder="The prompt both models answer" onChange={(e) => update({ authorPrompt: e.target.value })} />
+        <textarea className="battle-prompt" rows={6} value={draft.authorPrompt} placeholder={t('The prompt both models answer')} onChange={(e) => update({ authorPrompt: e.target.value })} />
       </div>
       <div className="field">
         <span className="field-label judge-row">
@@ -353,40 +352,40 @@ export function BattleForm() {
             )}
           </span>
         </span>
-        <textarea rows={4} value={draft.systemPrompt} placeholder="The system prompt both models are given" onChange={(e) => update({ systemPrompt: e.target.value })} />
+        <textarea rows={4} value={draft.systemPrompt} placeholder={t('The system prompt both models are given')} onChange={(e) => update({ systemPrompt: e.target.value })} />
       </div>
       <div className="field">
-        <span className="field-label">Reference files (character profiles, series notes…), given to both models and to the judge</span>
+        <span className="field-label">{t('Reference files (character profiles, series notes…), given to both models and to the judge')}</span>
         <div className="tw-attach">
           {draft.contextDocs.map((d, i) => (
             <span key={`${d.name}-${i}`} className="tw-badge attach-chip">
               <PaperclipIcon size={13} />
               {d.name}
               <span className="attach-size">~{formatTokens(Math.round(d.text.length / 4))}</span>
-              <button className="attach-remove" aria-label={`Remove ${d.name}`} onClick={() => update({ contextDocs: draft.contextDocs.filter((_, j) => j !== i) })}>
+              <button className="attach-remove" aria-label={t('Remove {name}', { name: d.name })} onClick={() => update({ contextDocs: draft.contextDocs.filter((_, j) => j !== i) })}>
                 <CloseIcon size={11} />
               </button>
             </span>
           ))}
           <button className="tw-btn tw-btn-sm" onClick={async () => update({ contextDocs: [...draft.contextDocs, ...(await pickText())] })}>
             <PaperclipIcon size={14} />
-            Attach files
+            {t('Attach files')}
           </button>
         </div>
-        <span className="field-note">About {formatTokens(Math.round(contextChars / 4))} tokens go to each model at the start of every pass.</span>
+        <span className="field-note">{t('About {Math} tokens go to each model at the start of every pass.', { Math: formatTokens(Math.round(contextChars / 4)) })}</span>
       </div>
       <label className="field">
-        <span className="field-label">What Continue sends</span>
-        <input value={draft.continueText} placeholder="Continue." onChange={(e) => update({ continueText: e.target.value })} />
-        <span className="field-note">Each side has its own Continue, for when it stops before the prompt is done. Both are sent these same words.</span>
+        <span className="field-label">{t('What Continue sends')}</span>
+        <input value={draft.continueText} placeholder={t('Continue.')} onChange={(e) => update({ continueText: e.target.value })} />
+        <span className="field-note">{t('Each side has its own Continue, for when it stops before the prompt is done. Both are sent these same words.')}</span>
       </label>
 
-      <h3 className="settings-section">Judge</h3>
+      <h3 className="settings-section">{t('Judge')}</h3>
       <div className="judge-settings">
         <div className="field">
-          <span className="field-label">Judge model</span>
+          <span className="field-label">{t('Judge model')}</span>
           <ModelField
-            label="Judge model"
+            label={t('Judge model')}
             providerId={draft.judgeProviderId}
             modelId={draft.judgeModelId}
             onPick={(judgeProviderId, judgeModelId) => update({ judgeProviderId, judgeModelId, effort: null })}
@@ -394,16 +393,16 @@ export function BattleForm() {
         </div>
         {options.efforts.length > 0 && (
           <label className="field">
-            <span className="field-label">Effort</span>
+            <span className="field-label">{t('Effort')}</span>
             <select value={draft.effort ?? ''} onChange={(e) => update({ effort: e.target.value || null })}>
-              <option value="">{options.defaultEffort ? `Model default (${options.defaultEffort})` : 'Model default'}</option>
+              <option value="">{options.defaultEffort ? t('Model default ({defaultEffort})', { defaultEffort: options.defaultEffort }) : t('Model default')}</option>
               {options.efforts.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </label>
         )}
         <div className="field">
           <span className="field-label judge-row">
-            Rubric
+            {t('Rubric')}
             <RubricActions rubric={rubric} onPick={(id) => update({ rubricId: id })} />
           </span>
           <select className="battle-rubric" value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
@@ -411,22 +410,22 @@ export function BattleForm() {
           </select>
         </div>
       </div>
-      {rubric && <p className="field-note">{rubric.description} {rubric.criteria.length} criteria: {rubric.criteria.map((c) => c.name).join(', ')}. Every pass is judged with the rubric as it is now.</p>}
+      {rubric && <p className="field-note">{t('{description} {length} criteria: {what}. Every pass is judged with the rubric as it is now.', { description: rubric.description, length: rubric.criteria.length, what: rubric.criteria.map((c) => c.name).join(', ') })}</p>}
       <label className="field">
-        <span className="field-label">Anything else to ask the judge (optional)</span>
+        <span className="field-label">{t('Anything else to ask the judge (optional)')}</span>
         <textarea rows={2} value={draft.extraInstructions} onChange={(e) => update({ extraInstructions: e.target.value })} />
       </label>
       <label className="check">
         <input type="checkbox" checked={draft.bothOrders} onChange={(e) => update({ bothOrders: e.target.checked })} />
-        Judge each pass twice with the order swapped (judges tend to favour whichever passage comes first)
+        {t('Judge each pass twice with the order swapped (judges tend to favour whichever passage comes first)')}
       </label>
 
       <div className="dialog-actions">
         <button className="tw-btn tw-btn-ghost" onClick={() => useJudge.getState().cancel()}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button className="tw-btn tw-btn-primary battle-start" disabled={!!problem} title={problem ?? undefined} onClick={() => void useJudge.getState().startBattle()}>
-          Start the battle
+          {t('Start the battle')}
         </button>
       </div>
     </div>
@@ -482,7 +481,7 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
       <div className="battle-text">
         {written && <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(`${id}:${pass}:${index}`, written) }} />}
         {writing && <LiveTurn nodeId={`${id}:${pass}:${index}:${side.turns.length - 1}`} />}
-        {!written && !writing && <p className="field-note">Nothing written yet.</p>}
+        {!written && !writing && <p className="field-note">{t('Nothing written yet.')}</p>}
       </div>
       {last?.error && !writing && (
         <div className="tw-msg-error">
@@ -490,45 +489,45 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
         </div>
       )}
       {!writing && !side.finished && sideCut(side) && (
-        <p className="field-note battle-cut">This turn stopped at the output limit, so it may be mid-sentence. Continue goes on from there.</p>
+        <p className="field-note battle-cut">{t('This turn stopped at the output limit, so it may be mid-sentence. Continue goes on from there.')}</p>
       )}
       <footer className="battle-side-foot">
         {writing ? (
           <button className="tw-btn tw-btn-sm battle-stop" onClick={() => void api.stopBattleSide(id, pass, index)}>
             <StopIcon size={14} />
-            Stop
+            {t('Stop')}
           </button>
         ) : (
           <>
             <button
               className="tw-btn tw-btn-sm battle-continue"
               disabled={side.finished}
-              title={side.finished ? 'Marked finished: untick Finished to go on' : written ? 'Asks this side to go on from where it stopped' : 'Has this side write again'}
+              title={side.finished ? t('Marked finished: untick Finished to go on') : written ? t('Asks this side to go on from where it stopped') : t('Has this side write again')}
               onClick={() => void run(() => api.continueBattleSide(id, pass, index))}
             >
-              {written ? 'Continue' : 'Try again'}
+              {written ? 'Continue' : t('Try again')}
             </button>
             {written &&
               (confirming ? (
                 <button className="tw-btn tw-btn-sm danger-text battle-redo" onClick={() => void run(() => api.redoBattleSide(id, pass, index))}>
-                  Discard this and write again
+                  {t('Discard this and write again')}
                 </button>
               ) : (
-                <button className="tw-btn tw-btn-ghost tw-btn-sm battle-redo" disabled={side.finished} title="Throws away what this side wrote in this pass and has it write again" onClick={() => setConfirming(true)}>
-                  Start again
+                <button className="tw-btn tw-btn-ghost tw-btn-sm battle-redo" disabled={side.finished} title={t('Throws away what this side wrote in this pass and has it write again')} onClick={() => setConfirming(true)}>
+                  {t('Start again')}
                 </button>
               ))}
           </>
         )}
         <span className="tw-spacer" />
-        <label className="check battle-finished" title={judged ? 'This pass has been judged as it stands' : 'Locks this side: it can no longer be continued or started again until you untick this'}>
+        <label className="check battle-finished" title={judged ? t('This pass has been judged as it stands') : t('Locks this side: it can no longer be continued or started again until you untick this')}>
           <input
             type="checkbox"
             checked={side.finished}
             disabled={writing || (!side.finished && !written)}
             onChange={(e) => void run(() => api.setBattleFinished(id, pass, index, e.target.checked))}
           />
-          Finished
+          {t('Finished')}
         </label>
       </footer>
     </section>
@@ -573,26 +572,26 @@ export function BattleScreen() {
         {names[0]} against {names[1]}, written fresh from the same prompt{setup.contextDocs.length ? ` and ${setup.contextDocs.length} reference ${setup.contextDocs.length === 1 ? 'file' : 'files'}` : ''} · judged by{' '}
         {modelName(models, setup.judgeModelId)} with {battle.rubric.name}{' '}
         <button className="link-btn" aria-expanded={showSetup} onClick={() => setShowSetup((o) => !o)}>
-          {showSetup ? 'Hide what they write from' : 'Show what they write from'}
+          {showSetup ? t('Hide what they write from') : t('Show what they write from')}
         </button>
       </p>
       {showSetup && (
         <section className="ins-card battle-setup">
-          <h3 className="ins-card-title">Prompt</h3>
+          <h3 className="ins-card-title">{t('Prompt')}</h3>
           <p className="battle-setup-text">{setup.authorPrompt}</p>
           {setup.systemPrompt.trim() && (
             <>
-              <h3 className="ins-card-title">Writing system prompt</h3>
+              <h3 className="ins-card-title">{t('Writing system prompt')}</h3>
               <p className="battle-setup-text">{setup.systemPrompt}</p>
             </>
           )}
           {setup.contextDocs.length > 0 && (
             <>
-              <h3 className="ins-card-title">Reference files</h3>
+              <h3 className="ins-card-title">{t('Reference files')}</h3>
               <p className="battle-setup-text">{setup.contextDocs.map((d) => d.name).join(', ')}</p>
             </>
           )}
-          <h3 className="ins-card-title">Writers</h3>
+          <h3 className="ins-card-title">{t('Writers')}</h3>
           <ul className="battle-setup-writers">
             {setup.writers.map((w, i) => (
               <li key={i}>
@@ -602,15 +601,15 @@ export function BattleScreen() {
               </li>
             ))}
           </ul>
-          <p className="field-note">Continue sends: {setup.continueText}</p>
+          <p className="field-note">{t('Continue sends: {continueText}', { continueText: setup.continueText })}</p>
         </section>
       )}
 
       <div className="battle-passes">
-        <div className="tw-seg" role="tablist" aria-label="Passes">
+        <div className="tw-seg" role="tablist" aria-label={t('Passes')}>
           {battle.passes.map((p, i) => (
             <button key={i} role="tab" aria-pressed={at === i} className="battle-pass-tab" title={passState(p, !!judgments[i], judging(i))} onClick={() => setTab(i)}>
-              Pass {i + 1}
+              {t('Pass {what}', { what: i + 1 })}
             </button>
           ))}
         </div>
@@ -619,17 +618,17 @@ export function BattleScreen() {
           disabled={lastWriting || battle.passes.length >= MAX_PASSES}
           title={
             battle.passes.length >= MAX_PASSES
-              ? `A battle takes up to ${MAX_PASSES} passes`
+              ? t('A battle takes up to {MAX_PASSES} passes', { MAX_PASSES })
               : lastWriting
-                ? 'This pass is still being written'
-                : 'Both models write from the same prompt again, fresh: nothing of the earlier passes reaches them'
+                ? t('This pass is still being written')
+                : t('Both models write from the same prompt again, fresh: nothing of the earlier passes reaches them')
           }
           onClick={() => void run(() => api.addBattlePass(battle.id))}
         >
           <PlusIcon />
-          Pass {battle.passes.length + 1}
+          {t('Pass {what}', { what: battle.passes.length + 1 })}
         </button>
-        <span className="field-note battle-pass-state">Pass {at + 1}: {passState(pass, !!judgments[at], judging(at))}</span>
+        <span className="field-note battle-pass-state">{t('Pass {what}: {pass}', { what: at + 1, pass: passState(pass, !!judgments[at], judging(at)) })}</span>
       </div>
 
       <div className="battle-sides">
@@ -639,7 +638,7 @@ export function BattleScreen() {
       </div>
 
       <section className="ins-card battle-judge">
-        <h3 className="ins-card-title">Judge</h3>
+        <h3 className="ins-card-title">{t('Judge')}</h3>
         <div className="battle-picks">
           {battle.passes.map((p, i) => (
             <label key={i} className="check battle-pick" data-pass={i + 1}>
@@ -653,24 +652,22 @@ export function BattleScreen() {
                   setLeft(next)
                 }}
               />
-              Pass {i + 1}
-              <span className="battle-pick-state">{passState(p, !!judgments[i], judging(i))}</span>
+              {tx('Pass {what}<span>{p}</span>', { what: i + 1, span: (s) => <span className="battle-pick-state">{s}</span>, p: passState(p, !!judgments[i], judging(i)) })}
             </label>
           ))}
           <span className="tw-spacer" />
           <button
             className="tw-btn tw-btn-primary battle-judge-run"
             disabled={!ready.length || ready.some(judging)}
-            title={!ready.length ? 'Tick Finished on both sides of a pass to judge it' : undefined}
+            title={!ready.length ? t('Tick Finished on both sides of a pass to judge it') : undefined}
             onClick={() => void run(() => api.judgeBattle(battle.id, toJudge.length ? toJudge : ready))}
           >
             <TrophyIcon />
-            {toJudge.length ? `Judge ${toJudge.length === 1 ? `pass ${toJudge[0] + 1}` : `${toJudge.length} passes`}` : ready.length ? `Judge ${ready.length === 1 ? 'it' : 'them'} again` : 'Judge'}
+            {toJudge.length ? `Judge ${toJudge.length === 1 ? `pass ${toJudge[0] + 1}` : `${toJudge.length} passes`}` : ready.length ? tn('Judge them again', ready.length, { one: 'Judge it again' }) : 'Judge'}
           </button>
         </div>
         <p className="field-note">
-          Each pass is judged as its own blind comparison of what the two wrote in that pass{setup.bothOrders ? ', in both orders' : ''}, and the judge is told which pass it is. The ticked passes are averaged
-          below. A pass can be judged once both of its sides are marked Finished.
+          {t('Each pass is judged as its own blind comparison of what the two wrote in that pass{what}, and the judge is told which pass it is. The ticked passes are averaged below. A pass can be judged once both of its sides are marked Finished.', { what: setup.bothOrders ? ', in both orders' : '' })}
         </p>
       </section>
 
@@ -681,13 +678,13 @@ export function BattleScreen() {
               {tally.counted === 0
                 ? 'Judging…'
                 : tally.winner === 'tie'
-                  ? 'Level on average'
+                  ? t('Level on average')
                   : tally.winner
-                    ? `${who(tally.winner)} is ahead on average`
-                    : 'No verdict yet'}
+                    ? t('{winner} is ahead on average', { winner: who(tally.winner) })
+                    : t('No verdict yet')}
             </h2>
             <span className="field-note">
-              {tally.counted} of {tally.passes.length} {tally.passes.length === 1 ? 'pass' : 'passes'} counted
+              {tn('{counted} of {n} passes counted', tally.passes.length, { one: '{counted} of {n} pass counted', counted: tally.counted })}
             </span>
           </div>
           <div className="verdict-scores">
@@ -701,30 +698,30 @@ export function BattleScreen() {
           <table className="criteria-table battle-table">
             <thead>
               <tr>
-                <th>Pass</th>
+                <th>{t('Pass')}</th>
                 <th>{who('A')}</th>
                 <th>{who('B')}</th>
-                <th>Verdict</th>
+                <th>{t('Verdict')}</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {tally.passes.map((p) => (
                 <tr key={p.pass} data-pass={p.pass + 1}>
-                  <td>Pass {p.pass + 1}</td>
+                  <td>{t('Pass {what}', { what: p.pass + 1 })}</td>
                   <td className="num">{fmt(p.overallA)}</td>
                   <td className="num">{fmt(p.overallB)}</td>
-                  <td>{p.running ? 'Judging…' : p.winner ? WON[p.winner] : 'No verdict'}</td>
+                  <td>{p.running ? 'Judging…' : p.winner ? WON[p.winner] : t('No verdict')}</td>
                   <td>
                     <button className="link-btn" onClick={() => void useJudge.getState().open(p.judgmentId)}>
-                      Read the report
+                      {t('Read the report')}
                     </button>
                   </td>
                 </tr>
               ))}
               {tally.counted > 1 && (
                 <tr className="battle-average">
-                  <td>Average</td>
+                  <td>{t('Average')}</td>
                   <td className="num">{fmt(tally.averageA)}</td>
                   <td className="num">{fmt(tally.averageB)}</td>
                   <td>
@@ -750,8 +747,8 @@ export function BattleScreen() {
         <table className="criteria-table">
           <thead>
             <tr>
-              <th>Criterion{tally.counted > 1 ? ' (averaged)' : ''}</th>
-              <th>Weight</th>
+              <th>{t('Criterion{what}', { what: tally.counted > 1 ? ' (averaged)' : '' })}</th>
+              <th>{t('Weight')}</th>
               <th>A</th>
               <th>B</th>
             </tr>

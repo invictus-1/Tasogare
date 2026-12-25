@@ -3,6 +3,7 @@ import type { ArenaVote, ArenaWinner, NodeView } from '@shared/types'
 import { ELO_K, ELO_START, tallyLeaderboard, type LeaderboardEntry } from '@shared/judge'
 import { modelName, useStore } from '../store'
 import { CloseIcon, LockIcon, TrophyIcon } from './Icons'
+import { t } from '@/words'
 
 // The blind arena: in a split chat, Blind shuffles the two models and hides which pane has which.
 // After a pair of replies you vote, the names show, and the vote joins your own leaderboard
@@ -23,11 +24,11 @@ export function BlindToggle() {
     <button
       className="tw-btn tw-btn-ghost tw-btn-sm no-drag arena-toggle"
       aria-pressed={blind}
-      title={blind ? 'End the blind round and show the models' : 'Blind arena: shuffle the two models and hide which is which until you vote'}
+      title={blind ? t('End the blind round and show the models') : t('Blind arena: shuffle the two models and hide which is which until you vote')}
       onClick={() => void useStore.getState().setBlind(!blind)}
     >
       <LockIcon />
-      Blind
+      {t('Blind')}
     </button>
   )
 }
@@ -39,13 +40,13 @@ const done = (path: NodeView[] | undefined, since: number): boolean => {
 }
 
 const VOTES: { winner: ArenaWinner; label: string }[] = [
-  { winner: 'a', label: 'A is better' },
-  { winner: 'tie', label: 'Tie' },
-  { winner: 'b', label: 'B is better' },
-  { winner: 'bad', label: 'Both bad' }
+  { winner: 'a', label: t('A is better') },
+  { winner: 'tie', label: t('Tie') },
+  { winner: 'b', label: t('B is better') },
+  { winner: 'bad', label: t('Both bad') }
 ]
 
-const VERDICT: Record<ArenaWinner, string> = { a: 'You picked A', b: 'You picked B', tie: 'You called it a tie', bad: 'You found both bad' }
+const VERDICT: Record<ArenaWinner, string> = { a: t('You picked A'), b: t('You picked B'), tie: t('You called it a tie'), bad: t('You found both bad') }
 
 /** Under a blind split: the vote once both replies are in, then who was who. */
 export function ArenaBar() {
@@ -63,9 +64,9 @@ export function ArenaBar() {
         </span>
         <span className="tw-spacer" />
         <button className="tw-btn tw-btn-sm arena-again" onClick={() => void useStore.getState().setBlind(true)}>
-          Another blind round
+          {t('Another blind round')}
         </button>
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={() => useStore.setState({ arenaReveal: null })}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={() => useStore.setState({ arenaReveal: null })}>
           <CloseIcon size={12} />
         </button>
       </div>
@@ -75,9 +76,9 @@ export function ArenaBar() {
   const since = current.blindSince ?? 0
   const ready = done(current.path, since) && done(current.split?.path, since)
   return (
-    <div className="arena-bar" role="group" aria-label="Vote">
+    <div className="arena-bar" role="group" aria-label={t('Vote')}>
       <LockIcon size={14} />
-      <span>{ready ? 'Which reply is better?' : 'Blind round: send a message to both panes, then vote. The models show after.'}</span>
+      <span>{ready ? t('Which reply is better?') : t('Blind round: send a message to both panes, then vote. The models show after.')}</span>
       <span className="tw-spacer" />
       {ready &&
         VOTES.map((v) => (
@@ -110,16 +111,16 @@ export function ArenaBoard() {
   )
   return (
     <section className="arena-board">
-      <h3 className="settings-section">Blind arena</h3>
+      <h3 className="settings-section">{t('Blind arena')}</h3>
       {entries.length ? (
         <table className="criteria-table board-table arena-table">
           <thead>
             <tr>
               <th className="num">#</th>
-              <th>Model</th>
-              <th className="num">Rating</th>
+              <th>{t('Model')}</th>
+              <th className="num">{t('Rating')}</th>
               <th className="rec">W–L–T</th>
-              <th className="num">Votes</th>
+              <th className="num">{t('Votes')}</th>
             </tr>
           </thead>
           <tbody>
@@ -137,11 +138,10 @@ export function ArenaBoard() {
           </tbody>
         </table>
       ) : (
-        <p className="field-note">No votes yet. Split a chat, press Blind, and vote on the two replies.</p>
+        <p className="field-note">{t('No votes yet. Split a chat, press Blind, and vote on the two replies.')}</p>
       )}
       <p className="field-note">
-        From your own votes in blind split chats: every model starts at {ELO_START} and each vote moves the two by up to {ELO_K} points. A tie or both bad counts as half a
-        win each.
+        {t('From your own votes in blind split chats: every model starts at {ELO_START} and each vote moves the two by up to {ELO_K} points. A tie or both bad counts as half a win each.', { ELO_START, ELO_K })}
       </p>
     </section>
   )

@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Horizon } from '../extras'
 import { cityRoofs, mountainRidges } from './Horizons'
 import { Pumpkin, Platypus, PlatypusNoir, Robot, Saucer, Whale } from './SkyCast'
+import { t } from '@/words'
 
 // The visitors' acts: on the city, cyberpunk, dunes and ocean the UFO, the whale and the platypus
 // each do something of their own there, and the pumpkin does something ridiculous on every scene.
@@ -198,7 +199,7 @@ function CityBlimp() {
       <div className="act-blimp-ride">
         <span className="act-banner">
           <span className="act-banner-rope" />
-          <span className="act-banner-cloth">FREE HUGS</span>
+          <span className="act-banner-cloth">{t('FREE HUGS')}</span>
         </span>
         <Whale />
       </div>
@@ -234,7 +235,7 @@ function CityDinner() {
             return <path key={i} d={`M${x} 22 L${x + 13.1} 22 L${x + 13.1} 31 A6.55 5 0 0 1 ${x} 31 Z`} fill={i % 2 ? '#f6efe0' : '#d2423a'} />
           })}
           <rect x="36" y="2" width="58" height="17" rx="3" fill="#1e1822" stroke="#ff8a3d" strokeWidth="1.2" />
-          <text x="65" y="14.5" textAnchor="middle" className="act-shop-sign">EATS</text>
+          <text x="65" y="14.5" textAnchor="middle" className="act-shop-sign">{t('EATS')}</text>
           <rect x="8" y="74" width="114" height="6" rx="1.5" fill="#d9b48a" />
           <rect x="12" y="80" width="106" height="28" fill="#8e3529" />
           {[30, 48, 66, 84, 102].map((x) => (
@@ -262,8 +263,8 @@ function CityDinner() {
           <Pumpkin view="front" className="act-pk-front" />
         </div>
       </div>
-      <span className="act-say act-nom">nom</span>
-      <span className="act-say act-burp">*burp*</span>
+      <span className="act-say act-nom">{t('nom')}</span>
+      <span className="act-say act-burp">{t('*burp*')}</span>
     </div>
   )
 }
@@ -303,7 +304,7 @@ function CyberBrawl() {
           <i key={i} style={{ '--a': `${i * 45 + 20}deg` } as React.CSSProperties} />
         ))}
       </span>
-      <span className="act-say act-zap">zzt</span>
+      <span className="act-say act-zap">{t('zzt')}</span>
     </div>
   )
 }
@@ -365,7 +366,7 @@ function CyberNoodles() {
             <rect x="102" y="34" width="4" height="22" fill="#4a4f6a" />
             <rect x="8" y="56" width="104" height="22" rx="3" fill="#2c3049" />
             <rect x="16" y="60" width="88" height="10" rx="2" className="act-neon-sign" />
-            <text x="60" y="68.5" textAnchor="middle" className="act-neon-text">NOODLES</text>
+            <text x="60" y="68.5" textAnchor="middle" className="act-neon-text">{t('NOODLES')}</text>
             <circle cx="28" cy="82" r="7" fill="#15172a" />
             <circle cx="92" cy="82" r="7" fill="#15172a" />
             <circle cx="28" cy="82" r="2.5" fill="#6a7090" />
@@ -461,7 +462,7 @@ function DuneFloat() {
           </g>
         </Pumpkin>
       </div>
-      <span className="act-say act-ahh">ahh</span>
+      <span className="act-say act-ahh">{t('ahh')}</span>
     </div>
   )
 }

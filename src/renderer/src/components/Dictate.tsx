@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { record, readAloud, useReadingOf, type Recording } from '../voice'
 import { useStore } from '../store'
 import { MicIcon, SpeakerIcon } from './Icons'
+import { t } from '@/words'
 
 const clean = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -54,13 +55,13 @@ export function DictateButton({ onText }: { onText: (text: string) => void }) {
     }
   }
 
-  const label = phase === 'recording' ? 'Stop and transcribe' : phase === 'working' ? 'Transcribing…' : 'Dictate'
+  const label = phase === 'recording' ? t('Stop and transcribe') : phase === 'working' ? 'Transcribing…' : 'Dictate'
   return (
     <button
       className={`tw-btn tw-btn-ghost tw-btn-icon dictate is-${phase}`}
       aria-pressed={phase === 'recording'}
       aria-label={label}
-      title={phase === 'idle' ? 'Dictate: speak, then press again (transcribed on this PC)' : label}
+      title={phase === 'idle' ? t('Dictate: speak, then press again (transcribed on this PC)') : label}
       onClick={() => void click()}
     >
       {phase === 'working' ? <span className="tw-spin" /> : <MicIcon />}
@@ -80,9 +81,9 @@ export function ReadAloudButton({ id, text }: { id: string; text: string }) {
   return (
     <button
       className={`tw-btn tw-btn-ghost tw-btn-icon read-aloud ${on ? 'is-reading' : ''}`}
-      aria-label={on ? 'Stop reading' : 'Read aloud'}
+      aria-label={on ? t('Stop reading') : t('Read aloud')}
       aria-pressed={on}
-      title={on ? 'Stop reading' : 'Read aloud (a Windows voice, on this PC)'}
+      title={on ? t('Stop reading') : t('Read aloud (a Windows voice, on this PC)')}
       onClick={() => void readAloud(id, text).catch((err) => useStore.getState().setError(clean(err)))}
     >
       {state === 'loading' ? <span className="tw-spin" /> : <SpeakerIcon />}

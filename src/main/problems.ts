@@ -38,11 +38,11 @@ export const DAYS = 30
 export const NEW_PER_DAY = 60
 /** Far more than 200 entries need. A bigger file isn't ours. */
 export const MAX_FILE = 256 << 10
-const OFF = 'Recording is off.'
+const OFF = key('Recording is off.')
 /** The file's first line, which tells it's ours. Don't change it: an "off" in an older file would be read past. */
-export const HEAD = 'Problem log of the Seikatsu Suite'
+export const HEAD = key('Problem log of the Seikatsu Suite')
 /** How an error number of the system is written. */
-export const SYSTEM = 'Windows error'
+export const SYSTEM = key('Windows error')
 /** A place is a file's number in FILES times this, plus the line. */
 export const PER_FILE = 1_000_000
 
@@ -360,7 +360,7 @@ export class Log {
     return this.list.length !== before
   }
   text(): string {
-    const head = [HEAD, `No names of your files or folders, and nothing you typed. ${APP} never sends this anywhere.`, ...(this.on ? [] : [OFF]), '']
+    const head = [HEAD, t('No names of your files or folders, and nothing you typed. {APP} never sends this anywhere.', { APP }), ...(this.on ? [] : [OFF]), '']
     return [...head, ...this.list.map(entryLine)].map((l) => `${l}\r\n`).join('')
   }
   /** The whole file anew, beside the old one and then in its place. A link put there by someone is replaced, never followed. */
@@ -382,7 +382,7 @@ export class Log {
       this.ours() &&
       plain(this.file, MAX_FILE) === true &&
       works(() => {
-        if (!readFileSync(this.file).subarray(0, HEAD.length).equals(Buffer.from(HEAD))) throw new Error('Not ours')
+        if (!readFileSync(this.file).subarray(0, HEAD.length).equals(Buffer.from(HEAD))) throw new Error(t('Not ours'))
         write(this.file, 'r+', this.text())
       })
     )

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { InsightsSummary } from '@shared/insights'
 import { period, summarize } from '@shared/trends'
+import { t } from '@/words'
 
 // The parts of Writer insights' Dashboard and Heatmap that look at a stretch of days: the writing pace
 // over 14, 30 or 90 of them, and a year's months, weekdays and hours.
@@ -21,7 +22,7 @@ function Strip({ data, title }: { data: { name: string; value: number; tick: str
   const [stop, setStop] = useState(data.length - 1)
   const max = Math.max(...data.map(d => d.value))
   const point = over === null ? null : data[over]
-  if (!max) return <p className="ins-note">No words recorded for this period.</p>
+  if (!max) return <p className="ins-note">{t('No words recorded for this period.')}</p>
   return <div className="ag-strip">
     <div className="ag-track" role="group" aria-label={title}>
       {data.map((d,i) => <div key={d.name} tabIndex={i === Math.min(stop, data.length - 1) ? 0 : -1} role="img" aria-label={`${d.name}, ${n(d.value)} words`}
@@ -38,7 +39,7 @@ function Strip({ data, title }: { data: { name: string; value: number; tick: str
         <small>{d.tick}</small>
       </div>)}
     </div>
-    <span className="ag-readout">{point ? `${point.name} · ${n(point.value)} words` : `Peak · ${data.find(d=>d.value === max)?.name} · ${n(max)} words`}</span>
+    <span className="ag-readout">{point ? `${point.name} · ${n(point.value)} words` : t('Peak · {what} · {max} words', { what: data.find(d=>d.value === max)?.name ?? '', max: n(max) })}</span>
   </div>
 }
 
@@ -51,39 +52,39 @@ export function Recent({s}: {s: InsightsSummary}) {
   const end = history && last ? last : today
   const p = period(s.days, end, span, s.trackingSince)
   const change = p.prior === null ? null : p.total - p.prior
-  const delta = change === null ? 'Earlier period incomplete' :
-    change === 0 ? 'Same as previous period' : `${change > 0 ? '+' : '−'}${n(Math.abs(change))} vs previous ${span} days`
+  const delta = change === null ? t('Earlier period incomplete') :
+    change === 0 ? t('Same as previous period') : `${change > 0 ? '+' : '−'}${n(Math.abs(change))} vs previous ${span} days`
   return <section className="ins-card ag-recent">
     <div className="ag-row">
-      <h3 className="ins-card-title">{history ? 'Last active period' : 'Writing pace'} <span>· {label(p.start)} – {label(end)}, {end.slice(0,4)}</span></h3>
-      <div className="tw-seg" role="group" aria-label="Days shown">
-        {[14,30,90].map(v=><button key={v} aria-pressed={v===span} onClick={()=>{setSpan(v);setHistory(false)}}>{v} days</button>)}
+      <h3 className="ins-card-title">{history ? t('Last active period') : t('Writing pace')} <span>· {label(p.start)} – {label(end)}, {end.slice(0,4)}</span></h3>
+      <div className="tw-seg" role="group" aria-label={t('Days shown')}>
+        {[14,30,90].map(v=><button key={v} aria-pressed={v===span} onClick={()=>{setSpan(v);setHistory(false)}}>{t('{v} days', { v })}</button>)}
       </div>
     </div>
     {p.count ? <div className="ag-split">
-      <Strip title="Daily words" key={end+span} data={p.series.map((d,i)=>({ name: label(d.day), value: d.words,
+      <Strip title={t('Daily words')} key={end+span} data={p.series.map((d,i)=>({ name: label(d.day), value: d.words,
         tick: i % (span===14 ? 2 : span===30 ? 5 : 15) === 0 ? d.day.slice(-2) : '' }))} />
       <div className="ag-metrics">
-        <Metric name="Words added" value={n(p.total)} note={delta} />
-        <Metric name="Active days" value={n(p.count)} note={`${n(p.total/p.count)} words per active day`} />
-        <Metric name="Median" value={n(p.median!)} note="Words per active day" />
-        <Metric name="Longest run" value={`${p.streak} ${p.streak===1?'day':'days'}`} note="Within this period" />
+        <Metric name={t('Words added')} value={n(p.total)} note={delta} />
+        <Metric name={t('Active days')} value={n(p.count)} note={t('{what} words per active day', { what: n(p.total/p.count) })} />
+        <Metric name={t('Median')} value={n(p.median!)} note={t('Words per active day')} />
+        <Metric name={t('Longest run')} value={`${p.streak} ${p.streak===1?'day':'days'}`} note={t('Within this period')} />
       </div>
-    </div> : <div className="ag-row ag-quiet"><span>No words recorded in the last {span} days.{last && ` Last active on ${label(last)}, ${last.slice(0,4)}.`}</span>
-      {last && <button className="tw-btn tw-btn-sm" onClick={()=>setHistory(true)}>Show last active period</button>}</div>}
-    {history && <button className="tw-btn tw-btn-sm" style={{alignSelf:'start'}} onClick={()=>setHistory(false)}>Back to today</button>}
+    </div> : <div className="ag-row ag-quiet"><span>{t('No words recorded in the last {span} days.', { span })}{last && ` Last active on ${label(last)}, ${last.slice(0,4)}.`}</span>
+      {last && <button className="tw-btn tw-btn-sm" onClick={()=>setHistory(true)}>{t('Show last active period')}</button>}</div>}
+    {history && <button className="tw-btn tw-btn-sm" style={{alignSelf:'start'}} onClick={()=>setHistory(false)}>{t('Back to today')}</button>}
   </section>
 }
 
 export function Annual({days}: {days: InsightsSummary['days']}) {
   const a = summarize(days)
-  if (!a.count) return <p className="ins-note">No activity recorded this year. Choose another year to compare.</p>
+  if (!a.count) return <p className="ins-note">{t('No activity recorded this year. Choose another year to compare.')}</p>
   const m = peak(a.months), w = peak(a.weekdays)
-  return <section className="ins-card ag-metrics ag-year" aria-label="Selected year">
-    <Metric name="Best month" value={month(m)} note={`${n(a.months[m])} words`} />
-    <Metric name="Top weekday" value={weekday(w)} note={`${n(a.weekdays[w])} words in total`} />
-    <Metric name="Median" value={n(a.median!)} note="Words per active day" />
-    <Metric name="Longest run" value={`${a.streak} ${a.streak===1?'day':'days'}`} note="Within this year" />
+  return <section className="ins-card ag-metrics ag-year" aria-label={t('Selected year')}>
+    <Metric name={t('Best month')} value={month(m)} note={`${n(a.months[m])} words`} />
+    <Metric name={t('Top weekday')} value={weekday(w)} note={t('{w} words in total', { w: n(a.weekdays[w]) })} />
+    <Metric name={t('Median')} value={n(a.median!)} note={t('Words per active day')} />
+    <Metric name={t('Longest run')} value={`${a.streak} ${a.streak===1?'day':'days'}`} note={t('Within this year')} />
   </section>
 }
 
@@ -96,18 +97,18 @@ export function Patterns({s,year}: {s: InsightsSummary; year: number}) {
   return <div className="ag-pair">
     <section className="ins-card">
       <div className="ag-row">
-        <h3 className="ins-card-title">Words in {year}</h3>
-        <div className="tw-seg" role="group" aria-label="Group words by">
-          <button aria-pressed={!weekly} onClick={()=>setWeekly(false)}>Month</button>
-          <button aria-pressed={weekly} onClick={()=>setWeekly(true)}>Weekday</button>
+        <h3 className="ins-card-title">{t('Words in {year}', { year })}</h3>
+        <div className="tw-seg" role="group" aria-label={t('Group words by')}>
+          <button aria-pressed={!weekly} onClick={()=>setWeekly(false)}>{t('Month')}</button>
+          <button aria-pressed={weekly} onClick={()=>setWeekly(true)}>{t('Weekday')}</button>
         </div>
       </div>
-      <Strip key={String(weekly)+year} title={weekly?'Words by weekday':'Words by month'} data={series.map((value,i)=>({name:name(i),tick:name(i),value}))} />
+      <Strip key={String(weekly)+year} title={weekly?t('Words by weekday'):t('Words by month')} data={series.map((value,i)=>({name:name(i),tick:name(i),value}))} />
     </section>
     <section className="ins-card">
-      <div className="ag-row"><h3 className="ins-card-title">When you write</h3><span>All time</span></div>
-      <Strip title="Words by hour, all time" data={s.hours.map((value,h)=>({name:`${h}:00–${h}:59`,value,tick:h%3===0?String(h).padStart(2,'0'):''}))} />
-      {s.hours[hour]>0 && <small className="ag-share">{Math.round(s.hours[hour]*100/s.hours.reduce((x,y)=>x+y,0))}% of hourly words were recorded between {hour}:00 and {hour}:59.</small>}
+      <div className="ag-row"><h3 className="ins-card-title">{t('When you write')}</h3><span>{t('All time')}</span></div>
+      <Strip title={t('Words by hour, all time')} data={s.hours.map((value,h)=>({name:`${h}:00–${h}:59`,value,tick:h%3===0?String(h).padStart(2,'0'):''}))} />
+      {s.hours[hour]>0 && <small className="ag-share">{t('{what}% of hourly words were recorded between {hour}:00 and {hour}:59.', { what: Math.round(s.hours[hour]*100/s.hours.reduce((x,y)=>x+y,0)), hour })}</small>}
     </section>
   </div>
 }

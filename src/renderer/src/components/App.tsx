@@ -49,6 +49,7 @@ import { SearchPanel } from './SearchPanel'
 import { PersonaChooser } from './PersonaChooser'
 import { BranchMapPanel } from './BranchMap'
 import { MultiversePanel } from './Multiverse'
+import { t } from '@/words'
 
 /** Your background, under everything, with the night laid over it so text stays readable. */
 function Backdrop() {
@@ -225,8 +226,8 @@ export function App() {
           style={{ left: RAIL + sidebarWidth - 3 }}
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize the sidebar (double-click to reset)"
-          title="Drag to resize · double-click to reset"
+          aria-label={t('Resize the sidebar (double-click to reset)')}
+          title={t('Drag to resize · double-click to reset')}
           {...sidebarDrag}
         />
       )}
@@ -263,7 +264,7 @@ export function App() {
         <div className="toast toast-info ach-toast" role="status">
           {constellations && unlocked.length === 1 ? <Constellation name={unlocked[0]} /> : <TrophyIcon size={16} />}
           <span>
-            {unlocked.length === 1 ? `Achievement unlocked: ${unlocked[0]}` : `${unlocked.length} achievements unlocked: ${unlocked.slice(0, 3).join(', ')}${unlocked.length > 3 ? '…' : ''}`}
+            {unlocked.length === 1 ? t('Achievement unlocked: {what}', { what: unlocked[0] }) : `${unlocked.length} achievements unlocked: ${unlocked.slice(0, 3).join(', ')}${unlocked.length > 3 ? '…' : ''}`}
           </span>
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
@@ -274,16 +275,16 @@ export function App() {
               useStore.getState().setMode('insights')
             }}
           >
-            View
+            {t('View')}
           </button>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={() => useInsights.getState().dismissUnlocked()}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Dismiss')} onClick={() => useInsights.getState().dismissUnlocked()}>
             <CloseIcon />
           </button>
         </div>
       )}
       {crashed && !settingsOpen && !undo && !error && !unlocked.length && (
         <div className="toast toast-info" role="status">
-          <span>Tasogare didn't close properly last time</span>
+          <span>{t("Tasogare didn't close properly last time")}</span>
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
             onClick={() => {
@@ -291,9 +292,9 @@ export function App() {
               useStore.getState().setSettingsOpen(true, 'problems')
             }}
           >
-            Show what's known
+            {t("Show what's known")}
           </button>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={() => setCrashed(false)}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Dismiss')} onClick={() => setCrashed(false)}>
             <CloseIcon />
           </button>
         </div>
@@ -301,7 +302,7 @@ export function App() {
       {latestUpdate && latestUpdate !== noticed && !crashed && !settingsOpen && !undo && !error && !unlocked.length && (
         <div className="toast toast-info update-toast" role="status">
           <span className="update-dot" />
-          <span>Tasogare {latestUpdate} is available</span>
+          <span>{t('Tasogare {latestUpdate} is available', { latestUpdate })}</span>
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
             onClick={() => {
@@ -309,9 +310,9 @@ export function App() {
               useStore.getState().setSettingsOpen(true, 'updates')
             }}
           >
-            View
+            {t('View')}
           </button>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={dismissUpdate}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Dismiss')} onClick={dismissUpdate}>
             <CloseIcon />
           </button>
         </div>
@@ -320,9 +321,9 @@ export function App() {
         <div className="toast toast-info" role="status">
           <span>{undo.label}</span>
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useStore.getState().runUndo()}>
-            Undo
+            {t('Undo')}
           </button>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={() => useStore.getState().dismissUndo()}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Dismiss')} onClick={() => useStore.getState().dismissUndo()}>
             <CloseIcon />
           </button>
         </div>
@@ -330,7 +331,7 @@ export function App() {
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Dismiss" onClick={() => useStore.getState().setError(null)}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Dismiss')} onClick={() => useStore.getState().setError(null)}>
             <CloseIcon />
           </button>
         </div>

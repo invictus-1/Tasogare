@@ -6,6 +6,7 @@ import { complain, type Attached } from '../attachedFiles'
 import { AttachChips, NotKept } from './Composer'
 import { tokens } from './EngineControls'
 import { CloseIcon, DocIcon, FolderIcon, FolderPlusIcon, ImageIcon, PaperclipIcon } from './Icons'
+import { t } from '@/words'
 
 // What goes with a message in the Code tab and Story mode: files, for the next one, and the
 // folders a coding session can work in besides its own.
@@ -35,7 +36,7 @@ export function CodeBox({ attached, folders, busy, children }: { attached: Attac
         }
         void attached.add(files)
         if (!dropped.length) return
-        if (!folders) return complain(new Error('A story keeps to its own folder. Attach files from elsewhere instead.'))
+        if (!folders) return complain(new Error(t('A story keeps to its own folder. Attach files from elsewhere instead.')))
         void dropped.reduce((before, folder) => before.then(() => useCode.getState().addFolder(folder)), Promise.resolve())
       }}
       onPaste={(e) => {
@@ -45,14 +46,14 @@ export function CodeBox({ attached, folders, busy, children }: { attached: Attac
         void attached.add(files)
       }}
     >
-      {dragging && <div className="drop-hint">{folders ? 'Drop files to attach them, or a folder to add it to the session' : 'Drop to attach: text, images and PDFs'}</div>}
+      {dragging && <div className="drop-hint">{folders ? t('Drop files to attach them, or a folder to add it to the session') : t('Drop to attach: text, images and PDFs')}</div>}
       {!!folders?.length && (
-        <div className="tw-attach code-folders" role="group" aria-label="Added folders">
+        <div className="tw-attach code-folders" role="group" aria-label={t('Added folders')}>
           {folders.map((f) => (
-            <span key={f} className="tw-badge attach-chip" title={`The agent can work in ${f} too, with the same approvals`}>
+            <span key={f} className="tw-badge attach-chip" title={t('The agent can work in {f} too, with the same approvals', { f })}>
               <FolderIcon size={13} />
               <span>{f.split(/[\\/]/).filter(Boolean).pop()}</span>
-              <button className="attach-remove" aria-label={`Take the folder ${f} off this session`} title="Take it off this session; nothing in it is deleted" disabled={busy} onClick={() => void useCode.getState().removeFolder(f)}>
+              <button className="attach-remove" aria-label={t('Take the folder {f} off this session', { f })} title={t('Take it off this session; nothing in it is deleted')} disabled={busy} onClick={() => void useCode.getState().removeFolder(f)}>
                 <CloseIcon size={11} />
               </button>
             </span>
@@ -68,7 +69,7 @@ export function CodeBox({ attached, folders, busy, children }: { attached: Attac
 
 export function AttachButton({ attached }: { attached: Attached }) {
   return (
-    <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Attach files" title="Attach files: text, images or PDFs (or drop them here, or paste a screenshot)" onClick={() => void attached.pick()}>
+    <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Attach files')} title={t('Attach files: text, images or PDFs (or drop them here, or paste a screenshot)')} onClick={() => void attached.pick()}>
       <PaperclipIcon />
     </button>
   )
@@ -76,7 +77,7 @@ export function AttachButton({ attached }: { attached: Attached }) {
 
 export function AddFolderButton({ busy }: { busy: boolean }) {
   return (
-    <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Add a folder" title="Let the agent work in another folder too (or drop one here)" disabled={busy} onClick={() => void useCode.getState().addFolder()}>
+    <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Add a folder')} title={t('Let the agent work in another folder too (or drop one here)')} disabled={busy} onClick={() => void useCode.getState().addFolder()}>
       <FolderPlusIcon />
     </button>
   )
@@ -88,7 +89,7 @@ export function SentFiles({ files }: { files?: CodeFile[] }) {
   return (
     <div className="msg-attachments">
       {files.map((f, i) => (
-        <span key={`${f.id}-${i}`} className="tw-badge attach-chip" title={f.kind === 'text' ? `${f.size.toLocaleString()} characters, sent in full` : f.kind === 'pdf' ? 'Sent as a PDF' : 'Sent as an image'}>
+        <span key={`${f.id}-${i}`} className="tw-badge attach-chip" title={f.kind === 'text' ? t('{size} characters, sent in full', { size: f.size }) : f.kind === 'pdf' ? t('Sent as a PDF') : t('Sent as an image')}>
           {f.kind === 'image' ? <ImageIcon size={13} /> : f.kind === 'pdf' ? <DocIcon size={13} /> : <PaperclipIcon size={13} />}
           <span>{f.name}</span>
           <span className="attach-size">{f.kind === 'text' ? `~${tokens(Math.round(f.size / 4))}` : formatBytes(f.size)}</span>

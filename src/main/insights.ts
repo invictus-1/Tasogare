@@ -32,6 +32,7 @@ import * as db from './db'
 import * as docs from './docs'
 import * as judge from './judge'
 import { because, note, Problem } from './problems'
+import { t } from '@shared/words'
 
 /** How many large additions are listed, and how many removed ones can still be put back. */
 const ADDITIONS_KEPT = 300
@@ -68,7 +69,7 @@ function analyze(file: string, characters: TrackedCharacter[]): Promise<DocAnaly
       const p = pending.get(m.id)
       pending.delete(m.id)
       if (m.analysis) p?.resolve(m.analysis)
-      else p?.reject(new Error(m.error ?? 'Analysis failed'))
+      else p?.reject(new Error(m.error ?? t('Analysis failed')))
     })
     worker.on('error', (err) => {
       // Whoever waits for it is told, and the scan notes it.

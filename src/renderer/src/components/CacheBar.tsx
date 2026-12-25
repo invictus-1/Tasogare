@@ -4,28 +4,29 @@ import type { ChatSettings, ModelInfo, ModelOptions, NodeView, Usage } from '@sh
 import { optionsFor, paneOf, useStore } from '../store'
 import { readHidden } from './ChatSettingsPanel'
 import { CloseIcon } from './Icons'
+import { t } from '@/words'
 
 export type CacheTone = 'hit' | 'write' | 'miss' | 'off' | 'idle'
 
 /** Whether the last reply's prompt came from the cache, in a sentence. */
 export function cacheStatus(usage: Usage | undefined, settings: ChatSettings, options: ModelOptions): { tone: CacheTone; text: string } {
   if (!options.caching) {
-    if (usage?.cacheRead) return { tone: 'hit', text: `Server reused ${formatTokens(usage.cacheRead)} cached tokens` }
-    return { tone: 'idle', text: 'This server keeps its own cache and doesn’t report it' }
+    if (usage?.cacheRead) return { tone: 'hit', text: t('Server reused {cacheRead} cached tokens', { cacheRead: formatTokens(usage.cacheRead) }) }
+    return { tone: 'idle', text: t('This server keeps its own cache and doesn’t report it') }
   }
-  if (!settings.caching) return { tone: 'off', text: 'Prompt caching is off: every message pays full price for the whole conversation' }
-  if (!usage) return { tone: 'idle', text: `Prompt caching on (${settings.cacheTtl === '1h' ? '1 hour' : '5 minutes'}); status shows after the first reply` }
+  if (!settings.caching) return { tone: 'off', text: t('Prompt caching is off: every message pays full price for the whole conversation') }
+  if (!usage) return { tone: 'idle', text: t('Prompt caching on ({what}); status shows after the first reply', { what: settings.cacheTtl === '1h' ? '1 hour' : '5 minutes' }) }
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite
   if (usage.cacheRead > 0) {
     const pct = Math.round((usage.cacheRead / prompt) * 100)
     return {
       tone: 'hit',
-      text: `Cache hit · ${formatTokens(usage.cacheRead)} of ${formatTokens(prompt)} tokens read from cache (${pct}%)${usage.cacheWrite ? ` · ${formatTokens(usage.cacheWrite)} new written` : ''}`
+      text: t('Cache hit · {cacheRead} of {prompt} tokens read from cache ({pct}%){what}', { cacheRead: formatTokens(usage.cacheRead), prompt: formatTokens(prompt), pct, what: usage.cacheWrite ? ` · ${formatTokens(usage.cacheWrite)} new written` : '' })
     }
   }
   if (usage.cacheWrite > 0)
-    return { tone: 'write', text: `Cache written · ${formatTokens(usage.cacheWrite)} tokens (first message, expired, or something earlier changed)` }
-  return { tone: 'miss', text: 'Not cached · the prompt is under this model’s minimum for caching' }
+    return { tone: 'write', text: t('Cache written · {cacheWrite} tokens (first message, expired, or something earlier changed)', { cacheWrite: formatTokens(usage.cacheWrite) }) }
+  return { tone: 'miss', text: t('Not cached · the prompt is under this model’s minimum for caching') }
 }
 
 /**
@@ -48,8 +49,8 @@ export function ContextMeter({ path, settings }: { path: NodeView[]; settings: C
   const pct = use.window ? Math.min(100, (use.used / use.window) * 100) : null
   const level = pct === null ? '' : pct >= 90 ? 'ctx-full' : pct >= 70 ? 'ctx-high' : ''
   const title = use.window
-    ? `${use.used.toLocaleString()} of ${use.window.toLocaleString()} tokens in this model's context window (${pct!.toFixed(0)}%)`
-    : `${use.used.toLocaleString()} tokens in the conversation (this model doesn't report its window)`
+    ? t("{used} of {window} tokens in this model's context window ({what}%)", { used: use.used, window: use.window, what: pct!.toFixed(0) })
+    : t("{used} tokens in the conversation (this model doesn't report its window)", { used: use.used })
   return (
     <span className={`ctx-meter ${level}`} title={title}>
       {pct !== null && (
@@ -110,15 +111,15 @@ export function CacheBar() {
       <span className="cache-dot" aria-hidden="true" />
       <span className="cache-text">{status.text}</span>
       {saved !== null && saved >= 0.005 && (
-        <span className="cache-saved" title="What prompt caching has saved over this chat's replies, against sending every token at the full price">
-          {formatCost(saved)} saved
+        <span className="cache-saved" title={t("What prompt caching has saved over this chat's replies, against sending every token at the full price")}>
+          {t('{saved} saved', { saved: formatCost(saved) })}
         </span>
       )}
       <ContextMeter path={path} settings={settings} />
       <button
         className="tw-btn tw-btn-ghost tw-btn-icon"
-        aria-label="Hide the cache status bar for this chat"
-        title="Hide for this chat (turn it off everywhere in Model settings)"
+        aria-label={t('Hide the cache status bar for this chat')}
+        title={t('Hide for this chat (turn it off everywhere in Model settings)')}
         onClick={() => {
           closedFor.add(current.id)
           setClosed((n) => n + 1)

@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import type { ExtraDetail, ExtraKind, ExtraView } from '@shared/extras'
 import type { EngineView } from '@shared/story'
 import { useCode } from '../codeStore'
+import { t } from '@/words'
 
 // The extras a coding session can have on Claude Code or OpenCode. Each is off until you have
 // looked at it: the button that turns one on is under what is in it, not beside its name.
 
 const GROUPS: { title: string; kinds: ExtraKind[] }[] = [
-  { title: 'Skills', kinds: ['skill'] },
-  { title: 'Helpers', kinds: ['helper'] },
+  { title: t('Skills'), kinds: ['skill'] },
+  { title: t('Helpers'), kinds: ['helper'] },
   { title: 'MCP servers', kinds: ['server'] },
-  { title: 'Runs by itself', kinds: ['hooks', 'plugin'] }
+  { title: t('Runs by itself'), kinds: ['hooks', 'plugin'] }
 ]
 
 export function ExtrasPanel({ session, engine, onClose }: { session: string; engine: EngineView; onClose: () => void }) {
@@ -27,7 +28,7 @@ export function ExtrasPanel({ session, engine, onClose }: { session: string; eng
   return (
     <section
       className="story-accounts code-extras"
-      aria-label="Extras"
+      aria-label={t('Extras')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -35,15 +36,15 @@ export function ExtrasPanel({ session, engine, onClose }: { session: string; eng
       }}
     >
       <div className="story-accounts-head">
-        <b>Extras</b>
+        <b>{t('Extras')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
       <p className="field-note">
         {extras?.length === 0
-          ? 'Nothing found for this folder. Skills go in .claude/skills, helpers in .claude/agents, and MCP servers in .mcp.json or in Settings, Tools.'
-          : "Found in this project, your user folder and Settings. Each is off in this folder until you've looked at it, and goes off again if it changes."}
+          ? t('Nothing found for this folder. Skills go in .claude/skills, helpers in .claude/agents, and MCP servers in .mcp.json or in Settings, Tools.')
+          : t("Found in this project, your user folder and Settings. Each is off in this folder until you've looked at it, and goes off again if it changes.")}
       </p>
       <div className="code-extras-list">
         {GROUPS.map(({ title, kinds }) => {
@@ -62,14 +63,14 @@ export function ExtrasPanel({ session, engine, onClose }: { session: string; eng
           )
         })}
       </div>
-      {touched && engine.context > 0 && <p className="field-note">This starts with your next message. If the agent's tools change, that message sends the whole session again once instead of reading it from the cache.</p>}
+      {touched && engine.context > 0 && <p className="field-note">{t("This starts with your next message. If the agent's tools change, that message sends the whole session again once instead of reading it from the cache.")}</p>}
     </section>
   )
 }
 
 function Row({ x, engine, detail, onLook, onSet }: { x: ExtraView; engine: EngineView; detail: ExtraDetail | null; onLook: () => void; onSet: (seen: string | null) => void }) {
   const elsewhere = x.only && x.only !== engine.runner
-  const state = x.state === 'on' ? (elsewhere ? 'On, with OpenCode only' : 'On') : x.state === 'changed' ? "Changed, so it's off" : elsewhere ? 'With OpenCode only' : ''
+  const state = x.state === 'on' ? (elsewhere ? t('On, with OpenCode only') : 'On') : x.state === 'changed' ? t("Changed, so it's off") : elsewhere ? t('With OpenCode only') : ''
   return (
     <li data-extra={x.id}>
       <div className="story-account-row">
@@ -81,16 +82,16 @@ function Row({ x, engine, detail, onLook, onSet }: { x: ExtraView; engine: Engin
         {state && <span className={`code-extra-state code-extra-${x.state}`}>{state}</span>}
         {x.state !== 'off' && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => onSet(null)}>
-            Turn off
+            {t('Turn off')}
           </button>
         )}
-        <button className="tw-btn tw-btn-sm" aria-expanded={!!detail} aria-label={`Look at ${x.name}`} onClick={onLook}>
+        <button className="tw-btn tw-btn-sm" aria-expanded={!!detail} aria-label={t('Look at {name}', { name: x.name })} onClick={onLook}>
           {detail ? 'Close' : 'Look'}
         </button>
       </div>
       {detail && (
         <div className="code-extra-detail">
-          <p className="field-note">From: {x.from}</p>
+          <p className="field-note">{t('From: {from}', { from: x.from })}</p>
           {detail.parts.map((p) => (
             <figure key={p.name}>
               <figcaption>{p.name}</figcaption>
@@ -101,7 +102,7 @@ function Row({ x, engine, detail, onLook, onSet }: { x: ExtraView; engine: Engin
             <p className="field-note">{x.problem ?? detail.means}</p>
             {!x.problem && x.state !== 'on' && (
               <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => onSet(detail.seen)}>
-                Turn on in this folder
+                {t('Turn on in this folder')}
               </button>
             )}
           </div>

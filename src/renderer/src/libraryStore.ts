@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Library, Persona, SavedPrompt } from '@shared/library'
 import { useStore } from './store'
+import { t } from '@/words'
 
 const api = window.twilight
 
@@ -43,13 +44,13 @@ export const useLibrary = create<LibraryState>((set, get) => {
     async deletePersona(id) {
       const gone = get().personas.find((p) => p.id === id)
       if (!(await guard(() => api.deletePersona(id))) || !gone) return
-      useStore.getState().offerUndo(`Persona “${gone.name}” deleted`, async () => void (await guard(() => api.savePersona(gone))))
+      useStore.getState().offerUndo(t('Persona “{name}” deleted', { name: gone.name }), async () => void (await guard(() => api.savePersona(gone))))
     },
     savePrompt: (prompt) => guard(() => api.savePrompt(prompt)),
     async deletePrompt(id) {
       const gone = get().prompts.find((p) => p.id === id)
       if (!(await guard(() => api.deletePrompt(id))) || !gone) return
-      useStore.getState().offerUndo(`Prompt “${gone.name}” deleted`, async () => void (await guard(() => api.savePrompt(gone))))
+      useStore.getState().offerUndo(t('Prompt “{name}” deleted', { name: gone.name }), async () => void (await guard(() => api.savePrompt(gone))))
     },
     async importFile() {
       try {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import { t } from '@/words'
 
 // The edges of the column in Code and Story mode, which you can drag to make it wider or narrower.
 // The message box and the bars above it take the same width (--thread). Each mode keeps its own.
@@ -108,7 +109,7 @@ export function ColumnEdges({ scroller, atEnd }: { scroller: RefObject<HTMLDivEl
     },
     onDoubleClick: () => set(USUAL)
   })
-  const title = 'Drag to make the text wider or narrower · double-click to reset'
+  const title = t('Drag to make the text wider or narrower · double-click to reset')
   return (
     <div ref={box} className="column-edges">
       <div className="resize-handle column-edge column-edge-left" aria-hidden="true" title={title} {...drag(-1)} />
@@ -117,7 +118,7 @@ export function ColumnEdges({ scroller, atEnd }: { scroller: RefObject<HTMLDivEl
         role="separator"
         tabIndex={0}
         aria-orientation="vertical"
-        aria-label="Width of the text (arrow keys, or double-click to reset)"
+        aria-label={t('Width of the text (arrow keys, or double-click to reset)')}
         aria-valuemin={LEAST}
         aria-valuemax={32768}
         aria-valuenow={USUAL}

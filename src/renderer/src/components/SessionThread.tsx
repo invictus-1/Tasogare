@@ -12,6 +12,7 @@ import { LiveText } from './LiveText'
 import { CopyIconButton, GameFormatButton } from './Message'
 import { EmptySky } from './Sky'
 import { ScrollParticles } from './Thread'
+import { t } from '@/words'
 
 // What a Code or Story session shares with a chat: the sky at its top, the same type and colours,
 // the particles as you scroll, opening where you left it, and text you can select while it streams.
@@ -120,9 +121,9 @@ export function SessionTools({ session, id, text, used }: { session: string; id?
       {id && (
         <button
           className={`tw-btn tw-btn-ghost tw-btn-icon star-btn ${starred ? 'is-on' : ''}`}
-          aria-label={starred ? 'Remove the bookmark' : 'Bookmark this'}
+          aria-label={starred ? t('Remove the bookmark') : t('Bookmark this')}
           aria-pressed={starred}
-          title={starred ? 'Bookmarked: click to remove' : 'Bookmark this, to jump back to it from the header'}
+          title={starred ? t('Bookmarked: click to remove') : t('Bookmark this, to jump back to it from the header')}
           onClick={() => void toggleBookmark(id, session)}
         >
           <StarIcon />
@@ -148,8 +149,8 @@ export function usedAfter(entries: CodeEntry[], i: number): string | undefined {
   const { input, cacheRead, output, cost, paid } = yours.used
   const prompt = input + cacheRead
   const short = [cost !== null && formatCost(cost), `${formatTokens(prompt + output)} tok`, prompt > 0 && paid !== 'pc' && `${Math.round((cacheRead / prompt) * 100)}% cached`].filter(Boolean).join(' · ')
-  const why = paid === 'plan' ? 'Your plan covers it, so it has no price of its own.' : paid === 'pc' ? 'It ran on this PC, so it cost nothing.' : cost === null ? "What it cost isn't known: the model has no price here (you can set one in Settings, Prices), or it was stopped early." : ''
-  return `${short}\nEverything the model did for this message: input ${input.toLocaleString()} · read from the cache ${cacheRead.toLocaleString()} · output ${output.toLocaleString()}. ${why}`.trim()
+  const why = paid === 'plan' ? t('Your plan covers it, so it has no price of its own.') : paid === 'pc' ? t('It ran on this PC, so it cost nothing.') : cost === null ? t("What it cost isn't known: the model has no price here (you can set one in Settings, Prices), or it was stopped early.") : ''
+  return t('{short}\nEverything the model did for this message: input {input} · read from the cache {cacheRead} · output {output}. {why}', { short, input, cacheRead, output, why }).trim()
 }
 
 export function Used({ words }: { words: string }) {
@@ -177,7 +178,7 @@ export function SessionBookmarks({ session, ids }: { session: string; ids: (stri
   const here = ids.filter((id): id is string => !!id && marks.includes(id))
   if (!here.length) return null
   return (
-    <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag bookmark-jump" title="Go to the next bookmark" onClick={() => nextBookmark(here)}>
+    <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag bookmark-jump" title={t('Go to the next bookmark')} onClick={() => nextBookmark(here)}>
       <StarIcon />
       {here.length}
     </button>

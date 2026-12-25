@@ -9,10 +9,11 @@ import { overallStory, type DayCount } from '@shared/insights'
 import * as db from './db'
 import { dayOf, summary } from './insights'
 import { state as aiState } from './insightsAi'
+import { key, t } from '@shared/words'
 
 export type ReportKind = 'week' | 'month' | 'year' | 'all'
 
-const TITLES: Record<ReportKind, string> = { week: 'Week in Writing', month: 'Month in Writing', year: 'Year in Writing', all: 'All-Time Retrospective' }
+const TITLES: Record<ReportKind, string> = { week: key('Week in Writing'), month: key('Month in Writing'), year: key('Year in Writing'), all: key('All-Time Retrospective') }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const n = (v: number): string => Math.round(v).toLocaleString('en-US')
@@ -71,9 +72,9 @@ function heatmap(days: DayCount[], year: number): string {
 export async function exportReport(kind: ReportKind, includeAi: boolean): Promise<string> {
   const s = summary()
   const today = dayOf()
-  const t = parse(today)
+  const one = parse(today)
   const from =
-    kind === 'week' ? dayOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6)) :
+    kind === 'week' ? dayOf(new Date(one.getFullYear(), one.getMonth(), one.getDate() - 6)) :
     kind === 'month' ? `${today.slice(0, 7)}-01` :
     kind === 'year' ? `${today.slice(0, 4)}-01-01` :
     (s.trackingSince ?? s.days[0]?.day ?? today)
@@ -87,13 +88,13 @@ export async function exportReport(kind: ReportKind, includeAi: boolean): Promis
   let points: { label: string; value: number }[]
   if (kind === 'week' || kind === 'month') {
     points = []
-    for (let d = parse(from); d <= t; d.setDate(d.getDate() + 1)) {
+    for (let d = parse(from); d <= one; d.setDate(d.getDate() + 1)) {
       const day = dayOf(d)
       points.push({ label: label(day, kind === 'week' ? { weekday: 'short' } : { day: 'numeric' }), value: s.days.find((x) => x.day === day)?.words ?? 0 })
     }
   } else {
     const months = new Map<string, number>()
-    for (let d = new Date(parse(from).getFullYear(), parse(from).getMonth(), 1); d <= t; d.setMonth(d.getMonth() + 1)) months.set(dayOf(d).slice(0, 7), 0)
+    for (let d = new Date(parse(from).getFullYear(), parse(from).getMonth(), 1); d <= one; d.setMonth(d.getMonth() + 1)) months.set(dayOf(d).slice(0, 7), 0)
     for (const d of days) months.set(d.day.slice(0, 7), (months.get(d.day.slice(0, 7)) ?? 0) + d.words)
     points = [...months].map(([m, value]) => ({ label: label(`${m}-01`, kind === 'year' ? { month: 'short' } : { month: 'short', year: '2-digit' }), value }))
   }
@@ -149,12 +150,12 @@ ${stat(`${s.streak}`, `day streak · longest ${s.longestStreak}`)}
 ${stat(n(s.storyTotal), `words in ${n(s.files)} file${s.files === 1 ? '' : 's'}`)}
 </div>
 <h2>Words written</h2><div class="card">${bars(points)}</div>
-${kind === 'year' || kind === 'all' ? `<h2>Every day of ${t.getFullYear()}</h2><div class="card">${heatmap(s.days, t.getFullYear())}</div>` : ''}
+${kind === 'year' || kind === 'all' ? t('<h2>Every day of {t}</h2><div class="card">{days}</div>', { t: one.getFullYear(), days: heatmap(s.days, one.getFullYear()) }) : ''}
 <h2>Your prose</h2>
 <div class="stats">
-${stat(s.style.avgSentence.toFixed(1), 'words per sentence')}
+${stat(s.style.avgSentence.toFixed(1), t('words per sentence'))}
 ${stat(`${Math.round(s.style.dialoguePercent)}%`, 'dialogue')}
-${stat(s.style.adverbsPer1k.toFixed(1), '-ly words per 1,000')}
+${stat(s.style.adverbsPer1k.toFixed(1), t('-ly words per 1,000'))}
 ${stat(n(s.style.vocabulary), 'different words')}
 </div>
 <div class="card"><div class="words">${s.style.topWords.slice(0, 24).map((w) => `<span>${esc(w.word)} <b>${n(w.count)}</b></span>`).join('')}</div></div>

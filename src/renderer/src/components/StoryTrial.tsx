@@ -7,6 +7,7 @@ import { useStore } from '../store'
 import { CLAUDE_AGENT, EFFORTS, engineProblem, openModelOf, OpenModelSelect, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
 import { CopyIconButton } from './Message'
 import { UsedLine } from './SessionThread'
+import { t } from '@/words'
 
 // One of your messages, answered by another model: choosing which, and then both answers side by
 // side. The other model works in a copy of the story with a session of its own (code/trial.ts),
@@ -15,7 +16,7 @@ import { UsedLine } from './SessionThread'
 /** Between an answer that stays in view and the edge of the page. */
 const EDGE = 12
 
-const WAYS = { plan: 'Claude plan', api: 'API key', opencode: 'OpenCode' } as const
+const WAYS = { plan: t('Claude plan'), api: 'API key', opencode: 'OpenCode' } as const
 type Way = keyof typeof WAYS
 
 /** Choosing the model that gets the message too. */
@@ -48,16 +49,16 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
     if (begun) onClose()
   }
   return (
-    <section className="story-accounts story-try" aria-label="Try with another model" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <section className="story-accounts story-try" aria-label={t('Try with another model')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="story-accounts-head">
-        <h3>Try with another model</h3>
+        <h3>{t('Try with another model')}</h3>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Close
+          {t('Close')}
         </button>
       </div>
       <p className="story-try-words">“{entry.text.length > 160 ? `${entry.text.slice(0, 160)}…` : entry.text}”</p>
       <div className="story-try-row">
-        <div className="tw-seg" role="radiogroup" aria-label="How the other model is reached">
+        <div className="tw-seg" role="radiogroup" aria-label={t('How the other model is reached')}>
           {(['plan', 'api', 'opencode'] as const)
             .filter((w) => plans || w !== 'plan')
             .map((w) => (
@@ -67,7 +68,7 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
                 aria-checked={way === w}
                 aria-pressed={way === w}
                 disabled={(w === 'api' && engine?.apiKey === false) || (w === 'opencode' && !openCode?.installed)}
-                title={w === 'opencode' && !openCode?.installed ? 'Get OpenCode first, from the switch at the top' : undefined}
+                title={w === 'opencode' && !openCode?.installed ? t('Get OpenCode first, from the switch at the top') : undefined}
                 onClick={() => change(w === 'opencode' ? { runner: 'opencode' } : { runner: 'claude', billing: w })}
               >
                 {WAYS[w]}
@@ -77,7 +78,7 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
         {byOpenCode ? (
           <OpenModelSelect engine={pick} models={models} disabled={starting} onChoose={(_name, next) => change({ open: next })} />
         ) : (
-          <select className="code-model" aria-label="Model" disabled={starting} value={model?.value ?? pick.model} onChange={(e) => change({ model: e.target.value, effort: '' })}>
+          <select className="code-model" aria-label={t('Model')} disabled={starting} value={model?.value ?? pick.model} onChange={(e) => change({ model: e.target.value, effort: '' })}>
             {!model && <option value={pick.model}>{pick.model}</option>}
             {models.map((m) => (
               <option key={m.value} value={m.value} title={m.note}>
@@ -87,8 +88,8 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
           </select>
         )}
         {efforts.length > 0 && (
-          <select className="code-model" aria-label="Effort" disabled={starting} value={effort} onChange={(e) => change(byOpenCode && pick.open ? { open: { ...pick.open, effort: e.target.value } } : { effort: e.target.value })}>
-            <option value="">Default effort</option>
+          <select className="code-model" aria-label={t('Effort')} disabled={starting} value={effort} onChange={(e) => change(byOpenCode && pick.open ? { open: { ...pick.open, effort: e.target.value } } : { effort: e.target.value })}>
+            <option value="">{t('Default effort')}</option>
             {efforts.map((x) => (
               <option key={x} value={x}>
                 {EFFORTS[x] ?? x}
@@ -98,7 +99,7 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
         )}
         <span className="tw-spacer" />
         <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={starting || !!problem || !name} onClick={() => void start()}>
-          {starting ? 'Copying the story' : 'Try it'}
+          {starting ? t('Copying the story') : t('Try it')}
         </button>
       </div>
       <p className="field-note">
@@ -228,31 +229,31 @@ export function TrialPage({ current, trial, modelName, drawn }: { current: CodeS
     <div className="story-trial" ref={page}>
       {trial.at > 0 && (
         <details className="story-trial-before" onToggle={(e) => setBefore(e.currentTarget.open)}>
-          <summary>What came before, the same for both</summary>
+          <summary>{t('What came before, the same for both')}</summary>
           {before && current.entries.slice(0, trial.at).map((_, i) => drawn(current.entries, i, false))}
         </details>
       )}
-      {own.map((t, n) => (
-        <section key={n} className="story-trial-turn" aria-label={`Message ${n + 1}, both answers`}>
+      {own.map((one, n) => (
+        <section key={n} className="story-trial-turn" aria-label={t('Message {what}, both answers', { what: n + 1 })}>
           <div className="code-user-row">
-            <div className="code-user tw-msg-user">{t.yours.text}</div>
+            <div className="code-user tw-msg-user">{one.yours.text}</div>
           </div>
           <div className="story-trial-pair">
             <div className="story-trial-side" data-side="story">
               <header>
-                <b>Your story</b>
+                <b>{t('Your story')}</b>
                 {n < step && was[n].yours.by && <span>{modelName(was[n].yours.by!)}</span>}
                 {n < step && wordsOf(trial.was, was[n]) && <CopyIconButton text={() => wordsOf(trial.was, was[n])} />}
               </header>
-              {n < step ? was[n].to > was[n].from ? all(trial.was, was[n], true) : <p className="field-note">It has no answer to this yet.</p> : <p className="field-note">Your story wasn't asked this.</p>}
+              {n < step ? was[n].to > was[n].from ? all(trial.was, was[n], true) : <p className="field-note">{t('It has no answer to this yet.')}</p> : <p className="field-note">{t("Your story wasn't asked this.")}</p>}
             </div>
             <div className="story-trial-side" data-side="test">
               <header>
-                <b>Test</b>
-                <span>{t.yours.by ? modelName(t.yours.by) : trial.name}</span>
-                {wordsOf(current.entries, t) && !(current.running && n === own.length - 1) && <CopyIconButton text={() => wordsOf(current.entries, t)} />}
+                <b>{t('Test')}</b>
+                <span>{one.yours.by ? modelName(one.yours.by) : trial.name}</span>
+                {wordsOf(current.entries, one) && !(current.running && n === own.length - 1) && <CopyIconButton text={() => wordsOf(current.entries, one)} />}
               </header>
-              {all(current.entries, t, false)}
+              {all(current.entries, one, false)}
             </div>
           </div>
         </section>
@@ -272,35 +273,35 @@ export function TrialBar({ current, trial, canSend }: { current: CodeSessionView
   const answered = current.entries.length > trial.at + 1
   if (asking)
     return (
-      <div className="code-plan-bar story-trial-bar" role="group" aria-label="Throw the test away">
-        <span>Throw this test away? Its copy of the story goes to the Recycle Bin and this page is deleted. Your story isn't touched.</span>
+      <div className="code-plan-bar story-trial-bar" role="group" aria-label={t('Throw the test away')}>
+        <span>{t("Throw this test away? Its copy of the story goes to the Recycle Bin and this page is deleted. Your story isn't touched.")}</span>
         <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void dropTrial()}>
-          Throw it away
+          {t('Throw it away')}
         </button>
         <button className="tw-btn tw-btn-sm" onClick={() => setAsking(false)}>
-          Keep it
+          {t('Keep it')}
         </button>
       </div>
     )
   return (
-    <div className="code-plan-bar story-trial-bar" role="group" aria-label="This is a test">
-      <span>{kept ? `Added to “${title}” as a version of the message. The arrows beside it there show it, with its files.` : `A test in a copy of “${title}”. Nothing here reaches your story.`}</span>
+    <div className="code-plan-bar story-trial-bar" role="group" aria-label={t('This is a test')}>
+      <span>{kept ? t('Added to “{title}” as a version of the message. The arrows beside it there show it, with its files.', { title }) : t('A test in a copy of “{title}”. Nothing here reaches your story.', { title })}</span>
       {next !== null && (
-        <button className="tw-btn tw-btn-sm" disabled={!canSend} title={`Sends what you wrote next in your story: “${next.slice(0, 120)}”`} onClick={() => void nextInTrial()}>
-          Send my next message too
+        <button className="tw-btn tw-btn-sm" disabled={!canSend} title={t('Sends what you wrote next in your story: “{what}”', { what: next.slice(0, 120) })} onClick={() => void nextInTrial()}>
+          {t('Send my next message too')}
         </button>
       )}
       {there && !kept && (
-        <button className="tw-btn tw-btn-sm" disabled={current.running || !answered} title="Adds it to your story as one more version of the message. What is on its page stays there." onClick={() => void keepTrial()}>
-          Add to my story as a version
+        <button className="tw-btn tw-btn-sm" disabled={current.running || !answered} title={t('Adds it to your story as one more version of the message. What is on its page stays there.')} onClick={() => void keepTrial()}>
+          {t('Add to my story as a version')}
         </button>
       )}
       <button className="tw-btn tw-btn-sm" disabled={current.running} onClick={() => setAsking(true)}>
-        Throw away
+        {t('Throw away')}
       </button>
       {there && (
         <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void open(trial.of)}>
-          Back to my story
+          {t('Back to my story')}
         </button>
       )}
     </div>

@@ -4,12 +4,13 @@ import { claudeModelOf, needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, wi
 import type { ModelInfo } from '@shared/types'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
+import { t, tn } from '@/words'
 
 // What Story mode and the Code tab share when another program runs the session: whether it can
 // run, the Claude accounts to choose between, and OpenCode with the models it can use.
 
 export const tokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`)
-export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+export const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: t('Extra high'), max: 'Max' }
 
 export const CLAUDE_AGENT = 'claude-agent'
 
@@ -33,16 +34,16 @@ export function usePlans(): boolean {
 export function engineProblem(engine: StoryEngineStatus | null, st: EngineView, openCode: OpenCodeState | null, plans: boolean): string | null {
   if (!plans && needsPlan(st)) return NO_PLANS
   if (st.runner === 'opencode') {
-    if (openCode && !openCode.installed) return "OpenCode isn't on this PC yet. Get it from the button below."
-    if (!st.open) return 'Choose a model for OpenCode at the top.'
+    if (openCode && !openCode.installed) return t("OpenCode isn't on this PC yet. Get it from the button below.")
+    if (!st.open) return t('Choose a model for OpenCode at the top.')
     const signIn = signInOf(st, openCode)
-    if (signIn && !signIn.models) return `You're signed out of ${signIn.name}. Sign in again from the OpenCode button below.`
+    if (signIn && !signIn.models) return t("You're signed out of {name}. Sign in again from the OpenCode button below.", { name: signIn.name })
     if (st.open.provider !== CLAUDE_AGENT) return null
   }
   if (!engine || engine.account !== st.account) return null
   if (engine.problem) return engine.problem
-  if (usesPlan(st) && !engine.plan) return signInAdvice('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.', st.account)
-  if (!usesPlan(st) && !engine.apiKey) return 'There is no Anthropic API key in Settings → Model providers.'
+  if (usesPlan(st) && !engine.plan) return signInAdvice(t('Claude Code isn\'t signed in with a Claude plan. Run "claude auth login" in a terminal, then check again.'), st.account)
+  if (!usesPlan(st) && !engine.apiKey) return t('There is no Anthropic API key in Settings → Model providers.')
   return null
 }
 
@@ -88,11 +89,11 @@ export function OpenModelSelect({ engine, models, disabled, onChoose }: { engine
     onChoose(openModelOf({ ...engine, open: next }, all, models, openCode)?.name ?? next.model, next)
   }
   return (
-    <select className="code-model no-drag" aria-label="Model" disabled={disabled} value={chosen} onChange={(e) => choose(e.target.value)}>
-      {!open && <option value="">Choose a model</option>}
+    <select className="code-model no-drag" aria-label={t('Model')} disabled={disabled} value={chosen} onChange={(e) => choose(e.target.value)}>
+      {!open && <option value="">{t('Choose a model')}</option>}
       {open && !openModelOf(engine, all, found ? models : [], openCode) && <option value={chosen}>{open.model}</option>}
       {found && models.length > 0 && (
-        <optgroup label="Claude plan, through OpenCode">
+        <optgroup label={t('Claude plan, through OpenCode')}>
           {models.map((m) => (
             <option key={m.value} value={`${CLAUDE_AGENT}::${m.value}`} title={m.note}>
               {m.name}
@@ -145,46 +146,46 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
       }}
     >
       <div className="story-accounts-head">
-        <b>OpenCode{state?.installed ? ` ${state.installed}` : ''}</b>
+        <b>{t('OpenCode{what}', { what: state?.installed ? ` ${state.installed}` : '' })}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
       <p className="field-note">
-        {about} Tasogare keeps its own copy, apart from any OpenCode you installed yourself.
+        {t('{about} Tasogare keeps its own copy, apart from any OpenCode you installed yourself.', { about })}
       </p>
       {busy ? (
         <p className="field-note" role="status">
-          <span className="tw-spin" /> {busy.what === 'test' ? 'Testing it with a made-up model' : `Downloading${busy.total ? `, ${sizeLabel(busy.done)} of ${sizeLabel(busy.total)}` : ''}`}
+          <span className="tw-spin" /> {busy.what === 'test' ? t('Testing it with a made-up model') : `Downloading${busy.total ? `, ${sizeLabel(busy.done)} of ${sizeLabel(busy.total)}` : ''}`}
         </p>
       ) : (
         <div className="story-account-row">
           {!state?.installed && (
             <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
-              Get OpenCode
+              {t('Get OpenCode')}
             </button>
           )}
           {state?.installed && !inUse && (
             <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={onUse}>
-              Use OpenCode
+              {t('Use OpenCode')}
             </button>
           )}
           {state?.installed && state.latest && (
             <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().installOpenCode()}>
-              Update to {state.latest}
+              {t('Update to {latest}', { latest: state.latest })}
             </button>
           )}
           {state?.installed && (
             <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().loadOpenCode(true).then(() => (setChecked(true), askSignIns(true)))}>
-              Check for updates
+              {t('Check for updates')}
             </button>
           )}
           {state?.previous && (
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().goBackOpenCode()}>
-              Use {state.previous} instead
+              {t('Use {previous} instead', { previous: state.previous })}
             </button>
           )}
-          <span className="field-note">{state?.installed ? (checked && !state.latest ? 'Up to date' : '') : 'About 140 MB from its official releases on GitHub, checked before it is opened.'}</span>
+          <span className="field-note">{state?.installed ? (checked && !state.latest ? t('Up to date') : '') : t('About 140 MB from its official releases on GitHub, checked before it is opened.')}</span>
         </div>
       )}
       {state?.problem && !busy && (
@@ -210,45 +211,45 @@ function SignIns({ state }: { state: OpenCodeState }) {
   }
   return (
     <div className="story-sign-ins">
-      <b>Sign-ins</b>
-      <p className="field-note">Use a plan you have with one of these in place of an API key. You sign in on the service's own page, which may call the app OpenCode. OpenCode keeps the sign-in with its files on this PC, and Tasogare never reads it.</p>
+      <b>{t('Sign-ins')}</b>
+      <p className="field-note">{t("Use a plan you have with one of these in place of an API key. You sign in on the service's own page, which may call the app OpenCode. OpenCode keeps the sign-in with its files on this PC, and Tasogare never reads it.")}</p>
       <ul>
         {state.signIns.map((x) => (
           <li key={x.id} data-sign-in={x.id}>
             <div className="story-account-row">
               {x.name}
-              <span className="field-note">{x.models ? `Signed in · ${x.models.length} model${x.models.length === 1 ? '' : 's'}` : x.about}</span>
+              <span className="field-note">{x.models ? tn('Signed in · {n} models', x.models.length, { one: 'Signed in · {n} model' }) : x.about}</span>
               <span className="tw-spacer" />
               {signing?.id === x.id ? (
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void useCode.getState().cancelSignIn()}>
-                  Cancel
+                  {t('Cancel')}
                 </button>
               ) : x.models ? (
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={!!signing || !!leaving} onClick={() => void signOut(x.id)}>
-                  {leaving === x.id ? 'Signing out…' : 'Sign out'}
+                  {leaving === x.id ? t('Signing out…') : t('Sign out')}
                 </button>
               ) : (
                 <button className="tw-btn tw-btn-sm" disabled={!!signing || !!leaving} onClick={() => void useCode.getState().signIn(x.id)}>
-                  Sign in
+                  {t('Sign in')}
                 </button>
               )}
             </div>
             {signing?.id === x.id && (
               <div className="story-account-how" role="status">
                 <span className="field-note">
-                  <span className="tw-spin" /> {!signing.url ? 'Asking OpenCode for the sign-in page…' : `Waiting for you to sign in at ${signing.host}, in your browser.${signing.code ? ' Type this code there:' : ''}`}
+                  <span className="tw-spin" /> {!signing.url ? t('Asking OpenCode for the sign-in page…') : `Waiting for you to sign in at ${signing.host}, in your browser.${signing.code ? ' Type this code there:' : ''}`}
                 </span>
                 {signing.code && (
                   <>
                     <code>{signing.code}</code>
                     <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.copyText(signing.code!)}>
-                      Copy code
+                      {t('Copy code')}
                     </button>
                   </>
                 )}
                 {signing.url && (
-                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title="For another browser, or if the page didn't open" onClick={() => void window.twilight.copyText(signing.url!)}>
-                    Copy address
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t("For another browser, or if the page didn't open")} onClick={() => void window.twilight.copyText(signing.url!)}>
+                    {t('Copy address')}
                   </button>
                 )}
               </div>
@@ -286,7 +287,7 @@ export function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose
   return (
     <section
       className="story-accounts"
-      aria-label="Claude accounts"
+      aria-label={t('Claude accounts')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -294,9 +295,9 @@ export function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose
       }}
     >
       <div className="story-accounts-head">
-        <b>Claude accounts</b>
+        <b>{t('Claude accounts')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
       <ul>
@@ -310,23 +311,23 @@ export function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose
                   <input type="radio" name="story-account" checked={inUse === a.id} disabled={!status?.plan} onChange={() => onChoose(a.id, a.name)} />
                   {a.name}
                 </label>
-                <span className="field-note">{!s ? 'Checking…' : status ? (status.problem ?? (status.plan ? [status.plan, status.email].filter(Boolean).join(' · ') : 'Not signed in')) : String(s)}</span>
+                <span className="field-note">{!s ? 'Checking…' : status ? (status.problem ?? (status.plan ? [status.plan, status.email].filter(Boolean).join(' · ') : t('Not signed in'))) : String(s)}</span>
                 <span className="tw-spacer" />
                 {a.id !== 'main' && a.id !== inUse && (
-                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Takes it off this list. Claude Code stays signed in to it." onClick={() => void useCode.getState().removeAccount(a.id)}>
-                    Remove
+                  <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('Takes it off this list. Claude Code stays signed in to it.')} onClick={() => void useCode.getState().removeAccount(a.id)}>
+                    {t('Remove')}
                   </button>
                 )}
               </div>
               {status && !status.plan && !status.problem && (
                 <div className="story-account-how">
-                  <span className="field-note">To sign in, run this in PowerShell and follow Claude Code's own page. Then check again.</span>
+                  <span className="field-note">{t("To sign in, run this in PowerShell and follow Claude Code's own page. Then check again.")}</span>
                   <code>{a.signIn}</code>
                   <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.copyText(a.signIn)}>
-                    Copy
+                    {t('Copy')}
                   </button>
                   <button className="tw-btn tw-btn-sm" onClick={() => void ask(a.id, true)}>
-                    Check again
+                    {t('Check again')}
                   </button>
                 </div>
               )}
@@ -341,9 +342,9 @@ export function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose
           void add()
         }}
       >
-        <input value={name} maxLength={40} placeholder="Name for another account" aria-label="Name for another account" onChange={(e) => setName(e.target.value)} />
+        <input value={name} maxLength={40} placeholder={t('Name for another account')} aria-label={t('Name for another account')} onChange={(e) => setName(e.target.value)} />
         <button className="tw-btn tw-btn-sm" type="submit" disabled={!name.trim()}>
-          Add account
+          {t('Add account')}
         </button>
       </form>
     </section>

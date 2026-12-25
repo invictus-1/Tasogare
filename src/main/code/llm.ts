@@ -4,6 +4,7 @@ import { isLocalUrl } from '@shared/webTools'
 import { anthropicClient, staleThinking } from '../providers/anthropic'
 import { markOpenRouterCache, patientFetch } from '../providers/openai'
 import { NotSent, webError } from '../problems'
+import { t } from '@shared/words'
 
 // One step of the agent's conversation: send the transcript and the tools, stream the text, and
 // return the reply's blocks and the tool calls in it. The transcript is kept in Claude's block
@@ -92,7 +93,7 @@ export function step(req: StepRequest): Promise<StepResult> {
 }
 
 async function stepAnthropic(req: StepRequest): Promise<StepResult> {
-  if (!req.apiKey) throw new NotSent('Add an Anthropic API key in Settings → Model providers.')
+  if (!req.apiKey) throw new NotSent(t('Add an Anthropic API key in Settings → Model providers.'))
   const client = anthropicClient(req.config, req.apiKey)
   const ttl = req.cacheTtl === undefined ? '5m' : req.cacheTtl
   const cache = ttl ? { cache_control: { type: 'ephemeral' as const, ...(ttl === '1h' ? { ttl } : {}) } } : {}
@@ -172,7 +173,7 @@ async function stepAnthropic(req: StepRequest): Promise<StepResult> {
     text: textOf(content),
     calls: refused ? [] : callsOf(content),
     usage,
-    error: stop === 'max_tokens' ? 'The reply ran out of room before it finished.' : refused ? `${refusalText(details)} Say it another way, or use another model.` : undefined,
+    error: stop === 'max_tokens' ? t('The reply ran out of room before it finished.') : refused ? t('{details} Say it another way, or use another model.', { details: refusalText(details) }) : undefined,
     ...(refused ? { refused } : {}),
     cutOff: stop === 'max_tokens',
     ...(thinkingDropped ? { thinkingDropped } : {})
@@ -230,7 +231,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   markOpenRouterCache(base, req.modelId, messages, req.cacheTtl === undefined ? '5m' : req.cacheTtl)
   const res = await patientFetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(req.apiKey ? { authorization: `Bearer ${req.apiKey}` } : {}) },
+    headers: { 'content-type': 'application/json', ...(req.apiKey ? { authorization: t('Bearer {apiKey}', { apiKey: req.apiKey }) } : {}) },
     body: JSON.stringify({
       model: req.modelId,
       messages,
@@ -312,5 +313,5 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
     return { type: 'tool_use', id: c.id || `call_${i}`, name: c.name, input, raw: c.raw }
   })
   const content: Block[] = [...(text ? [{ type: 'text', text }] : []), ...made]
-  return { content, text, calls: callsOf(content), usage, error: finish === 'length' ? 'The reply ran out of room before it finished.' : undefined, cutOff: finish === 'length' }
+  return { content, text, calls: callsOf(content), usage, error: finish === 'length' ? t('The reply ran out of room before it finished.') : undefined, cutOff: finish === 'length' }
 }

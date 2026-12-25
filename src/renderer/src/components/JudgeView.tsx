@@ -10,6 +10,7 @@ import { ArenaBoard } from './Arena'
 import { BattleForm, BattleScreen } from './Battle'
 import { ModelField } from './ModelPicker'
 import { RubricActions } from './Rubrics'
+import { t, tx } from '@/words'
 
 const words = (s: string): number => s.match(/\S+/g)?.length ?? 0
 const fmt = (n: number | null): string => (n === null ? '–' : n.toFixed(1))
@@ -50,11 +51,11 @@ function PassageInput({ index }: { index: number }) {
     <section className={`judge-passage judge-passage-${index < 2 ? side.toLowerCase() : 'more'}`} data-passage={side}>
       <header className="judge-passage-head">
         <span className="tw-pane-tag">{side}</span>
-        <input className="judge-label" value={label} placeholder="Who wrote it (hidden from the judge)" onChange={(e) => set({ label: e.target.value })} />
+        <input className="judge-label" value={label} placeholder={t('Who wrote it (hidden from the judge)')} onChange={(e) => set({ label: e.target.value })} />
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label={`Load passage ${side} from a file`}
-          title="Load from a file"
+          aria-label={t('Load passage {side} from a file', { side })}
+          title={t('Load from a file')}
           onClick={async () => {
             const [file] = await pickText()
             if (file) set({ passage: file.text, label: label || file.name })
@@ -65,16 +66,16 @@ function PassageInput({ index }: { index: number }) {
         {index >= 2 && (
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon judge-passage-remove"
-            aria-label={`Remove passage ${side}`}
-            title="Remove this passage"
+            aria-label={t('Remove passage {side}', { side })}
+            title={t('Remove this passage')}
             onClick={() => update({ morePassages: (draft.morePassages ?? []).filter((_, j) => j !== index - 2) })}
           >
             <CloseIcon />
           </button>
         )}
       </header>
-      <textarea value={text} placeholder={`Paste passage ${side}`} onChange={(e) => set({ passage: e.target.value })} />
-      <span className="field-note">{words(text).toLocaleString()} words</span>
+      <textarea value={text} placeholder={t('Paste passage {side}', { side })} onChange={(e) => set({ passage: e.target.value })} />
+      <span className="field-note">{t('{words} words', { words: words(text) })}</span>
     </section>
   )
 }
@@ -112,7 +113,7 @@ function JudgeForm() {
         </p>
       )}
       <label className="field">
-        <span className="field-label">Title</span>
+        <span className="field-label">{t('Title')}</span>
         <input value={draft.title} placeholder="e.g. Chapter 7 opening — Opus 5.5 vs Sonnet 5.5" onChange={(e) => update({ title: e.target.value })} />
       </label>
 
@@ -125,74 +126,74 @@ function JudgeForm() {
         {passages.length < MAX_PASSAGES && (
           <button className="tw-btn tw-btn-sm judge-add-passage" onClick={() => update({ morePassages: [...(draft.morePassages ?? []), { passage: '', label: '' }] })}>
             <PlusIcon size={14} />
-            Add a passage
+            {t('Add a passage')}
           </button>
         )}
         <span className="field-note">
           {round
             ? `A round: each of the ${pairs} pairs is judged blind as its own comparison, and the round gets its own leaderboard.${unlabelled ? ' Unlabelled passages are left out of the leaderboard.' : ''}`
-            : `Add more passages, up to ${MAX_PASSAGES}, to judge every pair and rank them.`}
+            : t('Add more passages, up to {MAX_PASSAGES}, to judge every pair and rank them.', { MAX_PASSAGES })}
         </span>
       </div>
 
-      <h3 className="settings-section">{round ? 'What the passages were written from' : 'What both passages were written from'}</h3>
+      <h3 className="settings-section">{round ? t('What the passages were written from') : t('What both passages were written from')}</h3>
       <label className="field">
-        <span className="field-label">Author prompt</span>
-        <textarea rows={3} value={draft.authorPrompt} placeholder="The prompt both models answered" onChange={(e) => update({ authorPrompt: e.target.value })} />
+        <span className="field-label">{t('Author prompt')}</span>
+        <textarea rows={3} value={draft.authorPrompt} placeholder={t('The prompt both models answered')} onChange={(e) => update({ authorPrompt: e.target.value })} />
       </label>
       <div className="field">
         <span className="field-label judge-row">
-          Writing system prompt
+          {t('Writing system prompt')}
           {folders.some((f) => f.systemPrompt.trim()) && (
             <select value="" onChange={(e) => {
               const ws = folders.find((f) => f.id === e.target.value)
               if (ws) update({ systemPrompt: ws.systemPrompt })
             }}>
-              <option value="">Use a workspace's prompt…</option>
+              <option value="">{t("Use a workspace's prompt…")}</option>
               {folders.filter((f) => f.systemPrompt.trim()).map((f) => (
                 <option key={f.id} value={f.id}>{f.name}</option>
               ))}
             </select>
           )}
         </span>
-        <textarea rows={4} value={draft.systemPrompt} placeholder="The system prompt both models had (the judge scores against it)" onChange={(e) => update({ systemPrompt: e.target.value })} />
+        <textarea rows={4} value={draft.systemPrompt} placeholder={t('The system prompt both models had (the judge scores against it)')} onChange={(e) => update({ systemPrompt: e.target.value })} />
       </div>
       <div className="field">
-        <span className="field-label">Reference files for the judge (character profiles, series notes…)</span>
+        <span className="field-label">{t('Reference files for the judge (character profiles, series notes…)')}</span>
         <div className="tw-attach">
           {draft.contextDocs.map((d, i) => (
             <span key={`${d.name}-${i}`} className="tw-badge attach-chip">
               <PaperclipIcon size={13} />
               {d.name}
               <span className="attach-size">~{formatTokens(Math.round(d.text.length / 4))}</span>
-              <button className="attach-remove" aria-label={`Remove ${d.name}`} onClick={() => update({ contextDocs: draft.contextDocs.filter((_, j) => j !== i) })}>
+              <button className="attach-remove" aria-label={t('Remove {name}', { name: d.name })} onClick={() => update({ contextDocs: draft.contextDocs.filter((_, j) => j !== i) })}>
                 <CloseIcon size={11} />
               </button>
             </span>
           ))}
           <button className="tw-btn tw-btn-sm" onClick={async () => update({ contextDocs: [...draft.contextDocs, ...(await pickText())] })}>
             <PaperclipIcon size={14} />
-            Attach files
+            {t('Attach files')}
           </button>
         </div>
-        <span className="field-note">Shared context, ~{formatTokens(Math.round(contextChars / 4))} tokens: sent once, cached, and reused by the second run.</span>
+        <span className="field-note">{t('Shared context, ~{Math} tokens: sent once, cached, and reused by the second run.', { Math: formatTokens(Math.round(contextChars / 4)) })}</span>
       </div>
       <label className="field">
-        <span className="field-label">Anything else to ask the judge (optional)</span>
+        <span className="field-label">{t('Anything else to ask the judge (optional)')}</span>
         <textarea
           rows={3}
           value={draft.extraInstructions}
-          placeholder="e.g. Pay special attention to how each handles Wren's register under pressure."
+          placeholder={t("e.g. Pay special attention to how each handles Wren's register under pressure.")}
           onChange={(e) => update({ extraInstructions: e.target.value })}
         />
       </label>
 
-      <h3 className="settings-section">Judge</h3>
+      <h3 className="settings-section">{t('Judge')}</h3>
       <div className="judge-settings">
         <div className="field">
-          <span className="field-label">Judge model</span>
+          <span className="field-label">{t('Judge model')}</span>
           <ModelField
-            label="Judge model"
+            label={t('Judge model')}
             providerId={draft.judgeProviderId}
             modelId={draft.judgeModelId}
             onPick={(judgeProviderId, judgeModelId) => update({ judgeProviderId, judgeModelId, effort: null })}
@@ -200,52 +201,52 @@ function JudgeForm() {
         </div>
         {options.efforts.length > 0 && (
           <label className="field">
-            <span className="field-label">Effort</span>
+            <span className="field-label">{t('Effort')}</span>
             <select value={draft.effort ?? ''} onChange={(e) => update({ effort: e.target.value || null })}>
-              <option value="">{options.defaultEffort ? `Model default (${options.defaultEffort})` : 'Model default'}</option>
+              <option value="">{options.defaultEffort ? t('Model default ({defaultEffort})', { defaultEffort: options.defaultEffort }) : t('Model default')}</option>
               {options.efforts.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </label>
         )}
         <div className="field">
           <span className="field-label judge-row">
-            Rubric
+            {t('Rubric')}
             <RubricActions rubric={rubric} locked={asJudged} onPick={(id) => update({ rubricId: id })} />
           </span>
           <select value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
-            {kept && !saved && <option value={kept.id}>{kept.name} (as judged before)</option>}
+            {kept && !saved && <option value={kept.id}>{t('{name} (as judged before)', { name: kept.name })}</option>}
             {rubrics.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </div>
       </div>
-      {rubric && <p className="field-note">{rubric.description} {rubric.criteria.length} criteria: {rubric.criteria.map((c) => c.name).join(', ')}.</p>}
+      {rubric && <p className="field-note">{t('{description} {length} criteria: {what}.', { description: rubric.description, length: rubric.criteria.length, what: rubric.criteria.map((c) => c.name).join(', ') })}</p>}
       {asJudged && (
         <p className="field-note judge-as-judged">
           Judging with this rubric as it was in the earlier comparison: the saved one has since {saved ? 'changed' : 'been deleted'}.{' '}
           {saved && (
             <button className="link-btn" onClick={() => update({ rubricAsJudged: undefined })}>
-              Use the saved one
+              {t('Use the saved one')}
             </button>
           )}
         </p>
       )}
       <label className="check">
         <input type="checkbox" checked={draft.bothOrders} onChange={(e) => update({ bothOrders: e.target.checked })} />
-        Judge twice with the order swapped (judges tend to favour whichever passage comes first)
+        {t('Judge twice with the order swapped (judges tend to favour whichever passage comes first)')}
       </label>
-      <p className="field-note">The judge never sees model names: passages are labelled X and Y, and mapped back to A and B afterwards.</p>
+      <p className="field-note">{t('The judge never sees model names: passages are labelled X and Y, and mapped back to A and B afterwards.')}</p>
 
       <div className="dialog-actions">
         <button className="tw-btn tw-btn-ghost" onClick={() => useJudge.getState().cancel()}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           className="tw-btn tw-btn-primary judge-run"
           disabled={!ready || (round && !!repeated)}
-          title={round && repeated ? `Two passages are both labelled ${repeated}` : undefined}
+          title={round && repeated ? t('Two passages are both labelled {repeated}', { repeated }) : undefined}
           onClick={() => void useJudge.getState().run()}
         >
-          {round ? `Start ${pairs} judgments (${runs} runs)` : `Judge ${draft.bothOrders ? '(2 runs)' : ''}`}
+          {round ? t('Start {pairs} judgments ({runs} runs)', { pairs, runs }) : t('Judge {what}', { what: draft.bothOrders ? '(2 runs)' : '' })}
         </button>
       </div>
     </div>
@@ -254,7 +255,7 @@ function JudgeForm() {
 
 // ——— Leaderboard ———
 
-const PAIR_RESULT = { tie: 'Tie', close: 'Too close to call' } as const
+const PAIR_RESULT = { tie: 'Tie', close: t('Too close to call') } as const
 
 function LeaderboardView() {
   const board = useJudge((s) => s.board)!
@@ -268,12 +269,12 @@ function LeaderboardView() {
     <div className="judge-result leaderboard" data-round={board.roundId ?? ''}>
       <section className="board-head">
         <div className="verdict-head">
-          <h2 className="t-title">{leader ? `${leader.label} leads` : round && board.running ? 'Judging the pairs…' : 'Nothing ranked yet'}</h2>
+          <h2 className="t-title">{leader ? `${leader.label} leads` : round && board.running ? t('Judging the pairs…') : t('Nothing ranked yet')}</h2>
           <span className="field-note board-status">{status}</span>
         </div>
         {round && (
           <button className="link-btn board-overall" onClick={() => void useJudge.getState().openBoard(null)}>
-            Show the overall leaderboard
+            {t('Show the overall leaderboard')}
           </button>
         )}
       </section>
@@ -283,11 +284,11 @@ function LeaderboardView() {
           <thead>
             <tr>
               <th className="num">#</th>
-              <th>Label</th>
-              <th className="num">Rating</th>
+              <th>{t('Label')}</th>
+              <th className="num">{t('Rating')}</th>
               <th className="rec">W–L–T</th>
-              <th className="num">Average score</th>
-              <th className="num">Judgments</th>
+              <th className="num">{t('Average score')}</th>
+              <th className="num">{t('Judgments')}</th>
             </tr>
           </thead>
           <tbody>
@@ -318,16 +319,16 @@ function LeaderboardView() {
           <p className="empty-sub">
             {round
               ? board.running
-                ? 'Pairs join the table as they finish.'
-                : "This round's passages aren't labelled, so there's nothing to rank."
-              : 'Label the passages when you set up a comparison, and finished judgments are tallied here by label.'}
+                ? t('Pairs join the table as they finish.')
+                : t("This round's passages aren't labelled, so there's nothing to rank.")
+              : t('Label the passages when you set up a comparison, and finished judgments are tallied here by label.')}
           </p>
         </div>
       )}
 
       {round && board.judgments.length > 0 && (
         <section className="board-pairs">
-          <h3 className="settings-section">Pairs in this round</h3>
+          <h3 className="settings-section">{t('Pairs in this round')}</h3>
           {board.judgments.map((j) => (
             <button key={j.id} className="tw-conv board-pair" data-status={j.status} onClick={() => void useJudge.getState().open(j.id)}>
               <span className="tw-conv-title">{j.title}</span>
@@ -340,7 +341,7 @@ function LeaderboardView() {
                       ? `${(j.winner === 'A' ? j.labelA : j.labelB) || j.winner} won`
                       : j.winner
                         ? PAIR_RESULT[j.winner]
-                        : 'No verdict'}
+                        : t('No verdict')}
               </span>
             </button>
           ))}
@@ -350,8 +351,7 @@ function LeaderboardView() {
       {!round && <ArenaBoard />}
 
       <p className="field-note">
-        Counted by label, from finished judgments where both passages are labelled. Ratings are Elo-style: every label starts at {ELO_START}, and each
-        judgment, oldest first, moves the two by up to {ELO_K} points, more for an upset. A tie or a too-close call counts as half a win each.
+        {t('Counted by label, from finished judgments where both passages are labelled. Ratings are Elo-style: every label starts at {ELO_START}, and each judgment, oldest first, moves the two by up to {ELO_K} points, more for an upset. A tie or a too-close call counts as half a win each.', { ELO_START, ELO_K })}
       </p>
     </div>
   )
@@ -369,7 +369,7 @@ function RunReport({ judgment, index }: { judgment: Judgment; index: number }) {
       <div className="md judge-report" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(live) }} />
     ) : (
       <div className="msg-pending">
-        <span className="tw-spin" /> {index === 1 ? 'Waiting for the first run, so this one can read its cache' : 'Judging'}
+        <span className="tw-spin" /> {index === 1 ? t('Waiting for the first run, so this one can read its cache') : 'Judging'}
       </div>
     )
   }
@@ -407,19 +407,19 @@ function JudgeResult() {
   const headline = running
     ? 'Judging…'
     : v.winner === 'A' || v.winner === 'B'
-      ? `${name(v.winner)} is better written`
+      ? t('{winner} is better written', { winner: name(v.winner) })
       : v.winner === 'tie'
-        ? 'A tie'
+        ? t('A tie')
         : v.winner === 'close'
-          ? 'Too close to call'
-          : 'No verdict'
+          ? t('Too close to call')
+          : t('No verdict')
   const agreement =
     v.agreement === 'agree'
       ? `Both orders agree (${v.runWinners[0] === 'tie' ? 'tie' : `${v.runWinners[0]} both times`}).`
       : v.agreement === 'flipped'
-        ? `The order changed the verdict: run 1 picked ${v.runWinners[0] ?? '–'}, run 2 picked ${v.runWinners[1] ?? '–'}.`
+        ? t('The order changed the verdict: run 1 picked {what}, run 2 picked {what2}.', { what: v.runWinners[0] ?? '–', what2: v.runWinners[1] ?? '–' })
         : v.agreement === 'single'
-          ? 'Judged once, in one order.'
+          ? t('Judged once, in one order.')
           : ''
 
   return (
@@ -439,33 +439,33 @@ function JudgeResult() {
             <span className="tw-pane-tag judge-tag-b">B</span> <b>{fmt(v.overallB)}</b>
           </div>
         </div>
-        {agreement && <p className="field-note">{agreement} Overall scores are weighted by the rubric and averaged across runs.</p>}
+        {agreement && <p className="field-note">{t('{agreement} Overall scores are weighted by the rubric and averaged across runs.', { agreement })}</p>}
         {(input.labelA || input.labelB) && !running && (
           <button className="tw-btn tw-btn-sm" onClick={() => setRevealed((r) => !r)}>
-            {revealed ? 'Hide who wrote which' : 'Reveal who wrote which'}
+            {revealed ? t('Hide who wrote which') : t('Reveal who wrote which')}
           </button>
         )}
         {revealed && (
           <p className="reveal">
-            A was {input.labelA || 'unlabelled'} · B was {input.labelB || 'unlabelled'}
+            {t('A was')} {input.labelA || 'unlabelled'} {t('· B was')} {input.labelB || 'unlabelled'}
           </p>
         )}
         {!running && (
           <div className="verdict-next">
             <span className="verdict-next-text">
-              <b>Judge a new passage against one of these</b>
-              <span className="field-note">Same prompt, reference files, rubric and judge. The other side starts empty for the new passage.</span>
+              <b>{t('Judge a new passage against one of these')}</b>
+              <span className="field-note">{t('Same prompt, reference files, rubric and judge. The other side starts empty for the new passage.')}</span>
             </span>
             {(['A', 'B'] as const).map((side) => (
               <button
                 key={side}
                 className="tw-btn judge-keep"
                 data-side={side}
-                title={`Starts a new comparison with passage ${side} kept and the other side empty`}
+                title={t('Starts a new comparison with passage {side} kept and the other side empty', { side })}
                 onClick={() => useJudge.getState().newDraft(keepSide(judgment, side))}
               >
                 <PlusIcon />
-                New passage vs {name(side)}
+                {t('New passage vs {side}', { side: name(side) })}
               </button>
             ))}
           </div>
@@ -475,8 +475,8 @@ function JudgeResult() {
       <table className="criteria-table">
         <thead>
           <tr>
-            <th>Criterion</th>
-            <th>Weight</th>
+            <th>{t('Criterion')}</th>
+            <th>{t('Weight')}</th>
             <th>A</th>
             <th>B</th>
           </tr>
@@ -509,13 +509,13 @@ function JudgeResult() {
 function DeleteBattle({ id }: { id: string }) {
   const [confirming, setConfirming] = useState(false)
   return confirming ? (
-    <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag danger-text battle-delete" title="The passes written here are removed. The comparisons that judged them stay in the list." onClick={() => void useJudge.getState().removeBattle(id)}>
-      Delete this battle and its passes
+    <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag danger-text battle-delete" title={t('The passes written here are removed. The comparisons that judged them stay in the list.')} onClick={() => void useJudge.getState().removeBattle(id)}>
+      {t('Delete this battle and its passes')}
     </button>
   ) : (
     <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag battle-delete" onClick={() => setConfirming(true)}>
       <TrashIcon />
-      Delete
+      {t('Delete')}
     </button>
   )
 }
@@ -535,9 +535,9 @@ export function JudgeView() {
   const running = current?.runs.some((r) => r.status === 'streaming')
   const roundRunning = board?.judgments.filter((j) => j.status === 'running') ?? []
   const title = draft
-    ? 'New comparison'
+    ? t('New comparison')
     : battleDraft
-      ? 'New battle'
+      ? t('New battle')
       : current
         ? current.input.title || 'Comparison'
         : battle
@@ -551,52 +551,52 @@ export function JudgeView() {
   return (
     <main className="chat judge">
       <header className="chat-head drag">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label="Toggle sidebar (Ctrl+B)" onClick={toggleSidebar}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
         <h1 className="chat-title">{title}</h1>
         {(current || board || battle) && (
-          <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag judge-home" title="Back to the list of every comparison" onClick={() => useJudge.getState().home()}>
-            All comparisons
+          <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag judge-home" title={t('Back to the list of every comparison')} onClick={() => useJudge.getState().home()}>
+            {t('All comparisons')}
           </button>
         )}
         {current?.battleId && battles.some((b) => b.id === current.battleId) && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag judge-to-battle" onClick={() => void useJudge.getState().openBattle(current.battleId ?? '')}>
-            Back to the battle
+            {t('Back to the battle')}
           </button>
         )}
         {battle && !battleDraft && !draft && !current && <DeleteBattle key={battle.battle.id} id={battle.battle.id} />}
         {current?.roundId && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => void useJudge.getState().openBoard(current.roundId)}>
             <TrophyIcon />
-            Round leaderboard
+            {t('Round leaderboard')}
           </button>
         )}
         {!draft && !current && roundRunning.length > 0 && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => roundRunning.forEach((j) => void window.twilight.stopJudge(j.id))}>
-            Stop
+            {t('Stop')}
           </button>
         )}
         {current && running && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => void useJudge.getState().stop()}>
-            Stop
+            {t('Stop')}
           </button>
         )}
         {current && !running && (
           <>
             <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => useJudge.getState().newDraft({ ...current.input, rubricAsJudged: current.rubric })}>
-              Edit and re-run
+              {t('Edit and re-run')}
             </button>
             <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => void useJudge.getState().remove(current.id)}>
               <TrashIcon />
-              Delete
+              {t('Delete')}
             </button>
           </>
         )}
       </header>
       {error && (
         <div className="tw-msg-error judge-error" role="alert" onClick={() => useJudge.setState({ error: null })}>
-          <strong>Problem.</strong> {error}
+          <strong>{t('Problem.')}</strong> {error}
         </div>
       )}
       <div className="judge-scroll">
@@ -613,28 +613,28 @@ export function JudgeView() {
           <LeaderboardView />
         ) : (
           <div className="empty">
-            <h2 className="t-display">Judge passages</h2>
-            <p className="empty-sub">Blind, rubric-scored, judged in both orders. Paste two passages or a round of up to six, use “Judge A vs B” from a split chat, or have two models write fresh from one prompt.</p>
+            <h2 className="t-display">{t('Judge passages')}</h2>
+            <p className="empty-sub">{t('Blind, rubric-scored, judged in both orders. Paste two passages or a round of up to six, use “Judge A vs B” from a split chat, or have two models write fresh from one prompt.')}</p>
             <div className="judge-start-actions">
               <button className="tw-btn tw-btn-primary" onClick={() => useJudge.getState().newDraft()}>
                 <PlusIcon />
-                New comparison
+                {t('New comparison')}
               </button>
-              <button className="tw-btn judge-new-battle" title="Two models write from the same prompt and files, with no chat behind them, as many passes as you want" onClick={() => useJudge.getState().newBattle()}>
+              <button className="tw-btn judge-new-battle" title={t('Two models write from the same prompt and files, with no chat behind them, as many passes as you want')} onClick={() => useJudge.getState().newBattle()}>
                 <PlusIcon />
-                New battle
+                {t('New battle')}
               </button>
               {list.length > 0 && (
                 <button className="tw-btn" onClick={() => void useJudge.getState().openBoard(null)}>
                   <TrophyIcon />
-                  Leaderboard
+                  {t('Leaderboard')}
                 </button>
               )}
             </div>
             {battles.length > 0 && (
-              <section className="judge-past judge-battles" aria-label="Battles">
+              <section className="judge-past judge-battles" aria-label={t('Battles')}>
                 <h3 className="judge-past-title">
-                  Battles<span>{battles.length}</span>
+                  {tx('Battles<span>{length}</span>', { span: (s) => <span>{s}</span>, length: battles.length })}
                 </h3>
                 <div className="judge-past-list">
                   {battles.map((b) => (
@@ -649,11 +649,11 @@ export function JudgeView() {
               </section>
             )}
             {list.length > 0 && (
-              <section className="judge-past" aria-label="Past comparisons">
+              <section className="judge-past" aria-label={t('Past comparisons')}>
                 <h3 className="judge-past-title">
-                  Past comparisons<span>{list.length}</span>
+                  {tx('Past comparisons<span>{length}</span>', { span: (s) => <span>{s}</span>, length: list.length })}
                 </h3>
-                <p className="field-note">Kept until you delete them. Open one to read it again, or to edit and re-run it with a new model's passages.</p>
+                <p className="field-note">{t("Kept until you delete them. Open one to read it again, or to edit and re-run it with a new model's passages.")}</p>
                 <div className="judge-past-list">
                   {list.map((j) => (
                     <button key={j.id} className="judge-past-item" onClick={() => void useJudge.getState().open(j.id)}>

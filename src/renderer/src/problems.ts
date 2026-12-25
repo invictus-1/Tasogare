@@ -2,6 +2,8 @@
 // handed over, as a line and a column of Tasogare's own code: never the error's text, which can hold
 // a story's words, a file's name or a prompt.
 
+import { t } from '@/words'
+
 /** Plenty to see what's wrong; an error on every frame mustn't keep the app busy. */
 const PARTS = 40
 /** That the whole window broke is counted apart from those, or many small ones would hide it. */
@@ -37,7 +39,7 @@ export function placeOf(error: unknown): [number, number] {
 }
 
 /** An answer from the main process, which notes its own problems (a limit reached, a file in use), or something that was stopped. */
-const answered = (error: Error): boolean => error.message.startsWith('Error invoking remote method') || error.name === 'AbortError'
+const answered = (error: Error): boolean => error.message.startsWith(t('Error invoking remote method')) || error.name === 'AbortError'
 
 /** The whole window broke and the "Something went wrong" page is showing. */
 export const noteBroken = (error: unknown): void => send(true, placeOf(error))

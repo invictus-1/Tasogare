@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { stripHidden } from '@shared/code'
 import { framed } from './storyFolder'
 import * as ws from './workspace'
+import { t } from '@shared/words'
 
 // What you asked for and isn't in the story yet. The model keeps the list with a tool of its own,
 // the page shows it as the Continue card, and it lies in the story's folder, so a new session, a
@@ -26,7 +27,7 @@ function read(folder: string): string[] {
       .slice(0, MOST)
       .map((i) => i.slice(0, LONGEST))
   } catch {
-    throw new Error(`${OPEN}, where your open instructions are kept, can't be read any more. Put back a copy of it, or take it away to begin a new list.`)
+    throw new Error(t("{OPEN}, where your open instructions are kept, can't be read any more. Put back a copy of it, or take it away to begin a new list.", { OPEN }))
   }
 }
 
@@ -62,7 +63,7 @@ export function openWith(folder: string, items: unknown[]): { open: string[]; co
 
 /** You change the list on the card: `was` is how it looked to you. */
 export async function setOpen(folder: string, items: string[], was: string[]): Promise<void> {
-  if (JSON.stringify(read(folder)) !== JSON.stringify(was)) throw new Error('The list changed in the meantime, so it is shown as it is now.')
+  if (JSON.stringify(read(folder)) !== JSON.stringify(was)) throw new Error(t('The list changed in the meantime, so it is shown as it is now.'))
   const next = openWith(folder, items)
   if (next) await ws.writeWhole(folder, OPEN, next.content)
 }

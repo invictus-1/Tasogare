@@ -4,6 +4,7 @@ import { fuzzyScore } from '../commands'
 import { useWriting } from '../writingStore'
 import { DocIcon } from './Icons'
 import { Hint } from './ToolsMenu'
+import { t } from '@/words'
 
 /** Attaches documents from the writing folder: type to find one, click to attach its text in full. */
 export function DocPicker({ onPick }: { onPick: (attachment: Attachment) => void }) {
@@ -49,19 +50,19 @@ export function DocPicker({ onPick }: { onPick: (attachment: Attachment) => void
 
   return (
     <div className="tools-menu doc-picker" ref={box}>
-      <Hint title="Attach a document" text="Pick from your writing folder. Its whole text goes into the message, like any attached file.">
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Attach a document from the writing folder" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <Hint title={t('Attach a document')} text={t('Pick from your writing folder. Its whole text goes into the message, like any attached file.')}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Attach a document from the writing folder')} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <DocIcon />
         </button>
       </Hint>
       {open && (
-        <div className="tools-pop doc-pop" role="dialog" aria-label="Attach a document">
+        <div className="tools-pop doc-pop" role="dialog" aria-label={t('Attach a document')}>
           <input
             autoFocus
             className="doc-pop-input"
             value={query}
-            placeholder="Find a document…"
-            aria-label="Find a document"
+            placeholder={t('Find a document…')}
+            aria-label={t('Find a document')}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
@@ -80,7 +81,7 @@ export function DocPicker({ onPick }: { onPick: (attachment: Attachment) => void
             }}
           />
           <div className="doc-pop-list" role="listbox">
-            {shown.length === 0 && <p className="tools-later">{docs.length ? 'Nothing matches.' : 'No documents in the writing folder yet.'}</p>}
+            {shown.length === 0 && <p className="tools-later">{docs.length ? t('Nothing matches.') : t('No documents in the writing folder yet.')}</p>}
             {shown.map(({ d, title }, i) => (
               <div key={d.path} role="option" aria-selected={i === active} className="palette-item doc-pop-item" onMouseMove={() => i !== active && setActive(i)} onClick={() => void pick(d.path)}>
                 <span className="palette-title">{title}</span>

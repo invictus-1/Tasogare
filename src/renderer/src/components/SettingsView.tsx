@@ -28,7 +28,7 @@ import { VoiceSection } from './VoiceSection'
 import { ChipIcon, CloseIcon, CloudIcon, PenIcon, PlusIcon, RefreshIcon, TrashIcon } from './Icons'
 import { WrappedSection } from './WrappedSettings'
 import { LanguagePicker } from './LanguagePicker'
-import { t } from '@/words'
+import { t, tx, tn } from '@/words'
 
 // The Settings page: a section list on the left, one section on the right. Each section opens
 // with a line saying what it's for.
@@ -38,25 +38,25 @@ type Section = 'providers' | 'local' | 'tools' | 'voice' | 'prices' | 'usage' | 
 // Grouped by what people come looking for: how the app behaves and looks, what you write with,
 // the models, and Tasogare itself. Each page holds one kind of thing, named the way you'd ask for it.
 const SECTIONS: { id: Section; group: string; label: string; description: string }[] = [
-  { id: 'general', group: 'App', label: 'General', description: "What Tasogare opens with and how chats behave: what the Chat button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game." },
-  { id: 'appearance', group: 'App', label: 'Appearance', description: 'How Tasogare looks: the theme, a background, motion, the size of chat text and the colours of bold and italic words.' },
-  { id: 'data', group: 'App', label: 'Data', description: 'Where Tasogare keeps your chats and settings, backups you can go back to, moving it all, and request logs.' },
-  { id: 'voice', group: 'App', label: 'Voice', description: 'Replies read aloud in a voice Windows already has, and dictation into the message box, transcribed on this PC by whisper.cpp. Nothing is sent anywhere.' },
-  { id: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', description: 'Every shortcut Tasogare knows, and your own bindings.' },
-  { id: 'extras', group: 'App', label: 'Extras', description: "Just for fun: the sky through the day and the scene under it, weather, small motions, celebrations and scroll particles. None of them change how anything works; each has its own switch." },
-  { id: 'library', group: 'Writing', label: 'Personas and prompts', description: 'Your personas and prompts. A persona starts a chat with its instructions; a prompt goes into the message box from the composer.' },
-  { id: 'rubrics', group: 'Writing', label: 'Judge rubrics', description: 'What the Judge scores against. Change your own rubrics, copy the built-in one, and move them between installs as files.' },
-  { id: 'writing', group: 'Writing', label: 'Documents', description: 'Where your documents live, and the document library that finds passages for your messages. Point it at an Obsidian vault and both apps edit the same files.' },
-  { id: 'wrapped', group: 'Writing', label: 'Wrapped', description: 'Your year in writing, each December. Open any year again, at any time of year, and see your years side by side.' },
-  { id: 'providers', group: 'Models', label: 'Model providers', description: 'Connect cloud APIs and local servers, test them, and choose which models appear in the picker.' },
-  { id: 'local', group: 'Models', label: 'Models on this PC', description: 'Find models on Hugging Face, see which sizes this PC can run, download them, and run them with llama.cpp. Nothing leaves this PC once a model is here.' },
-  { id: 'tools', group: 'Models', label: 'Tools', description: 'MCP servers that give chats tools, and the model that makes pictures. Each is switched on per chat in the Tools menu.' },
-  { id: 'prices', group: 'Models', label: 'Prices', description: 'What replies cost: your own prices per model, and the built-in ones. A cost the provider reports itself comes first.' },
-  { id: 'usage', group: 'Models', label: 'Usage', description: 'Tokens and spend over time, by model and by chat, counted from every reply and Judge run.' },
-  { id: 'updates', group: 'About', label: 'Updates', description: 'Your version, new releases, and rolling back to an earlier one. The daily check is the only request Tasogare makes on its own.' },
-  { id: 'problems', group: 'About', label: 'Problems', description: "When something goes wrong, Tasogare writes down what, where and when, so it's easier to fix. It never writes down what you or a model wrote, names of stories, files or folders, or keys. The list stays on this PC, and entries older than 30 days are removed." },
-  { id: 'roadmap', group: 'About', label: 'Roadmap', description: 'What has shipped, what comes next, and the ideas further out.' },
-  { id: 'about', group: 'About', label: 'About', description: 'Version, and the welcome again.' }
+  { id: 'general', group: 'App', label: t('General'), description: t("What Tasogare opens with and how chats behave: what the Chat button opens, the cache line, long chats, Claude's fallback, the ready signal, spelling, and Game Format for copying replies into a game.") },
+  { id: 'appearance', group: 'App', label: t('Appearance'), description: t('How Tasogare looks: the theme, a background, motion, the size of chat text and the colours of bold and italic words.') },
+  { id: 'data', group: 'App', label: t('Data'), description: t('Where Tasogare keeps your chats and settings, backups you can go back to, moving it all, and request logs.') },
+  { id: 'voice', group: 'App', label: t('Voice'), description: t('Replies read aloud in a voice Windows already has, and dictation into the message box, transcribed on this PC by whisper.cpp. Nothing is sent anywhere.') },
+  { id: 'shortcuts', group: 'App', label: t('Keyboard shortcuts'), description: t('Every shortcut Tasogare knows, and your own bindings.') },
+  { id: 'extras', group: 'App', label: t('Extras'), description: t('Just for fun: the sky through the day and the scene under it, weather, small motions, celebrations and scroll particles. None of them change how anything works; each has its own switch.') },
+  { id: 'library', group: 'Writing', label: t('Personas and prompts'), description: t('Your personas and prompts. A persona starts a chat with its instructions; a prompt goes into the message box from the composer.') },
+  { id: 'rubrics', group: 'Writing', label: t('Judge rubrics'), description: t('What the Judge scores against. Change your own rubrics, copy the built-in one, and move them between installs as files.') },
+  { id: 'writing', group: 'Writing', label: t('Documents'), description: t('Where your documents live, and the document library that finds passages for your messages. Point it at an Obsidian vault and both apps edit the same files.') },
+  { id: 'wrapped', group: 'Writing', label: t('Wrapped'), description: t('Your year in writing, each December. Open any year again, at any time of year, and see your years side by side.') },
+  { id: 'providers', group: 'Models', label: t('Model providers'), description: t('Connect cloud APIs and local servers, test them, and choose which models appear in the picker.') },
+  { id: 'local', group: 'Models', label: t('Models on this PC'), description: t('Find models on Hugging Face, see which sizes this PC can run, download them, and run them with llama.cpp. Nothing leaves this PC once a model is here.') },
+  { id: 'tools', group: 'Models', label: t('Tools'), description: t('MCP servers that give chats tools, and the model that makes pictures. Each is switched on per chat in the Tools menu.') },
+  { id: 'prices', group: 'Models', label: t('Prices'), description: t('What replies cost: your own prices per model, and the built-in ones. A cost the provider reports itself comes first.') },
+  { id: 'usage', group: 'Models', label: t('Usage'), description: t('Tokens and spend over time, by model and by chat, counted from every reply and Judge run.') },
+  { id: 'updates', group: 'About', label: t('Updates'), description: t('Your version, new releases, and rolling back to an earlier one. The daily check is the only request Tasogare makes on its own.') },
+  { id: 'problems', group: 'About', label: t('Problems'), description: t("When something goes wrong, Tasogare writes down what, where and when, so it's easier to fix. It never writes down what you or a model wrote, names of stories, files or folders, or keys. The list stays on this PC, and entries older than 30 days are removed.") },
+  { id: 'roadmap', group: 'About', label: t('Roadmap'), description: t('What has shipped, what comes next, and the ideas further out.') },
+  { id: 'about', group: 'About', label: t('About'), description: t('Version, and the welcome again.') }
 ]
 
 const BUILT_IN = new Set(['anthropic', 'ollama', 'lmstudio'])
@@ -64,7 +64,7 @@ const BUILT_IN = new Set(['anthropic', 'ollama', 'lmstudio'])
 /** One-click starting points for the "Add provider" form. */
 const PRESETS = [
   { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
-  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+  { name: t('OpenAI'), baseUrl: 'https://api.openai.com/v1' },
   { name: 'llama.cpp', baseUrl: 'http://localhost:8080/v1' },
   { name: 'vLLM', baseUrl: 'http://localhost:8000/v1' }
 ]
@@ -90,8 +90,8 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
   const toggleHidden = (): void => void saveProvider(showModels(provider, [model.id], model.hidden ?? false))
   return (
     <div className={`model-row ${model.hidden ? 'model-hidden' : ''}`}>
-      <label className="check" title={model.hidden ? 'Hidden from the model picker' : 'Shown in the model picker'}>
-        <input type="checkbox" checked={!model.hidden} onChange={toggleHidden} aria-label={`Show ${model.name} in the model picker`} />
+      <label className="check" title={model.hidden ? t('Hidden from the model picker') : t('Shown in the model picker')}>
+        <input type="checkbox" checked={!model.hidden} onChange={toggleHidden} aria-label={t('Show {name} in the model picker', { name: model.name })} />
       </label>
       <div className="model-main">
         {renaming ? (
@@ -113,16 +113,16 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
           <div className="model-name">
             {model.name}
             {model.originalName && model.originalName !== model.id && <span className="field-note"> ({model.originalName})</span>}
-            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Rename ${model.name}`} title="Rename" onClick={() => setRenaming(true)}>
+            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Rename {name}', { name: model.name })} title={t('Rename')} onClick={() => setRenaming(true)}>
               <PenIcon size={13} />
             </button>
           </div>
         )}
         <div className="model-id">
           <code>{model.id}</code>
-          {model.contextWindow ? <span> · {Math.round(model.contextWindow / 1000)}k context</span> : null}
-          {model.options?.maxOutput ? <span> · {Math.round(model.options.maxOutput / 1000)}k output</span> : null}
-          {model.custom && <span> · added by hand</span>}
+          {model.contextWindow ? <span> {t('· {what}k context', { what: Math.round(model.contextWindow / 1000) })}</span> : null}
+          {model.options?.maxOutput ? <span> {t('· {what}k output', { what: Math.round(model.options.maxOutput / 1000) })}</span> : null}
+          {model.custom && <span> {t('· added by hand')}</span>}
         </div>
         <div className="model-caps">
           {(model.capabilities ?? ['Text']).map((c) => (
@@ -131,8 +131,8 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
             </span>
           ))}
           {model.options && model.options.efforts.length > 0 && (
-            <span className="tw-badge cap-effort" title={model.options.effortsFromProvider ? 'Levels reported by the provider' : 'Standard level names'}>
-              effort: {model.options.efforts.join(' · ')}
+            <span className="tw-badge cap-effort" title={model.options.effortsFromProvider ? t('Levels reported by the provider') : t('Standard level names')}>
+              {t('effort: {what}', { what: model.options.efforts.join(' · ') })}
             </span>
           )}
         </div>
@@ -140,7 +140,7 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
       {model.custom && (
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label={`Remove ${model.id}`}
+          aria-label={t('Remove {id}', { id: model.id })}
           onClick={() => void saveProvider({ ...provider, customModels: (provider.customModels ?? []).filter((id) => id !== model.id) })}
         >
           <TrashIcon size={14} />
@@ -164,10 +164,10 @@ function ProviderListItem({ provider, selected, onSelect }: { provider: Provider
         <span className="provider-name">{provider.name}</span>
         <span className="provider-item-meta">
           <span className={`provider-dot ${status ? (status.ok ? 'ok' : 'bad') : ''}`} />
-          {provider.reviewAddress ? 'Check address' : provider.enabled ? `${count} model${count === 1 ? '' : 's'}` : 'Off'}
+          {provider.reviewAddress ? t('Check address') : provider.enabled ? `${count} model${count === 1 ? '' : 's'}` : 'Off'}
         </span>
       </span>
-      <label className="switch" onClick={(e) => e.stopPropagation()} title={provider.enabled ? 'On' : 'Off'}>
+      <label className="switch" onClick={(e) => e.stopPropagation()} title={provider.enabled ? t('On') : t('Off')}>
         <input type="checkbox" disabled={provider.reviewAddress} checked={provider.enabled} aria-label={`${provider.name} on`} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
         <span className="switch-track" />
       </label>
@@ -199,10 +199,10 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
   return (
     <div className="field provider-keys">
       <span className="field-label">
-        {keys.length > 1 ? 'API keys' : 'API key'} {!anthropic && !keys.length && '(optional for local servers)'}
+        {keys.length > 1 ? 'API keys' : 'API key'} {!anthropic && !keys.length && t('(optional for local servers)')}
       </span>
       {keys.length > 0 && (
-        <div className="key-list" role="radiogroup" aria-label={`${provider.name} API key in use`}>
+        <div className="key-list" role="radiogroup" aria-label={t('{name} API key in use', { name: provider.name })}>
           {keys.map((k) => (
             <div key={k.id} className={`key-row ${k.active ? 'active' : ''}`}>
               {renaming === k.id ? (
@@ -210,7 +210,7 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
                   className="tw-conv-edit"
                   autoFocus
                   defaultValue={k.name}
-                  aria-label={`Name for ${k.name}`}
+                  aria-label={t('Name for {name}', { name: k.name })}
                   onBlur={(e) => {
                     setRenaming(null)
                     void window.twilight.renameProviderKey(provider.id, k.id, e.currentTarget.value).then(useStore.getState().setProviders)
@@ -218,7 +218,7 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                 />
               ) : (
-                <label className="key-pick" title={k.active ? 'In use' : 'Use this key'}>
+                <label className="key-pick" title={k.active ? t('In use') : t('Use this key')}>
                   <input type="radio" name={`key-${provider.id}`} checked={k.active} onChange={() => void apply(window.twilight.useProviderKey(provider.id, k.id))} />
                   <span className="key-name">{k.name}</span>
                   {k.tail && <code className="key-tail">…{k.tail}</code>}
@@ -234,19 +234,19 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
                       void apply(window.twilight.removeProviderKey(provider.id, k.id))
                     }}
                   >
-                    Remove key
+                    {t('Remove key')}
                   </button>
                   <button className="tw-btn tw-btn-sm tw-btn-ghost" type="button" onClick={() => setRemoving(null)}>
-                    Keep
+                    {t('Keep')}
                   </button>
                 </>
               ) : (
                 <>
-                  {k.active && keys.length > 1 && <span className="key-in-use">In use</span>}
-                  <button className="tw-btn tw-btn-ghost tw-btn-icon" type="button" aria-label={`Rename ${k.name}`} title="Rename" onClick={() => setRenaming(k.id)}>
+                  {k.active && keys.length > 1 && <span className="key-in-use">{t('In use')}</span>}
+                  <button className="tw-btn tw-btn-ghost tw-btn-icon" type="button" aria-label={t('Rename {name}', { name: k.name })} title={t('Rename')} onClick={() => setRenaming(k.id)}>
                     <PenIcon size={13} />
                   </button>
-                  <button className="tw-btn tw-btn-ghost tw-btn-icon" type="button" aria-label={`Remove ${k.name}`} title="Remove" onClick={() => setRemoving(k.id)}>
+                  <button className="tw-btn tw-btn-ghost tw-btn-icon" type="button" aria-label={t('Remove {name}', { name: k.name })} title={t('Remove')} onClick={() => setRemoving(k.id)}>
                     <CloseIcon size={13} />
                   </button>
                 </>
@@ -257,7 +257,7 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
       )}
       {keys.length > 0 && !adding ? (
         <button className="tw-btn tw-btn-sm key-add" type="button" onClick={() => setAdding(true)}>
-          Add another key
+          {t('Add another key')}
         </button>
       ) : (
         <form
@@ -269,15 +269,15 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
             close()
           }}
         >
-          <input value={name} maxLength={40} placeholder="Name (optional)" aria-label="Key name" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={40} placeholder={t('Name (optional)')} aria-label={t('Key name')} onChange={(e) => setName(e.target.value)} />
           <div className="field-inline">
-            <input type="password" value={key} autoComplete="off" aria-label="API key" placeholder={anthropic ? 'sk-ant-api…' : 'Paste key'} onChange={(e) => setKey(e.target.value)} />
+            <input type="password" value={key} autoComplete="off" aria-label="API key" placeholder={anthropic ? 'sk-ant-api…' : t('Paste key')} onChange={(e) => setKey(e.target.value)} />
             <button className="tw-btn tw-btn-sm" type="submit" disabled={!key.trim()}>
-              Save
+              {t('Save')}
             </button>
             {keys.length > 0 && (
               <button className="tw-btn tw-btn-sm tw-btn-ghost" type="button" onClick={close}>
-                Cancel
+                {t('Cancel')}
               </button>
             )}
           </div>
@@ -285,11 +285,11 @@ function ProviderKeys({ provider, test }: { provider: ProviderConfig; test(): Pr
       )}
       {keys.length > 1 ? (
         <span className="field-note">
-          Every chat and tool uses the key picked here. Ctrl+K switches too: type the key's name.
+          {t("Every chat and tool uses the key picked here. Ctrl+K switches too: type the key's name.")}
           {anthropic && ' Accounts and workspaces keep separate caches, so after a switch the next message in a chat may be read at full price.'}
         </span>
       ) : (
-        anthropic && <span className="field-note">An API key from console.anthropic.com → API keys, kept encrypted. A Claude subscription can't be used here.</span>
+        anthropic && <span className="field-note">{t("An API key from console.anthropic.com → API keys, kept encrypted. A Claude subscription can't be used here.")}</span>
       )}
     </div>
   )
@@ -311,25 +311,25 @@ function ReviewProvider({ provider }: { provider: ProviderConfig }) {
       useStore.getState().setProviders(next)
       await useStore.getState().refreshModels(true)
     } catch {
-      warn('Could not reconnect. Reopen Model providers and check the address again.')
+      warn(t('Could not reconnect. Reopen Model providers and check the address again.'))
     } finally { setBusy(false) }
   }
   return (
     <div className="provider-detail">
       <section className="settings-card provider-review">
-        <h3 className="t-heading">Check this restored connection</h3>
-        <p><bdi>{provider.name}</bdi> has a new or changed address. It stays off until you approve it. Check the server with your provider before sending any saved key or messages.</p>
-        {provider.id === 'thispc' ? <p>Start your local model again to use its new address on this PC.</p> : <>
+        <h3 className="t-heading">{t('Check this restored connection')}</h3>
+        <p><bdi>{provider.name}</bdi> {t('has a new or changed address. It stays off until you approve it. Check the server with your provider before sending any saved key or messages.')}</p>
+        {provider.id === 'thispc' ? <p>{t('Start your local model again to use its new address on this PC.')}</p> : <>
           <label className="field">
-            <span className="field-label">Server address</span>
+            <span className="field-label">{t('Server address')}</span>
             <input dir="ltr" value={address} spellCheck={false} disabled={busy} onChange={e => setAddress(e.target.value)}/>
           </label>
           {valid && target ? <>
-            <div>Requests will go to</div>
+            <div>{t('Requests will go to')}</div>
             <code dir="ltr" style={{ overflowWrap: 'anywhere' }}>{target.href}</code>
-            {target.protocol === 'http:' && <p className="tw-msg-error">HTTP sends data without encryption. Only use this for a server you trust on your own PC.</p>}
-          </> : <p>Enter a full HTTP or HTTPS server address without credentials, a query or a fragment.</p>}
-          <div><button className="tw-btn tw-btn-primary" disabled={busy || !valid} onClick={() => void allow()}>Trust this address and connect</button></div>
+            {target.protocol === 'http:' && <p className="tw-msg-error">{t('HTTP sends data without encryption. Only use this for a server you trust on your own PC.')}</p>}
+          </> : <p>{t('Enter a full HTTP or HTTPS server address without credentials, a query or a fragment.')}</p>}
+          <div><button className="tw-btn tw-btn-primary" disabled={busy || !valid} onClick={() => void allow()}>{t('Trust this address and connect')}</button></div>
           {problem && <p role="alert">{problem}</p>}
         </>}
       </section>
@@ -362,7 +362,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
         <span className="provider-detail-icon">{providerIcon(provider)}</span>
         <div className="provider-detail-title">
           <h3 className="t-heading">{provider.name}</h3>
-          <span className="provider-kind-inline">{anthropic ? 'Claude API' : 'OpenAI-compatible'}{provider.baseUrl ? ` · ${provider.baseUrl}` : ''}</span>
+          <span className="provider-kind-inline">{anthropic ? t('Claude API') : 'OpenAI-compatible'}{provider.baseUrl ? ` · ${provider.baseUrl}` : ''}</span>
         </div>
         <span className="tw-spacer" />
         {status && (
@@ -370,7 +370,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
             <span className="provider-dot" /> {status.ok ? 'Connected' : 'Problem'}
           </span>
         )}
-        <label className="switch" title={provider.enabled ? 'On' : 'Off'}>
+        <label className="switch" title={provider.enabled ? t('On') : t('Off')}>
           <input type="checkbox" checked={provider.enabled} aria-label={`${provider.name} on`} onChange={(e) => void saveProvider({ ...provider, enabled: e.target.checked })} />
           <span className="switch-track" />
         </label>
@@ -378,31 +378,31 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
 
       {status && !status.ok && (
         <div className="tw-msg-error">
-          <strong>{provider.name} says:</strong> {status.message}
+          <strong>{t('{name} says:', { name: provider.name })}</strong> {status.message}
         </div>
       )}
 
       <section className="settings-card">
-        <h4 className="provider-section-title">Connection</h4>
+        <h4 className="provider-section-title">{t('Connection')}</h4>
         <div className="connection-grid">
           <ProviderKeys provider={provider} test={test} />
           <label className="field">
-            <span className="field-label">{anthropic ? 'Endpoint' : 'Server address'}</span>
+            <span className="field-label">{anthropic ? 'Endpoint' : t('Server address')}</span>
             <input
               value={url}
               placeholder={anthropic ? 'https://api.anthropic.com' : 'http://localhost:11434/v1'}
               onChange={(e) => setUrl(e.target.value)}
               onBlur={() => url !== (provider.baseUrl ?? '') && void saveProvider({ ...provider, baseUrl: url.trim() || undefined })}
             />
-            <span className="field-note">{anthropic ? 'Leave empty for api.anthropic.com. No /v1 needed; Tasogare adds it.' : 'Most servers end in /v1.'}</span>
+            <span className="field-note">{anthropic ? t('Leave empty for api.anthropic.com. No /v1 needed; Tasogare adds it.') : t('Most servers end in /v1.')}</span>
           </label>
         </div>
         <div className="field-inline">
           <button className="tw-btn tw-btn-sm" disabled={testing} onClick={() => void test()}>
             <RefreshIcon size={14} className={testing ? 'spinning' : ''} />
-            {testing ? 'Testing…' : 'Test connection'}
+            {testing ? 'Testing…' : t('Test connection')}
           </button>
-          {status && <span className={`field-note ${status.ok ? '' : 'danger-text'}`}>{status.ok ? status.message : 'See the message above.'}</span>}
+          {status && <span className={`field-note ${status.ok ? '' : 'danger-text'}`}>{status.ok ? status.message : t('See the message above.')}</span>}
           <span className="tw-spacer" />
           {!BUILT_IN.has(provider.id) && (
             <button
@@ -412,7 +412,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
                 void useStore.getState().refreshModels(true)
               }}
             >
-              Remove provider
+              {t('Remove provider')}
             </button>
           )}
         </div>
@@ -427,12 +427,12 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
           {models.length > 0 && (
             <span className="models-head-actions">
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void saveProvider(showModels(provider, shown.map((m) => m.id), true))}>
-                Show all
+                {t('Show all')}
               </button>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void saveProvider(showModels(provider, shown.map((m) => m.id), false))}>
-                Hide all
+                {t('Hide all')}
               </button>
-              <input placeholder="Filter models" value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} />
+              <input placeholder={t('Filter models')} value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} />
             </span>
           )}
         </div>
@@ -440,19 +440,18 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
           <div className="models-empty">
             <span className="models-empty-icon">{providerIcon(provider)}</span>
             <div>
-              <div className="t-label">No models yet</div>
+              <div className="t-label">{t('No models yet')}</div>
               <ol className="models-empty-steps">
-                {anthropic ? <li>Paste an API key above and press Save.</li> : <li>Start {provider.name} on this computer, or check the server address.</li>}
-                <li>Press Test connection. The models and what each can do appear here.</li>
-                <li>Or add a model id by hand below.</li>
+                {anthropic ? <li>{t('Paste an API key above and press Save.')}</li> : <li>{t('Start {name} on this computer, or check the server address.', { name: provider.name })}</li>}
+                <li>{t('Press Test connection. The models and what each can do appear here.')}</li>
+                <li>{t('Or add a model id by hand below.')}</li>
               </ol>
             </div>
           </div>
         ) : (
           <>
             <p className="field-note">
-              New models start hidden: tick the ones you want in the model picker. What each can do comes from the provider; the pencil gives a model a
-              name of your own.
+              {t('New models start hidden: tick the ones you want in the model picker. What each can do comes from the provider; the pencil gives a model a name of your own.')}
             </p>
             <div className="model-list">
               {shown.map((m) => (
@@ -473,7 +472,7 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
           <input placeholder={`Add a model id by hand, e.g. ${anthropic ? 'claude-opus-5-5' : 'llama3.3'}`} value={newModel} onChange={(e) => setNewModel(e.target.value)} />
           <button className="tw-btn tw-btn-sm" type="submit" disabled={!newModel.trim()}>
             <PlusIcon size={14} />
-            Add model
+            {t('Add model')}
           </button>
         </form>
       </section>
@@ -505,11 +504,11 @@ function ProvidersSection() {
   return (
     <>
       <div className="providers-bar">
-        <input className="providers-search" placeholder="Search providers and models" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input className="providers-search" placeholder={t('Search providers and models')} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label="Refresh every provider"
-          title="Refresh every provider"
+          aria-label={t('Refresh every provider')}
+          title={t('Refresh every provider')}
           disabled={refreshing}
           onClick={async () => {
             setRefreshing(true)
@@ -522,14 +521,14 @@ function ProvidersSection() {
         </button>
       </div>
       <div className="providers-layout">
-        <nav className="provider-list" aria-label="Providers">
+        <nav className="provider-list" aria-label={t('Providers')}>
           {visible.map((p) => (
             <ProviderListItem key={p.id} provider={p} selected={p.id === selected?.id} onSelect={() => setSelectedId(p.id)} />
           ))}
-          {visible.length === 0 && <p className="field-note">Nothing matches “{filter}”.</p>}
+          {visible.length === 0 && <p className="field-note">{t('Nothing matches “{filter}”.', { filter })}</p>}
           {adding ? (
             <div className="add-provider">
-              <span className="t-label">Add an OpenAI-compatible provider</span>
+              <span className="t-label">{t('Add an OpenAI-compatible provider')}</span>
               <div className="preset-chips">
                 {PRESETS.map((p) => (
                   <button key={p.name} className="tw-btn tw-btn-sm" onClick={() => (setName(p.name), setUrl(p.baseUrl))}>
@@ -537,7 +536,7 @@ function ProvidersSection() {
                   </button>
                 ))}
               </div>
-              <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+              <input placeholder={t('Name')} value={name} onChange={(e) => setName(e.target.value)} />
               <input placeholder="https://host/v1" value={url} onChange={(e) => setUrl(e.target.value)} />
               <div className="field-inline">
                 <button
@@ -556,20 +555,20 @@ function ProvidersSection() {
                     setAdding(false)
                   }}
                 >
-                  Add
+                  {t('Add')}
                 </button>
                 <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => setAdding(false)}>
-                  Cancel
+                  {t('Cancel')}
                 </button>
               </div>
             </div>
           ) : (
             <button className="provider-add" onClick={() => setAdding(true)}>
               <PlusIcon size={14} />
-              Add provider
+              {t('Add provider')}
             </button>
           )}
-          <p className="field-note provider-list-note">Keys are encrypted with Windows' own credential protection and only ever sent to their provider.</p>
+          <p className="field-note provider-list-note">{t("Keys are encrypted with Windows' own credential protection and only ever sent to their provider.")}</p>
         </nav>
         {selected?.reviewAddress ? <ReviewProvider key={selected.id} provider={selected} /> : selected ? <ProviderDetail key={selected.id} provider={selected} filter={filter} /> : <div className="provider-detail" />}
       </div>
@@ -580,9 +579,9 @@ function ProvidersSection() {
 // ——— Other sections ———
 
 const STARTS: { id: StartWith; label: string; note: string }[] = [
-  { id: 'page', label: 'Start page', note: 'Your background with the places to go. Nothing is opened until you choose.' },
-  { id: 'chat', label: 'Last chat', note: 'The chat you used last.' },
-  { id: 'code', label: 'Code or Story', note: 'The Code tab, in the session you used last, coding or story.' }
+  { id: 'page', label: t('Start page'), note: t('Your background with the places to go. Nothing is opened until you choose.') },
+  { id: 'chat', label: t('Last chat'), note: t('The chat you used last.') },
+  { id: 'code', label: t('Code or Story'), note: t('The Code tab, in the session you used last, coding or story.') }
 ]
 
 /** What Tasogare shows first. */
@@ -590,8 +589,8 @@ function StartWithPicker() {
   const [start, setStart] = useState(readStartWith)
   return (
     <div className="settings-card">
-      <h3 className="t-heading">When Tasogare opens</h3>
-      <div className="tw-seg motion-seg" role="radiogroup" aria-label="When Tasogare opens">
+      <h3 className="t-heading">{t('When Tasogare opens')}</h3>
+      <div className="tw-seg motion-seg" role="radiogroup" aria-label={t('When Tasogare opens')}>
         {STARTS.map((s) => (
           <button
             key={s.id}
@@ -607,7 +606,7 @@ function StartWithPicker() {
           </button>
         ))}
       </div>
-      <p className="field-note">{STARTS.find((s) => s.id === start)?.note} The sign at the top left always brings the start page back.</p>
+      <p className="field-note">{t('{what} The sign at the top left always brings the start page back.', { what: STARTS.find((s) => s.id === start)?.note ?? '' })}</p>
     </div>
   )
 }
@@ -626,7 +625,7 @@ function GeneralSection() {
       <LanguagePicker />
       <StartWithPicker />
       <div className="settings-card">
-        <h3 className="t-heading">Chat</h3>
+        <h3 className="t-heading">{t('Chat')}</h3>
         <label className="check">
           <input
             type="checkbox"
@@ -636,7 +635,7 @@ function GeneralSection() {
               setCacheBar(e.target.checked)
             }}
           />
-          Show the prompt cache status line under chats
+          {t('Show the prompt cache status line under chats')}
         </label>
         <label className="check">
           <input
@@ -647,7 +646,7 @@ function GeneralSection() {
               setOpenLast(e.target.checked)
             }}
           />
-          Coming to Chat from another section opens the last chat you were on, instead of the sky by itself
+          {t('Coming to Chat from another section opens the last chat you were on, instead of the sky by itself')}
         </label>
       </div>
       <LongChats />
@@ -655,18 +654,17 @@ function GeneralSection() {
       <DoneSignal />
       <SpellcheckSwitch />
       <div className="settings-card">
-        <h3 className="t-heading">Game Format</h3>
+        <h3 className="t-heading">{t('Game Format')}</h3>
         <p className="field-note">
-          The Game Format button on a reply copies it with each chunk's paragraphs joined by single line breaks. Code blocks and HTML blocks (stat
-          sheets, status cards) are copied exactly as they are.
+          {t("The Game Format button on a reply copies it with each chunk's paragraphs joined by single line breaks. Code blocks and HTML blocks (stat sheets, status cards) are copied exactly as they are.")}
         </p>
         <label className="check">
           <input type="checkbox" checked={options.removeDividers} onChange={(e) => setGame({ removeDividers: e.target.checked })} />
-          Remove the --- dividers between chunks too
+          {t('Remove the --- dividers between chunks too')}
         </label>
         <label className="check">
           <input type="checkbox" checked={options.stripMarkdown} onChange={(e) => setGame({ stripMarkdown: e.target.checked })} />
-          Remove markdown marks from prose (**bold**, *italic*, # headings)
+          {t('Remove markdown marks from prose (**bold**, *italic*, # headings)')}
         </label>
       </div>
     </>
@@ -684,7 +682,7 @@ function AppearanceSection() {
     <div className="look-layout">
       <div className="settings-card">
         <Studio theme={theme} />
-        <h3 className="t-heading">Theme</h3>
+        <h3 className="t-heading">{t('Theme')}</h3>
         <ThemePicker value={theme} onPick={pick} custom />
         {theme === 'custom' && <ThemeBuilder />}
         <BackgroundPicker />
@@ -703,25 +701,25 @@ function AppearanceSection() {
  */
 function LookPreview() {
   return (
-    <aside className="look-preview" aria-label="Preview">
-      <span className="field-label">Preview</span>
+    <aside className="look-preview" aria-label={t('Preview')}>
+      <span className="field-label">{t('Preview')}</span>
       <div className="look-preview-window">
         <div className="thread look-preview-thread">
           <div className="msg msg-user-row warm">
-            <div className="tw-msg-user">Wren lights the lamps. What does Rowan see from the boat?</div>
+            <div className="tw-msg-user">{t('Wren lights the lamps. What does Rowan see from the boat?')}</div>
           </div>
           <div className="msg warm">
             <div className="tw-msg-body md">
               <p>
-                From the water, Rowan watches the lamps come on one by one, <strong>warm and steady</strong> along the harbour wall.
+                {tx('From the water, Rowan watches the lamps come on one by one, <strong>warm and steady</strong> along the harbour wall.', { strong: (s) => <strong>{s}</strong> })}
               </p>
               <p>
-                Above them, Wren's lantern <em>swings</em> as she climbs the last stair, and the light finds the boat.
+                {tx("Above them, Wren's lantern <em>swings</em> as she climbs the last stair, and the light finds the boat.", { em: (s) => <em>{s}</em> })}
               </p>
             </div>
           </div>
         </div>
-        <div className="look-preview-composer">Ask anything</div>
+        <div className="look-preview-composer">{t('Ask anything')}</div>
       </div>
     </aside>
   )
@@ -738,13 +736,13 @@ function RequestLogsCard() {
   }, [])
   const exportLogs = async (): Promise<void> => {
     const r = await window.twilight.exportRequestLogs(range)
-    setExported(r.saved ? `Saved ${r.entries} ${r.entries === 1 ? 'entry' : 'entries'}.` : r.entries ? null : 'Nothing was logged in that time.')
+    setExported(r.saved ? tn('Saved {n} entries.', r.entries, { one: 'Saved {n} entry.' }) : r.entries ? null : t('Nothing was logged in that time.'))
   }
   return (
     <>
       {logs && (
         <div className="settings-card">
-          <h3 className="t-heading">Safety net</h3>
+          <h3 className="t-heading">{t('Safety net')}</h3>
           <label className="check">
             <input
               type="checkbox"
@@ -754,19 +752,17 @@ function RequestLogsCard() {
                 setLogs({ ...logs, enabled: e.target.checked })
               }}
             />
-            Keep request logs
+            {t('Keep request logs')}
           </label>
           <p className="field-note">
-            Every prompt and reply, from chats, writing tools and the Judge, is added to a daily file. The files are encrypted, so only Tasogare, on
-            this Windows account, can read them. Nothing is ever removed from them, and API keys are never written. Deleted chats wait in the Trash;
-            deleted messages in “Recently deleted” in each chat.
+            {t('Every prompt and reply, from chats, writing tools and the Judge, is added to a daily file. The files are encrypted, so only Tasogare, on this Windows account, can read them. Nothing is ever removed from them, and API keys are never written. Deleted chats wait in the Trash; deleted messages in “Recently deleted” in each chat.')}
           </p>
-          {!logs.encrypted && <p className="field-note">Windows can't protect the key on this PC, so no logs are kept.</p>}
+          {!logs.encrypted && <p className="field-note">{t("Windows can't protect the key on this PC, so no logs are kept.")}</p>}
           <div className="field-inline log-actions">
             <button className="tw-btn tw-btn-sm" aria-expanded={reading} onClick={() => setReading(!reading)}>
-              {reading ? 'Close logs' : 'Read logs'}
+              {reading ? t('Close logs') : t('Read logs')}
             </button>
-            <select aria-label="How far back to export" value={range} onChange={(e) => setRange(e.target.value as LogRange)}>
+            <select aria-label={t('How far back to export')} value={range} onChange={(e) => setRange(e.target.value as LogRange)}>
               {LOG_RANGES.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -774,7 +770,7 @@ function RequestLogsCard() {
               ))}
             </select>
             <button className="tw-btn tw-btn-sm" onClick={() => void exportLogs()}>
-              Export…
+              {t('Export…')}
             </button>
           </div>
           {exported && <p className="field-note">{exported}</p>}
@@ -787,12 +783,12 @@ function RequestLogsCard() {
 
 type LogRange = 'hour' | 'day' | 'week' | 'month' | 'year' | 'all'
 const LOG_RANGES: [LogRange, string][] = [
-  ['hour', 'Last hour'],
-  ['day', 'Last day'],
-  ['week', 'Last week'],
-  ['month', 'Last month'],
-  ['year', 'Last year'],
-  ['all', 'All time']
+  ['hour', t('Last hour')],
+  ['day', t('Last day')],
+  ['week', t('Last week')],
+  ['month', t('Last month')],
+  ['year', t('Last year')],
+  ['all', t('All time')]
 ]
 type LogEntry = Record<string, unknown> & { time?: string }
 const LONG_FIELDS = ['system', 'prompt', 'request', 'instruction', 'passage', 'response']
@@ -813,17 +809,17 @@ function LogReader() {
     if (day) void window.twilight.readRequestLogDay(day).then(setRead)
   }, [day])
   if (!days) return null
-  if (!days.length) return <p className="field-note">No logs yet.</p>
+  if (!days.length) return <p className="field-note">{t('No logs yet.')}</p>
   return (
     <div className="log-reader">
-      <select aria-label="Day" value={day ?? ''} onChange={(e) => setDay(e.target.value)}>
+      <select aria-label={t('Day')} value={day ?? ''} onChange={(e) => setDay(e.target.value)}>
         {days.map((d) => (
           <option key={d.day} value={d.day}>
             {d.day} · {d.entries} {d.entries === 1 ? 'entry' : 'entries'}
           </option>
         ))}
       </select>
-      {read && read.unreadable > 0 && <p className="field-note">{read.unreadable} could not be read: written on another PC or Windows account, or damaged.</p>}
+      {read && read.unreadable > 0 && <p className="field-note">{t('{unreadable} could not be read: written on another PC or Windows account, or damaged.', { unreadable: read.unreadable })}</p>}
       {read && (
         <div className="log-entries">
           {[...read.entries].reverse().map((e, i) => (
@@ -861,38 +857,38 @@ function LongChats() {
   if (!settings) return null
   return (
     <div className="settings-card">
-      <h3 className="t-heading">Long chats</h3>
+      <h3 className="t-heading">{t('Long chats')}</h3>
       <p className="field-note">
-        Compacting sums up everything before your latest message in a summary; that message and its reply go on word for word, and the chat carries on from there: quicker and cheaper, with everything still there to read. With Claude it&apos;s Anthropic&apos;s own compaction; other models write the summary themselves. You can always compact from the command menu (Ctrl+K).
+        {t("Compacting sums up everything before your latest message in a summary; that message and its reply go on word for word, and the chat carries on from there: quicker and cheaper, with everything still there to read. With Claude it's Anthropic's own compaction; other models write the summary themselves. You can always compact from the command menu (Ctrl+K).")}
       </p>
       <label className="field">
-        <span className="field-label">Offer to compact at</span>
+        <span className="field-label">{t('Offer to compact at')}</span>
         <span className="field-inline">
           <input
             type="number"
             min={10000}
             step={10000}
-            placeholder="Never"
+            placeholder={t('Never')}
             defaultValue={settings.threshold ?? ''}
             onBlur={(e) => void saveCompactionSettings({ threshold: e.currentTarget.value ? Math.max(10000, Number(e.currentTarget.value)) : null })}
           />
-          <span className="field-note">tokens (for example 250000; empty never offers)</span>
+          <span className="field-note">{t('tokens (for example 250000; empty never offers)')}</span>
         </span>
       </label>
       <label className="field">
-        <span className="field-label">Summary instructions</span>
+        <span className="field-label">{t('Summary instructions')}</span>
         <textarea
           rows={6}
           defaultValue={settings.instructions}
-          placeholder="Empty uses the model's own summary prompt. Yours replaces it entirely: say what the summary must keep, and tell it not to call tools."
+          placeholder={t("Empty uses the model's own summary prompt. Yours replaces it entirely: say what the summary must keep, and tell it not to call tools.")}
           onBlur={(e) => e.currentTarget.value !== settings.instructions && void saveCompactionSettings({ instructions: e.currentTarget.value })}
         />
       </label>
       <label className="check">
         <input type="checkbox" checked={settings.keepDocs} onChange={(e) => void saveCompactionSettings({ keepDocs: e.target.checked })} />
-        Attach my documents again after the summary
+        {t('Attach my documents again after the summary')}
       </label>
-      <p className="field-note">The documents, pictures and instruction changes from the summarized turns go in again right after the summary, word for word, so they never become part of it.</p>
+      <p className="field-note">{t('The documents, pictures and instruction changes from the summarized turns go in again right after the summary, word for word, so they never become part of it.')}</p>
     </div>
   )
 }
@@ -904,11 +900,11 @@ function DoneSignal() {
   if (on === null) return null
   return (
     <div className="settings-card">
-      <h3 className="t-heading">When a long reply is ready</h3>
-      <p className="field-note">If a reply takes 10 seconds or more and you&apos;re in another window when it finishes, Tasogare&apos;s taskbar button glows until you come back.</p>
+      <h3 className="t-heading">{t('When a long reply is ready')}</h3>
+      <p className="field-note">{t("If a reply takes 10 seconds or more and you're in another window when it finishes, Tasogare's taskbar button glows until you come back.")}</p>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => void window.twilight.setDoneNotification(e.target.checked).then(setOn)} />
-        Also show a quiet Windows notification
+        {t('Also show a quiet Windows notification')}
       </label>
     </div>
   )
@@ -920,15 +916,13 @@ function ClaudeFallbackSwitch() {
   useEffect(() => void window.twilight.getClaudeFallback().then(setOn), [])
   return (
     <div className="settings-card claude-fallback">
-      <h3 className="t-heading">When Claude declines a message</h3>
+      <h3 className="t-heading">{t('When Claude declines a message')}</h3>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => void window.twilight.setClaudeFallback(e.target.checked).then(setOn)} />
-        Let Anthropic answer it with another model
+        {t('Let Anthropic answer it with another model')}
       </label>
       <p className="field-note">
-        Claude Opus 5, Sonnet 5.5, Fable 5 and the newer ones run a safety check that can decline a message, sometimes for nothing. On, Anthropic answers it with another model
-        instead (usually Opus 4.8, which costs more), the reply is marked, and the chat can stay with that model for about an hour. Off, you get the refusal and what was
-        flagged, and every message goes to the model you chose.
+        {t('Claude Opus 5, Sonnet 5.5, Fable 5 and the newer ones run a safety check that can decline a message, sometimes for nothing. On, Anthropic answers it with another model instead (usually Opus 4.8, which costs more), the reply is marked, and the chat can stay with that model for about an hour. Off, you get the refusal and what was flagged, and every message goes to the model you chose.')}
       </p>
     </div>
   )
@@ -940,14 +934,13 @@ function SpellcheckSwitch() {
   if (on === null) return null
   return (
     <div className="settings-card">
-      <h3 className="t-heading">Spelling</h3>
+      <h3 className="t-heading">{t('Spelling')}</h3>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => void window.twilight.setSpellcheck(e.target.checked).then(setOn)} />
-        Check spelling as you type
+        {t('Check spelling as you type')}
       </label>
       <p className="field-note">
-        In the editor, the message box and everywhere else you type. Right-click an underlined word for suggestions, or to add it to the dictionary. It uses Windows&apos; own spellchecker
-        and the languages set in Windows, so nothing is downloaded.
+        {t("In the editor, the message box and everywhere else you type. Right-click an underlined word for suggestions, or to add it to the dictionary. It uses Windows' own spellchecker and the languages set in Windows, so nothing is downloaded.")}
       </p>
     </div>
   )
@@ -959,14 +952,14 @@ function WritingSection() {
     <>
       <LibraryCard />
       <div className="settings-card">
-        <h3 className="t-heading">Writing folder</h3>
+        <h3 className="t-heading">{t('Writing folder')}</h3>
         <div className="field-inline">
           <span className="folder-path log-path">{folder}</span>
           <button className="tw-btn tw-btn-sm" onClick={() => void useWriting.getState().chooseFolder()}>
-            Choose…
+            {t('Choose…')}
           </button>
         </div>
-        <p className="field-note">Documents are plain .md files. Tasogare's per-document context and edit history stay in its own database, never in your files.</p>
+        <p className="field-note">{t("Documents are plain .md files. Tasogare's per-document context and edit history stay in its own database, never in your files.")}</p>
       </div>
     </>
   )
@@ -985,17 +978,17 @@ function AboutSection() {
   return (
     <div className="settings-card">
       <h3 className="t-heading">黄昏 Tasogare {info?.local ? 'Local ' : ''}{info?.version}</h3>
-      <p className="field-note">Electron {info?.electron}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.</p>
+      <p className="field-note">{t('Electron {what}. Local-first: the interface never touches the network. Models, downloads and the daily update check are reached only by the app itself, and only when you set them up.', { what: info?.electron ?? '' })}</p>
       <p className="field-note">
-        © 2026 invictus-1. Tasogare is free software under the GNU GPL, version 3, with additional terms, and comes without any warranty. The full texts are in the folder it's installed in (LICENSE.txt, ADDITIONAL-TERMS.md and Licences.txt), and the source is at{' '}
+        {t("© 2026 invictus-1. Tasogare is free software under the GNU GPL, version 3, with additional terms, and comes without any warranty. The full texts are in the folder it's installed in (LICENSE.txt, ADDITIONAL-TERMS.md and Licences.txt), and the source is at")}
         <button className="link-btn" onClick={() => void window.twilight.openExternal('https://github.com/invictus-1/Tasogare')}>
-          github.com/invictus-1/Tasogare
+          {t('github.com/invictus-1/Tasogare')}
         </button>
-        . If you paid someone for it, the money didn't go to the people who made it.
+        {t(". If you paid someone for it, the money didn't go to the people who made it.")}
       </p>
       <div className="field-inline">
         <button className="tw-btn tw-btn-sm" onClick={() => useStore.getState().setWelcomeOpen(true)}>
-          Replay the welcome
+          {t('Replay the welcome')}
         </button>
       </div>
     </div>
@@ -1004,7 +997,7 @@ function AboutSection() {
 
 function UpdateDot() {
   const latest = useStore((s) => s.updates?.latest)
-  return latest ? <span className="update-dot" title={`Tasogare ${latest} is available`} /> : null
+  return latest ? <span className="update-dot" title={t('Tasogare {latest} is available', { latest })} /> : null
 }
 
 export function SettingsView() {
@@ -1014,14 +1007,14 @@ export function SettingsView() {
   return (
     <main className="chat settings-view">
       <header className="chat-head drag">
-        <h1 className="chat-title">Settings</h1>
+        <h1 className="chat-title">{t('Settings')}</h1>
         <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => useStore.getState().setSettingsOpen(false)}>
           <CloseIcon />
-          Close (Esc)
+          {t('Close (Esc)')}
         </button>
       </header>
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label="Settings sections">
+        <nav className="settings-nav" aria-label={t('Settings sections')}>
           {groups.map((g) => (
             <div key={g}>
               <div className="side-section">{g}</div>

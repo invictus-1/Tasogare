@@ -11,6 +11,7 @@ import { fetchTo, findFile, getJson, ownProgram, unpack } from '../localModels'
 import { launch, openCodeEnv, runOpenCode, type OpenTurn } from './openCode'
 import { cancelSignIn, checkSignIns, onSignIn, signIn, signInState, signOut } from './openCodeSignIns'
 import { because, note, Problem } from '../problems'
+import { t } from '@shared/words'
 
 // Getting OpenCode and keeping it up to date. Nothing is fetched until you ask. It comes from its
 // official GitHub releases, and only a file that matches the checksum GitHub published with it is
@@ -92,7 +93,7 @@ export function openCodeState(): OpenCodeState {
 
 const needed = (): Copy => {
   const program = openCodeProgram()
-  if (!program) throw new Error('Get OpenCode first.')
+  if (!program) throw new Error(t('Get OpenCode first.'))
   return program
 }
 /** Signing in to a service through OpenCode, and out again (openCodeSignIns.ts). */
@@ -150,7 +151,7 @@ export async function installOpenCode(): Promise<void> {
   const soon = (): void => void (timer ??= setTimeout(() => ((timer = null), tell()), 200))
   try {
     const pick = pickRelease(await getJson<OpenCodeRelease[]>(releases))
-    if (!pick) throw new Error('No OpenCode release for this PC with a checksum was found. Try again in a few days.')
+    if (!pick) throw new Error(t('No OpenCode release for this PC with a checksum was found. Try again in a few days.'))
     save({ latest: pick.version, checkedAt: Date.now() })
     let exe: string | null = null
     for (const [i, file] of pick.files.entries()) {
@@ -165,7 +166,7 @@ export async function installOpenCode(): Promise<void> {
         })
         await unpack(zip, file.digest)
         const found = await findFile(dir, 'opencode.exe')
-        if (!found) throw new Error("The download didn't hold opencode.exe.")
+        if (!found) throw new Error(t("The download didn't hold opencode.exe."))
         busy = { what: 'test', done: 0, total: 0 }
         tell()
         await proveOpenCode(found, pick.version)
@@ -244,10 +245,10 @@ async function tryOut(exe: string, calls: (first: Given) => [string, object][], 
   try {
     const { error } = await runOpenCode(exe, {
       ...turn,
-      text: 'Is the lamp lit?',
+      text: t('Is the lamp lit?'),
       effort: '',
       resume: null,
-      source: { kind: 'provider', model: 'proof', config: { id: 'proof', kind: 'openai', name: 'The test model', baseUrl: `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`, enabled: true } },
+      source: { kind: 'provider', model: 'proof', config: { id: 'proof', kind: 'openai', name: t('The test model'), baseUrl: `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`, enabled: true } },
       signal: limit.signal,
       on: { started() {}, text() {}, delta: (words) => void (reply += words), tool() {}, input() {}, at() {}, request() {}, output() {}, limit() {}, compacted() {} }
     })
@@ -270,13 +271,13 @@ export async function proveOpenCode(exe: string, version?: string): Promise<void
     const says = await versionOf(exe)
     if (says !== version) throw new Error(`The new OpenCode says it is version ${says || 'unknown'}, not ${version}, so it wasn't used.`)
   }
-  const failed = (error: string | null): Error => new Error(`The new OpenCode didn't pass its test, so it wasn't used.${error ? ` (${error})` : ''}`)
+  const failed = (error: string | null): Error => new Error(t("The new OpenCode didn't pass its test, so it wasn't used.{what}", { what: error ? ` (${error})` : '' }))
   const rules = 'You keep a lighthouse log. {file:opencode.json}'
   const ruled = (first: Given | undefined): boolean => JSON.stringify(first?.messages.filter((m) => m.role === 'system') ?? '').includes(JSON.stringify(rules).slice(1, -1))
   const written: unknown[] = []
-  const story = await tryOut(exe, (first) => [[first.tools?.[0]?.function.name ?? 'none', { text: 'The lamp is lit.' }]], {
+  const story = await tryOut(exe, (first) => [[first.tools?.[0]?.function.name ?? 'none', { text: t('The lamp is lit.') }]], {
     system: rules,
-    tools: [{ name: 'write_line', description: 'Writes a line.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }],
+    tools: [{ name: 'write_line', description: t('Writes a line.'), input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }],
     call: async (name, input) => (written.push([name, input]), { content: 'Written.' })
   })
   if (story.error || story.reply !== 'Done.' || JSON.stringify(written) !== '[["write_line",{"text":"The lamp is lit."}]]' || story.asked.length !== 2 || story.asked[0].tools?.length !== 1 || !ruled(story.asked[0])) throw failed(story.error)
@@ -300,12 +301,12 @@ export async function proveOpenCode(exe: string, version?: string): Promise<void
     const heard = JSON.stringify(code.asked[1]?.messages ?? '')
     const wrong = [
       [code.reply !== 'Done.', 'no reply'],
-      [!existsSync(yes), "a file it may write wasn't written"],
-      [existsSync(no), 'a refused file was written'],
-      [!heard.includes('REFUSED-HERE'), 'a refusal was not passed on'],
+      [!existsSync(yes), t("a file it may write wasn't written")],
+      [existsSync(no), t('a refused file was written')],
+      [!heard.includes('REFUSED-HERE'), t('a refusal was not passed on')],
       [!heard.includes('RUN-HERE'), "a command didn't come to Tasogare"],
-      [code.asked[0]?.tools?.map((t) => t.function.name).sort().join() !== 'edit,shell,write', 'other tools than it was given'],
-      [!ruled(code.asked[0]), 'the rules were changed']
+      [code.asked[0]?.tools?.map((t) => t.function.name).sort().join() !== 'edit,shell,write', t('other tools than it was given')],
+      [!ruled(code.asked[0]), t('the rules were changed')]
     ].find(([bad]) => bad)
     if (code.error || wrong) throw failed(code.error ?? String(wrong![1]))
   } finally {

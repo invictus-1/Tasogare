@@ -4,12 +4,13 @@ import type { VoiceState } from '@shared/voice'
 import { readAloud, stopReading, useReading } from '../voice'
 import { useStore } from '../store'
 import { MicIcon, SpeakerIcon } from './Icons'
+import { t } from '@/words'
 
 // Settings → Voice: the voice replies are read in, and whisper.cpp with a speech model for
 // dictation. Both run on this PC; only fetching whisper.cpp and a model touches the network.
 
 const api = window.twilight
-const SAMPLE = 'The lamps came on along the harbour one by one, and the ferry turned for home.'
+const SAMPLE = t('The lamps came on along the harbour one by one, and the ferry turned for home.')
 const clean = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 function Progress({ done, total }: { done: number; total: number }) {
@@ -28,7 +29,7 @@ export function VoiceSection() {
     void api.voiceState().then(setState)
     return api.onVoice(setState)
   }, [])
-  if (!state) return <p className="field-note local-reading">Reading this PC's voices…</p>
+  if (!state) return <p className="field-note local-reading">{t("Reading this PC's voices…")}</p>
   const set = (patch: Parameters<typeof api.setVoiceSettings>[0]): void => void api.setVoiceSettings(patch).then(setState)
   const chosen = state.models.find((m) => m.file === state.model)
   const tryVoice = (): void => {
@@ -38,16 +39,16 @@ export function VoiceSection() {
   return (
     <>
       <div className="settings-card voice-read">
-        <h3 className="t-heading">Reading aloud</h3>
-        <p className="field-note">The speaker button on a reply reads it in one of the voices Windows already has. Code and markup are skipped.</p>
+        <h3 className="t-heading">{t('Reading aloud')}</h3>
+        <p className="field-note">{t('The speaker button on a reply reads it in one of the voices Windows already has. Code and markup are skipped.')}</p>
         {state.voices.length === 0 ? (
-          <p className="field-note">Windows didn't list any voices. Add one in Windows Settings → Time and language → Speech.</p>
+          <p className="field-note">{t("Windows didn't list any voices. Add one in Windows Settings → Time and language → Speech.")}</p>
         ) : (
           <>
             <label className="field">
-              <span className="field-label">Voice</span>
+              <span className="field-label">{t('Voice')}</span>
               <select className="voice-pick" value={state.voice ?? ''} onChange={(e) => set({ voice: e.target.value || null })}>
-                <option value="">Windows' default</option>
+                <option value="">{t("Windows' default")}</option>
                 {state.voices.map((v) => (
                   <option key={v} value={v}>
                     {v.replace(/^Microsoft /, '').replace(/ Desktop$/, '')}
@@ -56,14 +57,14 @@ export function VoiceSection() {
               </select>
             </label>
             <label className="field">
-              <span className="field-label">Speed</span>
+              <span className="field-label">{t('Speed')}</span>
               <input type="range" className="voice-rate" min={-5} max={5} step={1} value={state.rate} onChange={(e) => set({ rate: Number(e.target.value) })} />
-              <span className="field-note">{state.rate === 0 ? 'Normal' : state.rate > 0 ? `Faster (+${state.rate})` : `Slower (${state.rate})`}</span>
+              <span className="field-note">{state.rate === 0 ? 'Normal' : state.rate > 0 ? t('Faster (+{rate})', { rate: state.rate }) : t('Slower ({rate})', { rate: state.rate })}</span>
             </label>
             <div className="data-actions">
               <button className="tw-btn tw-btn-sm voice-try" onClick={() => (reading.id === 'voice-sample' ? stopReading() : tryVoice())}>
                 <SpeakerIcon size={14} />
-                {reading.id === 'voice-sample' ? (reading.loading ? 'Getting ready…' : 'Stop') : 'Try it'}
+                {reading.id === 'voice-sample' ? (reading.loading ? t('Getting ready…') : 'Stop') : t('Try it')}
               </button>
             </div>
           </>
@@ -71,22 +72,21 @@ export function VoiceSection() {
       </div>
 
       <div className="settings-card voice-dictate">
-        <h3 className="t-heading">Dictation</h3>
+        <h3 className="t-heading">{t('Dictation')}</h3>
         <p className="field-note">
-          The microphone button in the message box records you, and whisper.cpp turns it into text on this PC. It's fetched from its official releases on GitHub (about 9 MB), with a
-          speech model from Hugging Face.
+          {t("The microphone button in the message box records you, and whisper.cpp turns it into text on this PC. It's fetched from its official releases on GitHub (about 9 MB), with a speech model from Hugging Face.")}
         </p>
         {state.installing ? (
           <>
             <p className="field-note" aria-live="polite">
-              Getting whisper.cpp: {sizeLabel(state.installing.done)} of {sizeLabel(state.installing.total)}…
+              {t('Getting whisper.cpp: {done} of {total}…', { done: sizeLabel(state.installing.done), total: sizeLabel(state.installing.total) })}
             </p>
             <Progress done={state.installing.done} total={state.installing.total} />
           </>
         ) : !state.whisper ? (
           <div className="data-actions">
             <button className="tw-btn tw-btn-sm voice-install" onClick={() => void api.installWhisper()}>
-              Get whisper.cpp
+              {t('Get whisper.cpp')}
             </button>
           </div>
         ) : (
@@ -96,7 +96,7 @@ export function VoiceSection() {
           </p>
         )}
 
-        <h4 className="settings-section">Speech model</h4>
+        <h4 className="settings-section">{t('Speech model')}</h4>
         <div className="voice-models">
           {state.models.map((m) => (
             <div key={m.file} className={`voice-model ${state.model === m.file ? 'is-chosen' : ''}`} data-file={m.file}>
@@ -109,17 +109,17 @@ export function VoiceSection() {
               </div>
               {m.downloading ? (
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void api.cancelVoiceModel(m.file)}>
-                  Cancel
+                  {t('Cancel')}
                 </button>
               ) : !m.downloaded ? (
                 <button className="tw-btn tw-btn-sm voice-download" onClick={() => void api.downloadVoiceModel(m.file)}>
-                  Download
+                  {t('Download')}
                 </button>
               ) : state.model === m.file ? (
-                <span className="field-note voice-in-use">In use</span>
+                <span className="field-note voice-in-use">{t('In use')}</span>
               ) : (
                 <button className="tw-btn tw-btn-ghost tw-btn-sm voice-use" onClick={() => set({ model: m.file })}>
-                  Use
+                  {t('Use')}
                 </button>
               )}
             </div>
@@ -127,16 +127,16 @@ export function VoiceSection() {
         </div>
         {chosen?.multilingual && (
           <label className="field">
-            <span className="field-label">Language</span>
+            <span className="field-label">{t('Language')}</span>
             <select value={state.language} onChange={(e) => set({ language: e.target.value as VoiceState['language'] })}>
-              <option value="en">English</option>
-              <option value="auto">Whatever I speak</option>
+              <option value="en">{t('English')}</option>
+              <option value="auto">{t('Whatever I speak')}</option>
             </select>
           </label>
         )}
         {state.whisper && chosen && (
           <p className="field-note voice-ready">
-            <MicIcon size={13} /> Ready: press the microphone in the message box, speak, and press it again.
+            <MicIcon size={13} /> {t('Ready: press the microphone in the message box, speak, and press it again.')}
           </p>
         )}
         {state.error && <p className="form-error">{state.error}</p>}

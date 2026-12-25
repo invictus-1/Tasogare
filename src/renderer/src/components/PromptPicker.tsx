@@ -5,6 +5,7 @@ import { useLibrary } from '../libraryStore'
 import { useStore } from '../store'
 import { BookIcon } from './Icons'
 import { Hint } from './ToolsMenu'
+import { t, tx } from '@/words'
 
 const preview = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim()
@@ -73,18 +74,18 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
 
   return (
     <div className="tools-menu prompt-picker" ref={box}>
-      <Hint title="Prompts" text="Put one of your saved prompts in the message box, to send as it is or change first. Keep them in Settings → Personas and prompts.">
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label="Prompts" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
+      <Hint title={t('Prompts')} text={t('Put one of your saved prompts in the message box, to send as it is or change first. Keep them in Settings → Personas and prompts.')}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-label={t('Prompts')} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
           <BookIcon size={15} />
-          Prompts
+          {t('Prompts')}
         </button>
       </Hint>
       {open && (
-        <div className="tools-pop doc-pop prompt-pop" role="dialog" aria-label={filling ? `Fill in ${filling.name}` : 'Insert a prompt'}>
+        <div className="tools-pop doc-pop prompt-pop" role="dialog" aria-label={filling ? t('Fill in {name}', { name: filling.name }) : t('Insert a prompt')}>
           {filling ? (
             <div className="prompt-fill">
               <span className="field-label">
-                {filling.name}: what goes in place of <code>{INPUT_PLACEHOLDER}</code>
+                {tx('{name}: what goes in place of <code>{INPUT_PLACEHOLDER}</code>', { name: filling.name, code: (s) => <code>{s}</code>, INPUT_PLACEHOLDER })}
               </span>
               <textarea
                 ref={field}
@@ -92,8 +93,8 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                 rows={3}
                 className="doc-pop-input prompt-fill-input"
                 value={value}
-                aria-label="Fill in the prompt"
-                placeholder="Type it here"
+                aria-label={t('Fill in the prompt')}
+                placeholder={t('Type it here')}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
@@ -108,10 +109,10 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
               <p className="tools-later prompt-fill-preview">{preview(fillInput(filling.text, value || '…'))}</p>
               <div className="prompt-fill-actions">
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setFilling(null)}>
-                  Back
+                  {t('Back')}
                 </button>
                 <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={fill}>
-                  Insert
+                  {t('Insert')}
                 </button>
               </div>
             </div>
@@ -122,8 +123,8 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                 autoFocus
                 className="doc-pop-input"
                 value={query}
-                placeholder="Find a prompt…"
-                aria-label="Find a prompt"
+                placeholder={t('Find a prompt…')}
+                aria-label={t('Find a prompt')}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
@@ -142,7 +143,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                 }}
               />
               <div className="doc-pop-list" role="listbox">
-                {shown.length === 0 && <p className="tools-later">{prompts.length ? 'Nothing matches.' : 'No prompts yet. Save the messages you send often in Settings → Personas and prompts.'}</p>}
+                {shown.length === 0 && <p className="tools-later">{prompts.length ? t('Nothing matches.') : t('No prompts yet. Save the messages you send often in Settings → Personas and prompts.')}</p>}
                 {shown.map((p, i) => (
                   <div
                     key={p.id}
@@ -157,7 +158,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                       <span className="palette-title">{p.name}</span>
                       <span className="prompt-item-preview">{preview(p.text)}</span>
                     </span>
-                    {hasInput(p.text) && <span className="palette-group">fill in</span>}
+                    {hasInput(p.text) && <span className="palette-group">{t('fill in')}</span>}
                   </div>
                 ))}
               </div>
@@ -169,7 +170,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                     useStore.getState().setSettingsOpen(true, 'library')
                   }}
                 >
-                  Manage prompts
+                  {t('Manage prompts')}
                 </button>
               </div>
             </>

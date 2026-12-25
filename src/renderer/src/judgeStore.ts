@@ -3,6 +3,7 @@ import { DEFAULT_CONTINUE, type BattleSetup, type BattleSummary, type BattleView
 import type { JudgeInput, Judgment, JudgmentSummary, Leaderboard, Rubric } from '@shared/judge'
 import { useStore } from './store'
 import { keptDraft } from './typed'
+import { t } from '@/words'
 
 const api = window.twilight
 
@@ -51,17 +52,17 @@ interface JudgeState {
   setRubrics(rubrics: Rubric[]): void
 }
 
-const WINNER_TEXT = { A: 'A won', B: 'B won', tie: 'Tie', close: 'Too close to call' } as const
+const WINNER_TEXT = { A: t('A won'), B: t('B won'), tie: 'Tie', close: t('Too close to call') } as const
 
 /** How a comparison stands, in a couple of words, for the lists of them. */
 export function judgmentState(j: JudgmentSummary): string {
-  return j.status === 'running' ? 'Judging…' : j.status === 'error' ? 'Failed' : j.winner ? WINNER_TEXT[j.winner] : 'No verdict'
+  return j.status === 'running' ? 'Judging…' : j.status === 'error' ? 'Failed' : j.winner ? WINNER_TEXT[j.winner] : t('No verdict')
 }
 
 /** How a fresh battle stands, in a few words, for the lists of them. */
 export function battleState(b: BattleSummary): string {
   const passes = `${b.passes} ${b.passes === 1 ? 'pass' : 'passes'}`
-  return b.running ? `Battle · writing pass ${b.passes}` : b.judged ? `Battle · ${b.judged} of ${passes} judged` : `Battle · ${passes}`
+  return b.running ? t('Battle · writing pass {passes}', { passes: b.passes }) : b.judged ? t('Battle · {judged} of {passes} judged', { judged: b.judged, passes }) : t('Battle · {passes}', { passes })
 }
 
 const message = (err: unknown): string =>
@@ -136,7 +137,7 @@ function putAside(keep = true): void {
   if (!filled) return
   if (keep && touched && draft) aside.draft = draft
   else if (keep && touched) aside.battleDraft = battleDraft
-  useStore.getState().offerUndo(draft ? 'Comparison put aside' : 'Battle put aside', async () => {
+  useStore.getState().offerUndo(draft ? t('Comparison put aside') : t('Battle put aside'), async () => {
     // What you've begun since is kept in its turn.
     putAside()
     if (aside.draft === draft) aside.draft = null

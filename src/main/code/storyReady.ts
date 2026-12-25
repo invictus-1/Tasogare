@@ -7,6 +7,7 @@ import { sectionsNow } from './storyMemory'
 import { openOf, openProblem } from './storyOpen'
 import { storyPanel } from './storyPanel'
 import { found, remarks, type Remark } from './storyReview'
+import { t } from '@shared/words'
 
 // Preparing a writing session: where the story stands and whether everything the model is to have is
 // really there, read from the folder without asking a model. A line says only what was looked at:
@@ -58,7 +59,7 @@ export function factsIn(text: string): { facts: Record<string, string>; rest: st
 export function readiness(folder: string, story: StoryView, system: string, begun: boolean): StoryReady {
   const rows: ReadyRow[] = []
   const look: string[] = []
-  const row = (name: string, value: string | null | undefined, state: ReadyRow['state'] = 'ok'): void => void rows.push({ name, value: value || 'Not recorded', state: value ? state : 'none' })
+  const row = (name: string, value: string | null | undefined, state: ReadyRow['state'] = 'ok'): void => void rows.push({ name, value: value || t('Not recorded'), state: value ? state : 'none' })
   const settings = storySettings(folder)
   const { tabs } = storyPanel(folder)
 
@@ -74,7 +75,7 @@ export function readiness(folder: string, story: StoryView, system: string, begu
       row('Chapter', title)
       look.push(err instanceof Error ? err.message : String(err))
     }
-  } else rows.push({ name: 'Chapter', value: 'None written yet', state: 'none' })
+  } else rows.push({ name: t('Chapter'), value: t('None written yet'), state: 'none' })
 
   // Kept with each section since 2.3.0. A story from before may say the same in a status file of its own.
   const now = textAt(folder, NOW)?.trim() ?? ''
@@ -85,60 +86,60 @@ export function readiness(folder: string, story: StoryView, system: string, begu
     const value = own.facts[name] ?? other?.facts[name]
     if (value || name !== 'Point of view') row(name, value && (own.facts[name] ? value : `${value} (from ${status})`))
   }
-  row('Where it stands', short(own.rest, 600))
+  row(t('Where it stands'), short(own.rest, 600))
   const at = Number(/^\(At the end of .*, section (\d+)\.\)$/m.exec(now)?.[1] ?? 0)
-  if (now && at && newest && at !== newest) look.push(`Where the story stands was kept at section ${at}, and the newest one is ${newest}.`)
+  if (now && at && newest && at !== newest) look.push(t('Where the story stands was kept at section {at}, and the newest one is {newest}.', { at, newest }))
 
   const active = tabs.find((t) => t.name === 'Active Arc')?.path
   if (active && !arcFile(active)) {
     const text = textAt(folder, active) ?? ''
-    row('Active arc', text.trim() ? `${docSections(text).find((s) => s.level === 1)?.heading ?? active.split('/').pop()!.replace(/\.(md|txt)$/i, '')} (${active})` : null)
+    row(t('Active arc'), text.trim() ? `${docSections(text).find((s) => s.level === 1)?.heading ?? active.split('/').pop()!.replace(/\.(md|txt)$/i, '')} (${active})` : null)
   }
   const arc = arcView(folder)
-  rows.push(arc ? { name: 'Arc with its own rules', value: arc.name, state: 'ok' } : { name: 'Arc with its own rules', value: 'None is on', state: 'none' })
-  if (arc?.changed) look.push(`The document of the arc "${arc.name}" changed since you read it. The version you agreed to still holds until you read the new one, under "Arcs".`)
+  rows.push(arc ? { name: t('Arc with its own rules'), value: arc.name, state: 'ok' } : { name: t('Arc with its own rules'), value: t('None is on'), state: 'none' })
+  if (arc?.changed) look.push(t('The document of the arc "{name}" changed since you read it. The version you agreed to still holds until you read the new one, under "Arcs".', { name: arc.name }))
 
   // What the conversation has in front of it, and what the folder holds now.
   const fresh = buildPrompt(folder)
   const { loaded, left } = begun ? story : fresh
   const guide = story.rules.filter((r) => r.file !== 'AGENTS.md' && r.file !== 'CLAUDE.md')
-  if (guide.length) row('Writing guide', guide.map((r) => r.file).join(', '), story.trusted || begun ? 'ok' : 'look')
-  else rows.push({ name: 'Writing guide', value: 'None in the folder', state: 'none' })
+  if (guide.length) row(t('Writing guide'), guide.map((r) => r.file).join(', '), story.trusted || begun ? 'ok' : 'look')
+  else rows.push({ name: t('Writing guide'), value: t('None in the folder'), state: 'none' })
   const workflow = story.rules.filter((r) => !guide.includes(r)).map((r) => r.file).join(', ')
   if (workflow) row('Workflow', workflow, story.trusted || begun ? 'ok' : 'look')
-  if (!story.trusted && !begun) look.push("The folder's rules are new or changed. Read and agree to them first.")
+  if (!story.trusted && !begun) look.push(t("The folder's rules are new or changed. Read and agree to them first."))
   const essential = [...left, ...fresh.left].filter((x, i, all) => x.essential && all.findIndex((y) => y.path === x.path) === i)
   if (essential.length) look.push(`Essential, and not in front of the model whole: ${[...new Set(essential.map((x) => (x.why === 'sealed' || sealedFile(x.path) ? 'a secret note' : x.path)))].join(', ')}.`)
-  rows.push(loaded.length ? { name: 'Documents', value: `${loaded.length} loaded, as index.md asks${essential.length ? `, ${essential.length} missing or cut` : ''}`, state: essential.length ? 'look' : 'ok' } : { name: 'Documents', value: 'None are loaded from the start', state: essential.length ? 'look' : 'none' })
+  rows.push(loaded.length ? { name: t('Documents'), value: `${loaded.length} loaded, as index.md asks${essential.length ? t(', {length} missing or cut', { length: essential.length }) : ''}`, state: essential.length ? 'look' : 'ok' } : { name: t('Documents'), value: t('None are loaded from the start'), state: essential.length ? 'look' : 'none' })
   if (begun) {
     const had = frames(system)
     const has = frames(fresh.system)
     const changed = [...had].filter(([file, text]) => !ruleFile(file) && has.get(file) !== text).map(([file]) => file)
     const added = [...has.keys()].filter((file) => !ruleFile(file) && !had.has(file))
     const names = [...new Set([...changed, ...added].map((x) => x.split(', only: ')[0]))]
-    if (names.length) look.push(`Changed since this conversation began, which still has them as they were: ${names.join(', ')}.`)
+    if (names.length) look.push(t('Changed since this conversation began, which still has them as they were: {what}.', { what: names.join(', ') }))
     if (story.changed.length) look.push(`${story.changed.join(' and ')} changed. This conversation goes by the version it began with.`)
   }
 
   const notes = trackingNotes(folder)
   const files = notes.notes.map((n) => n.file).filter((f) => !sealedFile(f))
-  row('Tracking notes', files.length ? `${files.join(', ')}. ${begun ? 'Given when this conversation began, and again after a summary' : 'They go with your first message'}` : null)
-  if (notes.left.length) look.push(`Too long to be sent along: ${notes.left.map((x) => (sealedFile(x.path) ? 'a secret note' : x.path)).filter((x, i, all) => all.indexOf(x) === i).join(', ')}.`)
+  row(t('Tracking notes'), files.length ? `${files.join(', ')}. ${begun ? t('Given when this conversation began, and again after a summary') : t('They go with your first message')}` : null)
+  if (notes.left.length) look.push(t('Too long to be sent along: {what}.', { what: notes.left.map((x) => (sealedFile(x.path) ? 'a secret note' : x.path)).filter((x, i, all) => all.indexOf(x) === i).join(', ') }))
   const last = lastWords(folder, settings.recentWords)
   const words = last.reduce((n, x) => n + x.words, 0)
-  rows.push(words ? { name: "The story's end", value: `The last ${count(words, 'word')} ${begun ? 'were given when this conversation began' : 'go with your first message'}`, state: 'ok' } : { name: "The story's end", value: settings.recentWords ? 'Nothing is written yet' : 'Set to send none of it', state: 'none' })
+  rows.push(words ? { name: t("The story's end"), value: `The last ${count(words, 'word')} ${begun ? 'were given when this conversation began' : 'go with your first message'}`, state: 'ok' } : { name: t("The story's end"), value: settings.recentWords ? t('Nothing is written yet') : t('Set to send none of it'), state: 'none' })
   if (settings.memory) {
     const there = !!textAt(folder, settings.memory)?.trim()
     row('Memory', there ? settings.memory : null)
-    if (!there) look.push(`${settings.memory}, the memory file, isn't there or is empty.`)
+    if (!there) look.push(t("{memory}, the memory file, isn't there or is empty.", { memory: settings.memory }))
   }
   const draft = textAt(folder, 'scenes/current.md')?.trim()
   if (draft && !chaptersOf(folder).some((n) => (textAt(folder, `chapters/${n}`) ?? '').includes(draft))) look.push(`The draft holds a section of ${count(storyWords(draft), 'word')} that isn't in any chapter.`)
   const open = openOf(folder)
   const unread = openProblem(folder)
   if (unread) look.push(unread)
-  rows.push({ name: 'Still to write', value: unread ? "The list can't be read" : open.length ? count(open.length, 'instruction') : 'Nothing', state: unread ? 'look' : 'ok' })
-  return { rows, look: look.map(stripHidden), stale: begun && look.some((x) => x.startsWith('Changed since this conversation') || x.includes('goes by the version it began with')) }
+  rows.push({ name: t('Still to write'), value: unread ? t("The list can't be read") : open.length ? count(open.length, 'instruction') : 'Nothing', state: unread ? 'look' : 'ok' })
+  return { rows, look: look.map(stripHidden), stale: begun && look.some((x) => x.startsWith(t('Changed since this conversation')) || x.includes(t('goes by the version it began with'))) }
 }
 
 // ——— Contradictions, when you ask for it ———

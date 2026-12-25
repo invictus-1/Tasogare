@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { COMPLETE_FILE, type StoryMemory, type StoryPlace, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
+import { t } from '@/words'
 
 // Completing a session: going over what was written since the last time and bringing the story's
 // memory up to date, by a workflow of yours. It starts only from here, or with /session-complete.
 
-const ASK = `Propose a ${COMPLETE_FILE} for this story with propose_changes, so I can read it and agree to it. It is the workflow you will follow whenever I complete a session: what to go over in the sections written since the last time, which files to bring up to date and how, what goes into the memory and what into its archive, and what to tell me at the end. Look at the documents first. Change nothing else.`
+const ASK = t('Propose a {COMPLETE_FILE} for this story with propose_changes, so I can read it and agree to it. It is the workflow you will follow whenever I complete a session: what to go over in the sections written since the last time, which files to bring up to date and how, what goes into the memory and what into its archive, and what to tell me at the end. Look at the documents first. Change nothing else.', { COMPLETE_FILE })
 
 export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id: string; story: StoryView; busy: boolean; onStart: () => void; onAsk: (text: string) => void; onClose: () => void }) {
   const [memory, setMemory] = useState<StoryMemory | null>(null)
@@ -36,7 +37,7 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
   return (
     <section
       className="story-accounts story-complete"
-      aria-label="Complete session"
+      aria-label={t('Complete session')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -44,12 +45,12 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
       }}
     >
       <div className="story-accounts-head">
-        <b>Complete session</b>
+        <b>{t('Complete session')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
-      <p className="field-note">It goes over the sections written since the last time and proposes what the story should remember. You see every change first, and nothing is saved without your yes.</p>
+      <p className="field-note">{t('It goes over the sections written since the last time and proposes what the story should remember. You see every change first, and nothing is saved without your yes.')}</p>
       {problem && (
         <p className="field-note story-opencode-problem" role="alert">
           {problem}
@@ -60,15 +61,15 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
           <div className="story-place">
             <span>
               {memory.last === 0
-                ? 'No section has been saved yet.'
+                ? t('No section has been saved yet.')
                 : memory.since
                   ? `${memory.since} ${memory.since === 1 ? 'section' : 'sections'} to go over, ${memory.words.toLocaleString('en-US')} words. ${memory.checkpoint ? `Memory is up to date through section ${memory.checkpoint} of ${memory.last}.` : 'Nothing has been gone over yet.'}`
-                  : `Memory is up to date, through section ${memory.last}.`}
+                  : t('Memory is up to date, through section {last}.', { last: memory.last })}
             </span>
             {memory.last > 0 &&
               (through === null ? (
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={busy} onClick={() => setThrough(String(memory.checkpoint || memory.last))}>
-                  Change
+                  {t('Change')}
                 </button>
               ) : (
                 <form
@@ -78,18 +79,18 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
                     void run(window.twilight.setCheckpoint(id, Number(through))).then((m) => m && setThrough(null))
                   }}
                 >
-                  <label htmlFor="story-through">In memory through section</label>
+                  <label htmlFor="story-through">{t('In memory through section')}</label>
                   <input id="story-through" className="tw-input" type="number" min={0} max={memory.last} value={through} onChange={(e) => setThrough(e.target.value)} />
                   <button className="tw-btn tw-btn-sm" type="submit">
-                    Set
+                    {t('Set')}
                   </button>
                 </form>
               ))}
           </div>
           <div className="story-place">
-            <label htmlFor="story-memory">Memory file</label>
+            <label htmlFor="story-memory">{t('Memory file')}</label>
             <select id="story-memory" className="code-model" value={file ?? ''} onChange={(e) => set({ memory: e.target.value })}>
-              <option value="">None</option>
+              <option value="">{t('None')}</option>
               {all(files, file).map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -98,18 +99,18 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
             </select>
           </div>
           <div className="story-place">
-            <label htmlFor="story-archive">Archive with the full details</label>
+            <label htmlFor="story-archive">{t('Archive with the full details')}</label>
             <select id="story-archive" className="code-model" value={archive ?? ''} onChange={(e) => set({ archive: e.target.value })}>
-              <option value="">None</option>
+              <option value="">{t('None')}</option>
               {/* A folder first: the writer then picks the file in it for the story date, or makes the next one. */}
-              <optgroup label="A folder: it picks the file for the date">
+              <optgroup label={t('A folder: it picks the file for the date')}>
                 {all(stores, archive).filter((p) => p.endsWith('/')).map((p) => (
                   <option key={p} value={p}>
                     {p}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="One file">
+              <optgroup label={t('One file')}>
                 {all(stores, archive).filter((p) => !p.endsWith('/')).map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -118,26 +119,26 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
               </optgroup>
             </select>
           </div>
-          {file && <p className="field-note">{archive ? `Nothing leaves the memory file unless the same words are in the archive. Tasogare compares them itself.${archive.endsWith('/') ? ' In the folder it uses the file for the story date, and makes the next one, named like the others.' : ''}` : 'Without an archive, the memory file can only be added to. A folder can be one: the writer then picks the file in it for the date.'}</p>}
+          {file && <p className="field-note">{archive ? `Nothing leaves the memory file unless the same words are in the archive. Tasogare compares them itself.${archive.endsWith('/') ? ' In the folder it uses the file for the story date, and makes the next one, named like the others.' : ''}` : t('Without an archive, the memory file can only be added to. A folder can be one: the writer then picks the file in it for the date.')}</p>}
           {memory.text && (
             <details key={memory.workflow} open={memory.workflow !== 'same'}>
-              <summary>{memory.workflow === 'same' ? `${COMPLETE_FILE}, as you agreed to it` : memory.workflow === 'changed' ? `${COMPLETE_FILE} changed since you agreed to it` : `${COMPLETE_FILE} is new. Read it first.`}</summary>
+              <summary>{memory.workflow === 'same' ? t('{COMPLETE_FILE}, as you agreed to it', { COMPLETE_FILE }) : memory.workflow === 'changed' ? t('{COMPLETE_FILE} changed since you agreed to it', { COMPLETE_FILE }) : t('{COMPLETE_FILE} is new. Read it first.', { COMPLETE_FILE })}</summary>
               <pre className="code-output story-rule-text">{memory.text}</pre>
             </details>
           )}
           {memory.workflow === 'missing' ? (
             <div className="story-account-row">
               <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => onAsk(ASK)}>
-                Have one proposed
+                {t('Have one proposed')}
               </button>
-              <span className="field-note">The steps are kept in {COMPLETE_FILE} in the story's folder, and there is none yet. This puts the request in the message box.</span>
+              <span className="field-note">{t("The steps are kept in {COMPLETE_FILE} in the story's folder, and there is none yet. This puts the request in the message box.", { COMPLETE_FILE })}</span>
             </div>
           ) : (
             <div className="story-account-row">
               <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={busy || story.completing} onClick={() => void start()}>
-                {memory.workflow === 'same' ? 'Complete the session' : 'Use this workflow and start'}
+                {memory.workflow === 'same' ? t('Complete the session') : t('Use this workflow and start')}
               </button>
-              {memory.workflow !== 'same' && <span className="field-note">The model will follow it as if you had said it yourself.</span>}
+              {memory.workflow !== 'same' && <span className="field-note">{t('The model will follow it as if you had said it yourself.')}</span>}
             </div>
           )}
         </>

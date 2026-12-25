@@ -16,6 +16,7 @@ import { KEEPS_FREE, engineStatus, limitOf, LostConversation, noteLimit, planNow
 import { CLAUDE_AGENT, roomOf, forgetConversations, runOpenCode, SignedOut, type OpenSource } from './openCode'
 import { openCodeProgram } from './openCodeSetup'
 import { noteSignedOut, signInOf } from './openCodeSignIns'
+import { t } from '@shared/words'
 
 // A session that another program runs: Claude Code, or OpenCode. Story mode (story.ts) and the
 // Code tab (coder.ts) both have them, and what they share is here: which engine, who pays, which
@@ -149,19 +150,19 @@ function openChoice(choice: Partial<OpenChoice> | null | undefined): OpenChoice 
 
 export function setEngine(st: EngineState, patch: EngineChoices): void {
   if (patch.runner === 'claude' || patch.runner === 'opencode') {
-    if (patch.runner === 'opencode' && !openCodeProgram()) throw new Error('Get OpenCode first.')
+    if (patch.runner === 'opencode' && !openCodeProgram()) throw new Error(t('Get OpenCode first.'))
     if (patch.runner !== (st.runner ?? 'claude')) Object.assign(st, { runner: patch.runner, paidBy: null, plan: null, cached: null })
   }
   if (patch.open) {
     const open = openChoice({ ...st.open, ...patch.open })
-    if (!open) throw new Error("That model isn't set up in Settings → Model providers.")
+    if (!open) throw new Error(t("That model isn't set up in Settings → Model providers."))
     if (byPlan(open.provider) && !plansAllowed()) throw new Error(NO_PLANS)
     if (open.provider !== st.open?.provider || open.model !== st.open?.model) Object.assign(st, { paidBy: null, plan: null, cached: null })
     st.open = open
   }
   if (patch.billing === 'plan' && !plansAllowed()) throw new Error(NO_PLANS)
   if (patch.billing === 'plan' || patch.billing === 'api') {
-    if (patch.billing === 'api' && !hasKey()) throw new Error('Add an Anthropic API key in Settings → Model providers first.')
+    if (patch.billing === 'api' && !hasKey()) throw new Error(t('Add an Anthropic API key in Settings → Model providers first.'))
     st.billing = patch.billing
   }
   if (typeof patch.account === 'string' && hasAccount(patch.account) && patch.account !== (st.account ?? MAIN)) {
@@ -207,7 +208,7 @@ const NAMES: Record<StoryRunner, string> = { claude: 'Claude Code', opencode: 'O
 /** What OpenCode is run with. For a Claude plan, how Claude Code is signed in is settled first, as OpenCode doesn't say. */
 async function openSource(st: EngineState, account: string, folder: string | null): Promise<{ source: OpenSource; effort: string }> {
   const choice = openChoice(st.open)
-  if (!choice) throw new NotSent('Choose a model for OpenCode first.')
+  if (!choice) throw new NotSent(t('Choose a model for OpenCode first.'))
   const { provider, model, effort } = choice
   if (provider === CLAUDE_AGENT) {
     const { plan, problem } = await planNow(account, folder)
@@ -218,9 +219,9 @@ async function openSource(st: EngineState, account: string, folder: string | nul
   const signedIn = signInOf(provider)
   if (signedIn) {
     const { service, name, models } = signedIn
-    if (!models) throw new NotSent(`You're signed out of ${name}, so nothing was sent. Sign in again from the OpenCode button.`)
+    if (!models) throw new NotSent(t("You're signed out of {name}, so nothing was sent. Sign in again from the OpenCode button.", { name }))
     const known = models.find((m) => m.value === model)
-    if (!known) throw new NotSent(`${name} no longer lists ${model}, so nothing was sent. Choose another model at the top.`)
+    if (!known) throw new NotSent(t('{name} no longer lists {model}, so nothing was sent. Choose another model at the top.', { name, model }))
     return { source: { kind: 'signin', service, name, model }, effort: known.efforts.includes(effort) ? effort : '' }
   }
   const config = getProvider(provider)
@@ -339,7 +340,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
   // Without Claude there is no account to find, so one taken off the list is in nobody's way.
   const folder = runner === 'opencode' && st.open?.provider !== CLAUDE_AGENT ? null : accountFolder(account)
   const program = openCodeProgram()
-  if (runner === 'opencode' && !program) throw new Error("OpenCode isn't on this PC. Get it again, or switch this session to Claude Code.")
+  if (runner === 'opencode' && !program) throw new Error(t("OpenCode isn't on this PC. Get it again, or switch this session to Claude Code."))
 
   const attempt = async (): Promise<void> => {
     // An engine only has the conversations held with it, and with Claude Code so does an account.
@@ -453,7 +454,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
     // bring an engine's copies along. The work itself is in the folder's files.
     st.engine = null
     st.fork = false
-    aside = `${NAMES[runner]} no longer had its copy of this conversation, so it was given the recent part again.`
+    aside = t('{runner} no longer had its copy of this conversation, so it was given the recent part again.', { runner: NAMES[runner] })
     await attempt().catch(failed)
   } finally {
     s.entries.splice(0, s.entries.length, ...s.entries.filter((e) => !(e.kind === 'assistant' && !e.text)))

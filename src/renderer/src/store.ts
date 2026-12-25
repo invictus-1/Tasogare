@@ -21,6 +21,7 @@ import type {
 import { chatBegun, chatBox, chatGone, draftOf, NEW_CHAT } from './sessionDrafts'
 import { clearStream } from './stream'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
+import { t } from '@/words'
 
 export type Mode = 'chat' | 'write' | 'judge' | 'insights' | 'code'
 /** A floating panel over everything: the command menu, the shortcut sheet, search or the persona chooser. */
@@ -319,7 +320,7 @@ export const useStore = create<State>((set, get) => {
       set({ folders: await api.deleteFolder(id) })
       await get().refreshList()
       if (!folder) return
-      get().offerUndo(`Workspace “${folder.name}” deleted`, async () => {
+      get().offerUndo(t('Workspace “{name}” deleted', { name: folder.name }), async () => {
         const before = new Set((await api.listFolders()).map((f) => f.id))
         const after = await api.createFolder(folder.name)
         const made = after.find((f) => !before.has(f.id))
@@ -336,7 +337,7 @@ export const useStore = create<State>((set, get) => {
       await api.moveConversation(id, folderId)
       await get().refreshList()
       const where = folderId ? (get().folders.find((f) => f.id === folderId)?.name ?? 'workspace') : 'Recent'
-      get().offerUndo(`Moved to ${where}`, async () => {
+      get().offerUndo(t('Moved to {where}', { where }), async () => {
         await api.moveConversation(id, before)
         await get().refreshList()
       })
@@ -376,7 +377,7 @@ export const useStore = create<State>((set, get) => {
       if (!(await ask((id) => api.deleteMessage(id, nodeId, kind, pane)))) return
       await get().refreshDeletions()
       const latest = get().deletions[0]
-      if (latest) get().offerUndo(kind === 'below' ? `Deleted ${latest.count} messages` : 'Message deleted', () => get().restoreDeletion(latest.id, pane), 'chat')
+      if (latest) get().offerUndo(kind === 'below' ? t('Deleted {count} messages', { count: latest.count }) : t('Message deleted'), () => get().restoreDeletion(latest.id, pane), 'chat')
     },
     async restoreDeletion(deletionId, pane = 'a') {
       set({ undo: null })
@@ -455,7 +456,7 @@ export const useStore = create<State>((set, get) => {
         set({ current: null, deletions: [], undo: null })
         if (conversations[0]) await get().open(conversations[0].id)
       }
-      get().offerUndo(`“${title.length > 40 ? `${title.slice(0, 39)}…` : title}” moved to the trash`, async () => {
+      get().offerUndo(t('“{what}” moved to the trash', { what: title.length > 40 ? `${title.slice(0, 39)}…` : title }), async () => {
         await get().restoreChat(id)
         await get().open(id)
       })
@@ -511,7 +512,7 @@ export const useStore = create<State>((set, get) => {
       set({ providers })
       const now = providers.find((p) => p.id === providerId)
       const name = now?.keys?.find((k) => k.active)?.name
-      if (before && before.id !== keyId) get().offerUndo(`${now?.name} now uses the key ${name}`, () => get().switchKey(providerId, before.id))
+      if (before && before.id !== keyId) get().offerUndo(t('{what} now uses the key {name}', { what: now?.name ?? '', name: name ?? '' }), () => get().switchKey(providerId, before.id))
       // The other account may list other models.
       await get().refreshModels(true)
       set({ providers: await api.listProviders() })
@@ -561,12 +562,12 @@ useStore.subscribe((s) => {
 })
 
 export function modelName(models: ModelInfo[], id: string | undefined): string {
-  if (!id) return 'No model'
+  if (!id) return t('No model')
   const known = models.find((m) => m.id === id)?.name
   if (known) return known
   // Offline or before the model list loads: "claude-opus-5-5" reads as "Claude Opus 5.5".
   const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/.exec(id)
-  return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
+  return m ? t('Claude {what}{what2} {what3}{what4}', { what: m[1][0].toUpperCase(), what2: m[1].slice(1), what3: m[2], what4: m[3] ? `.${m[3]}` : '' }) : id
 }
 
 /** What the selected model accepts; falls back to the provider's conventions before the list loads. */

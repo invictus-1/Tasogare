@@ -6,6 +6,7 @@ import { useDragResize, usePersistentNumber } from '../resize'
 import { useStore } from '../store'
 import { tokens } from './EngineControls'
 import { CloseIcon, PenIcon, PlusIcon } from './Icons'
+import { t } from '@/words'
 
 // The panel beside a story: documents of yours, read from the folder and read again when they
 // change, and how much the conversation holds. It is closed until you open it, and never asks a model.
@@ -68,7 +69,7 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
     <aside
       className={`story-panel${width === null ? ' story-panel-over' : ''}`}
       style={width === null ? undefined : { width }}
-      aria-label="Story panel"
+      aria-label={t('Story panel')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -76,23 +77,23 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
         else onClose()
       }}
     >
-      {width !== null && <div className="resize-handle story-panel-handle" role="separator" aria-orientation="vertical" aria-label="Resize the panel (double-click to reset)" title="Drag to resize · double-click to reset" {...drag} />}
+      {width !== null && <div className="resize-handle story-panel-handle" role="separator" aria-orientation="vertical" aria-label={t('Resize the panel (double-click to reset)')} title={t('Drag to resize · double-click to reset')} {...drag} />}
       <div className="story-panel-top drag" />
       <div className="story-panel-head">
-        <div className="story-tabs" role="tablist" aria-label="Documents beside the story">
-          {tabs.map((t, i) => (
-            <button key={i} role="tab" aria-selected={at === i} className="story-tab" title={t.path || 'No document chosen yet'} onClick={() => (setTab(i), setEditing(false))}>
-              {t.name || 'New tab'}
+        <div className="story-tabs" role="tablist" aria-label={t('Documents beside the story')}>
+          {tabs.map((one, i) => (
+            <button key={i} role="tab" aria-selected={at === i} className="story-tab" title={one.path || t('No document chosen yet')} onClick={() => (setTab(i), setEditing(false))}>
+              {one.name || t('New tab')}
             </button>
           ))}
           <button role="tab" aria-selected={at === 'context'} className="story-tab" onClick={() => (setTab('context'), setEditing(false))}>
-            Context
+            {t('Context')}
           </button>
           {tabs.length < 20 && (
             <button
               className="tw-btn tw-btn-ghost tw-btn-icon"
-              aria-label="Add a tab"
-              title="Add a tab for any document"
+              aria-label={t('Add a tab')}
+              title={t('Add a tab for any document')}
               disabled={!panel}
               onClick={() => {
                 keep([...tabs, { name: '', path: '' }])
@@ -105,11 +106,11 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
           )}
         </div>
         {shown && (
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Change this tab" aria-expanded={editing} title="Choose what this tab shows" onClick={() => setEditing(!editing)}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Change this tab')} aria-expanded={editing} title={t('Choose what this tab shows')} onClick={() => setEditing(!editing)}>
             <PenIcon size={14} />
           </button>
         )}
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close the panel" onClick={onClose}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close the panel')} onClick={onClose}>
           <CloseIcon size={14} />
         </button>
       </div>
@@ -131,7 +132,7 @@ export function StoryPanel({ id, story, running, width, setWidth, onClose }: { i
           }}
         />
       ) : (
-        panel && <p className="field-note story-panel-empty">Add a tab for a document you want to keep an eye on.</p>
+        panel && <p className="field-note story-panel-empty">{t('Add a tab for a document you want to keep an eye on.')}</p>
       )}
     </aside>
   )
@@ -152,19 +153,19 @@ function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { i
   return (
     <>
       {editing && (
-        <div className="story-tab-edit" role="group" aria-label="What this tab shows">
+        <div className="story-tab-edit" role="group" aria-label={t('What this tab shows')}>
           <label>
-            Document
+            {t('Document')}
             <select
               className="code-model"
-              aria-label="Document"
+              aria-label={t('Document')}
               value={tab.path}
               onChange={(e) => {
                 const path = e.target.value
                 onChange({ path, section: undefined, name: tab.name && tab.name !== nameOf(tab.path) ? tab.name : nameOf(path) })
               }}
             >
-              <option value="">Choose a document</option>
+              <option value="">{t('Choose a document')}</option>
               {all(files, tab.path).map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -174,9 +175,9 @@ function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { i
           </label>
           {doc && (doc.parts.length > 0 || tab.section) && (
             <label>
-              Part
-              <select className="code-model" aria-label="Part" value={tab.section ?? ''} onChange={(e) => onChange({ section: e.target.value || undefined })}>
-                <option value="">All of it</option>
+              {t('Part')}
+              <select className="code-model" aria-label={t('Part')} value={tab.section ?? ''} onChange={(e) => onChange({ section: e.target.value || undefined })}>
+                <option value="">{t('All of it')}</option>
                 {all(doc.parts, tab.section).map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -186,16 +187,16 @@ function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { i
             </label>
           )}
           <label>
-            Name
-            <input className="tw-input" aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={() => name !== tab.name && onChange({ name: name.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            {t('Name')}
+            <input className="tw-input" aria-label={t('Name')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={() => name !== tab.name && onChange({ name: name.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
           </label>
           <div className="story-tab-actions">
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onRemove}>
-              Remove tab
+              {t('Remove tab')}
             </button>
             {tab.path && (
               <button className="tw-btn tw-btn-sm" onClick={onDone}>
-                Done
+                {t('Done')}
               </button>
             )}
           </div>
@@ -204,14 +205,14 @@ function Doc({ id, tab, files, reads, editing, onChange, onDone, onRemove }: { i
       <div className="story-panel-body" tabIndex={0} role="tabpanel" aria-label={tab.name}>
         {doc &&
           (doc.text === null ? (
-            <p className="field-note">{tab.section ? `${tab.path} has no part called "${tab.section}" now.` : `${tab.path} isn't there.`}</p>
+            <p className="field-note">{tab.section ? t('{path} has no part called "{section}" now.', { path: tab.path, section: tab.section }) : `${tab.path} isn't there.`}</p>
           ) : doc.text.trim() ? (
             <>
               <div className="md story-doc" dangerouslySetInnerHTML={{ __html: renderMarkdown(`panel:${id}:${reads}:${tab.path}:${tab.section ?? ''}`, doc.text) }} />
-              {doc.cut && <p className="field-note">The rest is too long to show here.</p>}
+              {doc.cut && <p className="field-note">{t('The rest is too long to show here.')}</p>}
             </>
           ) : (
-            <p className="field-note">It is empty.</p>
+            <p className="field-note">{t('It is empty.')}</p>
           ))}
       </div>
     </>
@@ -234,23 +235,23 @@ function Context({ id, story, running }: { id: string; story: StoryView; running
   // Only OpenCode's models from your providers come with their size.
   const room = story.runner === 'opencode' ? models.find((m) => m.providerId === story.open?.provider && m.id === story.open?.model)?.contextWindow : undefined
   return (
-    <div className="story-panel-body story-context" tabIndex={0} role="tabpanel" aria-label="Context">
-      <h3>As the provider counted it</h3>
+    <div className="story-panel-body story-context" tabIndex={0} role="tabpanel" aria-label={t('Context')}>
+      <h3>{t('As the provider counted it')}</h3>
       {begun ? (
         <dl>
-          <dt>In view with the last reply</dt>
+          <dt>{t('In view with the last reply')}</dt>
           <dd>{story.context.toLocaleString('en-US')} tokens</dd>
-          <dt>Of it, read from the cache when that message began</dt>
-          <dd>{story.cached === null ? 'Not known' : `${Math.round(story.cached * 100)}%`}</dd>
+          <dt>{t('Of it, read from the cache when that message began')}</dt>
+          <dd>{story.cached === null ? t('Not known') : `${Math.round(story.cached * 100)}%`}</dd>
         </dl>
       ) : (
-        <p className="field-note">Nothing has been sent yet, so there is no count.</p>
+        <p className="field-note">{t('Nothing has been sent yet, so there is no count.')}</p>
       )}
       <dl>
-        <dt>Room the model has</dt>
-        <dd>{room ? `${room.toLocaleString('en-US')} tokens` : 'Not known'}</dd>
+        <dt>{t('Room the model has')}</dt>
+        <dd>{room ? `${room.toLocaleString('en-US')} tokens` : t('Not known')}</dd>
       </dl>
-      <h3>Estimates, at four characters a token</h3>
+      <h3>{t('Estimates, at four characters a token')}</h3>
       <dl>
         {held.parts.map((p, i) => (
           <div key={i} className="story-context-row">
@@ -259,17 +260,17 @@ function Context({ id, story, running }: { id: string; story: StoryView; running
           </div>
         ))}
         <div className="story-context-row story-context-sum">
-          <dt>Always in view</dt>
+          <dt>{t('Always in view')}</dt>
           <dd>{about(always)}</dd>
         </div>
         {begun && (
           <div className="story-context-row">
-            <dt>The conversation, with notes and what it looked up</dt>
-            <dd>{rest > 0 ? about(rest * 4) : 'Not known'}</dd>
+            <dt>{t('The conversation, with notes and what it looked up')}</dt>
+            <dd>{rest > 0 ? about(rest * 4) : t('Not known')}</dd>
           </div>
         )}
       </dl>
-      <p className="field-note">Text in Chinese or Japanese takes more than the estimate says. {begun && 'The conversation is the provider\'s count less the estimate above it.'}</p>
+      <p className="field-note">{t('Text in Chinese or Japanese takes more than the estimate says.')} {begun && t("The conversation is the provider's count less the estimate above it.")}</p>
     </div>
   )
 }

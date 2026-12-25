@@ -42,9 +42,9 @@ function listing(hits: LibraryHit[]): string {
 
 function ask(message: string, recent: string, candidates: LibraryHit[], final: boolean): string {
   return [
-    recent ? `The end of the reply before the writer's message:\n<recent>\n${recent}\n</recent>` : '',
-    `The writer's message:\n<message>\n${message}\n</message>`,
-    `Candidate passages:\n<candidates>\n${listing(candidates)}\n</candidates>`,
+    recent ? t("The end of the reply before the writer's message:\n<recent>\n{recent}\n</recent>", { recent }) : '',
+    t("The writer's message:\n<message>\n{message}\n</message>", { message }),
+    t('Candidate passages:\n<candidates>\n{candidates}\n</candidates>', { candidates: listing(candidates) }),
     final ? FINAL_NOTE : ''
   ]
     .filter(Boolean)
@@ -163,7 +163,7 @@ export async function testScout(cases: ScoutCase[], signal: AbortSignal, progres
 export function parseScoutCases(raw: string): ScoutCase[] {
   const data = JSON.parse(raw) as unknown
   const list = Array.isArray(data) ? data : (data as { cases?: unknown })?.cases
-  if (!Array.isArray(list)) throw new Error('A scout test file is a JSON list of questions, each {"ask": "…", "expect": ["…"]}.')
+  if (!Array.isArray(list)) throw new Error(t('A scout test file is a JSON list of questions, each {"ask": "…", "expect": ["…"]}.'))
   return list
     .filter((c): c is ScoutCase => !!c && typeof c.ask === 'string' && Array.isArray(c.expect))
     .map((c) => ({ ask: c.ask, expect: c.expect.map(String).filter(Boolean), ...(typeof c.recent === 'string' ? { recent: c.recent } : {}) }))

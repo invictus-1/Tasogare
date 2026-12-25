@@ -7,6 +7,7 @@ import { useLibrary } from '../libraryStore'
 import { modelName, optionsFor, paneOf, useStore } from '../store'
 import { modelKey, pickModelDefaults, type ModelDefaults } from '@shared/modelDefaults'
 import { CloseIcon, PinIcon, TrashIcon } from './Icons'
+import { t } from '@/words'
 
 /** Settings a preset carries (everything about how the model is asked, not which chat). */
 const PRESET_KEYS: (keyof ChatSettings)[] = [
@@ -16,13 +17,13 @@ const PRESET_KEYS: (keyof ChatSettings)[] = [
 
 /** A switchable number with a slider, like "Max output tokens". Off means "not sent". */
 const SAMPLERS: { key: keyof Samplers; label: string; fallback: number; min: number; max: number; step: number; note: string }[] = [
-  { key: 'minP', label: 'Min P', fallback: 0.05, min: 0, max: 1, step: 0.01, note: 'Drops words less likely than this share of the top one.' },
-  { key: 'topP', label: 'Top P', fallback: 0.95, min: 0, max: 1, step: 0.01, note: 'Keeps the likeliest words that add up to this much.' },
-  { key: 'topK', label: 'Top K', fallback: 40, min: 0, max: 200, step: 1, note: 'Keeps only this many likeliest words (0 is all).' },
-  { key: 'repeatPenalty', label: 'Repeat penalty', fallback: 1.1, min: 1, max: 2, step: 0.01, note: 'Makes words already used less likely.' },
-  { key: 'dry', label: 'DRY', fallback: 0.8, min: 0, max: 5, step: 0.05, note: 'Penalises repeating whole phrases (0 is off).' },
-  { key: 'xtc', label: 'XTC', fallback: 0.5, min: 0, max: 1, step: 0.05, note: 'The chance of passing over the most obvious words, for less predictable prose.' },
-  { key: 'seed', label: 'Seed', fallback: 42, min: 0, max: 2147483647, step: 1, note: 'The same seed and settings write the same reply.' }
+  { key: 'minP', label: t('Min P'), fallback: 0.05, min: 0, max: 1, step: 0.01, note: t('Drops words less likely than this share of the top one.') },
+  { key: 'topP', label: t('Top P'), fallback: 0.95, min: 0, max: 1, step: 0.01, note: t('Keeps the likeliest words that add up to this much.') },
+  { key: 'topK', label: t('Top K'), fallback: 40, min: 0, max: 200, step: 1, note: t('Keeps only this many likeliest words (0 is all).') },
+  { key: 'repeatPenalty', label: t('Repeat penalty'), fallback: 1.1, min: 1, max: 2, step: 0.01, note: t('Makes words already used less likely.') },
+  { key: 'dry', label: 'DRY', fallback: 0.8, min: 0, max: 5, step: 0.05, note: t('Penalises repeating whole phrases (0 is off).') },
+  { key: 'xtc', label: 'XTC', fallback: 0.5, min: 0, max: 1, step: 0.05, note: t('The chance of passing over the most obvious words, for less predictable prose.') },
+  { key: 'seed', label: t('Seed'), fallback: 42, min: 0, max: 2147483647, step: 1, note: t('The same seed and settings write the same reply.') }
 ]
 
 /** Sampler settings for a local model; each off (the server's default) until switched on. */
@@ -38,7 +39,7 @@ export function SamplerSettings({ samplers, onChange }: { samplers: Samplers; on
           min={s.min}
           max={s.max}
           step={s.step}
-          note={samplers[s.key] === null ? `Off: the server's default. ${s.note}` : s.note}
+          note={samplers[s.key] === null ? t("Off: the server's default. {note}", { note: s.note }) : s.note}
           onChange={(v) => onChange({ ...samplers, [s.key]: v })}
         />
       ))}
@@ -134,14 +135,14 @@ function PersonaRow(props: { settings: ChatSettings; started: boolean; split: bo
       <div className="preset-row">
         <select
           value={picked}
-          aria-label="Apply a persona"
+          aria-label={t('Apply a persona')}
           onChange={(e) => {
             const p = personas.find((x) => x.id === e.target.value)
             if (p && !props.started) done(everything(p))
             else setPicked(e.target.value)
           }}
         >
-          <option value="">{personas.length ? 'Apply a persona…' : 'No personas yet'}</option>
+          <option value="">{personas.length ? t('Apply a persona…') : t('No personas yet')}</option>
           {personas.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -149,13 +150,13 @@ function PersonaRow(props: { settings: ChatSettings; started: boolean; split: bo
           ))}
         </select>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => useStore.getState().setSettingsOpen(true, 'library')}>
-          Library
+          {t('Library')}
         </button>
       </div>
       {persona && (
-        <div className="persona-ways" role="group" aria-label={`Apply ${persona.name}`}>
+        <div className="persona-ways" role="group" aria-label={t('Apply {name}', { name: persona.name })}>
           <button className="tw-btn tw-btn-sm" data-way="system" onClick={() => done({ systemPrompt: persona.systemPrompt, ...(persona.choiceCards ? { choiceCards: true } : {}) })}>
-            Replace the system prompt
+            {t('Replace the system prompt')}
           </button>
           <button
             className="tw-btn tw-btn-sm"
@@ -165,7 +166,7 @@ function PersonaRow(props: { settings: ChatSettings; started: boolean; split: bo
               done({ pendingInstruction: pending ? `${pending}\n\n${persona.systemPrompt}` : persona.systemPrompt })
             }}
           >
-            Change from the next message
+            {t('Change from the next message')}
           </button>
           <span className="field-note">
             Replacing restarts the prompt cache for this chat{props.split ? ' pane' : ''}. A change from the next message keeps everything before it cached.
@@ -204,9 +205,9 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
     if (!extra.trim()) return null
     try {
       const v = JSON.parse(extra)
-      return typeof v === 'object' && v && !Array.isArray(v) ? null : 'Must be a JSON object'
+      return typeof v === 'object' && v && !Array.isArray(v) ? null : t('Must be a JSON object')
     } catch {
-      return 'Not valid JSON yet'
+      return t('Not valid JSON yet')
     }
   })()
 
@@ -249,14 +250,14 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
     return () => document.removeEventListener('pointerdown', down)
   }, [pinned, onClose])
 
-  const defaultEffortLabel = options.defaultEffort ? `Model default (${options.defaultEffort})` : 'Model default'
+  const defaultEffortLabel = options.defaultEffort ? t('Model default ({defaultEffort})', { defaultEffort: options.defaultEffort }) : t('Model default')
 
   return (
-    <section className="panel settings-panel" aria-label="Model settings" key={shown} ref={panelRef}>
+    <section className="panel settings-panel" aria-label={t('Model settings')} key={shown} ref={panelRef}>
       <div className="panel-head">
-        <h2 className="t-heading">Model settings</h2>
+        <h2 className="t-heading">{t('Model settings')}</h2>
         {current.split && (
-          <div className="tw-seg" role="group" aria-label="Pane">
+          <div className="tw-seg" role="group" aria-label={t('Pane')}>
             <button className="tw-seg-a" aria-pressed={shown === 'a'} onClick={() => setPane('a')}>
               A
             </button>
@@ -267,14 +268,14 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
         )}
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon panel-pin"
-          aria-label={pinned ? 'Unpin: close when clicking outside' : 'Pin open'}
-          title={pinned ? 'Pinned open. Click to close it when you click outside' : 'Keep open when clicking outside'}
+          aria-label={pinned ? t('Unpin: close when clicking outside') : t('Pin open')}
+          title={pinned ? t('Pinned open. Click to close it when you click outside') : t('Keep open when clicking outside')}
           aria-pressed={pinned}
           onClick={() => pin(!pinned)}
         >
           <PinIcon size={14} />
         </button>
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
@@ -290,14 +291,14 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
             if (preset) void update(preset.settings)
           }}
         >
-          <option value="">{presets.length ? 'Apply a preset…' : 'No presets yet'}</option>
+          <option value="">{presets.length ? t('Apply a preset…') : t('No presets yet')}</option>
           {presets.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
             </option>
           ))}
         </select>
-        <input placeholder="Preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+        <input placeholder={t('Preset name')} value={presetName} onChange={(e) => setPresetName(e.target.value)} />
         <button
           className="tw-btn tw-btn-sm"
           disabled={!presetName.trim()}
@@ -307,12 +308,12 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
             setPresetName('')
           }}
         >
-          Save
+          {t('Save')}
         </button>
         {presets.some((p) => p.name === presetName.trim()) && (
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon"
-            aria-label="Delete preset"
+            aria-label={t('Delete preset')}
             onClick={async () => setPresets(await window.twilight.deletePreset(presetName.trim()))}
           >
             <TrashIcon size={14} />
@@ -323,20 +324,20 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
       <div className="model-defaults-row">
         <button
           className="tw-btn tw-btn-sm"
-          title="Effort, thinking, temperature, max output tokens and extra request JSON. The system prompt stays with the chat."
+          title={t('Effort, thinking, temperature, max output tokens and extra request JSON. The system prompt stays with the chat.')}
           onClick={async () => setModelDefaults(await window.twilight.setModelDefaults(settings.providerId, settings.modelId, pickModelDefaults(settings)))}
         >
-          {hasModelDefaults ? "Update this model's defaults" : "Save as this model's defaults"}
+          {hasModelDefaults ? t("Update this model's defaults") : t("Save as this model's defaults")}
         </button>
         {hasModelDefaults && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={async () => setModelDefaults(await window.twilight.setModelDefaults(settings.providerId, settings.modelId, null))}>
-            Clear
+            {t('Clear')}
           </button>
         )}
         <span className="field-note">
           {hasModelDefaults
-            ? `${modelName(models, settings.modelId)} starts with its saved settings whenever it's picked.`
-            : `Whenever ${modelName(models, settings.modelId)} is picked, it starts with these settings. The system prompt stays with the chat.`}
+            ? t("{models} starts with its saved settings whenever it's picked.", { models: modelName(models, settings.modelId) })
+            : t('Whenever {models} is picked, it starts with these settings. The system prompt stays with the chat.', { models: modelName(models, settings.modelId) })}
         </span>
       </div>
 
@@ -346,93 +347,93 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
 
       {current.started && (
         <label className="field">
-          <span className="field-label">Change the instructions from the next message on</span>
+          <span className="field-label">{t('Change the instructions from the next message on')}</span>
           <textarea
             key={`${shown}-pending-${applied}`}
             className="pending-instruction"
             rows={3}
             defaultValue={settings.pendingInstruction}
-            placeholder="For example: from now on, answer in Spanish."
+            placeholder={t('For example: from now on, answer in Spanish.')}
             onBlur={(e) => e.currentTarget.value !== settings.pendingInstruction && void update({ pendingInstruction: e.currentTarget.value })}
           />
           <span className="field-note">
-            Goes into your next message instead of the system prompt, so everything before it stays cached. The message shows it was there.
+            {t('Goes into your next message instead of the system prompt, so everything before it stays cached. The message shows it was there.')}
           </span>
         </label>
       )}
 
       <label className="check">
         <input type="checkbox" checked={settings.choiceCards} onChange={(e) => void update({ choiceCards: e.target.checked })} />
-        Choice cards: the model can offer clickable options (text adventures)
+        {t('Choice cards: the model can offer clickable options (text adventures)')}
       </label>
       {settings.choiceCards && (
-        <div className="choice-settings" role="group" aria-label="How the model can offer choices">
+        <div className="choice-settings" role="group" aria-label={t('How the model can offer choices')}>
           <label className="check">
             <input type="checkbox" checked={settings.choiceTool} onChange={(e) => void update({ choiceTool: e.target.checked })} />
-            Tool call (present_choices)
+            {t('Tool call (present_choices)')}
           </label>
           <span className="field-note">
-            The model calls a tool with the options as data; your pick goes back as its result. Needs a model with tool calling. Turning it on or off restarts the prompt cache once.
+            {t('The model calls a tool with the options as data; your pick goes back as its result. Needs a model with tool calling. Turning it on or off restarts the prompt cache once.')}
           </span>
           <label className="check">
             <input type="checkbox" checked={settings.choiceFenced} onChange={(e) => void update({ choiceFenced: e.target.checked })} />
-            Choices blocks in the reply (```choices)
+            {t('Choices blocks in the reply (```choices)')}
           </label>
           <label className="check">
             <input type="checkbox" checked={settings.choicePlain} onChange={(e) => void update({ choicePlain: e.target.checked })} />
-            Plain numbered options at the end of the reply
+            {t('Plain numbered options at the end of the reply')}
           </label>
-          <span className="field-note">Read only under a title that asks (“What do you do?”, “Choices…”) or with a “Something else” option; other lists stay lists.</span>
+          <span className="field-note">{t('Read only under a title that asks (“What do you do?”, “Choices…”) or with a “Something else” option; other lists stay lists.')}</span>
           <label className="check">
             <input type="checkbox" checked={settings.choiceInstructions} onChange={(e) => void update({ choiceInstructions: e.target.checked })} />
-            Add Tasogare’s how-to to the system prompt
+            {t('Add Tasogare’s how-to to the system prompt')}
           </label>
           <span className="field-note">
             {settings.choiceTool
-              ? 'Tells the model to use the tool. Turn off if your own prompt already does.'
+              ? t('Tells the model to use the tool. Turn off if your own prompt already does.')
               : settings.choiceFenced
-                ? 'Tells the model to write a choices block. Turn off if your own prompt sets the format.'
-                : 'Plain options follow your own prompt, so there’s nothing to add.'}
+                ? t('Tells the model to write a choices block. Turn off if your own prompt sets the format.')
+                : t('Plain options follow your own prompt, so there’s nothing to add.')}
           </span>
         </div>
       )}
 
-      <h3 className="settings-section">Common</h3>
+      <h3 className="settings-section">{t('Common')}</h3>
       <NumberSetting
-        label="Recent message limit"
+        label={t('Recent message limit')}
         value={settings.messageLimit}
         fallback={30}
         min={2}
         max={500}
         step={2}
-        note={settings.messageLimit ? 'Older messages are left out in steps, so the cache only restarts when the cut moves.' : 'Off: the whole conversation is sent.'}
+        note={settings.messageLimit ? t('Older messages are left out in steps, so the cache only restarts when the cut moves.') : t('Off: the whole conversation is sent.')}
         onChange={(messageLimit) => void update({ messageLimit })}
       />
       <NumberSetting
-        label="Temperature"
+        label={t('Temperature')}
         value={options.temperature ? settings.temperature : null}
         fallback={0.7}
         min={0}
         max={2}
         step={0.05}
-        disabled={options.temperature ? undefined : 'This model doesn’t accept temperature.'}
+        disabled={options.temperature ? undefined : t('This model doesn’t accept temperature.')}
         onChange={(temperature) => void update({ temperature })}
       />
       <NumberSetting
-        label="Max output tokens"
+        label={t('Max output tokens')}
         value={settings.maxTokens}
         fallback={Math.min(16000, options.maxOutput ?? 16000)}
         min={256}
         max={options.maxOutput ?? 128000}
         step={256}
         inputStep={1}
-        note={settings.maxTokens ? undefined : provider?.kind === 'anthropic' ? `Off: up to ${Math.min(64000, options.maxOutput ?? 64000).toLocaleString()}.` : 'Off: the server decides.'}
+        note={settings.maxTokens ? undefined : provider?.kind === 'anthropic' ? t('Off: up to {Math}.', { Math: Math.min(64000, options.maxOutput ?? 64000) }) : t('Off: the server decides.')}
         onChange={(maxTokens) => void update({ maxTokens })}
       />
 
       {options.efforts.length > 0 && (
         <label className="field">
-          <span className="field-label">Thinking effort</span>
+          <span className="field-label">{t('Thinking effort')}</span>
           <select value={settings.effort ?? ''} onChange={(e) => void update({ effort: e.target.value || null })}>
             <option value="">{defaultEffortLabel}</option>
             {options.efforts.map((level) => (
@@ -444,20 +445,20 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
           <span className="field-note">
             {options.effortsFromProvider
               ? `Levels as ${provider?.name ?? 'the provider'} lists them for this model.`
-              : 'Standard level names; this server may ignore them for models without reasoning.'}
+              : t('Standard level names; this server may ignore them for models without reasoning.')}
             {current.started && ' Changing effort mid-chat re-caches the conversation once.'}
           </span>
         </label>
       )}
       {options.adaptiveThinking && (
         <label className="field">
-          <span className="field-label">Thinking display</span>
+          <span className="field-label">{t('Thinking display')}</span>
           <select value={settings.thinkingDisplay} onChange={(e) => void update({ thinkingDisplay: e.target.value as ChatSettings['thinkingDisplay'] })}>
-            <option value="summarized">Summarized (readable)</option>
-            <option value="titles">Titles (short lines while it thinks)</option>
-            <option value="omitted">Omitted (thinking still happens, nothing returned)</option>
+            <option value="summarized">{t('Summarized (readable)')}</option>
+            <option value="titles">{t('Titles (short lines while it thinks)')}</option>
+            <option value="omitted">{t('Omitted (thinking still happens, nothing returned)')}</option>
           </select>
-          <span className="field-note">Opus 5.6 and Sonnet 5.6 send their summary only once they have finished thinking. Titles say what they're working on in the meantime.</span>
+          <span className="field-note">{t("Opus 5.6 and Sonnet 5.6 send their summary only once they have finished thinking. Titles say what they're working on in the meantime.")}</span>
         </label>
       )}
 
@@ -465,15 +466,15 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
         <div className="field">
           <label className="check">
             <input type="checkbox" checked={settings.caching} onChange={(e) => void update({ caching: e.target.checked })} />
-            <span className="t-label">Prompt caching</span>
+            <span className="t-label">{t('Prompt caching')}</span>
           </label>
           <select value={settings.cacheTtl} disabled={!settings.caching} onChange={(e) => void update({ cacheTtl: e.target.value as CacheTtl })}>
-            <option value="1h">1 hour (for pauses between messages)</option>
-            <option value="5m">5 minutes (rapid back-and-forth)</option>
+            <option value="1h">{t('1 hour (for pauses between messages)')}</option>
+            <option value="5m">{t('5 minutes (rapid back-and-forth)')}</option>
           </select>
         </div>
       ) : (
-        <p className="field-note">This server reuses its own cache for an unchanged conversation; there's nothing to switch.</p>
+        <p className="field-note">{t("This server reuses its own cache for an unchanged conversation; there's nothing to switch.")}</p>
       )}
       <label className="check">
         <input
@@ -484,19 +485,18 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
             setCacheBar(e.target.checked)
           }}
         />
-        Show the cache status bar under the chat
+        {t('Show the cache status bar under the chat')}
       </label>
 
       {provider?.kind === 'openai' && (
         <>
-          <h3 className="settings-section">Local model tools</h3>
+          <h3 className="settings-section">{t('Local model tools')}</h3>
           <label className="check confidence-switch">
             <input type="checkbox" checked={settings.confidence} onChange={(e) => void update({ confidence: e.target.checked })} />
             <span>
-              <span className="t-label">Confidence</span>
+              <span className="t-label">{t('Confidence')}</span>
               <span className="field-note">
-                Keep how sure the model was of each word, shown as a heatmap on the reply, where clicking a word offers the ones it nearly wrote and
-                branches from any of them. Needs a server that reports token probabilities, such as a model on this PC, llama.cpp or LM Studio.
+                {t('Keep how sure the model was of each word, shown as a heatmap on the reply, where clicking a word offers the ones it nearly wrote and branches from any of them. Needs a server that reports token probabilities, such as a model on this PC, llama.cpp or LM Studio.')}
               </span>
             </span>
           </label>
@@ -504,9 +504,9 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
         </>
       )}
 
-      <h3 className="settings-section">Advanced</h3>
+      <h3 className="settings-section">{t('Advanced')}</h3>
       <label className="field">
-        <span className="field-label">Extra request parameters (JSON)</span>
+        <span className="field-label">{t('Extra request parameters (JSON)')}</span>
         <textarea
           className="code-input"
           rows={4}
@@ -516,7 +516,7 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
           onBlur={() => !extraError && extra !== settings.extraParams && void update({ extraParams: extra })}
         />
         <span className={`field-note ${extraError ? 'danger-text' : ''}`}>
-          {extraError ?? 'Merged into the request last, so it can set anything the provider accepts, in its own format.'}
+          {extraError ?? t('Merged into the request last, so it can set anything the provider accepts, in its own format.')}
         </span>
       </label>
     </section>

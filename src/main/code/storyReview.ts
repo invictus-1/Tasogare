@@ -4,6 +4,7 @@ import { arcRules, arcView } from './storyArcs'
 import { asked, documentsOf, reading, type CastHost } from './storyCast'
 import { framed, lastWords, storySettings, textAt } from './storyFolder'
 import { openOf } from './storyOpen'
+import { key, t } from '@shared/words'
 
 // The editorial reviewer: one question about a finished section to the session's engine, outside the
 // conversation and without tools, as a character is asked. Tasogare puts together what it goes by
@@ -200,7 +201,7 @@ function asking(folder: string, host: ReviewHost, draft: string, named: unknown)
   }
 }
 
-const WEIGHTS: Record<Weight, string> = { error: 'Plainly wrong', likely: 'Seems wrong', style: 'Against the guide' }
+const WEIGHTS: Record<Weight, string> = { error: key('Plainly wrong'), likely: key('Seems wrong'), style: key('Against the guide') }
 
 export interface Reviewed {
   /** For the writer. */
@@ -216,15 +217,15 @@ export async function review(folder: string, host: ReviewHost, draft: string, na
   const set = reviewOf(storySettings(folder))
   const { system, text, author } = asking(folder, host, draft, named)
   const { answer, why } = await asked(host, set.seconds, { system, text, model: set.model })
-  if (host.signal.aborted) throw new Error('Stopped by the author before it was reviewed.')
+  if (host.signal.aborted) throw new Error(t('Stopped by the author before it was reviewed.'))
   const list = answer ? remarks(answer) : null
   if (!list) {
-    const reason = answer ? 'gave an answer that makes no sense.' : why
-    return { remarks: null, why: `The reviewer ${reason}`, text: `The section couldn't be reviewed: the reviewer ${reason} Read it over yourself, against what the author asked, the guide and the documents, correct what is wrong with edit_file, and save it.` }
+    const reason = answer ? t('gave an answer that makes no sense.') : why
+    return { remarks: null, why: t('The reviewer {reason}', { reason }), text: t("The section couldn't be reviewed: the reviewer {reason} Read it over yourself, against what the author asked, the guide and the documents, correct what is wrong with edit_file, and save it.", { reason }) }
   }
   const held = holding(list, draft, author, host.guide)
-  if (!held.length) return { remarks: 0, text: 'The section was reviewed and nothing is wrong with it. Save it with save_section.' }
-  const said = held.map((r, n) => `${n + 1}. ${WEIGHTS[r.weight]}${r.about ? ` (${r.about})` : ''}. ${r.missing ? 'Asked for' : 'In the section'}: "${r.quote}"${r.weight === 'style' ? `\n   The rule: "${r.rule}"` : ''}\n   ${r.why}${r.fix ? `\n   It could be put right so: ${r.fix}` : ''}`)
+  if (!held.length) return { remarks: 0, text: t('The section was reviewed and nothing is wrong with it. Save it with save_section.') }
+  const said = held.map((r, n) => `${n + 1}. ${WEIGHTS[r.weight]}${r.about ? ` (${r.about})` : ''}. ${r.missing ? t('Asked for') : t('In the section')}: "${r.quote}"${r.weight === 'style' ? `\n   The rule: "${r.rule}"` : ''}\n   ${r.why}${r.fix ? `\n   It could be put right so: ${r.fix}` : ''}`)
   return {
     remarks: held.length,
     text: `The section was reviewed, with ${held.length === 1 ? 'one remark' : `${held.length} remarks`}:\n\n${framed('story_document', 'the review', said.join('\n'))}\n\n[You decide. The reviewer saw only part of the story and can be wrong. Correct what really is a mistake, or what the author asked for and didn't get, with small edit_file changes to scenes/current.md. Leave what is a matter of taste, what the author wanted so, and what you know better. It isn't reviewed a second time: save it with save_section when you are done. The author isn't shown the remarks, so don't list them in your reply, and give away nothing the story keeps from them.]`

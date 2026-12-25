@@ -5,9 +5,10 @@ import { keptMap } from '../typed'
 import { usePane } from '../pane'
 import { CopyIcon, PenIcon } from './Icons'
 import { EmptySky } from './Sky'
+import { t } from '@/words'
 
 /** Copies text, saying so on the button for a moment. */
-function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+function CopyButton({ text, label = t('Copy') }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <button
@@ -67,70 +68,70 @@ export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
   const howTo = settings.choiceCards && settings.choiceInstructions ? (settings.choiceTool ? CHOICES_TOOL_INSTRUCTION : settings.choiceFenced ? CHOICES_INSTRUCTION : '') : ''
 
   return (
-    <section className={`chat-prompt ${compact ? 'is-compact' : ''}`} aria-label="System prompt">
+    <section className={`chat-prompt ${compact ? 'is-compact' : ''}`} aria-label={t('System prompt')}>
       <div className="chat-prompt-head">
-        <span className="chat-prompt-label">System prompt</span>
+        <span className="chat-prompt-label">{t('System prompt')}</span>
         {draft === null && (
           <>
             {prompt && <CopyButton text={prompt} />}
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setDraft(prompt)}>
               <PenIcon size={13} />
-              {prompt ? 'Edit' : 'Add one'}
+              {prompt ? 'Edit' : t('Add one')}
             </button>
           </>
         )}
       </div>
       {draft === null ? (
         prompt ? (
-          <div className={`chat-prompt-text ${open ? '' : 'is-clamped'}`} onClick={() => setOpen(true)} title={open ? undefined : 'Show all'}>
+          <div className={`chat-prompt-text ${open ? '' : 'is-clamped'}`} onClick={() => setOpen(true)} title={open ? undefined : t('Show all')}>
             {prompt}
           </div>
         ) : (
-          <p className="chat-prompt-none">None. The model gets only your messages.</p>
+          <p className="chat-prompt-none">{t('None. The model gets only your messages.')}</p>
         )
       ) : (
         <>
-          <textarea className="chat-prompt-edit" rows={6} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} placeholder="Instructions the model follows for this chat" />
+          <textarea className="chat-prompt-edit" rows={6} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} placeholder={t('Instructions the model follows for this chat')} />
           <div className="chat-prompt-actions">
-            <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!changed} onClick={() => update({ systemPrompt: draft })} title={started ? 'Every message is sent again under the new system prompt' : undefined}>
-              {started ? 'Save, restarting the cache' : 'Save'}
+            <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!changed} onClick={() => update({ systemPrompt: draft })} title={started ? t('Every message is sent again under the new system prompt') : undefined}>
+              {started ? t('Save, restarting the cache') : 'Save'}
             </button>
             {started && (
               <button
                 className="tw-btn tw-btn-sm"
                 disabled={!changed || !draft.trim()}
                 onClick={() => update({ pendingInstruction: [settings.pendingInstruction, draft].filter((t) => t.trim()).join('\n\n') })}
-                title="Goes into your next message instead, so everything before it stays cached"
+                title={t('Goes into your next message instead, so everything before it stays cached')}
               >
-                From the next message on
+                {t('From the next message on')}
               </button>
             )}
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setDraft(null)}>
-              Cancel
+              {t('Cancel')}
             </button>
           </div>
-          {started && <p className="field-note">Saving sends the whole chat again under the new prompt, so the prompt cache restarts. From the next message on keeps it.</p>}
+          {started && <p className="field-note">{t('Saving sends the whole chat again under the new prompt, so the prompt cache restarts. From the next message on keeps it.')}</p>}
         </>
       )}
       {howTo && draft === null && (
         <details className="chat-prompt-added">
-          <summary>Choice cards add their how-to after it</summary>
+          <summary>{t('Choice cards add their how-to after it')}</summary>
           <div className="chat-prompt-text">{howTo}</div>
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
             onClick={() => update({ choiceInstructions: false })}
-            title="Your own prompt then says how to offer choices. The system prompt changes, so the prompt cache restarts."
+            title={t('Your own prompt then says how to offer choices. The system prompt changes, so the prompt cache restarts.')}
           >
-            Stop adding it
+            {t('Stop adding it')}
           </button>
         </details>
       )}
       {settings.pendingInstruction.trim() && draft === null && (
-        <p className="chat-prompt-pending">From your next message: {settings.pendingInstruction}</p>
+        <p className="chat-prompt-pending">{t('From your next message: {pendingInstruction}', { pendingInstruction: settings.pendingInstruction })}</p>
       )}
       {history.length > 0 && (
         <details className="chat-prompt-history">
-          <summary>Earlier system prompts ({history.length})</summary>
+          <summary>{t('Earlier system prompts ({length})', { length: history.length })}</summary>
           {[...history].reverse().map((h) => (
             <div key={h.until} className="chat-prompt-old">
               <div className="chat-prompt-old-head">
@@ -156,9 +157,9 @@ export function EarlierPrompt({ createdAt }: { createdAt: number }) {
   if (!used || used.text === now) return null
   return (
     <details className="earlier-prompt">
-      <summary>Written under an earlier system prompt</summary>
+      <summary>{t('Written under an earlier system prompt')}</summary>
       <div className="chat-prompt-text">{used.text}</div>
-      <CopyButton text={used.text} label="Copy that prompt" />
+      <CopyButton text={used.text} label={t('Copy that prompt')} />
     </details>
   )
 }

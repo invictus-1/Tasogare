@@ -422,8 +422,8 @@ export function replyText(blocks: { type: string; text?: string }[]): string {
 
 /** A short line for a server tool call as it starts, in English (src/shared/stepWords.ts). */
 function activityLabel(name: string, input: { query?: string; url?: string }): string | null {
-  if (name === 'web_search') return `Searching: ${input.query ?? ''}`
-  if (name === 'web_fetch') return `Reading: ${input.url ? domainOf(input.url) : ''}`
+  if (name === 'web_search') return t('Searching: {query}', { query: input.query ?? '' })
+  if (name === 'web_fetch') return t('Reading: {what}', { what: input.url ? domainOf(input.url) : '' })
   return null
 }
 

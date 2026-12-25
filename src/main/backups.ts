@@ -12,6 +12,7 @@ import { isDamaged } from './damaged'
 import { documentsFolder } from './location'
 import { guardServers } from './mcp'
 import { because, note, Problem } from './problems'
+import { key, t } from '@shared/words'
 
 // Backups of everything Tasogare keeps: the database (chats, workspaces, settings, encrypted
 // keys), your background picture, the pictures chats made, and the window's own settings (theme,
@@ -39,11 +40,11 @@ export function setBackupSettings(patch: Partial<BackupSettings>): BackupSetting
 export function backupFolder(): string {
   const chosen = backupSettings().folder
   if (chosen) return chosen
-  return process.env.TWILIGHT_E2E ? join(app.getPath('userData'), 'backups') : documentsFolder('Tasogare backups', 'Twilight backups')
+  return process.env.TWILIGHT_E2E ? join(app.getPath('userData'), 'backups') : documentsFolder(t('Tasogare backups'), t('Twilight backups'))
 }
 
 export async function chooseBackupFolder(win: BrowserWindow | null): Promise<BackupSettings> {
-  const options: Electron.OpenDialogOptions = { title: 'Choose where backups go', properties: ['openDirectory', 'createDirectory'] }
+  const options: Electron.OpenDialogOptions = { title: t('Choose where backups go'), properties: ['openDirectory', 'createDirectory'] }
   const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
   if (result.canceled || !result.filePaths[0]) return backupSettings()
   return setBackupSettings({ folder: result.filePaths[0] })
@@ -60,7 +61,7 @@ async function windowSettings(): Promise<Record<string, string>> {
   if (!win) return {}
   try {
     return (await win.webContents.executeJavaScript(
-      `Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('twilight.')).map((k) => [k, localStorage.getItem(k)]))`
+      t("Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('twilight.')).map((k) => [k, localStorage.getItem(k)]))")
     )) as Record<string, string>
   } catch {
     return {}
@@ -86,7 +87,7 @@ export async function createBackup(reason: BackupInfo['reason']): Promise<Backup
   }
 }
 
-const DAMAGED = 'The backup is damaged.'
+const DAMAGED = key('The backup is damaged.')
 
 /** Reads a database through, a table at a time so the window stays quick, and throws when any of it is broken. */
 async function checkWhole(file: string): Promise<void> {
@@ -107,8 +108,8 @@ async function checkWhole(file: string): Promise<void> {
 async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   const root = backupFolder()
   const now = new Date()
-  let dir = join(root, `Tasogare ${stamp(now)}`)
-  for (let n = 2; existsSync(dir); n++) dir = join(root, `Tasogare ${stamp(now)} (${n})`)
+  let dir = join(root, t('Tasogare {now}', { now: stamp(now) }))
+  for (let n = 2; existsSync(dir); n++) dir = join(root, t('Tasogare {now} ({what})', { now: stamp(now), what: n }))
   await mkdir(dir, { recursive: true })
   let info: Omit<BackupInfo, 'path' | 'bytes'>
   try {
@@ -117,7 +118,7 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
     // move it is all there is, so there it is kept as it is.
     if (reason === 'manual' || reason === 'scheduled')
       await checkWhole(join(dir, DB)).catch((err: Error) => {
-        throw err.message === DAMAGED ? new Error("Tasogare's own data has damage in it, so this copy wasn't kept. Your earlier backups are untouched: restore one of them.") : err
+        throw err.message === DAMAGED ? new Error(t("Tasogare's own data has damage in it, so this copy wasn't kept. Your earlier backups are untouched: restore one of them.")) : err
       })
     for (const f of FOLDERS) {
       const from = join(app.getPath('userData'), f)
@@ -220,7 +221,7 @@ const LOCAL = 'restore-window-settings.json'
 
 /** `known`: the providers' addresses here now, and the extras on in a folder, as extraMarks() writes them. */
 export async function stageRestore(backupPath: string, known: string[] = []): Promise<void> {
-  if (!existsSync(join(backupPath, DB)) || !existsSync(join(backupPath, MANIFEST))) throw new Error("That folder isn't a Tasogare backup.")
+  if (!existsSync(join(backupPath, DB)) || !existsSync(join(backupPath, MANIFEST))) throw new Error(t("That folder isn't a Tasogare backup."))
   await checkWhole(join(backupPath, DB))
   await createBackup('before-restore')
   // Left by an earlier restore that couldn't clear up after itself.
@@ -275,7 +276,7 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
   // A start cut off halfway through the swap (a power cut) left the note: undo that first.
   putBack()
   if (!from || !existsSync(join(from, DB))) {
-    problem = "The backup wasn't there any more. If it is on another drive, connect it and try again."
+    problem = t("The backup wasn't there any more. If it is on another drive, connect it and try again.")
     return finish()
   }
   // The backup is copied in beside what's there, under spare names, and swapped in only once
@@ -295,7 +296,7 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
         copy.pragma('trusted_schema = OFF')
         if (copy.pragma('quick_check', { simple: true }) !== 'ok') throw new Error(DAMAGED)
         // Tasogare makes neither. One in a backup was put there by someone, to run or to stand in for its data.
-        if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view')").get()) throw new Error("It holds something Tasogare never puts in a backup, so it wasn't used.")
+        if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view')").get()) throw new Error(t("It holds something Tasogare never puts in a backup, so it wasn't used."))
         const row = copy.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string } | undefined
         const value = JSON.stringify(guard(row ? JSON.parse(row.value) : undefined))
         copy.prepare("INSERT INTO kv (key, value) VALUES ('providers', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(value)
@@ -305,7 +306,7 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
         copy.prepare("DELETE FROM kv WHERE key LIKE 'secret:%' AND json_valid(value) AND json_extract(value, '$.enc') = 0").run()
         copy.pragma('wal_checkpoint(TRUNCATE)')
         const check = copy.prepare("SELECT value FROM kv WHERE key='providers'").get() as { value: string }
-        if (check.value !== value) throw new Error('Cannot protect the restored provider addresses.')
+        if (check.value !== value) throw new Error(t('Cannot protect the restored provider addresses.'))
       } finally { copy.close() }
     }
     for (const f of folders) cpSync(join(from, f), spare(f), { recursive: true })

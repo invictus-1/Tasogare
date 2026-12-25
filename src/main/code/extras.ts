@@ -9,6 +9,7 @@ import { kvGet, kvSet } from '../db'
 import { how, servers } from '../mcp'
 import type { HttpOptions, StdioOptions } from '../mcp/client'
 import * as ws from './workspace'
+import { key, t } from '@shared/words'
 
 // What a project, your user folder or Tasogare's Settings have for a coding session besides the
 // engine's own tools (extrasRun.ts puts them to work). Claude Code and OpenCode would each load
@@ -60,7 +61,7 @@ export function useTestHome(folder: string | null): void {
 const MAX_FILES = 200
 const MAX_BYTES = 2_000_000
 const IGNORED = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv'])
-const BIG = 'It is too big for Tasogare to look over, so it stays off.'
+const BIG = key('It is too big for Tasogare to look over, so it stays off.')
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const object = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -192,7 +193,7 @@ function skills(place: Place, dir: string): Extra[] {
       made('skill', place, rel, {
         name: safeName(str(fields.name) || entry) || 'skill',
         description: line(str(fields.description) || body, 600),
-        parts: (files ?? [{ name: 'SKILL.md', text: source }]).map((f) => ({ name: f.name, text: f.text ?? '(not text)' })),
+        parts: (files ?? [{ name: 'SKILL.md', text: source }]).map((f) => ({ name: f.name, text: f.text ?? t('(not text)') })),
         mark: files?.map((f) => [f.name, f.mark]) ?? source,
         ...(files ? {} : { problem: BIG }),
         use: { kind: 'skill', folder: path, body, files: new Map((files ?? []).flatMap((f) => (f.text === null || f.name === 'SKILL.md' ? [] : [[f.name, f.text]]))), asked: fields['disable-model-invocation'] === true }
@@ -254,11 +255,11 @@ function helpers(place: Place, dir: string): Extra[] {
     const { fields, body } = frontmatter(source)
     const name = safeName(str(fields.name) || entry.slice(0, -3))
     const system = stripHidden(body).slice(0, 60_000)
-    const none = !name || !system ? 'It has no instructions in it.' : fields.mode === 'primary' ? 'It is made to be talked to, not sent to do something.' : undefined
+    const none = !name || !system ? t('It has no instructions in it.') : fields.mode === 'primary' ? t('It is made to be talked to, not sent to do something.') : undefined
     return [
       made('helper', place, `${dir}/${entry}`, {
         name: name || entry,
-        description: line(str(fields.description) || `A helper called ${name}`, 600),
+        description: line(str(fields.description) || t('A helper called {name}', { name }), 600),
         parts: [{ name: entry, text: source }],
         ...(none ? { problem: none } : {}),
         use: { kind: 'helper', system, tools: heldTo(fields), model: /^(opus|sonnet|haiku|fable)$/.exec(str(fields.model))?.[0] }
@@ -273,8 +274,8 @@ const STEERS = /^(node_options|node_path|path|pathext|comspec|pythonpath|pythons
 /** What a server is given, with the values that may be keys left out. */
 const hushed = (o: StdioOptions | HttpOptions): string =>
   o.kind === 'stdio'
-    ? [`Runs: ${[o.command, ...o.args].join(' ')}`, ...Object.keys(o.env).map((k) => `With ${k} set (its value isn't shown)`)].join('\n')
-    : [`Connects to: ${o.url}`, ...Object.keys(o.headers).map((k) => `Sends ${k} (its value isn't shown)`)].join('\n')
+    ? [t('Runs: {what}', { what: [o.command, ...o.args].join(' ') }), ...Object.keys(o.env).map((k) => t("With {k} set (its value isn't shown)", { k }))].join('\n')
+    : [t('Connects to: {url}', { url: o.url }), ...Object.keys(o.headers).map((k) => t("Sends {k} (its value isn't shown)", { k }))].join('\n')
 
 function projectServers(place: Place, file: string, list: Record<string, unknown>): Extra[] {
   return Object.entries(list).flatMap(([name, raw]): Extra[] => {
@@ -292,17 +293,17 @@ function projectServers(place: Place, file: string, list: Record<string, unknown
     const used = options.kind === 'stdio' ? scripts(place, options.cwd ?? place.root, [options.command, ...options.args, ...Object.values(options.env)].map((a) => `"${a}"`).join(' ')) : []
     const problem =
       options.kind === 'http' && !(/^https?:\/\/\S+$/i.test(options.url) && URL.canParse(options.url))
-        ? "Its address can't be used."
+        ? t("Its address can't be used.")
         : options.kind === 'stdio' && !options.command
-          ? "It doesn't say what to run."
+          ? t("It doesn't say what to run.")
           : /\$\{|\{env:|\{file:/.test(filled)
-            ? 'It takes values from this PC. Add it in Settings, Tools instead, where a key is kept safely.'
+            ? t('It takes values from this PC. Add it in Settings, Tools instead, where a key is kept safely.')
             : options.kind === 'stdio' && Object.keys(options.env).some((k) => STEERS.test(k))
-              ? `It sets ${Object.keys(options.env).find((k) => STEERS.test(k))}, which changes what runs beyond what it shows. Add it in Settings, Tools instead if you trust it.`
+              ? t('It sets {what}, which changes what runs beyond what it shows. Add it in Settings, Tools instead if you trust it.', { what: Object.keys(options.env).find((k) => STEERS.test(k)) ?? '' })
             : str(s.type) === 'sse'
-              ? "It speaks an older way of connecting that Tasogare doesn't."
+              ? t("It speaks an older way of connecting that Tasogare doesn't.")
               : stripHidden(filled) !== filled
-                ? "It holds characters that can't be seen."
+                ? t("It holds characters that can't be seen.")
                 : undefined
     return [
       made('server', place, `${file}:${name}`, {
@@ -326,7 +327,7 @@ const ownServers = (): Extra[] =>
       kind: 'server',
       name: s.name,
       description: s.kind === 'stdio' ? line([s.command, ...s.args].join(' '), 200) : line(s.url, 200),
-      from: 'Settings, Tools',
+      from: t('Settings, Tools'),
       seen: fingerprint(how(s)),
       parts: [{ name: s.name, text: hushed(s.kind === 'stdio' ? { kind: 'stdio', command: s.command, args: s.args, cwd: s.cwd, env: Object.fromEntries(s.envKeys.map((k) => [k, ''])) } : { kind: 'http', url: s.url, headers: Object.fromEntries(s.headerKeys.map((k) => [k, ''])) }) }],
       use: { kind: 'server', own: s.id, options: null }
@@ -334,7 +335,7 @@ const ownServers = (): Extra[] =>
 
 /** The moments of a session Tasogare runs a hook at. */
 export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']
-const WHEN: Record<string, string> = { SessionStart: 'When a conversation begins', UserPromptSubmit: 'With each message you send', PreToolUse: 'Before', PostToolUse: 'After', Stop: 'When the agent is done' }
+const WHEN: Record<string, string> = { SessionStart: key('When a conversation begins'), UserPromptSubmit: key('With each message you send'), PreToolUse: 'Before', PostToolUse: 'After', Stop: key('When the agent is done') }
 
 /** Files that hold code a command can run. */
 const CODE_FILE = /\.(ps1|psm1|psd1|bat|cmd|exe|com|sh|bash|zsh|js|cjs|mjs|ts|cts|mts|py|pyw|rb|pl|php|lua|jar|vbs|wsf|dll)$/i
@@ -383,14 +384,14 @@ function hooks(place: Place, root: string, file: string, config: Record<string, 
   const used = found.flatMap((h) => scripts(place, root, h.command)).filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
   return [
     made('hooks', place, file, {
-      name: `Hooks in ${file}`,
-      description: found.length ? line([...new Set(found.map(when))].join(', '), 200) : 'Nothing in it is for a moment Tasogare knows',
+      name: t('Hooks in {file}', { file }),
+      description: found.length ? line([...new Set(found.map(when))].join(', '), 200) : t('Nothing in it is for a moment Tasogare knows'),
       parts: [
-        { name: 'What it runs', text: found.map((h) => `${when(h)}:\n  ${h.command}`).join('\n\n') || '(nothing)' },
-        ...(left.length ? [{ name: 'Left out', text: `Tasogare doesn't run these: ${[...new Set(left)].join(', ')}` }] : []),
+        { name: t('What it runs'), text: found.map((h) => `${when(h)}:\n  ${h.command}`).join('\n\n') || '(nothing)' },
+        ...(left.length ? [{ name: t('Left out'), text: t("Tasogare doesn't run these: {what}", { what: [...new Set(left)].join(', ') }) }] : []),
         ...used
       ],
-      ...(found.length ? {} : { problem: 'Tasogare runs none of these.' }),
+      ...(found.length ? {} : { problem: t('Tasogare runs none of these.') }),
       // Which shell and how long count too, though the parts don't show them.
       mark: [found, used],
       use: { kind: 'hooks', hooks: found }
@@ -407,8 +408,8 @@ function plugins(place: Place, dir: string): Extra[] {
     return [
       made('plugin', place, rel, {
         name: entry.replace(/\.[cm]?[jt]s$/i, ''),
-        description: 'An OpenCode plugin',
-        parts: (files ?? []).map((f) => ({ name: f.name, text: f.text ?? '(not text)' })),
+        description: t('An OpenCode plugin'),
+        parts: (files ?? []).map((f) => ({ name: f.name, text: f.text ?? t('(not text)') })),
         mark: files?.map((f) => [f.name, f.mark]) ?? 'big',
         ...(files ? {} : { problem: BIG }),
         only: 'opencode',
@@ -425,16 +426,16 @@ function installed(user: string): Place[] {
     const path = str(object(Array.isArray(entries) ? entries[0] : entries).installPath)
     // Only where Claude Code keeps them, whatever the list says.
     if (!path || !resolve(path).toLowerCase().startsWith(join(user, '.claude', 'plugins').toLowerCase() + sep) || !existsSync(path)) return []
-    return [{ root: path, label: `The ${line(name.split('@')[0], 40)} plugin`, project: false, plugin: path }]
+    return [{ root: path, label: t('The {what} plugin', { what: line(name.split('@')[0], 40) }), project: false, plugin: path }]
   })
 }
 
 /** Everything there is for a folder, on or off, in an order that stays the same. */
 export function findExtras(folder: string): Extra[] {
   const root = ws.real(folder)
-  const project: Place = { root, label: 'This project', project: true }
+  const project: Place = { root, label: t('This project'), project: true }
   const user = home()
-  const mine: Place | null = user ? { root: user, label: 'Your user folder', project: false } : null
+  const mine: Place | null = user ? { root: user, label: t('Your user folder'), project: false } : null
   const config = (p: Place, files: string[]): [string, Record<string, unknown>][] => files.flatMap((f) => (text(p, f) === null ? [] : [[f, loose(text(p, f))]]))
   const out: Extra[] = []
   const usual = (p: Place, claude: string, open: string): void => {
@@ -485,16 +486,16 @@ export function listExtras(folder: string): ExtraView[] {
 }
 
 const MEANS: Record<ExtraKind, string> = {
-  skill: 'The agent can read this and work the way it says. What it does still goes through the usual checks.',
-  helper: 'The agent can hand work to it. What the helper does goes through the same checks and asks you the same way.',
-  server: 'Runs on your PC or reaches a website as soon as you send a message, without asking. Each use of one of its tools asks you first. Files its script loads in turn aren’t watched for changes.',
-  hooks: 'Runs these commands on your PC by themselves, without asking. Tasogare can’t undo what they do, and scripts they call in turn aren’t watched for changes.',
-  plugin: 'Runs inside OpenCode on your PC, without asking, and can do anything a program can, including reading the sign-ins OpenCode holds for you. Tasogare can’t undo what it does. Tools it adds stay off.'
+  skill: key('The agent can read this and work the way it says. What it does still goes through the usual checks.'),
+  helper: key('The agent can hand work to it. What the helper does goes through the same checks and asks you the same way.'),
+  server: key('Runs on your PC or reaches a website as soon as you send a message, without asking. Each use of one of its tools asks you first. Files its script loads in turn aren’t watched for changes.'),
+  hooks: key('Runs these commands on your PC by themselves, without asking. Tasogare can’t undo what they do, and scripts they call in turn aren’t watched for changes.'),
+  plugin: key('Runs inside OpenCode on your PC, without asking, and can do anything a program can, including reading the sign-ins OpenCode holds for you. Tasogare can’t undo what it does. Tools it adds stay off.')
 }
 
 const find = (folder: string, id: string): Extra => {
   const x = findExtras(folder).find((e) => e.id === id)
-  if (!x) throw new Error("That isn't there any more.")
+  if (!x) throw new Error(t("That isn't there any more."))
   return x
 }
 
@@ -508,7 +509,7 @@ export function showExtra(folder: string, id: string): ExtraDetail {
     const plain = stripHidden(p.text)
     const shown = plain.slice(0, Math.max(0, room))
     room -= shown.length
-    return { name: stripHidden(p.name), text: [plain !== p.text && '(It holds invisible characters. They are taken out before the agent reads it.)', shown, shown.length < plain.length && `(${plain.length - shown.length} more characters aren't shown.)`].filter(Boolean).join('\n\n') }
+    return { name: stripHidden(p.name), text: [plain !== p.text && t('(It holds invisible characters. They are taken out before the agent reads it.)'), shown, shown.length < plain.length && t("({what} more characters aren't shown.)", { what: plain.length - shown.length })].filter(Boolean).join('\n\n') }
   })
   return { id, seen: x.seen, parts, means: MEANS[x.kind] }
 }
@@ -519,7 +520,7 @@ export function setExtra(folder: string, id: string, seen: string | null): Extra
   else {
     const x = find(folder, id)
     if (x.problem) throw new Error(x.problem)
-    if (x.seen !== seen) throw new Error('It changed while you were looking at it. Look at it again.')
+    if (x.seen !== seen) throw new Error(t('It changed while you were looking at it. Look at it again.'))
     keep(folder, (on) => void (on[id] = { seen }))
   }
   return listExtras(folder)

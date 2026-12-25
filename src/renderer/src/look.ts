@@ -11,6 +11,7 @@ import deepSeaPrint from './afterglow/prints/abyss.webp'
 import deepSeaSmall from './afterglow/prints/small/abyss.webp'
 import starfieldPrint from './afterglow/prints/stars.webp'
 import starfieldSmall from './afterglow/prints/small/stars.webp'
+import { t } from '@/words'
 
 // Background and motion: how the window looks around your work. Both are per install (like the
 // theme), kept in local storage; the background picture itself lives in Tasogare's data folder.
@@ -34,12 +35,12 @@ export type Motion = 'full' | 'reduced' | 'off'
 
 /** The built-in backgrounds, by the names they were saved under when they were drawn as gradients. */
 export const GRADIENTS: { id: string; name: string; css: string; small: string }[] = [
-  { id: 'dusk', name: 'Dusk', css: `url("${duskPrint}")`, small: `url("${duskSmall}")` },
-  { id: 'aurora', name: 'Aurora', css: `url("${auroraPrint}")`, small: `url("${auroraSmall}")` },
-  { id: 'nebula', name: 'Nebula', css: `url("${nebulaPrint}")`, small: `url("${nebulaSmall}")` },
-  { id: 'embers', name: 'Embers', css: `url("${embersPrint}")`, small: `url("${embersSmall}")` },
-  { id: 'deep-sea', name: 'Deep sea', css: `url("${deepSeaPrint}")`, small: `url("${deepSeaSmall}")` },
-  { id: 'starfield', name: 'Starfield', css: `url("${starfieldPrint}")`, small: `url("${starfieldSmall}")` }
+  { id: 'dusk', name: t('Dusk'), css: `url("${duskPrint}")`, small: `url("${duskSmall}")` },
+  { id: 'aurora', name: t('Aurora'), css: `url("${auroraPrint}")`, small: `url("${auroraSmall}")` },
+  { id: 'nebula', name: t('Nebula'), css: `url("${nebulaPrint}")`, small: `url("${nebulaSmall}")` },
+  { id: 'embers', name: t('Embers'), css: `url("${embersPrint}")`, small: `url("${embersSmall}")` },
+  { id: 'deep-sea', name: t('Deep sea'), css: `url("${deepSeaPrint}")`, small: `url("${deepSeaSmall}")` },
+  { id: 'starfield', name: t('Starfield'), css: `url("${starfieldPrint}")`, small: `url("${starfieldSmall}")` }
 ]
 
 const DEFAULT: Backdrop = { kind: 'none', gradient: 'dusk', image: null, dim: 55, blur: 0, posX: 50, posY: 50, zoom: 100 }

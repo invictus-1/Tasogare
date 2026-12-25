@@ -16,6 +16,7 @@ import { ADDON, LOCAL } from './edition'
 import { PAST_RELEASES } from './pastReleases'
 import { signedBy, SUITE_KEY } from './signature'
 import { because, note, Problem, webError } from './problems'
+import { t } from '@shared/words'
 
 export const RELEASES_REPO = 'invictus-1/Tasogare'
 const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`
@@ -137,7 +138,7 @@ async function github(path: string): Promise<Response> {
     headers: { accept: 'application/vnd.github+json', 'user-agent': `Tasogare/${app.getVersion()}` },
     signal: AbortSignal.timeout(15000)
   })
-  if (!res.ok) throw webError(res.status, res.status === 403 ? 'GitHub is rate limiting checks right now; try again in an hour.' : `GitHub answered ${res.status}.`)
+  if (!res.ok) throw webError(res.status, res.status === 403 ? t('GitHub is rate limiting checks right now; try again in an hour.') : `GitHub answered ${res.status}.`)
   return res
 }
 
@@ -169,7 +170,7 @@ export async function check(byItself = false): Promise<UpdateState> {
       .sort((a, b) => compareVersions(b.version, a.version))
     db.kvSet('updates.lastChecked', Date.now())
   } catch (err) {
-    error = err instanceof Error ? (err.name === 'TimeoutError' ? 'GitHub did not answer in time.' : err.message) : String(err)
+    error = err instanceof Error ? (err.name === 'TimeoutError' ? t('GitHub did not answer in time.') : err.message) : String(err)
     if (!byItself || !quietlyFailed) note(__HERE__, Problem.UpdateCheck, because(err))
     quietlyFailed ||= byItself
   } finally {
@@ -213,11 +214,11 @@ async function expectedFor(release: ReleaseInfo): Promise<Expected> {
   }
   let [yml, sig] = await Promise.all([get(release.checksumUrl), get(release.signatureUrl)])
   if (!yml || !sig) ({ yml, sig } = await readFile(kept, 'utf8').then((t) => JSON.parse(t) as { yml: string; sig: string }, () => ({ yml, sig })))
-  if (!yml || (!sig && release.signatureUrl)) throw new Error("The release's checksum couldn't be read, so nothing was installed. Try again in a moment.")
+  if (!yml || (!sig && release.signatureUrl)) throw new Error(t("The release's checksum couldn't be read, so nothing was installed. Try again in a moment."))
   const hash = /^sha512:\s*(\S+)\s*$/m.exec(yml)?.[1]
   stage = Problem.UpdateUnsafe
   if (!sig || !hash || !signedBy(signingKey, Buffer.from(yml), sig) || /^version:\s*(\S+)\s*$/m.exec(yml)?.[1] !== release.version)
-    throw new Error("This release doesn't carry Tasogare's signature, so it wasn't installed.")
+    throw new Error(t("This release doesn't carry Tasogare's signature, so it wasn't installed."))
   stage = Problem.UpdateSave
   await mkdir(updatesFolder(), { recursive: true })
   await writeFile(kept, JSON.stringify({ yml, sig }))
@@ -232,13 +233,13 @@ async function hashOf(file: string, expected: Expected): Promise<string> {
 
 // The database backup can take time. Verify the final path after that work.
 function plainPath(file: string, folder = false): void {
-  if (!/^[a-z]:[\\/]/i.test(file)) throw new Error('A local folder is required to update Tasogare.')
+  if (!/^[a-z]:[\\/]/i.test(file)) throw new Error(t('A local folder is required to update Tasogare.'))
   const parent = dirname(file)
   if (parent === file) return
   plainPath(parent, true)
   const info = lstatSync(file, { throwIfNoEntry: false })
   if (info && (info.isSymbolicLink() || (folder ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)))
-    throw new Error('An update path is linked or unrecognized. Check the update folder.')
+    throw new Error(t('An update path is linked or unrecognized. Check the update folder.'))
 }
 
 export async function verifyAtLaunch(file: string, expected: Expected): Promise<void> {
@@ -248,7 +249,7 @@ export async function verifyAtLaunch(file: string, expected: Expected): Promise<
   plainPath(file)
   const b = lstatSync(file, { bigint: true })
   if (hash !== expected.hash || a.dev !== b.dev || a.ino !== b.ino || a.ctimeNs !== b.ctimeNs || a.size !== b.size)
-    throw new Error('The saved installer changed. Nothing was started. Check again.')
+    throw new Error(t('The saved installer changed. Nothing was started. Check again.'))
 }
 
 async function download(release: ReleaseInfo): Promise<{ file: string; expected: Expected }> {
@@ -264,10 +265,10 @@ async function download(release: ReleaseInfo): Promise<{ file: string; expected:
     await rename(target, join(saved, 'installer.saved'))
   }
   stage = Problem.UpdateDownload
-  if (!release.installer) throw new Error(`Release ${release.version} has no installer attached.`)
+  if (!release.installer) throw new Error(t('Release {version} has no installer attached.', { version: release.version }))
   await mkdir(updatesFolder(), { recursive: true })
   const res = await fetch(release.installer.url)
-  if (!res.ok || !res.body) throw webError(res.status, `Download failed (${res.status}).`)
+  if (!res.ok || !res.body) throw webError(res.status, t('Download failed ({status}).', { status: res.status }))
   const total = Number(res.headers.get('content-length')) || release.installer.size
   downloading = { version: release.version, received: 0, total }
   broadcast()
@@ -285,7 +286,7 @@ async function download(release: ReleaseInfo): Promise<{ file: string; expected:
     }
   }
   stage = Problem.UpdateDamaged
-  if (hash.digest(expected.encoding) !== expected.hash) throw new Error('The download does not match the release checksum, so it was discarded. Try again.')
+  if (hash.digest(expected.encoding) !== expected.hash) throw new Error(t('The download does not match the release checksum, so it was discarded. Try again.'))
   stage = Problem.UpdateSave
   // Written whole, then renamed, so a half-finished download never looks like an installer.
   downloading = null
@@ -293,7 +294,7 @@ async function download(release: ReleaseInfo): Promise<{ file: string; expected:
   const part = `${target}.${randomUUID()}.part`
   await writeFile(part, Buffer.concat(chunks), { flag: 'wx' })
   plainPath(part)
-  if (existsSync(target)) throw new Error('An installer appeared during the download. Check again.')
+  if (existsSync(target)) throw new Error(t('An installer appeared during the download. Check again.'))
   await rename(part, target)
   await prune(join(updatesFolder()), INSTALLER, KEEP_INSTALLERS, target)
   return { file: target, expected }
@@ -313,10 +314,10 @@ async function prune(folder: string, pattern: RegExp, keep: number, protect?: st
 
 /** Installs a listed version, newer or older. Returns only if something went wrong. */
 export async function install(version: string): Promise<UpdateState> {
-  if (own()) throw new Error("Tasogare Local isn't updated from GitHub. Build it again with npm run dist:local.")
+  if (own()) throw new Error(t("Tasogare Local isn't updated from GitHub. Build it again with npm run dist:local."))
   const release = releases.find((r) => r.version === version)
-  if (!release) throw new Error('Check for updates first.')
-  if (downloading || installing) throw new Error('A download is already running.')
+  if (!release) throw new Error(t('Check for updates first.'))
+  if (downloading || installing) throw new Error(t('A download is already running.'))
   installing = true
   error = null
   stage = Problem.UpdateDownload
@@ -335,16 +336,16 @@ export async function install(version: string): Promise<UpdateState> {
       testInstalled = file
       return state()
     }
-    if (!app.isPackaged) throw new Error(`Downloaded to ${file}. Installing only works from the installed app.`)
+    if (!app.isPackaged) throw new Error(t('Downloaded to {file}. Installing only works from the installed app.', { file }))
     // An installed copy updates quietly and starts again by itself; a portable copy gets the
     // installer's usual pages.
-    const installed = ['Uninstall Tasogare.exe', 'Uninstall Twilight.exe'].some((f) => existsSync(join(dirname(app.getPath('exe')), f)))
+    const installed = [t('Uninstall Tasogare.exe'), t('Uninstall Twilight.exe')].some((f) => existsSync(join(dirname(app.getPath('exe')), f)))
     stage = Problem.UpdateStart
     await new Promise<void>((started, failed) => {
       const child = spawn(file, installed ? ['/S', '--updated', '--force-run'] : [], { detached: true, stdio: 'ignore' })
       child.once('spawn', () => started())
       // Never remove a file by name after a failed start. Recheck it on retry.
-      child.once('error', (err) => failed(new Error(`The installer couldn't start: ${err.message}`, { cause: err })))
+      child.once('error', (err) => failed(new Error(t("The installer couldn't start: {message}", { message: err.message }), { cause: err })))
       child.unref()
     })
     setTimeout(() => app.quit(), 300)

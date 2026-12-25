@@ -233,7 +233,7 @@ export function saveProvider(config: ProviderConfig, apiKey?: string): ProviderC
 /** Only the engine that has just started can rebind This PC to its fresh loopback port. */
 export function runningProvider(port: number, shownModels: string[]): void {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(t('Invalid local engine port.'))
-  storeProvider({ id: THIS_PC, kind: 'openai', name: 'This PC', baseUrl: `http://127.0.0.1:${port}/v1`, enabled: true, shownModels }, undefined, true)
+  storeProvider({ id: THIS_PC, kind: 'openai', name: t('This PC'), baseUrl: `http://127.0.0.1:${port}/v1`, enabled: true, shownModels }, undefined, true)
 }
 
 function storeProvider(config: ProviderConfig, apiKey?: string, running = false): ProviderConfig[] {

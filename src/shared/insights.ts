@@ -1,4 +1,5 @@
 import type { ChatSettings } from './types'
+import { key, t } from './words'
 // Writer insights: what a manuscript says about the writing. analyzeText runs in a worker thread
 // over every file in the writing folder; the main process keeps the results per file (so only
 // changed files are read again) and a day-by-day history of words written. Nothing here leaves
@@ -52,11 +53,11 @@ function countWords(text: string): number {
 
 // -ly words that aren't adverbs (or aren't the kind worth counting).
 const NOT_ADVERBS = new Set(
-  'only family early reply holy ugly belly lily rely supply apply fly july italy ally bully jelly silly friendly lovely lonely likely daily elderly costly lively deadly curly chilly jolly smelly wobbly sly comply assembly anomaly monopoly rally gully folly tally sally emily molly kelly holly polly billy willy dolly woolly hourly weekly monthly yearly nightly unlikely heavenly manly womanly kindly orderly'.split(' ')
+  key('only family early reply holy ugly belly lily rely supply apply fly july italy ally bully jelly silly friendly lovely lonely likely daily elderly costly lively deadly curly chilly jolly smelly wobbly sly comply assembly anomaly monopoly rally gully folly tally sally emily molly kelly holly polly billy willy dolly woolly hourly weekly monthly yearly nightly unlikely heavenly manly womanly kindly orderly').split(' ')
 )
 // Capitalised words that are rarely names.
 const NOT_NAMES = new Set(
-  'I I’m I’d I’ll I’ve OK Mr Mrs Ms Dr Sir Lady Lord God Oh Ah Yes No Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Christmas TV'.split(
+  key('I I’m I’d I’ll I’ve OK Mr Mrs Ms Dr Sir Lady Lord God Oh Ah Yes No Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Christmas TV').split(
     ' '
   )
 )
@@ -134,7 +135,7 @@ export function analyzeText(raw: string, characters: TrackedCharacter[] = []): D
 
 /** Common words left out of "most used" lists. */
 export const STOPWORDS = new Set(
-  "the a an and or but if then so of to in on at by for with from up down out over under into onto about as is are was were be been being have has had do does did not no nor it its it's he she they them their his her hers him we us our you your i me my mine this that these those there here what which who whom whose when where why how all any both each few more most other some such than too very can will just would could should shall may might must said says say like one two also back again still even well get got go went come came now then into through after before while because i'm don't didn't she'd he'd they'd i'd you'd it'd that's there's she's he's let's what's can't won't wasn't weren't isn't aren't hadn't hasn't haven't couldn't wouldn't shouldn't i've you've we've they've i'll you'll we'll they'll she'll he'll it'll you're we're they're oh ah yes yeah okay just only own same off around away down toward towards against between onto upon".split(
+  key("the a an and or but if then so of to in on at by for with from up down out over under into onto about as is are was were be been being have has had do does did not no nor it its it's he she they them their his her hers him we us our you your i me my mine this that these those there here what which who whom whose when where why how all any both each few more most other some such than too very can will just would could should shall may might must said says say like one two also back again still even well get got go went come came now then into through after before while because i'm don't didn't she'd he'd they'd i'd you'd it'd that's there's she's he's let's what's can't won't wasn't weren't isn't aren't hadn't hasn't haven't couldn't wouldn't shouldn't i've you've we've they've i'll you'll we'll they'll she'll he'll it'll you're we're they're oh ah yes yeah okay just only own same off around away down toward towards against between onto upon").split(
     ' '
   )
 )
@@ -180,17 +181,17 @@ const tiers = (family: string, icon: string, metric: keyof AchievementStats, tar
   }))
 
 export const ACHIEVEMENTS: AchievementDef[] = [
-  ...tiers('Magnum Opus', 'book', 'storyTotal', [50e3, 100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6, 10e6, 25e6], (t) => `A manuscript of ${fmt(t)} words`),
-  ...tiers('Ink Spilled', 'pen', 'written', [10e3, 50e3, 100e3, 250e3, 500e3, 1e6, 5e6, 10e6], (t) => `${fmt(t)} words written since tracking began`),
-  ...tiers('Big Day', 'bolt', 'bestDay', [1e3, 2.5e3, 5e3, 10e3, 20e3], (t) => `${fmt(t)} words in one day`),
-  ...tiers('Unbroken', 'flame', 'longestStreak', [3, 7, 14, 30, 60, 100, 365], (t) => `Write ${t} days in a row`),
-  ...tiers('Regular', 'calendar', 'activeDays', [10, 30, 100, 250], (t) => `Write on ${t} different days`),
-  ...tiers('Full Cast', 'people', 'characters', [5, 10, 25], (t) => `Track ${t} characters`),
-  ...tiers('Wordsmith', 'feather', 'vocabulary', [10e3, 25e3, 50e3], (t) => `Use ${fmt(t)} different words`),
-  { id: 'night-owl', family: 'Hours', name: 'Night Owl', goal: '1k words between midnight and 4 am', icon: 'moon', metric: 'nightWords', target: 1000 },
-  { id: 'early-bird', family: 'Hours', name: 'Early Bird', goal: '1k words between 5 and 8 am', icon: 'sun', metric: 'dawnWords', target: 1000 },
-  { id: 'chatterbox', family: 'Style', name: 'Chatterbox', goal: 'A manuscript that is 30% dialogue', icon: 'speech', metric: 'dialoguePercent', target: 30 },
-  { id: 'second-opinion', family: 'Judge', name: 'Second Opinion', goal: 'Judge 10 pairs of passages', icon: 'scale', metric: 'judgments', target: 10 }
+  ...tiers(key('Magnum Opus'), 'book', 'storyTotal', [50e3, 100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6, 10e6, 25e6], (one) => t('A manuscript of {t} words', { t: fmt(one) })),
+  ...tiers(key('Ink Spilled'), 'pen', 'written', [10e3, 50e3, 100e3, 250e3, 500e3, 1e6, 5e6, 10e6], (one) => t('{t} words written since tracking began', { t: fmt(one) })),
+  ...tiers(key('Big Day'), 'bolt', 'bestDay', [1e3, 2.5e3, 5e3, 10e3, 20e3], (item) => t('{t} words in one day', { t: fmt(item) })),
+  ...tiers('Unbroken', 'flame', 'longestStreak', [3, 7, 14, 30, 60, 100, 365], (one) => t('Write {t} days in a row', { t: one })),
+  ...tiers('Regular', 'calendar', 'activeDays', [10, 30, 100, 250], (one) => t('Write on {t} different days', { t: one })),
+  ...tiers(key('Full Cast'), 'people', 'characters', [5, 10, 25], (one) => t('Track {t} characters', { t: one })),
+  ...tiers('Wordsmith', 'feather', 'vocabulary', [10e3, 25e3, 50e3], (one) => t('Use {t} different words', { t: fmt(one) })),
+  { id: 'night-owl', family: 'Hours', name: key('Night Owl'), goal: key('1k words between midnight and 4 am'), icon: 'moon', metric: 'nightWords', target: 1000 },
+  { id: 'early-bird', family: 'Hours', name: key('Early Bird'), goal: '1k words between 5 and 8 am', icon: 'sun', metric: 'dawnWords', target: 1000 },
+  { id: 'chatterbox', family: 'Style', name: key('Chatterbox'), goal: key('A manuscript that is 30% dialogue'), icon: 'speech', metric: 'dialoguePercent', target: 30 },
+  { id: 'second-opinion', family: 'Judge', name: key('Second Opinion'), goal: key('Judge 10 pairs of passages'), icon: 'scale', metric: 'judgments', target: 10 }
 ]
 
 // ——— What the Insights pages show ———
@@ -313,9 +314,9 @@ export const TAG_NOTE_MAX = 2000
  */
 export type TagStyle = 'standard' | 'explicit' | 'doujin'
 export const TAG_STYLES: { id: TagStyle; label: string }[] = [
-  { id: 'standard', label: 'Standard' },
-  { id: 'explicit', label: 'Explicit' },
-  { id: 'doujin', label: 'Anime and doujin' }
+  { id: 'standard', label: key('Standard') },
+  { id: 'explicit', label: key('Explicit') },
+  { id: 'doujin', label: key('Anime and doujin') }
 ]
 export const tagStyleOf = (style: unknown): TagStyle => (style === 'explicit' || style === 'doujin' ? style : 'standard')
 

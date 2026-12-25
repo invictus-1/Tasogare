@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ProblemLog } from '@shared/problems'
+import { t } from '@/words'
 
 // Settings → Problems: what went wrong, where and when (src/main/problems.ts). The page shows the
 // whole report before it is copied, and says so when emptying the list or switching it off failed.
@@ -42,33 +43,33 @@ export function ProblemsSection() {
                 <p>{p.what}</p>
                 <p className="problem-fix">{p.fix}</p>
                 <span className="problem-code">
-                  code {p.code}
+                  {t('code {code}', { code: p.code })}
                   {p.detail && ` · ${p.detail}`} · {p.spot} · {log.app} {p.version}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="field-note">{log.on ? 'The list is empty.' : 'Recording is off.'}</p>
+          <p className="field-note">{log.on ? t('The list is empty.') : t('Recording is off.')}</p>
         )}
       </div>
       {log.list.length > 0 && (
         <div className="settings-card">
-          <h3 className="t-heading">Report</h3>
-          <p className="field-note">This is all that gets copied. Tasogare never sends it: paste it wherever you ask for help.</p>
-          <pre className="problem-report" tabIndex={0} aria-label="The report">
+          <h3 className="t-heading">{t('Report')}</h3>
+          <p className="field-note">{t('This is all that gets copied. Tasogare never sends it: paste it wherever you ask for help.')}</p>
+          <pre className="problem-report" tabIndex={0} aria-label={t('The report')}>
             {log.report}
           </pre>
           <div className="field-inline">
             <button className="tw-btn tw-btn-sm" onClick={() => void copy()}>
-              Copy report
+              {t('Copy report')}
             </button>
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void change(window.twilight.clearProblems())}>
-              Delete all
+              {t('Delete all')}
             </button>
             {copied && (
               <span className="field-note" role="status">
-                {copied === 'yes' ? 'Copied.' : "Couldn't copy it. Select the text above instead."}
+                {copied === 'yes' ? 'Copied.' : t("Couldn't copy it. Select the text above instead.")}
               </span>
             )}
           </div>
@@ -77,12 +78,12 @@ export function ProblemsSection() {
       <div className="settings-card">
         <label className="check">
           <input type="checkbox" checked={log.on} onChange={(e) => void change(window.twilight.setProblems(e.target.checked))} />
-          Keep a list of problems
+          {t('Keep a list of problems')}
         </label>
-        <p className="field-note">Turning it off also deletes the list.</p>
+        <p className="field-note">{t('Turning it off also deletes the list.')}</p>
         {stuck && (
           <p className="field-note danger-text" role="alert">
-            That didn't work, so nothing has changed. Another program may be using the file with the list. Wait a moment and try again.
+            {t("That didn't work, so nothing has changed. Another program may be using the file with the list. Wait a moment and try again.")}
           </p>
         )}
       </div>

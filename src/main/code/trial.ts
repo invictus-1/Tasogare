@@ -13,6 +13,7 @@ import { OPEN } from './storyOpen'
 import { nextSnapshot, promptKey } from './story'
 import { addTake, stateBefore, type Take } from './takes'
 import * as ws from './workspace'
+import { t } from '@shared/words'
 
 // Trying one of a story's messages with another model. The story as it stood just before the
 // message is copied into a folder of its own, a session there goes on from the same place in the
@@ -34,7 +35,7 @@ const MOST_AFTER = 5
 /** Your message at `index`, when it can be tried again. */
 export function tryable(s: Stored, index: number): Yours & { checkpoint: NonNullable<Yours['checkpoint']> } {
   const e = s.entries[index]
-  if (!s.story || e?.kind !== 'user' || !e.checkpoint) throw new Error("This message can't be tried with another model.")
+  if (!s.story || e?.kind !== 'user' || !e.checkpoint) throw new Error(t("This message can't be tried with another model."))
   return e as Yours & { checkpoint: NonNullable<Yours['checkpoint']> }
 }
 
@@ -47,7 +48,7 @@ export async function copyBefore(s: Stored, index: number, name: string): Promis
     if (snap.undone) continue
     for (const f of await ws.snapshotFiles(s.id, snap.n)) if (!f.root && !first.has(f.path.toLowerCase())) first.set(f.path.toLowerCase(), f)
   }
-  const to = besideOf(s.folder, `Test, ${name}`)
+  const to = besideOf(s.folder, t('Test, {name}', { name }))
   await copyStory(s.folder, to, 'aside')
   try {
     // What an arc's copy leaves behind and this one needs: the arc itself, and what is still to be written.
@@ -108,10 +109,10 @@ const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).diges
  * page and the story's files stay as they are until you go to it with the arrows.
  */
 export async function keepAsVersion(own: Stored, s: Stored): Promise<number> {
-  const t = own.trial!
-  const yours = s.entries[t.at]
-  if (yours?.kind !== 'user' || !yours.checkpoint || (yours.at ?? 0) !== t.sentAt)
-    throw new Error("The message this test began with isn't on the story's page now. Go to the version it is in first, with the arrows.")
+  const one = own.trial!
+  const yours = s.entries[one.at]
+  if (yours?.kind !== 'user' || !yours.checkpoint || (yours.at ?? 0) !== one.sentAt)
+    throw new Error(t("The message this test began with isn't on the story's page now. Go to the version it is in first, with the arrows."))
   const cp = yours.checkpoint
   const id = randomUUID()
   const dir = join(app.getPath('userData'), 'code-snapshots', s.id, `take-${id}`)
@@ -140,7 +141,7 @@ export async function keepAsVersion(own: Stored, s: Stored): Promise<number> {
     }
     // Rules taken up in the middle of the test are a prompt of their own.
     const st = own.story!
-    const prompts = new Map<number, number>([[0, t.prompt]])
+    const prompts = new Map<number, number>([[0, one.prompt]])
     const promptOf = (n = 0): number => {
       if (!prompts.has(n)) {
         s.story!.eras ??= [{ rules: s.story!.rules, loaded: s.story!.loaded, left: s.story!.left }]
@@ -150,7 +151,7 @@ export async function keepAsVersion(own: Stored, s: Stored): Promise<number> {
       }
       return prompts.get(n)!
     }
-    const entries = own.entries.slice(t.at).map((e): CodeEntry => {
+    const entries = own.entries.slice(one.at).map((e): CodeEntry => {
       if (e.kind === 'tool' && e.snapshot !== undefined) return { ...e, snapshot: numbers.get(e.snapshot) }
       if (e.kind !== 'user') return e
       const files = e.files?.length ? keepFiles(s.id, filesBack(own.id, e.files)) : undefined
@@ -160,7 +161,7 @@ export async function keepAsVersion(own: Stored, s: Stored): Promise<number> {
     const { engine, context, toldChoices, toldLevels, toldOpen, told, stale } = st
     // It goes on in a copy of the conversation, as the test may go on in it too.
     const kept: Take['engine'] = { engine, fork: !!engine, context, cached: null, prompt: promptOf(st.prompt), toldChoices, toldLevels, toldOpen, told, stale }
-    const n = addTake(s, t.at, id, { entries, snapshots: own.snapshots.map((x) => ({ ...x, n: numbers.get(x.n)! })), notes: own.notes, error: own.error, forks: [], engine: kept, files: [...files.values()] })
+    const n = addTake(s, one.at, id, { entries, snapshots: own.snapshots.map((x) => ({ ...x, n: numbers.get(x.n)! })), notes: own.notes, error: own.error, forks: [], engine: kept, files: [...files.values()] })
     // OpenCode's copy of the conversation belongs to both now, so deleting the test must leave it.
     s.story!.copies = [...new Set([...(s.story!.copies ?? []), ...(st.copies ?? [])])]
     st.copies = []

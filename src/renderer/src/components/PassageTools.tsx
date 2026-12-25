@@ -4,12 +4,13 @@ import { locatePassage } from '@shared/passage'
 import { usePane } from '../pane'
 import { optionsFor, paneOf, useStore } from '../store'
 import { CloseIcon, PenIcon, SpeechIcon } from './Icons'
+import { t } from '@/words'
 
 // Quick asks, in the editor's spirit; anything else goes in the box.
 const QUICK: { label: string; ask: string }[] = [
-  { label: 'Rewrite', ask: 'Rewrite this passage: the same events and meaning, in fresher, stronger prose.' },
-  { label: 'Tighten', ask: 'Tighten this passage: cut filler and repetition, keep every beat.' },
-  { label: 'Expand', ask: 'Expand this passage: more sensory detail, interiority and dialogue, the same events and voice.' }
+  { label: t('Rewrite'), ask: t('Rewrite this passage: the same events and meaning, in fresher, stronger prose.') },
+  { label: t('Tighten'), ask: t('Tighten this passage: cut filler and repetition, keep every beat.') },
+  { label: t('Expand'), ask: t('Expand this passage: more sensory detail, interiority and dialogue, the same events and voice.') }
 ]
 
 const CONTEXT_KEY = 'twilight.passageWithChat'
@@ -35,7 +36,7 @@ function cacheLapse(key: string): string | null {
   const [, pane] = key.split('\n') as [string, 'a' | 'b']
   const { path, settings } = paneOf(current, pane)
   if (!optionsFor(models, providers, settings.providerId, settings.modelId).caching) return null
-  if (!settings.caching) return 'Prompt caching is off for this chat, so the whole chat is sent at full price.'
+  if (!settings.caching) return t('Prompt caching is off for this chat, so the whole chat is sent at full price.')
   const last = Math.max(path.at(-1)?.createdAt ?? 0, lastSent.get(key) ?? 0)
   const hour = settings.cacheTtl === '1h'
   if (!last || Date.now() - last < (hour ? 60 : 5) * 60_000) return null
@@ -96,7 +97,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
         if (!node || node.status !== 'done' || node.compaction) return
         const span = locatePassage(node.text, sel.toString())
         const rect = sel.getRangeAt(0).getBoundingClientRect()
-        setError(span ? null : "That passage couldn't be matched in the reply's text. Try selecting within one paragraph.")
+        setError(span ? null : t("That passage couldn't be matched in the reply's text. Try selecting within one paragraph."))
         setSpot(null)
         setPicked({ nodeId: node.id, source: node.text, start: span?.start ?? 0, end: span?.end ?? 0, top: rect.bottom + 8, left: rect.left })
       })
@@ -219,7 +220,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
   // Drawn on the page itself: the chat's area keeps its opening animation's end, which makes
   // "fixed" count from that area rather than the window, so it would sit off by the rail's width.
   return createPortal(
-    <div className={`passage-tools ${result === null ? 'is-bar' : ''}`} ref={bar} style={{ top: at.top, left: at.left }} role="dialog" aria-label="Change this passage">
+    <div className={`passage-tools ${result === null ? 'is-bar' : ''}`} ref={bar} style={{ top: at.top, left: at.left }} role="dialog" aria-label={t('Change this passage')}>
       {result === null ? (
         busy ? (
           <>
@@ -227,7 +228,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
               <span className="tw-spin" /> Working…
             </span>
             <button className="tw-btn tw-btn-ghost tw-btn-sm passage-stop" onClick={stop}>
-              Stop
+              {t('Stop')}
             </button>
           </>
         ) : asking ? (
@@ -237,13 +238,13 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
               e.preventDefault()
               if (asking === 'ask') void run(ask)
               // An empty note is a plain rewrite.
-              else void run(ask.trim() ? `${rewrite.ask}\nWhat I want from the rewrite: ${ask.trim()}` : rewrite.ask)
+              else void run(ask.trim() ? t('{ask}\nWhat I want from the rewrite: {ask2}', { ask: rewrite.ask, ask2: ask.trim() }) : rewrite.ask)
             }}
           >
             <input
               className="passage-ask"
               autoFocus
-              placeholder={asking === 'ask' ? 'What should change? Enter to run' : 'Why rewrite it? Enter to run, or leave it empty'}
+              placeholder={asking === 'ask' ? t('What should change? Enter to run') : t('Why rewrite it? Enter to run, or leave it empty')}
               value={ask}
               disabled={!passage}
               onChange={(e) => setAsk(e.target.value)}
@@ -259,7 +260,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
         ) : (
           <>
             <button className="tw-btn tw-btn-ghost tw-btn-sm tw-ask" disabled={!passage} onClick={() => setAsking('ask')}>
-              Ask
+              {t('Ask')}
             </button>
             <span className="tw-sep" />
             {QUICK.map((q) => (
@@ -271,8 +272,8 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
                   <button
                     className="tw-btn tw-btn-ghost tw-btn-icon passage-note"
                     disabled={!passage}
-                    aria-label="Rewrite with a note"
-                    title="Rewrite with a note on what you want from it"
+                    aria-label={t('Rewrite with a note')}
+                    title={t('Rewrite with a note on what you want from it')}
                     onClick={() => {
                       setAsk('')
                       setAsking('note')
@@ -290,10 +291,10 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
               aria-pressed={withChat}
               title={
                 !withChat
-                  ? 'The model sees the passage alone. Click to send the whole chat with it.'
+                  ? t('The model sees the passage alone. Click to send the whole chat with it.')
                   : lapse
-                    ? `${lapse} Click to send the passage alone.`
-                    : "The model sees the whole chat, read from its cache (the request isn't added to the chat). Click to send the passage alone."
+                    ? t('{lapse} Click to send the passage alone.', { lapse })
+                    : t("The model sees the whole chat, read from its cache (the request isn't added to the chat). Click to send the passage alone.")
               }
               onClick={() => {
                 setWithChat(!withChat)
@@ -305,7 +306,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
               }}
             >
               <SpeechIcon size={13} />
-              {withChat ? 'Whole chat' : 'Passage only'}
+              {withChat ? t('Whole chat') : t('Passage only')}
               {/* A small mark, no words: the cache this would read has lapsed (the title says why). */}
               {lapse && <span className="passage-lapsed" aria-hidden="true" />}
             </button>
@@ -313,9 +314,9 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
         )
       ) : (
         <>
-          <div className="passage-head" onPointerDown={drag} title="Drag to move">
+          <div className="passage-head" onPointerDown={drag} title={t('Drag to move')}>
             <span className="field-note">Before and after · {usedChat ? 'with the whole chat' : 'from the passage alone'}</span>
-            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close (Esc)" title="Close (Esc)" onClick={close}>
+            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close (Esc)')} title={t('Close (Esc)')} onClick={close}>
               <CloseIcon size={14} />
             </button>
           </div>
@@ -324,14 +325,14 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
             <div className="passage-new">{result}</div>
           </div>
           <div className="passage-row">
-            <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={accept} title="Saved as a new version of the reply; the original stays one ‹ › away">
-              Accept
+            <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={accept} title={t('Saved as a new version of the reply; the original stays one ‹ › away')}>
+              {t('Accept')}
             </button>
             <button className="tw-btn tw-btn-sm" onClick={() => setResult(null)}>
-              Try another
+              {t('Try another')}
             </button>
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={close}>
-              Discard
+              {t('Discard')}
             </button>
           </div>
         </>

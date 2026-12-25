@@ -4,6 +4,7 @@ import { formatTokens } from '@shared/pricing'
 import { useWriting } from '../writingStore'
 import { renderMarkdownLive } from '../markdown'
 import { CloseIcon } from './Icons'
+import { t } from '@/words'
 
 // Writing → Continuity: check the selection (or the whole document) against documents you pick,
 // with the writing tools' model. Presets keep sets you check against often ("Characters",
@@ -68,7 +69,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
 
   const check = async (): Promise<void> => {
     const text = passage ?? open.text
-    setScope(passage ? 'the selection' : 'the whole document')
+    setScope(passage ? 'the selection' : t('the whole document'))
     setBusy(true)
     setError(null)
     setIssues(null)
@@ -101,40 +102,40 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
   const fix = (issue: ContinuityIssue): void => {
     window.dispatchEvent(
       new CustomEvent(FIX_EVENT, {
-        detail: { quote: issue.quote, instruction: `Change this so it agrees with ${title(issue.reference)}, which says: "${issue.evidence}". Keep everything else as it is.` }
+        detail: { quote: issue.quote, instruction: t('Change this so it agrees with {reference}, which says: "{evidence}". Keep everything else as it is.', { reference: title(issue.reference), evidence: issue.evidence }) }
       })
     )
     dismiss(issue)
   }
 
   return (
-    <section className="panel context-panel continuity-panel" aria-label="Continuity">
+    <section className="panel context-panel continuity-panel" aria-label={t('Continuity')}>
       <div className="panel-head">
-        <h2 className="t-heading">Continuity</h2>
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={onClose}>
+        <h2 className="t-heading">{t('Continuity')}</h2>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
       {passage ? (
         <div className="continuity-target" data-target="selection">
-          <span className="field-label">The selection · {passage.trim().split(/\s+/).length.toLocaleString()} words</span>
+          <span className="field-label">{t('The selection · {length} words', { length: passage.trim().split(/\s+/).length })}</span>
           <p className="continuity-target-text" title={passage}>
             {passage}
           </p>
           <button className="link-btn continuity-whole" onClick={onWhole}>
-            Check the whole document instead
+            {t('Check the whole document instead')}
           </button>
         </div>
       ) : (
         <p className="field-note continuity-target" data-target="document">
-          Checking the whole document. To check part of it, select it and choose Continuity in the menu that appears.
+          {t('Checking the whole document. To check part of it, select it and choose Continuity in the menu that appears.')}
         </p>
       )}
-      <p className="field-note">Checked against the documents you pick, with the writing tools' model. Pick only what bears on it: less to read is quicker, cheaper and sharper.</p>
+      <p className="field-note">{t("Checked against the documents you pick, with the writing tools' model. Pick only what bears on it: less to read is quicker, cheaper and sharper.")}</p>
 
-      <div className="continuity-presets" role="group" aria-label="Presets">
+      <div className="continuity-presets" role="group" aria-label={t('Presets')}>
         <button className="tw-btn tw-btn-sm continuity-preset" aria-pressed={picked.length === others.length && others.length > 0} onClick={() => choose(others.map((d) => d.path))}>
-          Everything
+          {t('Everything')}
         </button>
         {presets.map((p) => (
           <span key={p.name} className="continuity-preset-wrap">
@@ -143,8 +144,8 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
             </button>
             <button
               className="tw-btn tw-btn-ghost tw-btn-icon continuity-preset-remove"
-              aria-label={`Remove the preset ${p.name}`}
-              title="Remove this preset (the documents stay)"
+              aria-label={t('Remove the preset {name}', { name: p.name })}
+              title={t('Remove this preset (the documents stay)')}
               onClick={() => savePresets(presets.filter((x) => x.name !== p.name))}
             >
               <CloseIcon size={11} />
@@ -155,7 +156,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
           <input
             className="continuity-preset-name"
             autoFocus
-            placeholder="Name, like Characters"
+            placeholder={t('Name, like Characters')}
             onBlur={(e) => {
               const name = e.currentTarget.value.trim()
               if (name && picked.length) savePresets([...presets.filter((p) => p.name !== name), { name, paths: picked }])
@@ -171,12 +172,12 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
           />
         ) : (
           <button className="link-btn continuity-save-preset" disabled={!picked.length} onClick={() => setNaming(true)}>
-            Save as a preset
+            {t('Save as a preset')}
           </button>
         )}
       </div>
 
-      <input placeholder="Filter documents" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <input placeholder={t('Filter documents')} value={filter} onChange={(e) => setFilter(e.target.value)} />
       <div className="ref-list continuity-docs">
         {shown.map((d) => (
           <label key={d.path} className="check ref-item">
@@ -185,7 +186,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
             <span className="ref-size">~{formatTokens(Math.round(d.size / 4))}</span>
           </label>
         ))}
-        {!others.length && <p className="field-note">No other documents yet.</p>}
+        {!others.length && <p className="field-note">{t('No other documents yet.')}</p>}
       </div>
 
       <div className="data-actions">
@@ -193,7 +194,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
           {busy ? 'Checking…' : 'Check'}
         </button>
         <span className="field-note">
-          {picked.length ? `${picked.length} ${picked.length === 1 ? 'document' : 'documents'}, about ${formatTokens(Math.round(tokens))} tokens` : 'Pick documents to check against'}
+          {picked.length ? `${picked.length} ${picked.length === 1 ? 'document' : 'documents'}, about ${formatTokens(Math.round(tokens))} tokens` : t('Pick documents to check against')}
         </span>
         {busy && <span className="tw-spin" />}
       </div>
@@ -207,8 +208,8 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
         <input
           value={question}
           disabled={asking}
-          placeholder="Or ask about it: does this fit her profile?"
-          aria-label="Ask about the selection or the document"
+          placeholder={t('Or ask about it: does this fit her profile?')}
+          aria-label={t('Ask about the selection or the document')}
           onChange={(e) => setQuestion(e.target.value)}
         />
         <button className="tw-btn tw-btn-sm continuity-ask-btn" disabled={asking || !question.trim() || !picked.length}>
@@ -223,29 +224,28 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
       )}
       {error && <p className="form-error">{error}</p>}
       {issues && (
-        <p className="field-note continuity-result">{issues.length === 0 ? `Nothing in ${scope} contradicts them.` : `${issues.length} possible ${issues.length === 1 ? 'clash' : 'clashes'} in ${scope}:`}</p>
+        <p className="field-note continuity-result">{issues.length === 0 ? t('Nothing in {scope} contradicts them.', { scope }) : `${issues.length} possible ${issues.length === 1 ? 'clash' : 'clashes'} in ${scope}:`}</p>
       )}
       {summary && !busy && <p className="continuity-summary">{summary}</p>}
       {issues && issues.length > 0 && (
         <ul className="continuity-list">
           {issues.map((issue) => (
             <li key={issue.id} className="continuity-issue" data-issue={issue.id}>
-              <button className="continuity-quote link-btn" title="Show it in the text" onClick={() => void useWriting.getState().revealIn(open.path, issue.quote)}>
+              <button className="continuity-quote link-btn" title={t('Show it in the text')} onClick={() => void useWriting.getState().revealIn(open.path, issue.quote)}>
                 “{issue.quote}”
               </button>
               <p className="continuity-fact">
-                <button className="link-btn" title="Open it there" onClick={() => void useWriting.getState().revealIn(issue.reference, issue.evidence)}>
+                <button className="link-btn" title={t('Open it there')} onClick={() => void useWriting.getState().revealIn(issue.reference, issue.evidence)}>
                   {title(issue.reference)}
-                </button>{' '}
-                says “{issue.evidence}”
+                </button>{t('says “{evidence}”', { evidence: issue.evidence })}
               </p>
               {issue.why && <p className="field-note">{issue.why}</p>}
               <div className="continuity-actions">
-                <button className="tw-btn tw-btn-sm continuity-fix-btn" title="The editor proposes a rewrite that agrees, to accept or reject" onClick={() => fix(issue)}>
-                  Fix the text
+                <button className="tw-btn tw-btn-sm continuity-fix-btn" title={t('The editor proposes a rewrite that agrees, to accept or reject')} onClick={() => fix(issue)}>
+                  {t('Fix the text')}
                 </button>
-                <button className="tw-btn tw-btn-ghost tw-btn-sm continuity-ignore" title="It's intended" onClick={() => dismiss(issue)}>
-                  Ignore
+                <button className="tw-btn tw-btn-ghost tw-btn-sm continuity-ignore" title={t("It's intended")} onClick={() => dismiss(issue)}>
+                  {t('Ignore')}
                 </button>
               </div>
             </li>

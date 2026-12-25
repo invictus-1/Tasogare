@@ -8,6 +8,7 @@ import type { OldCopies } from '@shared/backups'
 import type { Attachment, DraftItem, DraftResult } from '@shared/types'
 import type { Block, Msg } from './llm'
 import { toRecycleBin } from './workspace'
+import { t } from '@shared/words'
 
 // Files you attach to a message in the Code tab or Story mode. Each is copied into Tasogare's own
 // data folder under a name made from its contents, so the conversation stays as it was sent
@@ -23,7 +24,7 @@ const folderOf = (session: string): string => join(app.getPath('userData'), 'cod
 
 /** A kept file's place; its name is checked, as it comes back from the page. */
 function placeOf(session: string, id: string): string {
-  if (!KEPT.test(id)) throw new Error("That file isn't one of this session's.")
+  if (!KEPT.test(id)) throw new Error(t("That file isn't one of this session's."))
   return join(folderOf(session), id)
 }
 
@@ -32,7 +33,7 @@ const nameOf = (name: string): string => stripHidden(name).replace(/[\p{Cc}<>"]/
 
 /** Keeps what goes with a message. Nothing is kept unless all of it can be. */
 export function keepFiles(session: string, attached: Attachment[], created?: (id: string, bytes: Buffer) => void): CodeFile[] {
-  if (attached.length > MOST) throw new Error(`Attach at most ${MOST} files to one message.`)
+  if (attached.length > MOST) throw new Error(t('Attach at most {MOST} files to one message.', { MOST }))
   const ready = attached.map((a): { file: CodeFile; bytes: Buffer } => {
     const name = nameOf(a.name)
     const { kind, mediaType } = a.data ? attachmentKind(a.name, a.mediaType) : { kind: 'text' as const, mediaType: undefined }
@@ -84,22 +85,22 @@ type Receipt = { identity: string; sha: string }
 const owned = new Map<string, Map<string, Receipt>>()
 const pending = new Map<string, { token: string; ids: Set<string> }>()
 function draftFolder(session: string): string {
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session)) throw new Error('Unknown draft session.')
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session)) throw new Error(t('Unknown draft session.'))
   let dir = app.getPath('userData')
   for (const part of ['', 'code-files', session, 'draft']) {
     if (part) dir = join(dir, part)
     const s = lstatSync(dir, { throwIfNoEntry: false })
-    if (s && (!s.isDirectory() || s.isSymbolicLink())) throw new Error('Draft attachments need an ordinary folder.')
+    if (s && (!s.isDirectory() || s.isSymbolicLink())) throw new Error(t('Draft attachments need an ordinary folder.'))
   }
   return dir
 }
 const digest = (data: Buffer): string => createHash('sha256').update(data).digest('hex')
 function identity(path: string): string {
   const s = lstatSync(path, { bigint: true })
-  if (!s.isFile() || s.isSymbolicLink() || s.nlink !== 1n || !s.ino) throw new Error('Cannot verify this draft copy.')
+  if (!s.isFile() || s.isSymbolicLink() || s.nlink !== 1n || !s.ino) throw new Error(t('Cannot verify this draft copy.'))
   return [s.dev, s.ino, s.birthtimeNs, s.size, s.mtimeNs, s.ctimeNs].join('/')
 }
-const reason = (err: unknown): string => err instanceof Error && !('code' in err) ? err.message : 'The draft copy could not be saved. Check the drive and try again.'
+const reason = (err: unknown): string => err instanceof Error && !('code' in err) ? err.message : t('The draft copy could not be saved. Check the drive and try again.')
 export function keepDraftFiles(session: string, attached: DraftItem[]): DraftResult {
   const token = randomUUID()
   const ids = new Set<string>()
@@ -111,12 +112,12 @@ export function keepDraftFiles(session: string, attached: DraftItem[]): DraftRes
   const items = attached.map((item, i) => {
     try {
       // A chat takes as many as you like.
-      if (i >= MOST && !session.startsWith(CHAT_DRAFT)) throw new Error(`Attach at most ${MOST} files to one message.`)
+      if (i >= MOST && !session.startsWith(CHAT_DRAFT)) throw new Error(t('Attach at most {MOST} files to one message.', { MOST }))
       if ('saved' in item) {
         const file = item.saved
         const path = placeOf(here, file.id)
         const known = copies.get(file.id)
-        if (known && known.identity !== identity(path)) throw new Error('A saved copy changed. Retry to make a fresh copy.')
+        if (known && known.identity !== identity(path)) throw new Error(t('A saved copy changed. Retry to make a fresh copy.'))
         if (!known) identity(path)
         ids.add(file.id)
         return { file }

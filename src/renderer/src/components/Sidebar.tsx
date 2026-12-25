@@ -32,22 +32,23 @@ import {
   TrophyIcon
 } from './Icons'
 import { WorkspaceDialog } from './WorkspaceDialog'
+import { t, tn } from '@/words'
 
 const CHAT_MIME = 'application/x-twilight-chat'
 const DOC_MIME = 'application/x-twilight-doc'
 
 const INSIGHT_PAGES: { id: InsightsPage; label: string; icon: React.ReactElement; ai?: boolean }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: <GridIcon /> },
-  { id: 'heatmap', label: 'Heatmap', icon: <CalendarIcon /> },
-  { id: 'trends', label: 'Trends', icon: <TrendIcon /> },
-  { id: 'records', label: 'Records', icon: <BoltIcon /> },
-  { id: 'words', label: 'Word analysis', icon: <BookIcon /> },
-  { id: 'characters', label: 'Characters', icon: <PeopleIcon /> },
-  { id: 'story', label: 'Story analysis', icon: <SparkIcon />, ai: true },
-  { id: 'focus', label: 'Focus', icon: <TargetIcon />, ai: true },
-  { id: 'insights', label: 'Insights', icon: <BulbIcon />, ai: true },
-  { id: 'achievements', label: 'Achievements', icon: <TrophyIcon /> },
-  { id: 'reports', label: 'Reports', icon: <ExportIcon /> }
+  { id: 'dashboard', label: t('Dashboard'), icon: <GridIcon /> },
+  { id: 'heatmap', label: t('Heatmap'), icon: <CalendarIcon /> },
+  { id: 'trends', label: t('Trends'), icon: <TrendIcon /> },
+  { id: 'records', label: t('Records'), icon: <BoltIcon /> },
+  { id: 'words', label: t('Word analysis'), icon: <BookIcon /> },
+  { id: 'characters', label: t('Characters'), icon: <PeopleIcon /> },
+  { id: 'story', label: t('Story analysis'), icon: <SparkIcon />, ai: true },
+  { id: 'focus', label: t('Focus'), icon: <TargetIcon />, ai: true },
+  { id: 'insights', label: t('Insights'), icon: <BulbIcon />, ai: true },
+  { id: 'achievements', label: t('Achievements'), icon: <TrophyIcon /> },
+  { id: 'reports', label: t('Reports'), icon: <ExportIcon /> }
 ]
 
 /** The Insights pages, and the rescan button with its progress. */
@@ -63,17 +64,17 @@ function InsightsNav() {
       {wrappedYear && (
         <button className="insights-wrapped" onClick={() => useInsights.getState().showWrapped(wrappedYear)}>
           <SparkIcon />
-          <span>Your {wrappedYear} Wrapped</span>
+          <span>{t('Your {wrappedYear} Wrapped', { wrappedYear })}</span>
         </button>
       )}
-      <div className="sidebar-list insights-nav" role="tablist" aria-label="Insights pages">
+      <div className="sidebar-list insights-nav" role="tablist" aria-label={t('Insights pages')}>
         {INSIGHT_PAGES.map((p) => (
           <button key={p.id} role="tab" aria-selected={page === p.id} className="insights-nav-item" onClick={() => setPage(p.id)}>
             {p.icon}
             <span>{p.label}</span>
             {p.ai && (
-              <span className="ai-badge" title="Uses a model you choose; runs only when you ask">
-                AI
+              <span className="ai-badge" title={t('Uses a model you choose; runs only when you ask')}>
+                {t('AI')}
               </span>
             )}
           </button>
@@ -82,9 +83,9 @@ function InsightsNav() {
       <div className="insights-rescan">
         <button className="tw-btn tw-btn-primary rescan-btn" disabled={scanning} onClick={() => void useInsights.getState().rescan()}>
           <RefreshIcon className={scanning ? 'spinning' : ''} />
-          {scanning ? (progress ? `Reading ${progress.done} of ${progress.total}` : 'Reading…') : 'Rescan now'}
+          {scanning ? (progress ? t('Reading {done} of {total}', { done: progress.done, total: progress.total }) : 'Reading…') : t('Rescan now')}
         </button>
-        {scannedAt && !scanning && <span className="field-note">Last read {relativeTime(scannedAt)}</span>}
+        {scannedAt && !scanning && <span className="field-note">{t('Last read {scannedAt}', { scannedAt: relativeTime(scannedAt) })}</span>}
       </div>
     </>
   )
@@ -183,7 +184,7 @@ const ChatRow = memo(function ChatRow({ c, active, model, depth }: { c: Conversa
       {editing ? (
         <NameInput
           initial={c.title}
-          placeholder="Chat title"
+          placeholder={t('Chat title')}
           onDone={(title) => {
             setEditing(false)
             if (title && title !== c.title) void store.renameChat(c.id, title)
@@ -201,8 +202,8 @@ const ChatRow = memo(function ChatRow({ c, active, model, depth }: { c: Conversa
       <span className="row-actions">
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label={c.pinned ? `Unpin ${c.title}` : `Pin ${c.title}`}
-          title={c.pinned ? 'Unpin' : 'Pin'}
+          aria-label={c.pinned ? t('Unpin {title}', { title: c.title }) : t('Pin {title}', { title: c.title })}
+          title={c.pinned ? t('Unpin') : t('Pin')}
           aria-pressed={c.pinned}
           onClick={(e) => {
             e.stopPropagation()
@@ -213,8 +214,8 @@ const ChatRow = memo(function ChatRow({ c, active, model, depth }: { c: Conversa
         </button>
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label={`Move ${c.title} to the trash`}
-          title="Move to trash"
+          aria-label={t('Move {title} to the trash', { title: c.title })}
+          title={t('Move to trash')}
           onClick={(e) => {
             e.stopPropagation()
             void store.deleteChat(c.id)
@@ -258,7 +259,7 @@ function ChatFolderGroup({ folder, chats }: { folder: ChatFolder; chats: Convers
         {renaming ? (
           <NameInput
             initial={folder.name}
-            placeholder="Workspace name"
+            placeholder={t('Workspace name')}
             onDone={(name) => {
               setRenaming(false)
               if (name && name !== folder.name) void store.renameFolder(folder.id, name)
@@ -271,8 +272,8 @@ function ChatFolderGroup({ folder, chats }: { folder: ChatFolder; chats: Convers
         <span className="row-actions">
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon"
-            aria-label={`New chat in ${folder.name}`}
-            title="New chat in this workspace"
+            aria-label={t('New chat in {name}', { name: folder.name })}
+            title={t('New chat in this workspace')}
             onClick={(e) => {
               e.stopPropagation()
               store.setMode('chat')
@@ -283,8 +284,8 @@ function ChatFolderGroup({ folder, chats }: { folder: ChatFolder; chats: Convers
           </button>
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon"
-            aria-label={`Edit workspace ${folder.name}`}
-            title="Workspace settings: default system prompt and model"
+            aria-label={t('Edit workspace {name}', { name: folder.name })}
+            title={t('Workspace settings: default system prompt and model')}
             onClick={(e) => {
               e.stopPropagation()
               setEditing(true)
@@ -294,8 +295,8 @@ function ChatFolderGroup({ folder, chats }: { folder: ChatFolder; chats: Convers
           </button>
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon"
-            aria-label={`Delete workspace ${folder.name}`}
-            title="Delete workspace (its chats move to Recent)"
+            aria-label={t('Delete workspace {name}', { name: folder.name })}
+            title={t('Delete workspace (its chats move to Recent)')}
             onClick={(e) => {
               e.stopPropagation()
               void store.deleteFolder(folder.id)
@@ -314,7 +315,7 @@ function ChatFolderGroup({ folder, chats }: { folder: ChatFolder; chats: Convers
           ))}
         </div>
       )}
-      {!folder.collapsed && chats.length === 0 && <p className="folder-empty">Drag chats here</p>}
+      {!folder.collapsed && chats.length === 0 && <p className="folder-empty">{t('Drag chats here')}</p>}
       {editing && <WorkspaceDialog workspace={folder} onClose={() => setEditing(false)} />}
     </div>
   )
@@ -338,17 +339,17 @@ function ChatList({ creating, onCreated }: { creating: boolean; onCreated: () =>
     <div className="sidebar-list">
       {pinned.length > 0 && (
         <>
-          <SectionHeader title="Pinned" />
+          <SectionHeader title={t('Pinned')} />
           {pinned.map(row)}
         </>
       )}
-      {(folders.length > 0 || creating) && <SectionHeader title="Workspaces" />}
+      {(folders.length > 0 || creating) && <SectionHeader title={t('Workspaces')} />}
       {creating && (
         <div className="folder-head">
           <FolderIcon size={15} className="folder-icon" />
           <NameInput
             initial=""
-            placeholder="Workspace name"
+            placeholder={t('Workspace name')}
             onDone={(name) => {
               onCreated()
               if (name) void store.createFolder(name)
@@ -359,10 +360,10 @@ function ChatList({ creating, onCreated }: { creating: boolean; onCreated: () =>
       {folders.map((f) => (
         <ChatFolderGroup key={f.id} folder={f} chats={conversations.filter((c) => c.folderId === f.id)} />
       ))}
-      <SectionHeader title="Recent" drop={recentDrop} />
+      <SectionHeader title={t('Recent')} drop={recentDrop} />
       <div className={`recent ${recentDrop.over ? 'drop-over' : ''}`} {...recentDrop.props}>
         {recent.map(row)}
-        {recent.length === 0 && <p className="sidebar-empty">{conversations.length ? 'Everything is filed.' : 'No chats yet.'}</p>}
+        {recent.length === 0 && <p className="sidebar-empty">{conversations.length ? t('Everything is filed.') : t('No chats yet.')}</p>}
       </div>
       <Trash />
     </div>
@@ -381,7 +382,7 @@ function Trash() {
       <div className="folder-head" onClick={() => setOpen((o) => !o)}>
         {open ? <ChevronDown size={14} className="folder-chevron" /> : <ChevronRight size={14} className="folder-chevron" />}
         <TrashIcon size={15} className="folder-icon" />
-        <span className="folder-name">Trash</span>
+        <span className="folder-name">{t('Trash')}</span>
         <span className="folder-count">{trash.length}</span>
       </div>
       {open && (
@@ -389,13 +390,13 @@ function Trash() {
           {trash.map((c) => (
             <div key={c.id} className="tw-conv trash-row" style={{ paddingLeft: 28 }}>
               <span className="tw-conv-title">{c.title}</span>
-              <span className="tw-conv-meta">Deleted {relativeTime(c.deletedAt ?? 0)}</span>
+              <span className="tw-conv-meta">{t('Deleted {what}', { what: relativeTime(c.deletedAt ?? 0) })}</span>
               <span className="trash-actions">
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void store.restoreChat(c.id)}>
-                  Restore
+                  {t('Restore')}
                 </button>
                 <button className="tw-btn tw-btn-ghost tw-btn-sm danger-text" onClick={() => void store.deleteForever(c.id)}>
-                  Delete forever
+                  {t('Delete forever')}
                 </button>
               </span>
             </div>
@@ -409,7 +410,7 @@ function Trash() {
               void store.emptyTrash()
             }}
           >
-            {confirming ? `Delete ${trash.length} chat${trash.length === 1 ? '' : 's'} forever` : 'Empty trash'}
+            {confirming ? tn('Delete {n} chats forever', trash.length, { one: 'Delete {n} chat forever' }) : t('Empty trash')}
           </button>
         </>
       )}
@@ -427,7 +428,7 @@ function DocActions({ path, kind, onRename, children }: { path: string; kind: 'd
   return (
     <span className="row-actions" onClick={(e) => e.stopPropagation()}>
       {children}
-      <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Rename ${path}`} title="Rename" onClick={onRename}>
+      <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Rename {path}', { path })} title={t('Rename')} onClick={onRename}>
         <PenIcon size={13} />
       </button>
       {confirming ? (
@@ -440,13 +441,13 @@ function DocActions({ path, kind, onRename, children }: { path: string; kind: 'd
             void useWriting.getState().remove(path, kind)
           }}
         >
-          Move to Recycle Bin
+          {t('Move to Recycle Bin')}
         </button>
       ) : (
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label={`Remove ${path}`}
-          title={kind === 'folder' ? 'Move this folder and everything in it to the Recycle Bin' : 'Move to the Recycle Bin'}
+          aria-label={t('Remove {path}', { path })}
+          title={kind === 'folder' ? t('Move this folder and everything in it to the Recycle Bin') : t('Move to the Recycle Bin')}
           onClick={() => setConfirming(true)}
         >
           <TrashIcon size={13} />
@@ -475,7 +476,7 @@ function DocRow({ d, depth }: { d: DocEntry; depth: number }) {
       {renaming ? (
         <NameInput
           initial={d.name}
-          placeholder="Document name"
+          placeholder={t('Document name')}
           onDone={(name) => {
             setRenaming(false)
             if (name && name !== d.name) void useWriting.getState().rename(d.path, name, 'doc')
@@ -511,7 +512,7 @@ function DocFolder({ path, depth }: { path: string; depth: number }) {
         {renaming ? (
           <NameInput
             initial={name}
-            placeholder="Folder name"
+            placeholder={t('Folder name')}
             onDone={(next) => {
               setRenaming(false)
               if (next && next !== name) void w.rename(path, next, 'folder')
@@ -522,7 +523,7 @@ function DocFolder({ path, depth }: { path: string; depth: number }) {
             <span className="folder-name">{name}</span>
             <span className="folder-count">{count || ''}</span>
             <DocActions path={path} kind="folder" onRename={() => setRenaming(true)}>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`New document in ${path}`} title="New document in this folder" onClick={() => void w.newDoc(path)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('New document in {path}', { path })} title={t('New document in this folder')} onClick={() => void w.newDoc(path)}>
                 <PlusIcon size={14} />
               </button>
             </DocActions>
@@ -539,7 +540,7 @@ function DocFolder({ path, depth }: { path: string; depth: number }) {
           ))}
           {subfolders.length === 0 && inHere.length === 0 && (
             <p className="folder-empty" style={{ paddingLeft: 28 + depth * 16 }}>
-              Drag documents here
+              {t('Drag documents here')}
             </p>
           )}
         </>
@@ -565,7 +566,7 @@ function DocList({ creating, onCreated }: { creating: boolean; onCreated: () => 
             <FolderIcon size={15} className="folder-icon" />
             <NameInput
               initial=""
-              placeholder="Folder name (a/b for a subfolder)"
+              placeholder={t('Folder name (a/b for a subfolder)')}
               onDone={(name) => {
                 onCreated()
                 if (name) void w.newFolder(name)
@@ -576,12 +577,12 @@ function DocList({ creating, onCreated }: { creating: boolean; onCreated: () => 
         {topFolders.map((f) => (
           <DocFolder key={f} path={f} depth={0} />
         ))}
-        <SectionHeader title="Documents" drop={rootDrop} />
+        <SectionHeader title={t('Documents')} drop={rootDrop} />
         <div className={`recent ${rootDrop.over ? 'drop-over' : ''}`} {...rootDrop.props}>
           {rootDocs.map((d) => (
             <DocRow key={d.path} d={d} depth={0} />
           ))}
-          {docs.length === 0 && <p className="sidebar-empty">No documents yet.</p>}
+          {docs.length === 0 && <p className="sidebar-empty">{t('No documents yet.')}</p>}
         </div>
       </div>
       {error && (
@@ -589,8 +590,8 @@ function DocList({ creating, onCreated }: { creating: boolean; onCreated: () => 
           {error}
         </p>
       )}
-      <button className="folder-btn" title={`${folder}\nClick to choose another folder (an Obsidian vault works)`} onClick={() => void w.chooseFolder()}>
-        <span className="folder-label">Writing folder</span>
+      <button className="folder-btn" title={t('{folder}\nClick to choose another folder (an Obsidian vault works)', { folder })} onClick={() => void w.chooseFolder()}>
+        <span className="folder-label">{t('Writing folder')}</span>
         <span className="folder-path">{folder}</span>
       </button>
     </>
@@ -609,13 +610,13 @@ function JudgeList() {
   const atHome = useJudge((s) => !s.current && !s.board && !s.battle && !s.draft && !s.battleDraft)
   return (
     <div className="sidebar-list">
-      <button className="judge-home-item" aria-current={atHome ? 'true' : undefined} title="The list of every battle and comparison" onClick={() => useJudge.getState().home()}>
+      <button className="judge-home-item" aria-current={atHome ? 'true' : undefined} title={t('The list of every battle and comparison')} onClick={() => useJudge.getState().home()}>
         <GridIcon />
-        <span>All comparisons</span>
+        <span>{t('All comparisons')}</span>
       </button>
       <button className="judge-board-item" aria-current={boardOpen ? 'true' : undefined} onClick={() => void useJudge.getState().openBoard(null)}>
         <TrophyIcon />
-        <span>Leaderboard</span>
+        <span>{t('Leaderboard')}</span>
       </button>
       {battles.map((b) => (
         <div key={b.id} className="tw-conv battle-item" aria-current={b.id === battleId ? 'true' : undefined} onClick={() => void useJudge.getState().openBattle(b.id)}>
@@ -638,7 +639,7 @@ function JudgeList() {
           </span>
         </div>
       ))}
-      {list.length === 0 && battles.length === 0 && <p className="sidebar-empty">No comparisons yet.</p>}
+      {list.length === 0 && battles.length === 0 && <p className="sidebar-empty">{t('No comparisons yet.')}</p>}
     </div>
   )
 }
@@ -656,7 +657,7 @@ function CodeTrash({ story }: { story: boolean }) {
       <div className="folder-head" onClick={() => setOpen((o) => !o)}>
         {open ? <ChevronDown size={14} className="folder-chevron" /> : <ChevronRight size={14} className="folder-chevron" />}
         <TrashIcon size={15} className="folder-icon" />
-        <span className="folder-name">Trash</span>
+        <span className="folder-name">{t('Trash')}</span>
         <span className="folder-count">{trash.length}</span>
       </div>
       {open && (
@@ -664,13 +665,13 @@ function CodeTrash({ story }: { story: boolean }) {
           {trash.map((c) => (
             <div key={c.id} className="tw-conv trash-row" style={{ paddingLeft: 28 }}>
               <span className="tw-conv-title">{c.title}</span>
-              <span className="tw-conv-meta">Deleted {relativeTime(c.deletedAt ?? 0)}</span>
+              <span className="tw-conv-meta">{t('Deleted {what}', { what: relativeTime(c.deletedAt ?? 0) })}</span>
               <span className="trash-actions">
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void code.restore(c.id)}>
-                  Restore
+                  {t('Restore')}
                 </button>
-                <button className="tw-btn tw-btn-ghost tw-btn-sm danger-text" title="Its history and undo snapshots go; the folder's files stay as they are" onClick={() => void code.deleteForever(c.id)}>
-                  Delete forever
+                <button className="tw-btn tw-btn-ghost tw-btn-sm danger-text" title={t("Its history and undo snapshots go; the folder's files stay as they are")} onClick={() => void code.deleteForever(c.id)}>
+                  {t('Delete forever')}
                 </button>
               </span>
             </div>
@@ -684,7 +685,7 @@ function CodeTrash({ story }: { story: boolean }) {
               void code.emptyTrash()
             }}
           >
-            {confirming ? `Delete ${trash.length} ${what}${trash.length === 1 ? (story ? 'y' : '') : story ? 'ies' : 's'} forever` : 'Empty trash'}
+            {confirming ? `Delete ${trash.length} ${what}${trash.length === 1 ? (story ? 'y' : '') : story ? 'ies' : 's'} forever` : t('Empty trash')}
           </button>
         </>
       )}
@@ -701,17 +702,17 @@ function CodeSessionActions({ id, title }: { id: string; title: string }) {
         <button
           className="tw-btn tw-btn-sm tw-btn-danger remove-confirm"
           autoFocus
-          title="It goes to the trash below the list, where you can restore it. Files in the folder stay as they are"
+          title={t('It goes to the trash below the list, where you can restore it. Files in the folder stay as they are')}
           onBlur={() => setConfirming(false)}
           onClick={() => {
             setConfirming(false)
             void useCode.getState().remove(id)
           }}
         >
-          Delete session
+          {t('Delete session')}
         </button>
       ) : (
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Delete ${title}`} title="Move this session to the trash (files stay as they are)" onClick={() => setConfirming(true)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Delete {title}', { title })} title={t('Move this session to the trash (files stay as they are)')} onClick={() => setConfirming(true)}>
           <TrashIcon size={13} />
         </button>
       )}
@@ -727,12 +728,12 @@ function CodeList() {
   useEffect(() => void useCode.getState().init(), [])
   return (
     <div className="sidebar-list">
-      <div className="tw-seg code-kind" role="radiogroup" aria-label="What the Code tab is for">
+      <div className="tw-seg code-kind" role="radiogroup" aria-label={t('What the Code tab is for')}>
         <button role="radio" aria-checked={!story} aria-pressed={!story} onClick={() => void useCode.getState().setStory(false)}>
-          Code
+          {t('Code')}
         </button>
-        <button role="radio" aria-checked={story} aria-pressed={story} title="Write a story in a folder of your own documents" onClick={() => void useCode.getState().setStory(true)}>
-          Story mode
+        <button role="radio" aria-checked={story} aria-pressed={story} title={t('Write a story in a folder of your own documents')} onClick={() => void useCode.getState().setStory(true)}>
+          {t('Story mode')}
         </button>
       </div>
       {sessions.map((c) => (
@@ -744,12 +745,12 @@ function CodeList() {
         >
           <span className="tw-conv-title">{c.title}</span>
           <span className="tw-conv-meta">
-            {c.waiting ? 'Waiting for you' : c.running ? 'Working…' : c.folder.split(/[\\/]/).pop()} · {relativeTime(c.updatedAt)}
+            {c.waiting ? t('Waiting for you') : c.running ? 'Working…' : c.folder.split(/[\\/]/).pop()} · {relativeTime(c.updatedAt)}
           </span>
           <CodeSessionActions id={c.id} title={c.title} />
         </div>
       ))}
-      {sessions.length === 0 && <p className="sidebar-empty">{story ? 'No stories yet.' : 'No sessions yet.'}</p>}
+      {sessions.length === 0 && <p className="sidebar-empty">{story ? t('No stories yet.') : t('No sessions yet.')}</p>}
       <CodeTrash story={story} />
     </div>
   )
@@ -770,12 +771,12 @@ function SideSwitch({ side }: { side: 'chat' | 'code' }) {
     else openMode('code')
   }
   return (
-    <div className="tw-seg side-switch no-drag" role="radiogroup" aria-label="Chat or Code" data-on={side}>
-      <button role="radio" data-side="chat" aria-checked={side === 'chat'} aria-pressed={side === 'chat'} title={keysFor('go-chat') ? `Chat (${keysFor('go-chat')})` : 'Chat'} onClick={() => to('chat')}>
-        Chat
+    <div className="tw-seg side-switch no-drag" role="radiogroup" aria-label={t('Chat or Code')} data-on={side}>
+      <button role="radio" data-side="chat" aria-checked={side === 'chat'} aria-pressed={side === 'chat'} title={keysFor('go-chat') ? `Chat (${keysFor('go-chat')})` : t('Chat')} onClick={() => to('chat')}>
+        {t('Chat')}
       </button>
-      <button role="radio" data-side="code" aria-checked={side === 'code'} aria-pressed={side === 'code'} title={keysFor('go-code') ? `Code (${keysFor('go-code')})` : 'Code'} onClick={() => to('code')}>
-        Code
+      <button role="radio" data-side="code" aria-checked={side === 'code'} aria-pressed={side === 'code'} title={keysFor('go-code') ? `Code (${keysFor('go-code')})` : t('Code')} onClick={() => to('code')}>
+        {t('Code')}
       </button>
     </div>
   )
@@ -791,23 +792,23 @@ export function Sidebar() {
   useEffect(() => setCreating(false), [mode])
 
   return (
-    <nav className="sidebar" aria-label={mode === 'chat' ? 'Conversations' : 'Documents'}>
+    <nav className="sidebar" aria-label={mode === 'chat' ? t('Conversations') : t('Documents')}>
       <div className="sidebar-head drag">
         {mode === 'chat' || mode === 'code' ? <SideSwitch side={mode} /> : <span className="brand">{SECTION_NAMES[mode]}</span>}
         <span className="head-actions" hidden={mode === 'insights'}>
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon no-drag"
             hidden={mode === 'code'}
-            aria-label={mode === 'chat' ? 'New workspace' : 'New folder'}
-            title={mode === 'chat' ? 'New workspace' : 'New folder'}
+            aria-label={mode === 'chat' ? t('New workspace') : t('New folder')}
+            title={mode === 'chat' ? t('New workspace') : t('New folder')}
             onClick={() => setCreating(true)}
           >
             <FolderPlusIcon />
           </button>
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon no-drag"
-            aria-label={mode === 'chat' ? 'New chat (Ctrl+N)' : mode === 'code' ? 'New session' : 'New document (Ctrl+Shift+N)'}
-            title={mode === 'chat' ? 'New chat (Ctrl+N)' : mode === 'code' ? 'New session in a folder' : 'New document (Ctrl+Shift+N)'}
+            aria-label={mode === 'chat' ? t('New chat (Ctrl+N)') : mode === 'code' ? t('New session') : t('New document (Ctrl+Shift+N)')}
+            title={mode === 'chat' ? t('New chat (Ctrl+N)') : mode === 'code' ? t('New session in a folder') : t('New document (Ctrl+Shift+N)')}
             onClick={() =>
               void (mode === 'chat'
                 ? newChat()
@@ -835,7 +836,7 @@ export function Sidebar() {
       )}
       {latestUpdate && (
         <div className="sidebar-foot">
-          <button className="tw-btn tw-btn-ghost tw-btn-sm update-chip" title="Open Settings → Updates" onClick={() => setSettingsOpen(true, 'updates')}>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm update-chip" title={t('Open Settings → Updates')} onClick={() => setSettingsOpen(true, 'updates')}>
             <span className="update-dot" />
             Update {latestUpdate}
           </button>

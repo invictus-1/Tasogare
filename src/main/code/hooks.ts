@@ -5,6 +5,7 @@ import { stripHidden } from '@shared/code'
 import { POWERSHELL, TASKKILL } from '../winTools'
 import type { Hook } from './extras'
 import { commandEnv, plainOutput, real } from './workspace'
+import { t } from '@shared/words'
 
 // Runs the hooks you turned on for a folder: commands a project (or you) set to run by themselves
 // at certain moments of a session. Claude Code would run them itself, but there one could change a
@@ -49,7 +50,7 @@ export function matched(matcher: string, names: string[]): string | null {
 
 function run(hook: Hook, folder: string, about: object, signal: AbortSignal): Promise<{ code: number | null; out: string; err: string }> {
   const bash = hook.shell === 'bash' ? findBash() : null
-  if (hook.shell === 'bash' && !bash) return Promise.resolve({ code: null, out: '', err: 'it needs Git for Windows, which has the shell it is written for' })
+  if (hook.shell === 'bash' && !bash) return Promise.resolve({ code: null, out: '', err: t('it needs Git for Windows, which has the shell it is written for') })
   const root = real(folder)
   // PowerShell makes 1 of whatever number a script ends with, and it is the number that says "stop".
   const told = bash ? hook.command : `${hook.command}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }`
@@ -71,7 +72,7 @@ function run(hook: Hook, folder: string, about: object, signal: AbortSignal): Pr
     const over = (code: number | null, problem = ''): void => {
       clearTimeout(timer)
       signal.removeEventListener('abort', kill)
-      done({ code: late ? null : code, out, err: late ? `it was still running after ${hook.seconds} seconds and was stopped` : problem || err })
+      done({ code: late ? null : code, out, err: late ? t('it was still running after {seconds} seconds and was stopped', { seconds: hook.seconds }) : problem || err })
     }
     child.stdout.setEncoding('utf8').on('data', (t: string) => (out = (out + t).slice(0, 200_000)))
     child.stderr.setEncoding('utf8').on('data', (t: string) => (err = (err + t).slice(0, 50_000)))
@@ -108,7 +109,7 @@ export async function runHooks(hooks: Hook[], event: string, folder: string, ses
     )
     if (signal.aborted) break
     if (code === 2) {
-      const why = words(err) || 'it gave no reason'
+      const why = words(err) || t('it gave no reason')
       if (event === 'PreToolUse' || event === 'UserPromptSubmit') return { ...outcome, stopped: why }
       outcome.said.push(why)
       continue
@@ -124,7 +125,7 @@ export async function runHooks(hooks: Hook[], event: string, folder: string, ses
       // Words that only look like an answer.
     }
     const own = object(answer.hookSpecificOutput)
-    const why = words(own.permissionDecisionReason) || words(answer.reason) || words(answer.stopReason) || 'it gave no reason'
+    const why = words(own.permissionDecisionReason) || words(answer.reason) || words(answer.stopReason) || t('it gave no reason')
     if (answer.decision === 'block' || answer.continue === false || own.permissionDecision === 'deny') {
       if (event === 'PreToolUse' || event === 'UserPromptSubmit') return { ...outcome, stopped: why }
       outcome.said.push(why)

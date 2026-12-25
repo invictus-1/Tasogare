@@ -6,6 +6,7 @@ import { savedTheme, setTheme, type Theme } from '../theme'
 import { useWriting } from '../writingStore'
 import { AppIcon } from './AppIcon'
 import { CheckIcon, ChipIcon, CloudIcon, FolderIcon, SparkIcon } from './Icons'
+import { t } from '@/words'
 
 // The first-run welcome: an evening falling over the window, then four short steps (connect a
 // model, choose a writing folder, pick a look, done). Every step can be skipped; closing it marks
@@ -61,7 +62,7 @@ function ModelStep() {
       if (kind === 'local') {
         await refresh()
         const found = useStore.getState().providers.filter((p) => p.kind === 'openai' && /localhost|127\.0\.0\.1/.test(p.baseUrl ?? '') && p.status?.ok)
-        setMessage(found.length ? { ok: true, text: `Found ${found.map((p) => p.name).join(' and ')}.` } : { ok: false, text: 'No local server answered. Download a model in Settings → Models on this PC, or start LM Studio or Ollama, then look again.' })
+        setMessage(found.length ? { ok: true, text: `Found ${found.map((p) => p.name).join(' and ')}.` } : { ok: false, text: t('No local server answered. Download a model in Settings → Models on this PC, or start LM Studio or Ollama, then look again.') })
       } else {
         const existing = providers.find((p) => p.id === providerId)
         const config = existing ?? OPENROUTER
@@ -91,14 +92,14 @@ function ModelStep() {
 
   return (
     <div className="wl-step">
-      <h2 className="wl-title">Connect a model</h2>
-      <p className="wl-sub">Tasogare talks to the models you choose, with your own keys. Keys are encrypted on this computer and only ever sent to their provider.</p>
-      <div className="wl-choices" role="radiogroup" aria-label="Where your models come from">
+      <h2 className="wl-title">{t('Connect a model')}</h2>
+      <p className="wl-sub">{t('Tasogare talks to the models you choose, with your own keys. Keys are encrypted on this computer and only ever sent to their provider.')}</p>
+      <div className="wl-choices" role="radiogroup" aria-label={t('Where your models come from')}>
         {(
           [
-            ['anthropic', <CloudIcon key="i" />, 'Claude', 'An API key from console.anthropic.com'],
-            ['openrouter', <SparkIcon key="i" />, 'OpenRouter', 'One key for hundreds of models'],
-            ['local', <ChipIcon key="i" />, 'On this computer', 'Models on this PC, LM Studio or Ollama']
+            ['anthropic', <CloudIcon key="i" />, 'Claude', t('An API key from console.anthropic.com')],
+            ['openrouter', <SparkIcon key="i" />, 'OpenRouter', t('One key for hundreds of models')],
+            ['local', <ChipIcon key="i" />, t('On this computer'), t('Models on this PC, LM Studio or Ollama')]
           ] as const
         ).map(([id, icon, name, note]) => (
           <button
@@ -123,19 +124,19 @@ function ModelStep() {
             type="password"
             autoComplete="off"
             value={key}
-            placeholder={kind === 'anthropic' ? 'Paste your Anthropic API key (sk-ant-api…)' : 'Paste your OpenRouter key (sk-or-…)'}
+            placeholder={kind === 'anthropic' ? t('Paste your Anthropic API key (sk-ant-api…)') : t('Paste your OpenRouter key (sk-or-…)')}
             onChange={(e) => setKey(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && key.trim() && void connect()}
           />
         )}
         <button className="tw-btn tw-btn-primary" disabled={busy || (kind !== 'local' && !key.trim())} onClick={() => void connect()}>
-          {busy ? 'Connecting…' : kind === 'local' ? 'Look for local servers' : 'Connect'}
+          {busy ? 'Connecting…' : kind === 'local' ? t('Look for local servers') : 'Connect'}
         </button>
       </div>
       {message && <p className={`wl-status ${message.ok ? 'ok' : 'bad'}`}>{message.ok && <CheckIcon size={14} />}{message.text}</p>}
       {available.length > 0 && (
         <div className="wl-models">
-          <span className="wl-label">Tick the models you want in the picker (you can change this any time in Settings).</span>
+          <span className="wl-label">{t('Tick the models you want in the picker (you can change this any time in Settings).')}</span>
           <div className="wl-model-grid">
             {available.slice(0, 12).map((m) => (
               <label key={`${m.providerId}:${m.id}`} className="wl-model">
@@ -155,8 +156,8 @@ function FolderStep() {
   useEffect(() => void window.twilight.getWritingFolder().then(setFolder), [])
   return (
     <div className="wl-step">
-      <h2 className="wl-title">Where your writing lives</h2>
-      <p className="wl-sub">Documents are plain markdown files in a folder you choose. An Obsidian vault works as is, and both apps can edit the same files. Writer insights reads this folder too.</p>
+      <h2 className="wl-title">{t('Where your writing lives')}</h2>
+      <p className="wl-sub">{t('Documents are plain markdown files in a folder you choose. An Obsidian vault works as is, and both apps can edit the same files. Writer insights reads this folder too.')}</p>
       <div className="wl-folder">
         <FolderIcon size={18} />
         <span className="wl-folder-path" title={folder}>
@@ -174,7 +175,7 @@ function FolderStep() {
             }
           }}
         >
-          Choose a folder…
+          {t('Choose a folder…')}
         </button>
       </div>
     </div>
@@ -189,18 +190,18 @@ function LookStep() {
   }
   return (
     <div className="wl-step">
-      <h2 className="wl-title">Pick a look</h2>
-      <p className="wl-sub">Dark ones for the evening, and Moonlit Paper for daylight. Change it whenever you like in Settings → Appearance, or build your own there.</p>
+      <h2 className="wl-title">{t('Pick a look')}</h2>
+      <p className="wl-sub">{t('Dark ones for the evening, and Moonlit Paper for daylight. Change it whenever you like in Settings → Appearance, or build your own there.')}</p>
       <ThemePicker value={theme} onPick={pick} className="wl-themes" />
     </div>
   )
 }
 
 const TIPS: [string, string][] = [
-  ['Ctrl+N', 'A new chat. Pick its model at the bottom right.'],
-  ['Split', 'Compare two models side by side from the same point in a chat.'],
-  ['Writing', 'Your manuscripts, with Ask, Rewrite and Tighten on any selection.'],
-  ['Insights', 'Words written, streaks, characters and story analysis.']
+  ['Ctrl+N', t('A new chat. Pick its model at the bottom right.')],
+  ['Split', t('Compare two models side by side from the same point in a chat.')],
+  ['Writing', t('Your manuscripts, with Ask, Rewrite and Tighten on any selection.')],
+  ['Insights', t('Words written, streaks, characters and story analysis.')]
 ]
 
 export function Welcome() {
@@ -215,21 +216,21 @@ export function Welcome() {
   const go = (delta: number): void => setStep(STEPS[Math.min(STEPS.length - 1, Math.max(0, index + delta))])
 
   return (
-    <div className={`welcome ${step === 'intro' ? 'is-intro' : ''}`} role="dialog" aria-modal="true" aria-label="Welcome to Tasogare">
+    <div className={`welcome ${step === 'intro' ? 'is-intro' : ''}`} role="dialog" aria-modal="true" aria-label={t('Welcome to Tasogare')}>
       <div className="wl-drag drag" />
       <Sky settled={settled || step !== 'intro'} />
       {step === 'intro' ? (
         <div className="wl-intro">
           <AppIcon className="wl-icon" />
-          <span className="wl-eyebrow">Welcome to</span>
+          <span className="wl-eyebrow">{t('Welcome to')}</span>
           <h1 className="wl-wordmark" lang="ja">黄昏</h1>
-          <p className="wl-tagline">A quiet place to write with language models.</p>
+          <p className="wl-tagline">{t('A quiet place to write with language models.')}</p>
           <div className="wl-intro-actions">
             <button className="tw-btn tw-btn-primary wl-begin" onClick={() => go(1)}>
-              Begin
+              {t('Begin')}
             </button>
             <button className="link-btn wl-skip" onClick={close}>
-              Skip setup
+              {t('Skip setup')}
             </button>
           </div>
         </div>
@@ -240,8 +241,8 @@ export function Welcome() {
           {step === 'look' && <LookStep />}
           {step === 'done' && (
             <div className="wl-step">
-              <h2 className="wl-title">You're all set</h2>
-              <p className="wl-sub">A few places to start. Everything else is in Settings, and the Roadmap there shows what has shipped.</p>
+              <h2 className="wl-title">{t("You're all set")}</h2>
+              <p className="wl-sub">{t('A few places to start. Everything else is in Settings, and the Roadmap there shows what has shipped.')}</p>
               <div className="wl-tips">
                 {TIPS.map(([k, t]) => (
                   <div key={k} className="wl-tip">
@@ -253,7 +254,7 @@ export function Welcome() {
             </div>
           )}
           <footer className="wl-foot">
-            <div className="wl-dots" aria-label={`Step ${index} of ${STEPS.length - 1}`}>
+            <div className="wl-dots" aria-label={t('Step {index} of {what}', { index, what: STEPS.length - 1 })}>
               {STEPS.slice(1).map((s) => (
                 <span key={s} className={s === step ? 'on' : STEPS.indexOf(s) < index ? 'done' : ''} />
               ))}
@@ -261,19 +262,19 @@ export function Welcome() {
             <span className="tw-spacer" />
             {step !== 'done' && (
               <button className="tw-btn tw-btn-ghost" onClick={close}>
-                Skip the rest
+                {t('Skip the rest')}
               </button>
             )}
             <button className="tw-btn tw-btn-ghost" onClick={() => go(-1)}>
-              Back
+              {t('Back')}
             </button>
             {step === 'done' ? (
               <button className="tw-btn tw-btn-primary" onClick={close}>
-                Start writing
+                {t('Start writing')}
               </button>
             ) : (
               <button className="tw-btn tw-btn-primary" onClick={() => go(1)}>
-                Next
+                {t('Next')}
               </button>
             )}
           </footer>

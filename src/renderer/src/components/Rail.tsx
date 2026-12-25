@@ -155,9 +155,9 @@ export function Rail() {
   }
 
   return (
-    <nav className="rail" aria-label="Sections">
+    <nav className="rail" aria-label={t('Sections')}>
       <div className="rail-head drag">
-        <button className="rail-home no-drag" title="Start page" aria-label="Start page" onClick={() => useStore.getState().showStart()}>
+        <button className="rail-home no-drag" title={t('Start page')} aria-label={t('Start page')} onClick={() => useStore.getState().showStart()}>
           <AppIcon small className="rail-mark" />
         </button>
       </div>

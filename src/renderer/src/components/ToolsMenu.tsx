@@ -3,6 +3,7 @@ import type { ChatSettings } from '@shared/types'
 import { webSupport, type WebSupport } from '@shared/webTools'
 import { useStore } from '../store'
 import { ToolIcon } from './Icons'
+import { t } from '@/words'
 
 /**
  * A small description that appears after the pointer rests on a control for a moment (or when it
@@ -101,63 +102,63 @@ export function ToolsMenu() {
   const active = (settings.choiceCards ? 1 + (settings.choiceTool ? 1 : 0) : 0) + (searchOn ? 1 : 0) + (fetchOn ? 1 : 0) + (settings.dateTime ? 1 : 0) + mcpOn + (settings.imageGen ? 1 : 0) + (settings.library ? 1 : 0)
   return (
     <div className="tools-menu" ref={box}>
-      <Hint title="Tools" text="Switch on what the model can use in this chat: choice cards, web search and fetch, the date and time, your document library, MCP servers and pictures.">
+      <Hint title={t('Tools')} text={t('Switch on what the model can use in this chat: choice cards, web search and fetch, the date and time, your document library, MCP servers and pictures.')}>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)}>
           <ToolIcon size={15} />
-          Tools
+          {t('Tools')}
           {active > 0 && <span className="tools-count">{active}</span>}
         </button>
       </Hint>
       {open && (
-        <div className="tools-pop" role="dialog" aria-label="Tools">
-          <div className="tools-head">Choices{split ? ' · both panes' : ''}</div>
+        <div className="tools-pop" role="dialog" aria-label={t('Tools')}>
+          <div className="tools-head">{t('Choices{what}', { what: split ? ' · both panes' : '' })}</div>
           <Row
-            label="Choice cards"
-            note="When the story reaches a decision, the options become a card you can click, edit or answer in your own words."
+            label={t('Choice cards')}
+            note={t('When the story reaches a decision, the options become a card you can click, edit or answer in your own words.')}
             checked={settings.choiceCards}
             onChange={(on) => update({ choiceCards: on })}
           />
           <Row
             sub
-            label="Choice menu tool (present_choices)"
-            note="The model sends the options as data through a tool call. The most reliable way; needs a model with tool calling."
+            label={t('Choice menu tool (present_choices)')}
+            note={t('The model sends the options as data through a tool call. The most reliable way; needs a model with tool calling.')}
             checked={settings.choiceTool}
             disabled={!settings.choiceCards}
             onChange={(on) => update({ choiceTool: on })}
           />
           <Row
             sub
-            label="Choices blocks"
-            note="Read a choices code block the model writes at the end of its reply."
+            label={t('Choices blocks')}
+            note={t('Read a choices code block the model writes at the end of its reply.')}
             checked={settings.choiceFenced}
             disabled={!settings.choiceCards}
             onChange={(on) => update({ choiceFenced: on })}
           />
           <Row
             sub
-            label="Plain numbered options"
-            note={'Read options your own prompt writes as a numbered list, under a title that asks or with "Something else".'}
+            label={t('Plain numbered options')}
+            note={t('Read options your own prompt writes as a numbered list, under a title that asks or with "Something else".')}
             checked={settings.choicePlain}
             disabled={!settings.choiceCards}
             onChange={(on) => update({ choicePlain: on })}
           />
           <Row
             sub
-            label="Tell the model how"
-            note="Adds a short instruction to the system prompt. Turn off if your own prompt already covers choices."
+            label={t('Tell the model how')}
+            note={t('Adds a short instruction to the system prompt. Turn off if your own prompt already covers choices.')}
             checked={settings.choiceInstructions}
             disabled={!settings.choiceCards}
             onChange={(on) => update({ choiceInstructions: on })}
           />
-          <div className="tools-head">Web and time{split ? ' · both panes' : ''}</div>
+          <div className="tools-head">{t('Web and time{what}', { what: split ? ' · both panes' : '' })}</div>
           <Row
             tool="webSearch"
-            label="Web search"
+            label={t('Web search')}
             note={
               searchHas.search ??
               (searchHas.via === 'claude'
-                ? "Claude searches when it needs to and cites what it finds. Anthropic bills each search ($10 per 1,000)."
-                : "OpenRouter's web plugin searches once for each message and adds the results. OpenRouter bills the search.")
+                ? t('Claude searches when it needs to and cites what it finds. Anthropic bills each search ($10 per 1,000).')
+                : t("OpenRouter's web plugin searches once for each message and adds the results. OpenRouter bills the search."))
             }
             checked={searchOn}
             disabled={searchHas.search !== null}
@@ -165,33 +166,33 @@ export function ToolsMenu() {
           />
           <Row
             tool="webFetch"
-            label="Web fetch"
-            note={fetchHas.fetch ?? 'Claude can read a page in full: one you link, or one it found. The page counts as input tokens.'}
+            label={t('Web fetch')}
+            note={fetchHas.fetch ?? t('Claude can read a page in full: one you link, or one it found. The page counts as input tokens.')}
             checked={fetchOn}
             disabled={fetchHas.fetch !== null}
             onChange={(on) => update({ webFetch: on })}
           />
           <Row
             tool="dateTime"
-            label="Date and time"
-            note="Puts your local date, time and time zone at the start of each message you send. Earlier messages stay as they were, so the cache holds."
+            label={t('Date and time')}
+            note={t('Puts your local date, time and time zone at the start of each message you send. Earlier messages stay as they were, so the cache holds.')}
             checked={settings.dateTime}
             onChange={(on) => update({ dateTime: on })}
           />
-          <div className="tools-head">Your documents{split ? ' · both panes' : ''}</div>
+          <div className="tools-head">{t('Your documents{what}', { what: split ? ' · both panes' : '' })}</div>
           <Row
             tool="library"
-            label="Document library"
+            label={t('Document library')}
             note={
               libraryFolders
-                ? 'Each message brings the passages from your library that bear on it, and models that call tools can search it themselves.'
-                : 'Add folders in Settings → Documents first.'
+                ? t('Each message brings the passages from your library that bear on it, and models that call tools can search it themselves.')
+                : t('Add folders in Settings → Documents first.')
             }
             checked={settings.library && libraryFolders > 0}
             disabled={!libraryFolders}
             onChange={(on) => update({ library: on })}
           />
-          <div className="tools-head">MCP servers and pictures{split ? ' · both panes' : ''}</div>
+          <div className="tools-head">{t('MCP servers and pictures{what}', { what: split ? ' · both panes' : '' })}</div>
           {servers.map((m) => (
             <Row
               key={m.id}
@@ -199,18 +200,18 @@ export function ToolsMenu() {
               label={m.name}
               note={
                 m.status.state === 'error'
-                  ? `Problem: ${m.status.error}`
-                  : `${m.status.state === 'ready' ? `${m.status.tools.length} tool${m.status.tools.length === 1 ? '' : 's'}` : 'Connects when the chat sends'}. ${m.approval === 'ask' ? 'Asks before each call.' : 'Runs calls without asking.'}`
+                  ? t('Problem: {error}', { error: m.status.error ?? '' })
+                  : `${m.status.state === 'ready' ? `${m.status.tools.length} tool${m.status.tools.length === 1 ? '' : 's'}` : t('Connects when the chat sends')}. ${m.approval === 'ask' ? t('Asks before each call.') : t('Runs calls without asking.')}`
               }
               checked={settings.mcpServers.includes(m.id)}
               onChange={(on) => update({ mcpServers: on ? [...settings.mcpServers, m.id] : settings.mcpServers.filter((x) => x !== m.id) })}
             />
           ))}
-          {servers.length === 0 && <p className="tools-empty">No MCP servers yet. Add one in Settings → Tools.</p>}
+          {servers.length === 0 && <p className="tools-empty">{t('No MCP servers yet. Add one in Settings → Tools.')}</p>}
           <Row
             tool="imageGen"
-            label="Pictures"
-            note={hasImageModel ? 'The model can make an image when you ask for one; it shows under the reply. Billed by the image provider.' : 'Choose an image model in Settings → Tools first.'}
+            label={t('Pictures')}
+            note={hasImageModel ? t('The model can make an image when you ask for one; it shows under the reply. Billed by the image provider.') : t('Choose an image model in Settings → Tools first.')}
             checked={settings.imageGen && hasImageModel}
             disabled={!hasImageModel}
             onChange={(on) => update({ imageGen: on })}

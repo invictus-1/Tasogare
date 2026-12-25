@@ -1,5 +1,6 @@
 import { computeVerdict, type Judgment, type Rubric, type Verdict } from './judge'
 import type { Attachment, ChatSettings, Usage } from './types'
+import { t } from './words'
 
 // A fresh battle: two models write from the same prompt, system prompt and reference files, with
 // no chat behind them, and the Judge compares what they wrote. Each side is written in turns (the
@@ -43,7 +44,7 @@ export function describeSettings(s: WriterSettings | undefined): string {
   if (s.caching === false) parts.push('caching off')
   const samplers = Object.entries(s.samplers ?? {}).filter(([, v]) => v !== null && v !== undefined)
   if (samplers.length) parts.push(samplers.map(([k, v]) => `${k} ${v}`).join(', '))
-  if (s.extraParams?.trim()) parts.push('extra request parameters')
+  if (s.extraParams?.trim()) parts.push(t('extra request parameters'))
   return parts.join(' · ')
 }
 
@@ -222,28 +223,28 @@ export function tallyBattle(rubric: Rubric, judged: { pass: number; judgment: Ju
   if (done.length > 1) {
     const a = took('A')
     const b = took('B')
-    if (a.length === done.length) notes.push('A took every pass.')
-    else if (b.length === done.length) notes.push('B took every pass.')
+    if (a.length === done.length) notes.push(t('A took every pass.'))
+    else if (b.length === done.length) notes.push(t('B took every pass.'))
     else {
       const parts = [
-        a.length ? `A took pass ${listOf(a)}` : '',
-        b.length ? `B took pass ${listOf(b)}` : '',
-        drawnPasses.length ? `pass ${listOf(drawnPasses)} was too close to call` : ''
+        a.length ? t('A took pass {a}', { a: listOf(a) }) : '',
+        b.length ? t('B took pass {b}', { b: listOf(b) }) : '',
+        drawnPasses.length ? t('pass {drawnPasses} was too close to call', { drawnPasses: listOf(drawnPasses) }) : ''
       ].filter(Boolean)
-      notes.push(`The passes disagree: ${parts.join(', ')}.`)
+      notes.push(t('The passes disagree: {what}.', { what: parts.join(', ') }))
     }
     for (const [side, scores] of [['A', scoresA], ['B', scoresB]] as const) {
       const low = Math.min(...scores)
       const high = Math.max(...scores)
-      if (high - low >= 1) notes.push(`${side} was uneven from pass to pass: its overall score ran from ${one(low)} to ${one(high)}.`)
+      if (high - low >= 1) notes.push(t('{side} was uneven from pass to pass: its overall score ran from {low} to {high}.', { side, low: one(low), high: one(high) }))
     }
-    if (averageA !== null && averageB !== null && winner === 'tie') notes.push(`On average they are level (within ${LEVEL_MARGIN} of a point).`)
+    if (averageA !== null && averageB !== null && winner === 'tie') notes.push(t('On average they are level (within {LEVEL_MARGIN} of a point).', { LEVEL_MARGIN }))
   }
   const widest = criteria
     .filter((c) => c.A !== null && c.B !== null)
     .sort((x, y) => Math.abs((y.A as number) - (y.B as number)) - Math.abs((x.A as number) - (x.B as number)))[0]
   if (done.length && widest && Math.abs((widest.A as number) - (widest.B as number)) >= 0.5)
-    notes.push(`The widest gap is ${widest.name}: A ${one(widest.A as number)}, B ${one(widest.B as number)}.`)
+    notes.push(t('The widest gap is {name}: A {what}, B {what2}.', { name: widest.name, what: one(widest.A as number), what2: one(widest.B as number) }))
 
   return { passes, counted: done.length, averageA, averageB, winsA: took('A').length, winsB: took('B').length, drawn: drawnPasses.length, criteria, winner, notes }
 }

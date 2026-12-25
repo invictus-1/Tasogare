@@ -6,6 +6,7 @@ import { useInsights } from '../insightsStore'
 import { modelName, useStore } from '../store'
 import { ChevronRight, CloseIcon, SparkIcon, TrophyIcon } from './Icons'
 import { ACH_ICONS } from './InsightsView'
+import { t, tn } from '@/words'
 
 // Wrapped: a year of writing told a slide at a time, over the theme's own sky, each December. The
 // numbers come from the main process (src/main/wrapped.ts); two slides can ask a model for more,
@@ -37,9 +38,9 @@ function CountUp({ value, format = n }: { value: number; format?: (v: number) =>
 /** When in the day someone writes most, in a word. */
 function writerHours(peak: number): string {
   if (peak >= 21 || peak < 5) return 'a night owl'
-  if (peak < 11) return 'an early bird'
-  if (peak < 17) return 'an afternoon writer'
-  return 'an evening writer'
+  if (peak < 11) return t('an early bird')
+  if (peak < 17) return t('an afternoon writer')
+  return t('an evening writer')
 }
 
 /** The progress of a run started from a slide, with the time it has taken. */
@@ -56,7 +57,7 @@ function RunLine({ kind }: { kind: 'story' | 'wrapped' }) {
     const timing = timingOf(running, Math.max(now, running.since ?? 0))
     return (
       <p className="wrapped-run">
-        {running.label ?? (running.total > 1 ? 'Reading your year' : 'Waiting for the model…')}
+        {running.label ?? (running.total > 1 ? t('Reading your year') : t('Waiting for the model…'))}
         {running.total > 1 ? `: ${running.done} of ${running.total} calls` : ''}
         {timing ? ` · ${timing}` : ''}
       </p>
@@ -76,7 +77,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
   const load = (): void => void window.twilight.getWrapped(year).then(setW)
   useEffect(load, [year])
 
-  const chosen = ai ? modelName(models, ai.config.modelId) : 'the chosen model'
+  const chosen = ai ? modelName(models, ai.config.modelId) : t('the chosen model')
   // A run started here resolves once it is done; the slides then take in what it found.
   const done = (s: AiState): void => {
     useInsights.setState({ ai: s })
@@ -98,13 +99,13 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
       key: 'intro',
       node: (
         <>
-          <p className="wrapped-kicker">Tasogare Wrapped</p>
+          <p className="wrapped-kicker">{t('Tasogare Wrapped')}</p>
           <p className="wrapped-big">{w.year}</p>
-          <p className="wrapped-line">Your year in writing, a slide at a time.</p>
+          <p className="wrapped-line">{t('Your year in writing, a slide at a time.')}</p>
           {w.keptAt && w.year !== new Date().getFullYear() && (
             <p className="wrapped-note">As it stood in {new Date(w.keptAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}.</p>
           )}
-          <p className="wrapped-hint">Click, or press →, to go on</p>
+          <p className="wrapped-hint">{t('Click, or press →, to go on')}</p>
         </>
       )
     })
@@ -112,7 +113,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
       key: 'words',
       node: (
         <>
-          <p className="wrapped-kicker">This year you wrote</p>
+          <p className="wrapped-kicker">{t('This year you wrote')}</p>
           <p className="wrapped-big">
             <CountUp value={w.words} />
           </p>
@@ -120,7 +121,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
             {w.words === 1 ? 'word' : 'words'}
             {w.words >= NOVEL_WORDS / 10 ? `, about ${(w.words / NOVEL_WORDS).toFixed(1)} novels' worth` : ''}.
           </p>
-          {w.removed > 0 && <p className="wrapped-sub">And cut {n(w.removed)} on the way, which counts too.</p>}
+          {w.removed > 0 && <p className="wrapped-sub">{t('And cut {removed} on the way, which counts too.', { removed: n(w.removed) })}</p>}
         </>
       )
     })
@@ -129,14 +130,14 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         key: 'days',
         node: (
           <>
-            <p className="wrapped-kicker">You showed up on</p>
+            <p className="wrapped-kicker">{t('You showed up on')}</p>
             <p className="wrapped-big">
               <CountUp value={w.days} />
             </p>
-            <p className="wrapped-line">{w.days === 1 ? 'day' : 'days'} with words written.</p>
+            <p className="wrapped-line">{tn('days with words written.', w.days, { one: 'day with words written.' })}</p>
             {w.longestStreak && w.longestStreak.days > 1 && (
               <p className="wrapped-sub">
-                Your longest run: {w.longestStreak.days} days in a row, {dayName(w.longestStreak.from)} to {dayName(w.longestStreak.to)}.
+                {t('Your longest run: {days} days in a row, {from} to {to}.', { days: w.longestStreak.days, from: dayName(w.longestStreak.from), to: dayName(w.longestStreak.to) })}
               </p>
             )}
             {w.bestDay && (
@@ -155,9 +156,9 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         key: 'when',
         node: (
           <>
-            <p className="wrapped-kicker">Your busiest month was</p>
+            <p className="wrapped-kicker">{t('Your busiest month was')}</p>
             <p className="wrapped-big">{monthName(w.year, busiest)}</p>
-            <div className="wrapped-months" aria-label="Words by month">
+            <div className="wrapped-months" aria-label={t('Words by month')}>
               {w.months.map((v, i) => (
                 <span key={i} className={i === busiest ? 'top' : ''} title={`${monthName(w.year, i)}: ${n(v)} words`}>
                   <i style={{ height: `${top ? Math.max(4, (v / top) * 100) : 4}%` }} />
@@ -167,7 +168,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
             </div>
             {peak >= 0 && (
               <p className="wrapped-sub">
-                You wrote most around {peak}:00, {writerHours(peak)}.{w.hours && !w.hours.ofYear ? ' (From all your writing; hours by year are kept from now on.)' : ''}
+                {t('You wrote most around {peak}:00, {peak2}.{what}', { peak, peak2: writerHours(peak), what: w.hours && !w.hours.ofYear ? ' (From all your writing; hours by year are kept from now on.)' : '' })}
               </p>
             )}
           </>
@@ -179,12 +180,12 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         key: 'cast',
         node: (
           <>
-            <p className="wrapped-kicker">Your most written character</p>
+            <p className="wrapped-kicker">{t('Your most written character')}</p>
             <p className="wrapped-big">{w.cast.top.name}</p>
-            <p className="wrapped-line">{n(w.cast.top.mentions)} mentions across your manuscript.</p>
+            <p className="wrapped-line">{t('{mentions} mentions across your manuscript.', { mentions: n(w.cast.top.mentions) })}</p>
             {w.cast.pair && (
               <p className="wrapped-sub">
-                And the pair who shared the most scenes: {w.cast.pair.a} and {w.cast.pair.b}, {n(w.cast.pair.scenes)} of them.
+                {t('And the pair who shared the most scenes: {a} and {b}, {scenes} of them.', { a: w.cast.pair.a, b: w.cast.pair.b, scenes: n(w.cast.pair.scenes) })}
               </p>
             )}
           </>
@@ -195,12 +196,11 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         key: 'style',
         node: (
           <>
-            <p className="wrapped-kicker">Your signature word</p>
+            <p className="wrapped-kicker">{t('Your signature word')}</p>
             <p className="wrapped-big">{w.style.signature.word}</p>
-            <p className="wrapped-line">used {n(w.style.signature.count)} times, more than any other that isn't a common one.</p>
+            <p className="wrapped-line">{t("used {count} times, more than any other that isn't a common one.", { count: n(w.style.signature.count) })}</p>
             <p className="wrapped-sub">
-              {Math.round(w.style.dialoguePercent)}% of your prose is dialogue, your sentences run {w.style.avgSentence.toFixed(1)} words on average, and you have a vocabulary of{' '}
-              {n(w.style.vocabulary)} words.
+              {t('{dialoguePercent}% of your prose is dialogue, your sentences run {what} words on average, and you have a vocabulary of {vocabulary} words.', { dialoguePercent: Math.round(w.style.dialoguePercent), what: w.style.avgSentence.toFixed(1), vocabulary: n(w.style.vocabulary) })}
             </p>
           </>
         )
@@ -209,7 +209,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
       key: 'story',
       node: w.story ? (
         <>
-          <p className="wrapped-kicker">Your story was mostly</p>
+          <p className="wrapped-kicker">{t('Your story was mostly')}</p>
           <p className="wrapped-big">{w.story.genres[0]?.name ?? 'yours'}</p>
           <div className="wrapped-chips">
             {w.story.genres.map((g) => (
@@ -227,22 +227,22 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
               ))}
             </div>
           )}
-          {w.story.themes.length > 0 && <p className="wrapped-sub">Its themes: {w.story.themes.map((t) => t.name).join(', ')}.</p>}
+          {w.story.themes.length > 0 && <p className="wrapped-sub">{t('Its themes: {what}.', { what: w.story.themes.map((t) => t.name).join(', ') })}</p>}
           {!w.story.ofYear && <p className="wrapped-note">From your last deep scan, of {new Date(w.story.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}.</p>}
           <button className="tw-btn tw-btn-sm tw-btn-ghost wrapped-read" disabled={busy} onClick={readYear}>
-            Read my year again with {chosen}
+            {t('Read my year again with {chosen}', { chosen })}
           </button>
           <RunLine kind="story" />
         </>
       ) : (
         <>
-          <p className="wrapped-kicker">Your genres, tags and themes</p>
-          <p className="wrapped-line">A deep scan of this year's files says what your story was made of.</p>
+          <p className="wrapped-kicker">{t('Your genres, tags and themes')}</p>
+          <p className="wrapped-line">{t("A deep scan of this year's files says what your story was made of.")}</p>
           <button className="tw-btn tw-btn-primary wrapped-read" disabled={busy} onClick={readYear}>
             <SparkIcon size={15} />
-            Read my year with {chosen}
+            {t('Read my year with {chosen}', { chosen })}
           </button>
-          <p className="wrapped-note">Uses Story analysis's model and settings; parts it has already read aren't read again.</p>
+          <p className="wrapped-note">{t("Uses Story analysis's model and settings; parts it has already read aren't read again.")}</p>
           <RunLine kind="story" />
         </>
       )
@@ -253,21 +253,21 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         key: 'chats',
         node: (
           <>
-            <p className="wrapped-kicker">Your favourite writing partner</p>
+            <p className="wrapped-kicker">{t('Your favourite writing partner')}</p>
             <p className="wrapped-big wrapped-big-name">{modelName(models, top.model)}</p>
             <p className="wrapped-line">
-              {n(top.replies)} replies, {n(top.words)} words.
+              {t('{replies} replies, {words} words.', { replies: n(top.replies), words: n(top.words) })}
             </p>
             <ol className="wrapped-models">
               {w.chats.models.map((m) => (
                 <li key={m.model}>
                   <span>{modelName(models, m.model)}</span>
-                  <span>{n(m.replies)} replies</span>
+                  <span>{t('{replies} replies', { replies: n(m.replies) })}</span>
                 </li>
               ))}
             </ol>
             <p className="wrapped-sub">
-              {n(w.chats.conversations)} chats and {n(w.chats.replies)} replies in all{w.chats.costUsd ? `, about ${formatCost(w.chats.costUsd)}` : ''}.
+              {t('{conversations} chats and {replies} replies in all{what}.', { conversations: n(w.chats.conversations), replies: n(w.chats.replies), what: w.chats.costUsd ? `, about ${formatCost(w.chats.costUsd)}` : '' })}
             </p>
           </>
         )
@@ -278,7 +278,7 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         key: 'milestones',
         node: (
           <>
-            <p className="wrapped-kicker">Unlocked this year</p>
+            <p className="wrapped-kicker">{t('Unlocked this year')}</p>
             <p className="wrapped-big">
               <CountUp value={w.achievements.length} />
             </p>
@@ -307,23 +307,23 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
       key: 'type',
       node: w.writerType ? (
         <>
-          <p className="wrapped-kicker">Your writer type</p>
+          <p className="wrapped-kicker">{t('Your writer type')}</p>
           <p className="wrapped-big wrapped-big-name">{w.writerType.title}</p>
           <p className="wrapped-line">{w.writerType.why}</p>
           <button className="tw-btn tw-btn-sm tw-btn-ghost wrapped-type" disabled={busy} onClick={nameType}>
-            Ask again
+            {t('Ask again')}
           </button>
           <RunLine kind="wrapped" />
         </>
       ) : (
         <>
-          <p className="wrapped-kicker">Your writer type</p>
-          <p className="wrapped-line">One call to {chosen} names the kind of writer your year shows.</p>
+          <p className="wrapped-kicker">{t('Your writer type')}</p>
+          <p className="wrapped-line">{t('One call to {chosen} names the kind of writer your year shows.', { chosen })}</p>
           <button className="tw-btn tw-btn-primary wrapped-type" disabled={busy} onClick={nameType}>
             <SparkIcon size={15} />
-            Find my writer type
+            {t('Find my writer type')}
           </button>
-          <p className="wrapped-note">It is sent the numbers on these slides and your tags, never your writing.</p>
+          <p className="wrapped-note">{t('It is sent the numbers on these slides and your tags, never your writing.')}</p>
           <RunLine kind="wrapped" />
         </>
       )
@@ -334,47 +334,47 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         <>
           <div className="wrapped-card" ref={card}>
             <p className="wrapped-card-head">
-              黄昏 <span>Wrapped {w.year}</span>
+              黄昏 <span>{t('Wrapped {year}', { year: w.year })}</span>
             </p>
             {w.writerType && <p className="wrapped-card-type">{w.writerType.title}</p>}
             <dl>
               <div>
-                <dt>Words</dt>
+                <dt>{t('Words')}</dt>
                 <dd>{n(w.words)}</dd>
               </div>
               <div>
-                <dt>Days written</dt>
+                <dt>{t('Days written')}</dt>
                 <dd>{n(w.days)}</dd>
               </div>
               <div>
-                <dt>Longest run</dt>
+                <dt>{t('Longest run')}</dt>
                 <dd>{w.longestStreak ? `${w.longestStreak.days} ${w.longestStreak.days === 1 ? 'day' : 'days'}` : '—'}</dd>
               </div>
               <div>
-                <dt>Busiest month</dt>
+                <dt>{t('Busiest month')}</dt>
                 <dd>{w.words ? monthName(w.year, w.months.indexOf(Math.max(...w.months))) : '—'}</dd>
               </div>
               {w.story?.genres[0] && (
                 <div>
-                  <dt>Top genre</dt>
+                  <dt>{t('Top genre')}</dt>
                   <dd>{w.story.genres[0].name}</dd>
                 </div>
               )}
               {w.cast.top && (
                 <div>
-                  <dt>Top character</dt>
+                  <dt>{t('Top character')}</dt>
                   <dd>{w.cast.top.name}</dd>
                 </div>
               )}
               {w.style.signature && (
                 <div>
-                  <dt>Signature word</dt>
+                  <dt>{t('Signature word')}</dt>
                   <dd>{w.style.signature.word}</dd>
                 </div>
               )}
               {w.chats.models[0] && (
                 <div>
-                  <dt>Writing partner</dt>
+                  <dt>{t('Writing partner')}</dt>
                   <dd>{modelName(models, w.chats.models[0].model)}</dd>
                 </div>
               )}
@@ -382,9 +382,9 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
           </div>
           <div className="wrapped-actions">
             <button className="tw-btn tw-btn-primary wrapped-save" onClick={() => void saveImage()}>
-              Save as image
+              {t('Save as image')}
             </button>
-            {saved && <span className="wrapped-saved">Saved to {saved}</span>}
+            {saved && <span className="wrapped-saved">{t('Saved to {saved}', { saved })}</span>}
           </div>
         </>
       )
@@ -409,28 +409,28 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
 
   const slide = slides[Math.min(at, last)]
   return (
-    <div className="wrapped" role="dialog" aria-modal="true" aria-label={`Wrapped ${year}`}>
+    <div className="wrapped" role="dialog" aria-modal="true" aria-label={t('Wrapped {year}', { year })}>
       {/* A little motion in the theme's own manner behind the slides: stars, embers, an aurora, a grid. */}
       <div className="wrapped-fx" aria-hidden="true">
         <i className="fx-a" />
         <i className="fx-b" />
         <i className="fx-c" />
       </div>
-      <button className="tw-btn tw-btn-ghost tw-btn-icon wrapped-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+      <button className="tw-btn tw-btn-ghost tw-btn-icon wrapped-close" aria-label={t('Close')} title={t('Close (Esc)')} onClick={onClose}>
         <CloseIcon />
       </button>
       {w && at > 0 && (
-        <button className="wrapped-arrow wrapped-prev" aria-label="Previous slide" title="Previous (←)" onClick={() => go(at - 1)}>
+        <button className="wrapped-arrow wrapped-prev" aria-label={t('Previous slide')} title={t('Previous (←)')} onClick={() => go(at - 1)}>
           <ChevronRight size={28} />
         </button>
       )}
       {w && at < last && (
-        <button className="wrapped-arrow wrapped-next" aria-label="Next slide" title="Next (→)" onClick={() => go(at + 1)}>
+        <button className="wrapped-arrow wrapped-next" aria-label={t('Next slide')} title={t('Next (→)')} onClick={() => go(at + 1)}>
           <ChevronRight size={28} />
         </button>
       )}
       {!w ? (
-        <p className="wrapped-line wrapped-loading">Adding up your year…</p>
+        <p className="wrapped-line wrapped-loading">{t('Adding up your year…')}</p>
       ) : (
         <div
           className="wrapped-stage"
@@ -443,9 +443,9 @@ export function WrappedView({ year, onClose }: { year: number; onClose: () => vo
         </div>
       )}
       {w && (
-        <nav className="wrapped-dots" aria-label="Slides">
+        <nav className="wrapped-dots" aria-label={t('Slides')}>
           {slides.map((s, i) => (
-            <button key={s.key} className={i === at ? 'on' : ''} aria-label={`Slide ${i + 1}`} aria-current={i === at} onClick={() => go(i)} />
+            <button key={s.key} className={i === at ? 'on' : ''} aria-label={t('Slide {what}', { what: i + 1 })} aria-current={i === at} onClick={() => go(i)} />
           ))}
         </nav>
       )}

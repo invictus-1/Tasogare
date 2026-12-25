@@ -8,6 +8,7 @@ import { cleanTranscript, VOICE_MODELS, type VoiceState } from '@shared/voice'
 import { kvGet, kvSet } from './db'
 import { fetchTo, findFile, getJson, ownProgram, unpack } from './localModels'
 import { because, note, Problem, system } from './problems'
+import { t } from '@shared/words'
 
 // Offline voice (see shared/voice.ts). Reading aloud uses the voices Windows already has, through
 // System.Speech; dictation runs whisper.cpp on this PC. The only network use is fetching
@@ -74,7 +75,7 @@ export function voices(): Promise<string[]> {
       found.length
         ? found
         : powershell(
-            'Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name }'
+            t('Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name }')
           ).then((out) => out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
     )
     .catch(() => [])
@@ -95,7 +96,7 @@ export function speak(text: string): Promise<Uint8Array> {
     const s = settings()
     await powershell(
       [
-        'Add-Type -AssemblyName System.Speech',
+        t('Add-Type -AssemblyName System.Speech'),
         '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
         s.voice ? 'try { $s.SelectVoice($env:TASOGARE_VOICE) } catch {}' : '',
         `$s.Rate = ${Math.max(-10, Math.min(10, Math.round(s.rate)))}`,
@@ -143,7 +144,7 @@ export async function installWhisper(): Promise<void> {
   error = null
   try {
     const pick = pickWhisper(await getJson<Release[]>(RELEASES))
-    if (!pick) throw new Error('No Windows build of whisper.cpp was found in its latest releases.')
+    if (!pick) throw new Error(t('No Windows build of whisper.cpp was found in its latest releases.'))
     installing = { done: 0, total: pick.size }
     announce()
     const dir = join(voiceDir(), 'whisper.cpp', pick.tag)
@@ -155,7 +156,7 @@ export async function installWhisper(): Promise<void> {
     })
     await unpack(zip, pick.digest)
     const exe = await findFile(dir, 'whisper-cli.exe')
-    if (!exe) throw new Error("The whisper.cpp download didn't hold whisper-cli.exe.")
+    if (!exe) throw new Error(t("The whisper.cpp download didn't hold whisper-cli.exe."))
     save({ whisper: { version: pick.tag, exe } })
   } catch (err) {
     error = (err as Error).message
@@ -233,10 +234,10 @@ export async function voiceState(): Promise<VoiceState> {
 export async function transcribe(wav: Uint8Array): Promise<string> {
   const s = settings()
   const exe = whisperOverride?.command ?? ownProgram(s.whisper?.exe, join(voiceDir(), 'whisper.cpp'))
-  if (!exe) throw new Error('Dictation needs whisper.cpp: get it in Settings → Voice.')
+  if (!exe) throw new Error(t('Dictation needs whisper.cpp: get it in Settings → Voice.'))
   const model = VOICE_MODELS.find((m) => m.file === s.model)
   const modelPath = model ? join(modelsDir(), model.file) : ''
-  if (!model || !(await exists(modelPath))) throw new Error('Dictation needs a speech model: download one in Settings → Voice.')
+  if (!model || !(await exists(modelPath))) throw new Error(t('Dictation needs a speech model: download one in Settings → Voice.'))
   await fs.mkdir(voiceDir(), { recursive: true })
   const file = join(voiceDir(), 'dictation.wav')
   await fs.writeFile(file, wav)

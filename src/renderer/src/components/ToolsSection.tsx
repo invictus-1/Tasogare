@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ImageConfig, McpServerInput, McpServerView } from '@shared/mcp'
 import { useStore } from '../store'
 import { PlusIcon, RefreshIcon, TrashIcon } from './Icons'
+import { t } from '@/words'
 
 // Settings → Tools: the MCP servers chats can use, and where pictures come from. Each server is
 // switched on per chat in the composer's Tools menu; here it's added, tested and told whether to
@@ -53,14 +54,14 @@ function ServerForm({ server, onDone }: { server: McpServerInput; onDone: () => 
     <div className="settings-card mcp-form">
       <div className="field-row">
         <label className="field">
-          <span className="field-label">Name</span>
-          <input autoFocus value={draft.name} placeholder="For example: Files" onChange={(e) => set({ name: e.target.value })} />
+          <span className="field-label">{t('Name')}</span>
+          <input autoFocus value={draft.name} placeholder={t('For example: Files')} onChange={(e) => set({ name: e.target.value })} />
         </label>
         <label className="field">
-          <span className="field-label">How it runs</span>
+          <span className="field-label">{t('How it runs')}</span>
           <select value={draft.kind} onChange={(e) => set({ kind: e.target.value as 'stdio' | 'http' })}>
-            <option value="stdio">A program on this PC (stdio)</option>
-            <option value="http">A server at an address (HTTP)</option>
+            <option value="stdio">{t('A program on this PC (stdio)')}</option>
+            <option value="http">{t('A server at an address (HTTP)')}</option>
           </select>
         </label>
       </div>
@@ -68,53 +69,53 @@ function ServerForm({ server, onDone }: { server: McpServerInput; onDone: () => 
         <>
           <div className="field-row">
             <label className="field">
-              <span className="field-label">Command</span>
+              <span className="field-label">{t('Command')}</span>
               <input value={draft.command} placeholder="npx, uvx, python, node…" onChange={(e) => set({ command: e.target.value })} />
             </label>
             <label className="field">
-              <span className="field-label">Starts in (optional)</span>
-              <input value={draft.cwd} placeholder="Your home folder" onChange={(e) => set({ cwd: e.target.value })} />
+              <span className="field-label">{t('Starts in (optional)')}</span>
+              <input value={draft.cwd} placeholder={t('Your home folder')} onChange={(e) => set({ cwd: e.target.value })} />
             </label>
           </div>
           <label className="field">
-            <span className="field-label">Arguments, one per line</span>
+            <span className="field-label">{t('Arguments, one per line')}</span>
             <textarea rows={3} value={args} placeholder={'-y\n@modelcontextprotocol/server-filesystem\nC:\\Notes'} onChange={(e) => setArgs(e.target.value)} />
           </label>
         </>
       ) : (
         <label className="field">
-          <span className="field-label">Address</span>
+          <span className="field-label">{t('Address')}</span>
           <input value={draft.url} placeholder="https://example.com/mcp" onChange={(e) => set({ url: e.target.value })} />
         </label>
       )}
       <label className="field">
         <span className="field-label">{draft.kind === 'stdio' ? 'Environment variables' : 'Headers'}, one per line as NAME=value (optional)</span>
-        <textarea rows={2} value={secrets} placeholder={draft.kind === 'stdio' ? 'API_TOKEN=…' : 'Authorization=Bearer …'} onChange={(e) => setSecrets(e.target.value)} />
-        <span className="field-note">Kept encrypted on this PC, like API keys. A saved value shows as {KEEP}; leave it to keep it.</span>
+        <textarea rows={2} value={secrets} placeholder={draft.kind === 'stdio' ? 'API_TOKEN=…' : t('Authorization=Bearer …')} onChange={(e) => setSecrets(e.target.value)} />
+        <span className="field-note">{t('Kept encrypted on this PC, like API keys. A saved value shows as {KEEP}; leave it to keep it.', { KEEP })}</span>
       </label>
       <label className="check">
         <input type="checkbox" checked={draft.approval === 'ask'} onChange={(e) => set({ approval: e.target.checked ? 'ask' : 'allow' })} />
-        Ask before each tool call
+        {t('Ask before each tool call')}
       </label>
       <p className="field-note">
         {draft.approval === 'ask'
-          ? 'You see each call and its arguments before it runs, and can allow a tool for good from there.'
-          : 'Calls run without asking. Only for servers you trust: a tool can do whatever the server lets it.'}
+          ? t('You see each call and its arguments before it runs, and can allow a tool for good from there.')
+          : t('Calls run without asking. Only for servers you trust: a tool can do whatever the server lets it.')}
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="mcp-form-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void save()}>
-          Save and connect
+          {t('Save and connect')}
         </button>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onDone}>
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     </div>
   )
 }
 
-const STATE = { idle: 'Not connected yet', connecting: 'Connecting…', ready: 'Connected', error: 'Problem' } as const
+const STATE = { idle: t('Not connected yet'), connecting: 'Connecting…', ready: 'Connected', error: t('Problem') } as const
 
 function ServerRow({ server, onEdit }: { server: McpServerView; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
@@ -131,37 +132,37 @@ function ServerRow({ server, onEdit }: { server: McpServerView; onEdit: () => vo
           {s.state === 'ready' && ` · ${s.tools.length} tool${s.tools.length === 1 ? '' : 's'}`}
         </span>
         <span className="tw-spacer" />
-        <label className="switch mcp-enabled" title={server.enabled ? 'On' : 'Off: no chat can use it'}>
+        <label className="switch mcp-enabled" title={server.enabled ? t('On') : t('Off: no chat can use it')}>
           <input type="checkbox" checked={server.enabled} aria-label={`${server.name} on`} onChange={(e) => void api.saveMcpServer({ ...server, enabled: e.target.checked }).then(update)} />
           <span className="switch-track" />
         </label>
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" title="Connect again and list its tools" onClick={() => void api.testMcpServer(server.id).then(update)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('Connect again and list its tools')} onClick={() => void api.testMcpServer(server.id).then(update)}>
           <RefreshIcon size={14} />
-          Test
+          {t('Test')}
         </button>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onEdit}>
-          Edit
+          {t('Edit')}
         </button>
-        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Remove ${server.name}`} title="Remove this server" onClick={() => void api.deleteMcpServer(server.id).then(update)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Remove {name}', { name: server.name })} title={t('Remove this server')} onClick={() => void api.deleteMcpServer(server.id).then(update)}>
           <TrashIcon size={14} />
         </button>
       </div>
       <div className="mcp-sub">
         {server.kind === 'stdio' ? [server.command, ...server.args].join(' ') : server.url}
         {s.info && ` · ${s.info}`}
-        {` · ${server.approval === 'ask' ? 'asks before each call' : 'runs calls without asking'}`}
+        {` · ${server.approval === 'ask' ? t('asks before each call') : t('runs calls without asking')}`}
         {server.allowedTools.length > 0 && ` · always allowed: ${server.allowedTools.join(', ')}`}
       </div>
       {s.state === 'error' && <p className="form-error mcp-error">{s.error}</p>}
       {s.tools.length > 0 && (
         <details className="mcp-tools" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-          <summary>Tools</summary>
+          <summary>{t('Tools')}</summary>
           <ul>
-            {s.tools.map((t) => (
-              <li key={t.name}>
-                <code>{t.name}</code>
-                {t.readOnly && <span className="tw-badge">read-only</span>}
-                {t.description && <span className="mcp-tool-desc">{t.description}</span>}
+            {s.tools.map((one) => (
+              <li key={one.name}>
+                <code>{one.name}</code>
+                {one.readOnly && <span className="tw-badge">{t('read-only')}</span>}
+                {one.description && <span className="mcp-tool-desc">{one.description}</span>}
               </li>
             ))}
           </ul>
@@ -183,13 +184,13 @@ function ImagePicker() {
   const save = (next: ImageConfig | null): void => void api.setImageConfig(next).then(setConfig)
   return (
     <div className="settings-card">
-      <h3 className="t-heading">Pictures</h3>
+      <h3 className="t-heading">{t('Pictures')}</h3>
       <p className="field-note">
-        With Pictures on in a chat's Tools menu, the model can make an image when you ask for one. It comes from the model chosen here: OpenAI's image models and servers that copy their images endpoint, or an OpenRouter image model.
+        {t("With Pictures on in a chat's Tools menu, the model can make an image when you ask for one. It comes from the model chosen here: OpenAI's image models and servers that copy their images endpoint, or an OpenRouter image model.")}
       </p>
       <div className="field-row">
         <label className="field">
-          <span className="field-label">Image model</span>
+          <span className="field-label">{t('Image model')}</span>
           <select
             value={value}
             onChange={(e) => {
@@ -198,7 +199,7 @@ function ImagePicker() {
               save({ providerId, modelId, size: config?.size ?? '1024x1024' })
             }}
           >
-            <option value="">None</option>
+            <option value="">{t('None')}</option>
             {config && !choices.some((m) => `${m.providerId}::${m.id}` === value) && <option value={value}>{config.modelId}</option>}
             {choices.map((m) => (
               <option key={`${m.providerId}::${m.id}`} value={`${m.providerId}::${m.id}`}>
@@ -208,15 +209,15 @@ function ImagePicker() {
           </select>
         </label>
         <label className="field">
-          <span className="field-label">Default shape</span>
+          <span className="field-label">{t('Default shape')}</span>
           <select value={config?.size ?? '1024x1024'} disabled={!config} onChange={(e) => config && save({ ...config, size: e.target.value })}>
-            <option value="1024x1024">Square</option>
-            <option value="1536x1024">Landscape</option>
-            <option value="1024x1536">Portrait</option>
+            <option value="1024x1024">{t('Square')}</option>
+            <option value="1536x1024">{t('Landscape')}</option>
+            <option value="1024x1536">{t('Portrait')}</option>
           </select>
         </label>
       </div>
-      <p className="field-note">Pictures are saved in Tasogare's data folder and shown in the reply. Each one is billed by its provider.</p>
+      <p className="field-note">{t("Pictures are saved in Tasogare's data folder and shown in the reply. Each one is billed by its provider.")}</p>
     </div>
   )
 }
@@ -230,20 +231,20 @@ export function ToolsSection() {
   return (
     <>
       <div className="settings-card">
-        <h3 className="t-heading">MCP servers</h3>
+        <h3 className="t-heading">{t('MCP servers')}</h3>
         <p className="field-note">
-          Servers that give the model tools: files, search, your notes app, a database. Add one here, then switch it on for a chat in the composer's Tools menu. Only add servers you trust: a program runs on this PC with your permissions.
+          {t("Servers that give the model tools: files, search, your notes app, a database. Add one here, then switch it on for a chat in the composer's Tools menu. Only add servers you trust: a program runs on this PC with your permissions.")}
         </p>
         <div className="mcp-list">
           {list.map((s) => (editing?.id === s.id ? <ServerForm key={s.id} server={editing} onDone={() => setEditing(null)} /> : <ServerRow key={s.id} server={s} onEdit={() => setEditing(s)} />))}
-          {list.length === 0 && !editing && <p className="sidebar-empty">No servers yet.</p>}
+          {list.length === 0 && !editing && <p className="sidebar-empty">{t('No servers yet.')}</p>}
         </div>
         {editing && !editing.id ? (
           <ServerForm server={editing} onDone={() => setEditing(null)} />
         ) : (
           <button className="tw-btn tw-btn-sm mcp-add" onClick={() => setEditing(BLANK)}>
             <PlusIcon size={14} />
-            Add server
+            {t('Add server')}
           </button>
         )}
       </div>

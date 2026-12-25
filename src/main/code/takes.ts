@@ -11,6 +11,7 @@ import { buildPrompt } from './storyFolder'
 import { failedRestore, restoreStep } from './restoreReview'
 import { copyTo } from './storyTools'
 import * as ws from './workspace'
+import { t } from '@shared/words'
 
 // Versions of a story. When you change an earlier message, ask for another version of a reply, or
 // go back, what followed is set aside whole: its part of the conversation, where the engine's copy
@@ -113,7 +114,7 @@ export function addTake(s: Stored, at: number, id: string, take: Take): number {
 export async function setAside(s: Stored, index: number): Promise<void> {
   const st = s.story!
   const entry = s.entries[index]
-  if (entry?.kind !== 'user' || !entry.checkpoint) throw new Error("This message can't be gone back to.")
+  if (entry?.kind !== 'user' || !entry.checkpoint) throw new Error(t("This message can't be gone back to."))
   const cp = entry.checkpoint
   const tail = s.snapshots.slice(cp.snapshots)
   const id = randomUUID()
@@ -179,7 +180,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
   if (!id) return
   const take = kvGet<Take>(takeKey(s.id, id))
   const dir = copies(s.id, id)
-  if (!take || take.files.some((f) => f.copy && !existsSync(join(dir, f.copy)))) throw new Error("Tasogare no longer has that version's files, so it can't be brought back.")
+  if (!take || take.files.some((f) => f.copy && !existsSync(join(dir, f.copy)))) throw new Error(t("Tasogare no longer has that version's files, so it can't be brought back."))
   if (s.entries.length > at) {
     await setAside(s, at)
     save()
@@ -198,7 +199,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
     if (now && now !== f.was && now !== (from && (await hashOf(from)))) {
       const sealed = sealedFile(f.path)
       await copyTo(s.folder, full, sealed ? 'state/archive' : 'backups')
-      yours.push(sealed ? 'the secret notes' : f.path)
+      yours.push(sealed ? t('the secret notes') : f.path)
     }
     const back = now ? join(hold, String(list.length)) : null
     if (back) await fs.copyFile(full, back)
@@ -235,7 +236,7 @@ export async function keepNewer(s: Stored, snap: Stored['snapshots'][number]): P
     if (!now || now === left) continue
     const sealed = sealedFile(path)
     await copyTo(s.folder, full, sealed ? 'state/archive' : 'backups')
-    kept.push(sealed ? 'the secret notes' : path)
+    kept.push(sealed ? t('the secret notes') : path)
   }
   return kept
 }

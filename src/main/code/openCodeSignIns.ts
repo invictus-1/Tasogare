@@ -3,6 +3,7 @@ import { NO_PLANS, SIGN_IN, type OpenSigning, type OpenSignIn, type StoryModel }
 import { kvGet, kvSet } from '../db'
 import { plansAllowed } from '../edition'
 import { signedInTo, signInService, withOpenCode, type Integration } from './openCode'
+import { key, t } from '@shared/words'
 
 // Signing in to a service through OpenCode, to use a plan you have there in place of an API key.
 //
@@ -25,14 +26,14 @@ interface Service {
 }
 
 const SERVICES: Service[] = [
-  { id: 'openai', name: 'ChatGPT', about: 'With a ChatGPT plan', method: 'chatgpt-token-sharing', at: 'auth.openai.com' },
-  { id: 'github-copilot', name: 'GitHub Copilot', about: 'With a Copilot plan', method: 'device', answer: { deploymentType: 'github.com' }, at: 'github.com' },
-  { id: 'xai', name: 'SuperGrok', about: 'With a SuperGrok plan', method: 'device', at: 'x.ai' },
-  { id: 'google-ai-plan', name: 'Google AI', about: 'With a Google AI Ultra plan', method: 'google', at: 'accounts.google.com' }
+  { id: 'openai', name: key('ChatGPT'), about: key('With a ChatGPT plan'), method: 'chatgpt-token-sharing', at: 'auth.openai.com' },
+  { id: 'github-copilot', name: key('GitHub Copilot'), about: key('With a Copilot plan'), method: 'device', answer: { deploymentType: 'github.com' }, at: 'github.com' },
+  { id: 'xai', name: key('SuperGrok'), about: key('With a SuperGrok plan'), method: 'device', at: 'x.ai' },
+  { id: 'google-ai-plan', name: key('Google AI'), about: key('With a Google AI Ultra plan'), method: 'google', at: 'accounts.google.com' }
 ]
 const serviceOf = (id: string): Service => {
   const service = SERVICES.find((s) => s.id === id)
-  if (!service) throw new Error("Tasogare doesn't know that service.")
+  if (!service) throw new Error(t("Tasogare doesn't know that service."))
   return service
 }
 
@@ -84,7 +85,7 @@ const withServices = <T>(exe: string, ids: string[], lists: boolean, work: (call
       for (const end = Date.now() + 20_000; ; await wait(100)) {
         const list = await integrations(call).catch(() => [])
         if (ids.every((id) => list.some((i) => i.id === id && i.methods.some((m) => m.type === 'oauth')))) return work(call)
-        if (Date.now() > end) throw new Error('OpenCode has no way to sign in there. Update it, and try again.')
+        if (Date.now() > end) throw new Error(t('OpenCode has no way to sign in there. Update it, and try again.'))
       }
     },
     lists
@@ -172,7 +173,7 @@ type Standing = { status: 'pending' | 'complete' | 'failed' | 'expired'; message
 export async function signIn(exe: string, id: string): Promise<void> {
   if (!plansAllowed()) throw new Error(NO_PLANS)
   const { name, method, answer, at } = serviceOf(id)
-  if (signing) throw new Error('Finish the other sign-in first, or cancel it.')
+  if (signing) throw new Error(t('Finish the other sign-in first, or cancel it.'))
   signing = { id, host: null, url: null, code: null }
   problem = null
   const stopped = (stop = new AbortController()).signal
@@ -186,7 +187,7 @@ export async function signIn(exe: string, id: string): Promise<void> {
       let standing: Standing = { status: 'pending' }
       try {
         const page = signInPage(attempt.url, at)
-        if (!page || attempt.mode !== 'auto') throw new Error(`OpenCode gave a sign-in page for ${name} that isn't one Tasogare knows, so it wasn't opened.`)
+        if (!page || attempt.mode !== 'auto') throw new Error(t("OpenCode gave a sign-in page for {name} that isn't one Tasogare knows, so it wasn't opened.", { name }))
         signing = { id, host: page.hostname, url: page.href, code: /\bcode:?\s+([A-Z0-9][A-Z0-9-]{3,19})\b/i.exec(attempt.instructions ?? '')?.[1] ?? null }
         tell()
         if (!stopped.aborted) open(page.href)
@@ -198,13 +199,13 @@ export async function signIn(exe: string, id: string): Promise<void> {
         if (standing.status === 'pending') await call('DELETE', on).catch(() => {})
       }
       if (stopped.aborted && standing.status !== 'complete') return
-      if (standing.status === 'expired') throw new Error(`The sign-in to ${name} took too long. Try again.`)
-      if (standing.status !== 'complete') throw new Error(`${name} didn't sign you in${standing.message ? `: ${standing.message.slice(0, 300)}` : '.'}`)
+      if (standing.status === 'expired') throw new Error(t('The sign-in to {name} took too long. Try again.', { name }))
+      if (standing.status !== 'complete') throw new Error(t("{name} didn't sign you in{what}", { name, what: standing.message ? `: ${standing.message.slice(0, 300)}` : '.' }))
       // One account for each: the one just signed in to.
       for (const old of before) if (old.type === 'credential' && old.id) await call('DELETE', `/api/credential/${encodeURIComponent(old.id)}`)
       const models = (await modelsOf(call, [id]))[id]
       kvSet(KEY, { ...saved(), at: Date.now(), models: { ...saved().models, [id]: models } })
-      if (!models.length) problem = `You're signed in to ${name}, but it listed no models. Your plan may not include any.`
+      if (!models.length) problem = t("You're signed in to {name}, but it listed no models. Your plan may not include any.", { name })
     })
   } catch (err) {
     if (!stopped.aborted) problem = err instanceof Error ? err.message : String(err)
@@ -221,11 +222,11 @@ export const cancelSignIn = (): void => stop?.abort()
 export async function signOut(exe: string, id: string): Promise<void> {
   if (!plansAllowed()) throw new Error(NO_PLANS)
   const { name } = serviceOf(id)
-  if (signing) throw new Error('Finish the other sign-in first, or cancel it.')
+  if (signing) throw new Error(t('Finish the other sign-in first, or cancel it.'))
   problem = null
   await withServices(exe, [id], false, async (call) => {
     for (const c of (await integrations(call)).find((i) => i.id === id)?.connections ?? []) if (c.type === 'credential' && c.id) await call('DELETE', `/api/credential/${encodeURIComponent(c.id)}`)
-    if ((await integrations(call)).find((i) => i.id === id)?.connections.some((c) => c.type === 'credential')) throw new Error(`OpenCode is still signed in to ${name}. Try again.`)
+    if ((await integrations(call)).find((i) => i.id === id)?.connections.some((c) => c.type === 'credential')) throw new Error(t('OpenCode is still signed in to {name}. Try again.', { name }))
   })
   noteSignedOut(id)
 }

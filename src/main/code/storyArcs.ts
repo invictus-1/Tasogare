@@ -6,6 +6,7 @@ import { ARC_STATE, arcFile, ARCS, castName, headingOf, type ArcKind, type ArcTe
 import { kvDelete, kvGet, kvSet } from '../db'
 import { copySettings, framed, place, setArc, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
+import { key, t } from '@shared/words'
 
 // An arc with rules of its own for a while: a text adventure, a time without powers, a place where
 // other things hold. Its document lies in the story's scenarios folder. You read it and start it, as
@@ -77,10 +78,10 @@ export function arcRules(folder: string): string {
 }
 
 const KINDS: Record<ArcKind, string> = {
-  canon: 'It is canon: what happens in it has happened in the story. Its special rules and limits are not, so never write them into a profile or another document as if they held for good.',
-  alternate: 'It is another way the story could have gone, written in a copy of it. Everything up to here happened as it did. From here on it goes its own way, and nothing of it counts in the story it was copied from.',
-  aside: "It is an episode that isn't canon, written in a copy of the story. It may begin where the story stands, and nothing in it has to lead back there or counts afterwards.",
-  standalone: "It stands by itself. The people are who their documents say they are, but what happened to them in the story hasn't happened here, even where their documents mention it."
+  canon: key('It is canon: what happens in it has happened in the story. Its special rules and limits are not, so never write them into a profile or another document as if they held for good.'),
+  alternate: key('It is another way the story could have gone, written in a copy of it. Everything up to here happened as it did. From here on it goes its own way, and nothing of it counts in the story it was copied from.'),
+  aside: key("It is an episode that isn't canon, written in a copy of the story. It may begin where the story stands, and nothing in it has to lead back there or counts afterwards."),
+  standalone: key("It stands by itself. The people are who their documents say they are, but what happened to them in the story hasn't happened here, even where their documents mention it.")
 }
 
 /** What the model is told of the arc that is on; empty when none is. */
@@ -125,7 +126,7 @@ function arcDirectory(folder: string, rel: string, create: boolean): string {
     dir = join(dir, part)
     if (create && !existsSync(dir)) mkdirSync(dir)
     const info = lstatSync(dir)
-    if (!info.isDirectory() || info.isSymbolicLink() || ws.real(dir).toLowerCase() !== dir.toLowerCase()) throw new Error('This folder is linked. The arc was left alone.')
+    if (!info.isDirectory() || info.isSymbolicLink() || ws.real(dir).toLowerCase() !== dir.toLowerCase()) throw new Error(t('This folder is linked. The arc was left alone.'))
   }
   return dir
 }
@@ -134,16 +135,16 @@ function plainArc(folder: string, rel: string): string {
   const file = join(arcDirectory(folder, dirname(rel).replace(/\\/g, '/'), false), basename(rel))
   const info = lstatSync(file)
   if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || ws.inside(folder, rel).toLowerCase() !== file.toLowerCase()) {
-    throw new Error('This arc is linked. Its file was left alone.')
+    throw new Error(t('This arc is linked. Its file was left alone.'))
   }
   return file
 }
 
 function archived(folder: string, id: string): { id: string; file: string; name: string } {
-  if (!archiveId.test(id)) throw new Error('Choose an archived arc.')
+  if (!archiveId.test(id)) throw new Error(t('Choose an archived arc.'))
   const dir = removed + '/' + id
   const names = readdirSync(arcDirectory(folder, dir, false))
-  if (names.length !== 1 || !/\.md\.saved$/i.test(names[0])) throw new Error('The archived copy changed.')
+  if (names.length !== 1 || !/\.md\.saved$/i.test(names[0])) throw new Error(t('The archived copy changed.'))
   const name = names[0].slice(0, -6)
   return { id, file: plainArc(folder, dir + '/' + names[0]), name }
 }
@@ -164,11 +165,11 @@ export function archivedArcs(folder: string): { id: string; name: string }[] {
 }
 
 export function archiveArc(folder: string, path: string, shown: string): void {
-  if (!arcsOf(folder).some((a) => a.path === path)) throw new Error('Choose an arc in this story.')
+  if (!arcsOf(folder).some((a) => a.path === path)) throw new Error(t('Choose an arc in this story.'))
   const on = storySettings(folder).arc
-  if (on && on.path.replace(/\\/g, '/').toLowerCase() === path.toLowerCase()) throw new Error('End the active arc first.')
+  if (on && on.path.replace(/\\/g, '/').toLowerCase() === path.toLowerCase()) throw new Error(t('End the active arc first.'))
   const src = plainArc(folder, path)
-  if (arcText(folder, path) !== shown) throw new Error('This arc changed. Read it again before removing it.')
+  if (arcText(folder, path) !== shown) throw new Error(t('This arc changed. Read it again before removing it.'))
   const dir = join(arcDirectory(folder, removed, true), randomUUID())
   mkdirSync(dir)
   renameSync(src, join(dir, basename(path) + '.saved'))
@@ -177,8 +178,8 @@ export function archiveArc(folder: string, path: string, shown: string): void {
 export function restoreArc(folder: string, id: string): void {
   const { file, name } = archived(folder, id)
   const to = join(arcDirectory(folder, ARCS, true), name)
-  if (ws.inside(folder, ARCS + '/' + name).toLowerCase() !== to.toLowerCase()) throw new Error('Choose an unlinked folder.')
-  if (existsSync(to)) throw new Error('An arc with this name already exists. Both copies are safe.')
+  if (ws.inside(folder, ARCS + '/' + name).toLowerCase() !== to.toLowerCase()) throw new Error(t('Choose an unlinked folder.'))
+  if (existsSync(to)) throw new Error(t('An arc with this name already exists. Both copies are safe.'))
   copyFileSync(file, to, constants.COPYFILE_EXCL)
   // Keep the backup even after restoring. A failure here leaves both copies.
   renameSync(dirname(file), join(dirname(dirname(file)), 'restored-' + randomUUID()))
@@ -258,17 +259,17 @@ What it takes to leave, and what stays behind.
 type Own = { name: string; text: string }[]
 const ownTemplates = (): Own => kvGet<Own>('story.arcTemplates') ?? []
 
-export const templates = (): ArcTemplate[] => [...BUILT_IN.map(({ name, about }) => ({ name, about, own: false })), ...ownTemplates().map(({ name }) => ({ name, about: 'One of yours', own: true }))]
+export const templates = (): ArcTemplate[] => [...BUILT_IN.map(({ name, about }) => ({ name, about, own: false })), ...ownTemplates().map(({ name }) => ({ name, about: t('One of yours'), own: true }))]
 
 /** Keeps an arc's document as a template for other arcs, in any story. One of yours with that name gives way. */
 export function keepTemplate(folder: string, path: string): void {
   const text = arcText(folder, path)
-  if (!text?.trim()) throw new Error('That document can no longer be read.')
-  if (text.length > MAX_ARC) throw new Error('That document is too long to be kept as a template.')
+  if (!text?.trim()) throw new Error(t('That document can no longer be read.'))
+  if (text.length > MAX_ARC) throw new Error(t('That document is too long to be kept as a template.'))
   const name = nameOf(path, text)
-  if (BUILT_IN.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is a template called "${name}" already. Give the arc another name in its first heading.`)
+  if (BUILT_IN.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error(t('There is a template called "{name}" already. Give the arc another name in its first heading.', { name }))
   const others = ownTemplates().filter((t) => t.name.toLowerCase() !== name.toLowerCase())
-  if (others.length >= 50) throw new Error('There are 50 templates of yours already. Take one off first.')
+  if (others.length >= 50) throw new Error(t('There are 50 templates of yours already. Take one off first.'))
   kvSet('story.arcTemplates', [...others, { name, text }])
 }
 
@@ -277,11 +278,11 @@ export const dropTemplate = (name: string): void => kvSet('story.arcTemplates', 
 /** Starts an arc's document from a template: a copy of its own. Returns its path. */
 export async function makeArc(folder: string, name: string, template: string): Promise<string> {
   const own = castName(name)
-  if (!own) throw new Error('Give the arc a name.')
+  if (!own) throw new Error(t('Give the arc a name.'))
   const from = [...BUILT_IN, ...ownTemplates()].find((t) => t.name === template)
-  if (!from) throw new Error('That template is gone.')
+  if (!from) throw new Error(t('That template is gone.'))
   const path = `${ARCS}/${own}.md`
-  if (existsSync(ws.inside(folder, path))) throw new Error(`There is already an arc called "${own}".`)
+  if (existsSync(ws.inside(folder, path))) throw new Error(t('There is already an arc called "{own}".', { own }))
   const heading = /^#{1,6}[ \t].*$/m
   const text = heading.test(from.text) ? from.text.replace(heading, () => `# ${own}`) : `# ${own}\n\n${from.text}`
   await ws.writeWhole(folder, path, text)
@@ -311,11 +312,11 @@ export async function draftArc(name: string, template: string, idea: string, ask
 /** Save only the exact document the author reviewed or pasted, and never replace an earlier file. */
 export async function saveArcDocument(folder: string, name: string, text: string): Promise<string> {
   const own = castName(name)
-  if (!own) throw new Error('Give the arc a name.')
-  if (!text.trim() || text.includes('\0') || text.length > MAX_ARC) throw new Error('Use a document of 1 to 60,000 characters.')
+  if (!own) throw new Error(t('Give the arc a name.'))
+  if (!text.trim() || text.includes('\0') || text.length > MAX_ARC) throw new Error(t('Use a document of 1 to 60,000 characters.'))
   const path = ARCS + '/' + own + '.md'
   const to = join(arcDirectory(folder, ARCS, true), own + '.md')
-  if (existsSync(to) || ws.inside(folder, path).toLowerCase() !== to.toLowerCase()) throw new Error('That arc name is taken. Choose another name.')
+  if (existsSync(to) || ws.inside(folder, path).toLowerCase() !== to.toLowerCase()) throw new Error(t('That arc name is taken. Choose another name.'))
   await fs.writeFile(to, text, { encoding: 'utf8', flag: 'wx', flush: true })
   return path
 }
@@ -325,8 +326,8 @@ export async function saveArcDocument(folder: string, name: string, text: string
 /** Whether an arc can be started from this document as it was shown to you; its name. */
 export function checkArc(folder: string, path: string, shown: string): string {
   const text = arcText(folder, path)
-  if (!text?.trim()) throw new Error('That document is empty, or can no longer be read.')
-  if (text !== shown) throw new Error('The document changed while you were reading it. Look at it again.')
+  if (!text?.trim()) throw new Error(t('That document is empty, or can no longer be read.'))
+  if (text !== shown) throw new Error(t('The document changed while you were reading it. Look at it again.'))
   if (text.length > MAX_ARC) throw new Error(`An arc's document can have at most ${MAX_ARC.toLocaleString('en-US')} characters. Put what is only sometimes needed in a document of its own.`)
   return nameOf(path, text)
 }
@@ -335,7 +336,7 @@ export function checkArc(folder: string, path: string, shown: string): string {
 export function startArc(folder: string, path: string, shown: string, kind: ArcKind): void {
   const name = checkArc(folder, path, shown)
   const on = active(folder)
-  if (on && on.arc.path !== path) throw new Error(`"${on.arc.name}" is still on. End it first.`)
+  if (on && on.arc.path !== path) throw new Error(t('"{name}" is still on. End it first.', { name: on.arc.name }))
   kvSet(textKey(folder), shown)
   setArc(folder, { path, name, started: randomUUID(), kind: on ? on.arc.kind : kind, mark: markOf(shown) })
 }
@@ -389,7 +390,7 @@ export async function copyStory(folder: string, to: string, kind: ArcKind): Prom
       if (e.isDirectory()) {
         if (!e.name.startsWith('.') || /^\.claude$/i.test(path)) await walk(path)
       } else if (path.startsWith('.') ? ALSO.test(path) : (/\.(md|txt)$/i.test(e.name) && !secretFile(path)) || path.toLowerCase() === 'chapters/sections.json') files.push(path)
-      if (files.length > MOST_COPIED) throw new Error('This folder holds too many documents to copy.')
+      if (files.length > MOST_COPIED) throw new Error(t('This folder holds too many documents to copy.'))
     }
   }
   await walk('')
@@ -406,7 +407,7 @@ export async function copyStory(folder: string, to: string, kind: ArcKind): Prom
   } catch (err) {
     // Only what was just made here.
     await fs.rm(making, { recursive: true, force: true }).catch(() => undefined)
-    throw new Error(`The story couldn't be copied, so nothing was started. (${err instanceof Error ? err.message : String(err)})`)
+    throw new Error(t("The story couldn't be copied, so nothing was started. ({what})", { what: err instanceof Error ? err.message : String(err) }))
   }
   copySettings(folder, to)
 }

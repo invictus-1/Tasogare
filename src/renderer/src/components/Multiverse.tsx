@@ -5,6 +5,7 @@ import { readStream, subscribeStream } from '../stream'
 import { modelName, useStore } from '../store'
 import { keptMap } from '../typed'
 import { CloseIcon, GridIcon, StopIcon } from './Icons'
+import { t } from '@/words'
 
 // Multiverse drafts: every reply to one message of yours side by side, with the chat's whole
 // context behind each. Before any are written you choose how many, and whether they share your
@@ -33,7 +34,7 @@ function LiveDraft({ nodeId }: { nodeId: string }) {
     (cb) => subscribeStream(nodeId, cb),
     () => readStream(nodeId).text
   )
-  if (!text) return <div className="msg-pending"><span className="tw-spin" /> Waiting for the first token</div>
+  if (!text) return <div className="msg-pending"><span className="tw-spin" /> {t('Waiting for the first token')}</div>
   return <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(text) }} />
 }
 
@@ -62,8 +63,8 @@ function Setup({ id, message, onRun, onCancel }: { id: string; message: string; 
   return (
     <div className="multiverse-setup">
       <div className="multiverse-setup-row">
-        <span className="field-label">How many</span>
-        <span className="tw-seg" role="group" aria-label="How many drafts">
+        <span className="field-label">{t('How many')}</span>
+        <span className="tw-seg" role="group" aria-label={t('How many drafts')}>
           {COUNTS.map((n) => (
             <button key={n} aria-pressed={count === n} onClick={() => setCount(n)}>
               {n}
@@ -71,20 +72,20 @@ function Setup({ id, message, onRun, onCancel }: { id: string; message: string; 
           ))}
         </span>
       </div>
-      <div className="multiverse-setup-row" role="radiogroup" aria-label="Messages">
+      <div className="multiverse-setup-row" role="radiogroup" aria-label={t('Messages')}>
         <label className="check">
           <input type="radio" name="mv-each" checked={!each} onChange={() => setEach(false)} />
-          The same message for all
+          {t('The same message for all')}
         </label>
         <label className="check">
-          <input type="radio" name="mv-each" className="multiverse-each" checked={each} onChange={() => setEach(true)} />A different message for each
+          <input type="radio" name="mv-each" className="multiverse-each" checked={each} onChange={() => setEach(true)} />{t('A different message for each')}
         </label>
       </div>
       {each ? (
         <div className="multiverse-prompts" style={{ '--cols': count } as React.CSSProperties}>
           {prompts.slice(0, count).map((p, i) => (
             <label key={i} className="field multiverse-prompt">
-              <span className="field-label">Draft {i + 1}</span>
+              <span className="field-label">{t('Draft {what}', { what: i + 1 })}</span>
               <textarea rows={6} value={p} onChange={(e) => setPrompt(i, e.target.value)} />
             </label>
           ))}
@@ -94,14 +95,14 @@ function Setup({ id, message, onRun, onCancel }: { id: string; message: string; 
           {message}
         </p>
       )}
-      <p className="field-note">Each draft gets the whole chat as context, as a regenerate would. A draft with its own message goes in as a new version of yours.</p>
+      <p className="field-note">{t('Each draft gets the whole chat as context, as a regenerate would. A draft with its own message goes in as a new version of yours.')}</p>
       <div className="data-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm multiverse-run" disabled={each && prompts.slice(0, count).some((p) => !p.trim())} onClick={run}>
-          Write {count} drafts
+          {t('Write {count} drafts', { count })}
         </button>
         {onCancel && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onCancel}>
-            Back to the drafts
+            {t('Back to the drafts')}
           </button>
         )}
       </div>
@@ -158,24 +159,24 @@ export function MultiversePanel() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop multiverse-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette multiverse-panel" role="dialog" aria-modal="true" aria-label="Multiverse drafts">
+      <div className="palette multiverse-panel" role="dialog" aria-modal="true" aria-label={t('Multiverse drafts')}>
         <div className="branch-head">
           <GridIcon size={16} />
-          <span className="branch-title">Multiverse drafts</span>
+          <span className="branch-title">{t('Multiverse drafts')}</span>
           {columns && !setup && <span className="field-note">{columns.length} {columns.length === 1 ? 'version' : 'versions'}</span>}
           <span className="tw-spacer" />
           {writing ? (
             <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => chatId && void window.twilight.stop(chatId, 'a')}>
-              <StopIcon size={13} /> Stop
+              <StopIcon size={13} /> {t('Stop')}
             </button>
           ) : (
             !setup && (
               <button className="tw-btn tw-btn-sm tw-btn-primary multiverse-more" onClick={() => setSetup(true)}>
-                Write more
+                {t('Write more')}
               </button>
             )
           )}
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={close}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={close}>
             <CloseIcon />
           </button>
         </div>
@@ -183,16 +184,16 @@ export function MultiversePanel() {
           <Setup key={userId} id={userId ?? ''} message={base?.text ?? columns?.[0]?.user.text ?? ''} onRun={(n, p) => void run(n, p)} onCancel={columns && columns.length > 1 ? () => setSetup(false) : null} />
         ) : (
           <div className={`multiverse-grid ${(columns?.length ?? 0) > MAX_FIT ? 'is-many' : ''}`} style={{ '--cols': fit } as React.CSSProperties}>
-            {!columns && <div className="palette-empty">Loading the versions…</div>}
+            {!columns && <div className="palette-empty">{t('Loading the versions…')}</div>}
             {columns?.map(({ user, reply }, i) => {
               const shown = pathIds.has(reply.id)
               const streaming = reply.status === 'streaming'
               return (
                 <article key={reply.id} className={`multiverse-draft ${shown ? 'is-shown' : ''}`} data-node={reply.id} data-status={reply.status}>
                   <header className="multiverse-draft-head field-note">
-                    <strong>Version {i + 1}</strong>
+                    <strong>{t('Version {what}', { what: i + 1 })}</strong>
                     <span>{modelName(models, reply.modelId)}</span>
-                    {streaming ? <span className="tw-spin" /> : <span>{words(reply.text).toLocaleString()} words</span>}
+                    {streaming ? <span className="tw-spin" /> : <span>{t('{words} words', { words: words(reply.text) })}</span>}
                   </header>
                   {mixed && (
                     <p className="multiverse-draft-message" title={user.text}>
@@ -203,17 +204,17 @@ export function MultiversePanel() {
                     {streaming ? (
                       <LiveDraft nodeId={reply.id} />
                     ) : reply.status === 'error' ? (
-                      <p className="field-note">This one failed: {reply.error}</p>
+                      <p className="field-note">{t('This one failed: {error}', { error: reply.error ?? '' })}</p>
                     ) : (
                       <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(reply.id, reply.text) }} />
                     )}
                   </div>
                   <footer className="multiverse-draft-foot">
                     {shown ? (
-                      <span className="branch-here field-note">Shown now</span>
+                      <span className="branch-here field-note">{t('Shown now')}</span>
                     ) : (
                       <button className="tw-btn tw-btn-sm multiverse-use" disabled={streaming} onClick={() => use(reply)}>
-                        Use this
+                        {t('Use this')}
                       </button>
                     )}
                   </footer>

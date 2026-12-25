@@ -19,7 +19,7 @@ import {
 import type { ChatSettings, StreamEvent } from '@shared/types'
 import { getDefaults, STORE_EVERY } from './chat'
 import { keep, NOT_SAVED, whileWriting } from './unkept'
-import { t } from '@shared/words'
+import { t, key } from '@shared/words'
 import * as db from './db'
 import { appendLog } from './logs'
 import { getApiKey, getProvider, implFor, modelOptions } from './providers'
@@ -30,17 +30,17 @@ import { describeAnthropicError } from './providers/anthropic'
 
 const GENERAL: Rubric = {
   id: 'general-fiction',
-  name: 'General fiction',
-  description: 'Craft criteria for any fiction: prose, dialogue, character, pacing, instructions.',
+  name: key('General fiction'),
+  description: key('Craft criteria for any fiction: prose, dialogue, character, pacing, instructions.'),
   builtIn: true,
   criteria: [
-    { id: 'instructions', name: 'Following the brief', weight: 3, guide: 'Does what the prompt and system prompt ask: every requested beat, the right point of view, tense, length and format; nothing that contradicts them; stops where asked.' },
-    { id: 'character', name: 'Character and voice', weight: 2.5, guide: 'People act from their own wants and knowledge, stay consistent with any provided canon, and sound distinct from one another.' },
-    { id: 'dialogue', name: 'Dialogue', weight: 2, guide: 'Lines only this character would say; subtext where they would use it; living exchanges rather than speeches or exposition.' },
-    { id: 'prose', name: 'Prose', weight: 2.5, guide: 'Specific, grounded, chosen language; rhythm varies; images earn their place; no padding.' },
-    { id: 'cliche', name: 'Freedom from clichés and model tics', weight: 1.5, guide: 'Free of stock phrases and patterns: "a breath she didn\'t know she was holding", "something shifted", "not X but Y" antitheses, rhetorical question-and-answer, reflexive triplets, portentous closing lines. Quote each one found.' },
-    { id: 'pacing', name: 'Pacing and ending', weight: 2, guide: 'Lives in the scene rather than summarizing it; ends at a natural, earned moment without a tacked-on wrap-up.' },
-    { id: 'impact', name: 'Overall effect', weight: 1.5, guide: 'How much the passage would hold a reader: tension, emotion, surprise, atmosphere.' }
+    { id: 'instructions', name: key('Following the brief'), weight: 3, guide: key('Does what the prompt and system prompt ask: every requested beat, the right point of view, tense, length and format; nothing that contradicts them; stops where asked.') },
+    { id: 'character', name: key('Character and voice'), weight: 2.5, guide: key('People act from their own wants and knowledge, stay consistent with any provided canon, and sound distinct from one another.') },
+    { id: 'dialogue', name: key('Dialogue'), weight: 2, guide: key('Lines only this character would say; subtext where they would use it; living exchanges rather than speeches or exposition.') },
+    { id: 'prose', name: key('Prose'), weight: 2.5, guide: key('Specific, grounded, chosen language; rhythm varies; images earn their place; no padding.') },
+    { id: 'cliche', name: key('Freedom from clichés and model tics'), weight: 1.5, guide: key('Free of stock phrases and patterns: "a breath she didn\'t know she was holding", "something shifted", "not X but Y" antitheses, rhetorical question-and-answer, reflexive triplets, portentous closing lines. Quote each one found.') },
+    { id: 'pacing', name: key('Pacing and ending'), weight: 2, guide: key('Lives in the scene rather than summarizing it; ends at a natural, earned moment without a tacked-on wrap-up.') },
+    { id: 'impact', name: key('Overall effect'), weight: 1.5, guide: key('How much the passage would hold a reader: tension, emotion, surprise, atmosphere.') }
   ]
 }
 
@@ -65,17 +65,17 @@ export function parseRubric(text: string): Rubric {
   try {
     raw = JSON.parse(text) as Partial<Rubric>
   } catch {
-    throw new Error("That file isn't valid JSON.")
+    throw new Error(t("That file isn't valid JSON."))
   }
   const criteria = Array.isArray(raw.criteria) ? raw.criteria : []
-  if (typeof raw.name !== 'string' || !raw.name.trim() || criteria.length === 0) throw new Error('A rubric needs a name and at least one criterion.')
+  if (typeof raw.name !== 'string' || !raw.name.trim() || criteria.length === 0) throw new Error(t('A rubric needs a name and at least one criterion.'))
   const slug = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : slug(raw.name),
     name: raw.name.trim(),
     description: typeof raw.description === 'string' ? raw.description : '',
     criteria: criteria.map((c, i) => {
-      if (typeof c?.name !== 'string' || typeof c?.guide !== 'string') throw new Error(`Criterion ${i + 1} needs a name and a guide.`)
+      if (typeof c?.name !== 'string' || typeof c?.guide !== 'string') throw new Error(t('Criterion {what} needs a name and a guide.', { what: i + 1 }))
       return { id: typeof c.id === 'string' && c.id ? c.id : slug(c.name), name: c.name, weight: Number(c.weight) > 0 ? Number(c.weight) : 1, guide: c.guide }
     })
   }
@@ -83,7 +83,7 @@ export function parseRubric(text: string): Rubric {
 
 export function rubricFile(id: string): string {
   const rubric = listRubrics().find((r) => r.id === id)
-  if (!rubric) throw new Error('That rubric no longer exists.')
+  if (!rubric) throw new Error(t('That rubric no longer exists.'))
   const { builtIn: _builtIn, ...rest } = rubric
   return JSON.stringify({ twilightRubric: 1, ...rest }, null, 2)
 }
@@ -159,7 +159,7 @@ function load(id: string): Judgment | undefined {
     for (const r of j.runs)
       if (r.status === 'streaming') {
         r.status = 'stopped'
-        r.error ??= 'Tasogare closed before this run finished.'
+        r.error ??= t('Tasogare closed before this run finished.')
       }
   return j
 }
@@ -173,7 +173,7 @@ function store(j: Judgment): void {
 
 export function getJudgment(id: string): Judgment {
   const j = load(id)
-  if (!j) throw new Error('That judgment no longer exists.')
+  if (!j) throw new Error(t('That judgment no longer exists.'))
   return j
 }
 
@@ -252,12 +252,12 @@ export function runJudge(contents: WebContents, input: JudgeInput): Judgment {
  */
 export function runRound(contents: WebContents, input: JudgeInput): { roundId: string; judgments: Judgment[] } {
   const passages = [{ passage: input.passageA, label: input.labelA }, { passage: input.passageB, label: input.labelB }, ...(input.morePassages ?? [])]
-  if (passages.length < 3) throw new Error('A round needs at least three passages.')
-  if (passages.length > MAX_PASSAGES) throw new Error(`A round takes up to ${MAX_PASSAGES} passages.`)
-  if (passages.some((p) => !p.passage.trim())) throw new Error('Every passage needs text.')
+  if (passages.length < 3) throw new Error(t('A round needs at least three passages.'))
+  if (passages.length > MAX_PASSAGES) throw new Error(t('A round takes up to {MAX_PASSAGES} passages.', { MAX_PASSAGES }))
+  if (passages.some((p) => !p.passage.trim())) throw new Error(t('Every passage needs text.'))
   const labels = passages.map((p) => p.label.trim())
   const repeated = labels.find((l, i) => l && labels.indexOf(l) !== i)
-  if (repeated) throw new Error(`Two passages are both labelled ${repeated}.`)
+  if (repeated) throw new Error(t('Two passages are both labelled {repeated}.', { repeated }))
   const name = (i: number): string => labels[i] || passageLetter(i)
   const roundId = randomUUID()
   const roundTitle = input.title.trim()
@@ -331,7 +331,7 @@ function startJudgment(
   input: JudgeInput,
   round: { roundId?: string; roundTitle?: string; battleId?: string; after?: Promise<void> } = {}
 ): { judgment: Judgment; started: Promise<void>; done: Promise<void> } {
-  if (!input.passageA.trim() || !input.passageB.trim()) throw new Error('Both passages need text.')
+  if (!input.passageA.trim() || !input.passageB.trim()) throw new Error(t('Both passages need text.'))
   // Extra passages and a kept rubric belong to the draft; each stored judgment holds only its own pair.
   const { morePassages: _more, rubricAsJudged, ...pairInput } = input
   const rubric = keptRubric(rubricAsJudged, pairInput.rubricId) ?? listRubrics().find((r) => r.id === pairInput.rubricId) ?? GENERAL
@@ -473,8 +473,8 @@ function startRun(
       }
       const scores = parseScores(report) ?? undefined
       const unread = usage.cutOff
-        ? "The judge's report was cut off at the output limit before its scores, so this run isn't counted. Lower the judge's effort and judge it again."
-        : "The judge's report has no readable score block, so this run isn't counted."
+        ? t("The judge's report was cut off at the output limit before its scores, so this run isn't counted. Lower the judge's effort and judge it again.")
+        : t("The judge's report has no readable score block, so this run isn't counted.")
       finish({
         text: report,
         status: controller.signal.aborted ? 'stopped' : result.error ? 'error' : 'done',

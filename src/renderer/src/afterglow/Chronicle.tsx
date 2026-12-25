@@ -2,6 +2,7 @@ import { useId, useState, useEffect } from 'react'
 import type { InsightsSummary } from '@shared/insights'
 import { distance, milestones, monthStart, offset, peakWindow, records, timeline, weekday, yearPair } from '@shared/trends'
 import { Celebration } from './Celebration'
+import { t, tx } from '@/words'
 
 type Props = { s: InsightsSummary }
 
@@ -20,10 +21,10 @@ const hour = (h: number) => (h % 24).toString().padStart(2, '0') + ':00'
 const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const change = (now: number, prior: number | null) =>
   prior === null
-    ? 'Waiting for a full comparison'
+    ? t('Waiting for a full comparison')
     : prior === 0
-      ? '0 words in the previous period'
-      : (now > prior ? '+' : '') + ((now / prior - 1) * 100).toFixed(1) + '% vs previous period'
+      ? t('0 words in the previous period')
+      : (now > prior ? '+' : '') + ((now / prior - 1) * 100).toFixed(1) + t('% vs previous period')
 
 function Growth({ data }: { data: ReturnType<typeof timeline> }) {
   const id = useId()
@@ -38,9 +39,9 @@ function Growth({ data }: { data: ReturnType<typeof timeline> }) {
   return (
     <>
       <div className="ag-row">
-        <h3 className="ins-card-title">Cumulative words</h3>
+        <h3 className="ins-card-title">{t('Cumulative words')}</h3>
         <span>
-          {date(p.day, 'full')} · +{n(p.words)} · <b>{n(p.total)} in range</b>
+          {date(p.day, 'full')} · +{n(p.words)} · <b>{t('{total} in range', { total: n(p.total) })}</b>
         </span>
       </div>
       {last && total ? (
@@ -78,7 +79,7 @@ function Growth({ data }: { data: ReturnType<typeof timeline> }) {
             <i style={{ left: x(i) + '%', top: y(p.total) + '%' }} />
             <input
               type="range"
-              aria-label="Inspect cumulative words"
+              aria-label={t('Inspect cumulative words')}
               min={0}
               max={last}
               value={i}
@@ -97,7 +98,7 @@ function Growth({ data }: { data: ReturnType<typeof timeline> }) {
         </div>
       ) : (
         <p className="ag-note">
-          {total ? 'Your curve begins with the next tracked day.' : 'No words recorded in this period.'}
+          {total ? t('Your curve begins with the next tracked day.') : t('No words recorded in this period.')}
         </p>
       )}
     </>
@@ -112,8 +113,8 @@ function Clock({ s }: Props) {
   const h = index ?? peak.hour
   return (
     <section className="ins-card ag-clock">
-      <h3 className="ins-card-title">Writing clock · all time</h3>
-      <svg viewBox="-126 -126 252 252" role="img" aria-label="Hourly word totals. Midnight at the top.">
+      <h3 className="ins-card-title">{t('Writing clock · all time')}</h3>
+      <svg viewBox="-126 -126 252 252" role="img" aria-label={t('Hourly word totals. Midnight at the top.')}>
         {[60, 80, 98].map((r) => (
           <circle key={r} r={r} stroke="var(--line)" fill="none" strokeDasharray="2 4" />
         ))}
@@ -147,7 +148,7 @@ function Clock({ s }: Props) {
             )}
           </g>
         ))}
-        <text y="-9">{index !== null ? hour(h) : 'Peak hours'}</text>
+        <text y="-9">{index !== null ? hour(h) : t('Peak hours')}</text>
         <text y="12" className="ag-time">
           {index !== null ? compact(hours[h]) : peak.words ? hour(h).slice(0, 2) + '–' + hour(h + 3).slice(0, 2) : '—'}
         </text>
@@ -157,14 +158,14 @@ function Clock({ s }: Props) {
           ? hour(h) + ' · ' + n(hours[h]) + ' words'
           : peak.words
             ? hour(h) + '–' + hour(h + 3) + ' · ' + n(peak.words) + ' words'
-            : 'Waiting for the first writing scan'}
+            : t('Waiting for the first writing scan')}
       </div>
       <input
         type="range"
         min="0"
         max="23"
         value={h}
-        aria-label="Inspect an hour"
+        aria-label={t('Inspect an hour')}
         aria-valuetext={hour(h) + ', ' + n(hours[h]) + ' words'}
         onChange={(e) => set(+e.target.value)}
         onBlur={() => set(null)}
@@ -179,9 +180,9 @@ function WeekGrid({ s }: Props) {
   if (!data)
     return (
       <section className="ins-card">
-        <h3 className="ins-card-title">Weekday × hour</h3>
+        <h3 className="ins-card-title">{t('Weekday × hour')}</h3>
         <p className="ag-note">
-          This chart starts with the next words you write. What was counted before has no weekday kept beside its hour.
+          {t('This chart starts with the next words you write. What was counted before has no weekday kept beside its hour.')}
         </p>
       </section>
     )
@@ -190,7 +191,7 @@ function WeekGrid({ s }: Props) {
   return (
     <section className="ins-card">
       <div className="ag-row">
-        <h3 className="ins-card-title">Weekday × hour</h3>
+        <h3 className="ins-card-title">{t('Weekday × hour')}</h3>
         <span>Since {date(data.since, 'full')}</span>
       </div>
       <div className="ag-over">
@@ -236,7 +237,7 @@ function WeekGrid({ s }: Props) {
       </div>
       <div className="ag-row">
         <span>{label(index)}</span>
-        <span>Peak cell · {n(max)} words</span>
+        <span>{t('Peak cell · {max} words', { max: n(max) })}</span>
       </div>
     </section>
   )
@@ -254,17 +255,17 @@ function Calendar({ s, end }: Props & { end: string }) {
   return (
     <section className="ins-card">
       <div className="ag-row">
-        <h3 className="ins-card-title">Daily words</h3>
+        <h3 className="ins-card-title">{t('Daily words')}</h3>
         <div className="ag-switch">
           <button
-            aria-label="Previous month"
+            aria-label={t('Previous month')}
             disabled={start <= monthStart(first)}
             onClick={() => set(monthStart(start, -1))}
           >
             ‹
           </button>
           <b>{date(start, 'month')}</b>
-          <button aria-label="Next month" disabled={start >= current} onClick={() => set(monthStart(start, 1))}>
+          <button aria-label={t('Next month')} disabled={start >= current} onClick={() => set(monthStart(start, 1))}>
             ›
           </button>
         </div>
@@ -296,9 +297,9 @@ function Calendar({ s, end }: Props & { end: string }) {
       </div>
       <div className="ag-row">
         <span>
-          {n(words.reduce((a, b) => a + b, 0))} words · {words.filter(Boolean).length} active days
+          {t('{words} words · {length} active days', { words: n(words.reduce((a, b) => a + b, 0)), length: words.filter(Boolean).length })}
         </span>
-        <span>— Outside tracking</span>
+        <span>{t('— Outside tracking')}</span>
       </div>
     </section>
   )
@@ -315,12 +316,12 @@ export function Trends({ s }: Props) {
     <>
       <header className="ins-head">
         <div>
-          <h1 className="ins-title">Trends</h1>
+          <h1 className="ins-title">{t('Trends')}</h1>
           <div className="ins-sub">
             Words added between scans · {date(points[0].day, 'full')} – {date(end, 'full')}
           </div>
         </div>
-        <div className="ag-switch" role="group" aria-label="Growth range">
+        <div className="ag-switch" role="group" aria-label={t('Growth range')}>
           {[7, 30, 90, 365].map((v) => (
             <button key={v} aria-pressed={span === v} onClick={() => set(v)}>
               {v}d
@@ -331,10 +332,10 @@ export function Trends({ s }: Props) {
       <section className="ins-card ag-growth">
         <div className="ag-highlights">
           {[
-            ['Words added', n(total), change(total, prior)],
-            ['Daily pace', n(rate), 'Per calendar day'],
-            ['Active days', active + ' / ' + points.length, n((active / points.length) * 100) + '% consistency'],
-            ['On writing days', active ? n(total / active) : '—', 'Average words']
+            [t('Words added'), n(total), change(total, prior)],
+            [t('Daily pace'), n(rate), t('Per calendar day')],
+            [t('Active days'), active + ' / ' + points.length, n((active / points.length) * 100) + '% consistency'],
+            [t('On writing days'), active ? n(total / active) : '—', t('Average words')]
           ].map(([label, value, note]) => (
             <div key={label}>
               <span>{label}</span>
@@ -351,7 +352,7 @@ export function Trends({ s }: Props) {
       </div>
       <section className="ins-card">
         <div className="ag-row">
-          <h3 className="ins-card-title">Year to date</h3>
+          <h3 className="ins-card-title">{t('Year to date')}</h3>
           <span>
             {pair.previous === null ? 'Tracking began after Jan 1, ' + (pair.year - 1) : change(pair.current, pair.previous)}
           </span>
@@ -380,7 +381,7 @@ const drawings = [
   'M41 6Q30 22 37 28Q31 29 27 21C13 41 35 52 45 46Q64 40 52 20L49 26Q48 16 41 6Z M41 31Q30 43 41 46Q50 42 41 31Z'
 ]
 function recordLabel(i: number, k: string, v: number) {
-  if (!k) return 'Waiting for writing'
+  if (!k) return t('Waiting for writing')
   if (i === 0) return date(k, 'full')
   if (i === 1) return date(k, 'full') + ' – ' + date(offset(k, 6), 'full')
   if (i === 2) return date(k + '-01', 'month')
@@ -405,25 +406,25 @@ export function Records({ s }: Props) {
     <>
       <header className="ins-head">
         <div>
-          <h1 className="ins-title">Records</h1>
+          <h1 className="ins-title">{t('Records')}</h1>
           <div className="ins-sub">
             Personal bests {s.trackingSince ? 'since ' + date(s.trackingSince, 'full') : 'across all tracked days'}
           </div>
         </div>
         <div className="ag-switch">
-          <button onClick={() => set((x) => x + 1)}>Preview celebration</button>
+          <button onClick={() => set((x) => x + 1)}>{t('Preview celebration')}</button>
         </div>
       </header>
       <section className="ins-card ag-achievement">
         <div>
-          <h3 className="ins-card-title">Next milestone · {n(next)} words</h3>
-          <strong>{n(s.written)}</strong> words tracked
+          <h3 className="ins-card-title">{t('Next milestone · {next} words', { next: n(next) })}</h3>
+          {tx('<strong>{written}</strong> words tracked', { strong: (s) => <strong>{s}</strong>, written: n(s.written) })}
           <div className="ag-progress">
             <i style={{ width: (100 * (s.written - last)) / (next - last) + '%' }} />
           </div>
           <div className="ag-row">
             <span>{n(last)}</span>
-            <b>{n(remaining)} to go</b>
+            <b>{t('{remaining} to go', { remaining: n(remaining) })}</b>
             <span>{n(next)}</span>
           </div>
           <p className="ag-note">
@@ -435,12 +436,12 @@ export function Records({ s }: Props) {
                 ' words/day over the last ' +
                 pace.points.length +
                 ' days.'
-              : 'A projected date appears when there’s enough recent writing to estimate your pace.'}
+              : t('A projected date appears when there’s enough recent writing to estimate your pace.')}
           </p>
         </div>
       </section>
       <div className="ag-trophies">
-        {['Best day', 'Best week', 'Best month', 'Best quarter', 'Best year', 'Longest streak'].map((label, i) => {
+        {[t('Best day'), t('Best week'), t('Best month'), t('Best quarter'), t('Best year'), t('Longest streak')].map((label, i) => {
           const { key, value } = best[i]
           return (
             <section className="ins-card" key={label}>
@@ -467,9 +468,9 @@ export function Records({ s }: Props) {
         })}
       </div>
       <div className="ag-note ag-caption">
-        Calendar periods include work in progress. Weeks begin on Monday. Ties show the earliest record.
+        {t('Calendar periods include work in progress. Weeks begin on Monday. Ties show the earliest record.')}
       </div>
-      {preview > 0 && <Celebration key={preview} message="Milestone preview" />}
+      {preview > 0 && <Celebration key={preview} message={t('Milestone preview')} />}
     </>
   )
 }

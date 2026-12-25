@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useStore } from './store'
 import type { AiState, InsightsSummary, TrackedCharacter } from '@shared/insights'
+import { t } from '@/words'
 
 export type InsightsPage = 'dashboard' | 'heatmap' | 'trends' | 'records' | 'words' | 'characters' | 'story' | 'focus' | 'insights' | 'achievements' | 'reports'
 
@@ -84,6 +85,6 @@ export const useInsights = create<InsightsState>((set, get) => ({
     set({ summary: await api.removeWordAddition(id) })
     if (!gone) return
     const day = new Date(gone.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    useStore.getState().offerUndo(`${gone.words.toLocaleString()} words taken off ${day}`, async () => set({ summary: await api.restoreWordAddition(id) }))
+    useStore.getState().offerUndo(t('{words} words taken off {day}', { words: gone.words, day }), async () => set({ summary: await api.restoreWordAddition(id) }))
   }
 }))

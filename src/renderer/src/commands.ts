@@ -10,6 +10,7 @@ import { THEMES } from '@shared/themes'
 import { setTheme } from './theme'
 import { chatInGameFormat } from './gameCopy'
 import { useWriting } from './writingStore'
+import { t } from '@/words'
 
 // Every action the command menu (Ctrl+K) offers, with its keyboard shortcut. Shortcuts can be
 // rebound in Settings → Keyboard shortcuts; bindings are kept per install in localStorage.
@@ -80,25 +81,25 @@ const settings = (section?: string): void => s().setSettingsOpen(true, section)
 const split = (): boolean => !!s().current?.split
 
 export const COMMANDS: Command[] = [
-  { id: 'menu', title: 'Command menu', group: 'App', keys: 'Ctrl+K', run: () => s().setOverlay('commands') },
-  { id: 'shortcuts', title: 'Keyboard shortcuts', group: 'App', keys: 'Ctrl+/', hint: 'keys help cheat sheet', run: () => s().setOverlay('shortcuts') },
+  { id: 'menu', title: t('Command menu'), group: 'App', keys: 'Ctrl+K', run: () => s().setOverlay('commands') },
+  { id: 'shortcuts', title: t('Keyboard shortcuts'), group: 'App', keys: 'Ctrl+/', hint: t('keys help cheat sheet'), run: () => s().setOverlay('shortcuts') },
   {
     id: 'compact',
-    title: 'Compact this chat',
+    title: t('Compact this chat'),
     group: 'Chat',
-    hint: 'summarize summary long context compaction shrink',
+    hint: t('summarize summary long context compaction shrink'),
     run: () => void compactOpenChat()
   },
-  { id: 'find', title: 'Find on the page', group: 'App', keys: 'Ctrl+F', hint: 'find in chat search this text', run: () => openFind() },
-  { id: 'search', title: 'Search everything', group: 'App', keys: 'Ctrl+Shift+F', hint: 'find chats documents', run: () => s().setOverlay('search') },
-  { id: 'new-chat', title: 'New chat', group: 'Chat', keys: 'Ctrl+N', run: () => (go('chat'), void s().newChat()) },
-  { id: 'new-persona-chat', title: 'New chat from a persona…', group: 'Chat', hint: 'persona character system prompt library', run: () => s().setOverlay('personas') },
-  { id: 'insert-prompt', title: 'Insert a prompt', group: 'Chat', hint: 'saved prompts library snippet composer', run: () => (go('chat'), useLibrary.getState().setPromptsOpen(true)) },
-  { id: 'new-doc', title: 'New document', group: 'Writing', keys: 'Ctrl+Shift+N', run: () => (go('write'), void useWriting.getState().newDoc()) },
-  { id: 'sidebar', title: 'Toggle sidebar', group: 'App', keys: 'Ctrl+B', run: () => s().toggleSidebar() },
+  { id: 'find', title: t('Find on the page'), group: 'App', keys: 'Ctrl+F', hint: t('find in chat search this text'), run: () => openFind() },
+  { id: 'search', title: t('Search everything'), group: 'App', keys: 'Ctrl+Shift+F', hint: t('find chats documents'), run: () => s().setOverlay('search') },
+  { id: 'new-chat', title: t('New chat'), group: 'Chat', keys: 'Ctrl+N', run: () => (go('chat'), void s().newChat()) },
+  { id: 'new-persona-chat', title: t('New chat from a persona…'), group: 'Chat', hint: t('persona character system prompt library'), run: () => s().setOverlay('personas') },
+  { id: 'insert-prompt', title: t('Insert a prompt'), group: 'Chat', hint: t('saved prompts library snippet composer'), run: () => (go('chat'), useLibrary.getState().setPromptsOpen(true)) },
+  { id: 'new-doc', title: t('New document'), group: 'Writing', keys: 'Ctrl+Shift+N', run: () => (go('write'), void useWriting.getState().newDoc()) },
+  { id: 'sidebar', title: t('Toggle sidebar'), group: 'App', keys: 'Ctrl+B', run: () => s().toggleSidebar() },
   {
     id: 'split',
-    title: 'Clone into split / close split',
+    title: t('Clone into split / close split'),
     group: 'Chat',
     keys: 'Ctrl+Shift+S',
     hint: 'compare',
@@ -107,95 +108,95 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'branches',
-    title: 'Branch map',
+    title: t('Branch map'),
     group: 'Chat',
     keys: 'Ctrl+Shift+B',
-    hint: 'tree versions regenerations branches map',
+    hint: t('tree versions regenerations branches map'),
     when: () => s().mode === 'chat' && !!s().current?.path.length,
     run: () => s().setOverlay('branches')
   },
   {
     id: 'multiverse',
-    title: 'Multiverse drafts of the last reply',
+    title: t('Multiverse drafts of the last reply'),
     group: 'Chat',
-    hint: 'versions several drafts compare side by side regenerate',
+    hint: t('versions several drafts compare side by side regenerate'),
     when: () => s().mode === 'chat' && !s().current?.split && !!s().current?.path.some((n) => n.role === 'assistant'),
     run: () => {
       const last = s().current?.path.findLast((n) => n.role === 'assistant')
       if (last) s().openMultiverse(last.id, last.siblingCount < 2)
     }
   },
-  { id: 'target-a', title: 'Send to pane A', group: 'Chat', keys: 'Alt+1', when: split, run: () => s().setTarget('a') },
-  { id: 'target-b', title: 'Send to pane B', group: 'Chat', keys: 'Alt+2', when: split, run: () => s().setTarget('b') },
-  { id: 'target-both', title: 'Send to both panes', group: 'Chat', keys: 'Alt+3', when: split, run: () => s().setTarget('both') },
+  { id: 'target-a', title: t('Send to pane A'), group: 'Chat', keys: 'Alt+1', when: split, run: () => s().setTarget('a') },
+  { id: 'target-b', title: t('Send to pane B'), group: 'Chat', keys: 'Alt+2', when: split, run: () => s().setTarget('b') },
+  { id: 'target-both', title: t('Send to both panes'), group: 'Chat', keys: 'Alt+3', when: split, run: () => s().setTarget('both') },
   {
     id: 'split-diff',
-    title: 'Show or hide differences between panes',
+    title: t('Show or hide differences between panes'),
     group: 'Chat',
-    hint: 'hide compare diff words changed',
+    hint: t('hide compare diff words changed'),
     when: split,
     run: () => (go('chat'), s().setSplitDiff(!s().splitDiff))
   },
   {
     id: 'model-settings',
-    title: 'Model settings',
+    title: t('Model settings'),
     group: 'Chat',
-    hint: 'system prompt effort temperature',
+    hint: t('system prompt effort temperature'),
     when: () => !!s().current,
     run: () => (go('chat'), window.dispatchEvent(new Event('twilight-model-settings')))
   },
   {
     id: 'game-chat',
-    title: 'Copy the chat for a game (Game Format)',
+    title: t('Copy the chat for a game (Game Format)'),
     group: 'Chat',
-    hint: 'rpg maker export story replies',
+    hint: t('rpg maker export story replies'),
     when: () => !!s().current?.path.some((n) => n.role === 'assistant'),
     run: () => void window.twilight.copyText(chatInGameFormat())
   },
-  { id: 'go-start', title: 'Start page', group: 'Go to', hint: 'home welcome begin', run: () => s().showStart() },
-  { id: 'go-chat', title: 'Chats', group: 'Go to', keys: 'Ctrl+1', run: openChats },
-  { id: 'go-write', title: 'Writing', group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
-  { id: 'go-judge', title: 'Judge', group: 'Go to', keys: 'Ctrl+3', run: () => go('judge') },
-  { id: 'go-insights', title: 'Writer insights', group: 'Go to', keys: 'Ctrl+4', run: () => go('insights') },
-  { id: 'go-code', title: 'Code', group: 'Go to', keys: 'Ctrl+5', hint: 'agent project folder', run: () => go('code') },
-  { id: 'code-new', title: 'New code session', group: 'Code', hint: 'agent project folder', run: () => { go('code'); void useCode.getState().setStory(false).then(() => useCode.getState().create()) } },
-  { id: 'code-story', title: 'Story mode', group: 'Code', hint: 'write story folder claude code', run: () => { go('code'); void useCode.getState().setStory(true) } },
-  { id: 'story-new', title: 'New story session', group: 'Code', hint: 'write story folder claude code', run: () => { go('code'); void useCode.getState().setStory(true).then(() => useCode.getState().create()) } },
-  { id: 'settings', title: 'Settings', group: 'Go to', keys: 'Ctrl+,', run: () => settings() },
-  { id: 'go-general', title: 'General settings', group: 'Go to', hint: 'chats cache fallback spelling game format settings', run: () => settings('general') },
-  { id: 'go-data', title: 'Data and backups', group: 'Go to', hint: 'backup restore move logs folder settings', run: () => settings('data') },
-  { id: 'go-voice', title: 'Voice', group: 'Go to', hint: 'read aloud dictation whisper settings', run: () => settings('voice') },
-  { id: 'go-providers', title: 'Model providers', group: 'Go to', hint: 'api key settings', run: () => settings('providers') },
-  { id: 'go-local', title: 'Models on this PC', group: 'Go to', hint: 'local models llama.cpp download hugging face gguf settings', run: () => settings('local') },
-  { id: 'go-rubrics', title: 'Judge rubrics', group: 'Go to', hint: 'rubric criteria judge settings', run: () => settings('rubrics') },
-  { id: 'go-wrapped', title: 'Wrapped', group: 'Go to', hint: 'year in review recap december settings', run: () => settings('wrapped') },
-  { id: 'go-library', title: 'Personas and prompts', group: 'Go to', hint: 'library persona prompt settings', run: () => settings('library') },
-  { id: 'go-appearance', title: 'Appearance', group: 'Go to', hint: 'theme colours background motion text size bold settings', run: () => settings('appearance') },
-  { id: 'go-documents', title: 'Documents and document library', group: 'Go to', hint: 'writing folder library embeddings search settings', run: () => settings('writing') },
-  { id: 'go-prices', title: 'Prices', group: 'Go to', hint: 'cost price list settings', run: () => settings('prices') },
-  { id: 'go-usage', title: 'Usage', group: 'Go to', hint: 'tokens spend cost stats settings', run: () => settings('usage') },
-  { id: 'go-updates', title: 'Updates', group: 'Go to', hint: 'version settings', run: () => settings('updates') },
-  { id: 'go-problems', title: 'Problems', group: 'Go to', hint: 'errors crash log report went wrong settings', run: () => settings('problems') },
-  { id: 'go-roadmap', title: 'Roadmap', group: 'Go to', run: () => settings('roadmap') },
-  { id: 'go-tools', title: 'Tools and MCP servers', group: 'Go to', hint: 'mcp server tools pictures image generation settings', run: () => settings('tools') },
-  { id: 'go-extras', title: 'Extras', group: 'Go to', hint: 'fun particles scrolling settings', run: () => settings('extras') },
-  { id: 'go-keys', title: 'Rebind keys', group: 'Go to', hint: 'shortcuts settings', run: () => settings('shortcuts') },
+  { id: 'go-start', title: t('Start page'), group: 'Go to', hint: t('home welcome begin'), run: () => s().showStart() },
+  { id: 'go-chat', title: t('Chats'), group: 'Go to', keys: 'Ctrl+1', run: openChats },
+  { id: 'go-write', title: t('Writing'), group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
+  { id: 'go-judge', title: t('Judge'), group: 'Go to', keys: 'Ctrl+3', run: () => go('judge') },
+  { id: 'go-insights', title: t('Writer insights'), group: 'Go to', keys: 'Ctrl+4', run: () => go('insights') },
+  { id: 'go-code', title: t('Code'), group: 'Go to', keys: 'Ctrl+5', hint: t('agent project folder'), run: () => go('code') },
+  { id: 'code-new', title: t('New code session'), group: 'Code', hint: t('agent project folder'), run: () => { go('code'); void useCode.getState().setStory(false).then(() => useCode.getState().create()) } },
+  { id: 'code-story', title: t('Story mode'), group: 'Code', hint: t('write story folder claude code'), run: () => { go('code'); void useCode.getState().setStory(true) } },
+  { id: 'story-new', title: t('New story session'), group: 'Code', hint: t('write story folder claude code'), run: () => { go('code'); void useCode.getState().setStory(true).then(() => useCode.getState().create()) } },
+  { id: 'settings', title: t('Settings'), group: 'Go to', keys: 'Ctrl+,', run: () => settings() },
+  { id: 'go-general', title: t('General settings'), group: 'Go to', hint: t('chats cache fallback spelling game format settings'), run: () => settings('general') },
+  { id: 'go-data', title: t('Data and backups'), group: 'Go to', hint: t('backup restore move logs folder settings'), run: () => settings('data') },
+  { id: 'go-voice', title: t('Voice'), group: 'Go to', hint: t('read aloud dictation whisper settings'), run: () => settings('voice') },
+  { id: 'go-providers', title: t('Model providers'), group: 'Go to', hint: t('api key settings'), run: () => settings('providers') },
+  { id: 'go-local', title: t('Models on this PC'), group: 'Go to', hint: t('local models llama.cpp download hugging face gguf settings'), run: () => settings('local') },
+  { id: 'go-rubrics', title: t('Judge rubrics'), group: 'Go to', hint: t('rubric criteria judge settings'), run: () => settings('rubrics') },
+  { id: 'go-wrapped', title: t('Wrapped'), group: 'Go to', hint: t('year in review recap december settings'), run: () => settings('wrapped') },
+  { id: 'go-library', title: t('Personas and prompts'), group: 'Go to', hint: t('library persona prompt settings'), run: () => settings('library') },
+  { id: 'go-appearance', title: t('Appearance'), group: 'Go to', hint: t('theme colours background motion text size bold settings'), run: () => settings('appearance') },
+  { id: 'go-documents', title: t('Documents and document library'), group: 'Go to', hint: t('writing folder library embeddings search settings'), run: () => settings('writing') },
+  { id: 'go-prices', title: t('Prices'), group: 'Go to', hint: t('cost price list settings'), run: () => settings('prices') },
+  { id: 'go-usage', title: t('Usage'), group: 'Go to', hint: t('tokens spend cost stats settings'), run: () => settings('usage') },
+  { id: 'go-updates', title: t('Updates'), group: 'Go to', hint: 'version settings', run: () => settings('updates') },
+  { id: 'go-problems', title: t('Problems'), group: 'Go to', hint: t('errors crash log report went wrong settings'), run: () => settings('problems') },
+  { id: 'go-roadmap', title: t('Roadmap'), group: 'Go to', run: () => settings('roadmap') },
+  { id: 'go-tools', title: t('Tools and MCP servers'), group: 'Go to', hint: t('mcp server tools pictures image generation settings'), run: () => settings('tools') },
+  { id: 'go-extras', title: t('Extras'), group: 'Go to', hint: t('fun particles scrolling settings'), run: () => settings('extras') },
+  { id: 'go-keys', title: t('Rebind keys'), group: 'Go to', hint: 'shortcuts settings', run: () => settings('shortcuts') },
   ...THEMES.map((t): Command => ({ id: `theme-${t.id}`, title: t.name, group: 'Theme', hint: `theme colors ${t.note}`, run: () => setTheme(t.id) })),
-  { id: 'theme-custom', title: 'Your own', group: 'Theme', hint: 'theme colors custom builder', run: () => (setTheme('custom'), settings('appearance')) },
-  { id: 'welcome', title: 'Replay the welcome', group: 'App', hint: 'intro tour', run: () => s().setWelcomeOpen(true) },
-  { id: 'data-folder', title: 'Open the data folder', group: 'App', run: () => void window.twilight.openDataFolder() }
+  { id: 'theme-custom', title: t('Your own'), group: 'Theme', hint: t('theme colors custom builder'), run: () => (setTheme('custom'), settings('appearance')) },
+  { id: 'welcome', title: t('Replay the welcome'), group: 'App', hint: 'intro tour', run: () => s().setWelcomeOpen(true) },
+  { id: 'data-folder', title: t('Open the data folder'), group: 'App', run: () => void window.twilight.openDataFolder() }
 ]
 
 /** Keys that aren't rebindable, for the shortcut sheet. */
 export const FIXED_KEYS: [string, string, string][] = [
-  ['Enter / Shift+Enter', 'Send / new line', 'Chat'],
-  ['Esc', 'Stop generating; close a menu or Settings', 'Chat'],
-  ['1–9', 'Pick a choice (Alt+1–9 while typing)', 'Chat'],
-  ['Ctrl+J', 'Ask about the selection', 'Writing'],
-  ['Ctrl+B / Ctrl+I / Ctrl+E', 'Bold / italic / code', 'Writing'],
-  ['Alt+Enter / Alt+Backspace', 'Accept / reject a suggestion', 'Writing'],
-  ['Alt+↑ / Alt+↓', 'Move a paragraph', 'Writing'],
-  ['Ctrl+F', 'Find in document', 'Writing']
+  [t('Enter / Shift+Enter'), t('Send / new line'), 'Chat'],
+  ['Esc', t('Stop generating; close a menu or Settings'), 'Chat'],
+  ['1–9', t('Pick a choice (Alt+1–9 while typing)'), 'Chat'],
+  ['Ctrl+J', t('Ask about the selection'), 'Writing'],
+  [t('Ctrl+B / Ctrl+I / Ctrl+E'), t('Bold / italic / code'), 'Writing'],
+  [t('Alt+Enter / Alt+Backspace'), t('Accept / reject a suggestion'), 'Writing'],
+  [t('Alt+↑ / Alt+↓'), t('Move a paragraph'), 'Writing'],
+  ['Ctrl+F', t('Find in document'), 'Writing']
 ]
 
 // ——— Bindings ———

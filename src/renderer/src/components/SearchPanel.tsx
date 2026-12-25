@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { Keys } from './CommandMenu'
 import { CloseIcon, DocIcon, SearchIcon, SpeechIcon } from './Icons'
+import { t } from '@/words'
 
 function Snip({ s }: { s: Snippet }) {
   return (
@@ -67,14 +68,14 @@ export function SearchPanel() {
   let lastTitle = ''
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette search-panel" role="dialog" aria-modal="true" aria-label="Search everything">
+      <div className="palette search-panel" role="dialog" aria-modal="true" aria-label={t('Search everything')}>
         <div className="palette-input">
           <SearchIcon size={16} />
           <input
             autoFocus
             value={query}
-            placeholder="Search every chat and document…"
-            aria-label="Search"
+            placeholder={t('Search every chat and document…')}
+            aria-label={t('Search')}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -89,22 +90,22 @@ export function SearchPanel() {
               }
             }}
           />
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={close}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={close}>
             <CloseIcon />
           </button>
         </div>
-        <div className="search-scopes" role="tablist" aria-label="Where to search">
+        <div className="search-scopes" role="tablist" aria-label={t('Where to search')}>
           {(['all', 'chats', 'docs'] as const).map((s) => (
             <button key={s} role="tab" aria-selected={scope === s} className="search-scope" onClick={() => setScope(s)}>
               {s === 'all' ? 'Everything' : s === 'chats' ? `Chats${results ? ` · ${results.chatTotal}` : ''}` : `Documents${results ? ` · ${results.docTotal}` : ''}`}
             </button>
           ))}
           <span className="tw-spacer" />
-          {results && <span className="field-note search-time">{results.ms} ms</span>}
+          {results && <span className="field-note search-time">{t('{ms} ms', { ms: results.ms })}</span>}
         </div>
         <div className="palette-list search-list" role="listbox" ref={list}>
-          {!results && <div className="palette-empty">{query.trim().length < 2 ? 'Type at least two letters.' : 'Searching…'}</div>}
-          {results && hits.length === 0 && <div className="palette-empty">Nothing found for “{results.query}”.</div>}
+          {!results && <div className="palette-empty">{query.trim().length < 2 ? t('Type at least two letters.') : 'Searching…'}</div>}
+          {results && hits.length === 0 && <div className="palette-empty">{t('Nothing found for “{query}”.', { query: results.query })}</div>}
           {hits.map((hit, i) => {
             const title = hit.kind === 'chat' ? hit.title : hit.path.replace(/\.md$/i, '')
             const head = hit.kind === 'chat' && title !== lastTitle
@@ -139,7 +140,7 @@ export function SearchPanel() {
           })}
         </div>
         <div className="palette-foot">
-          <Keys keys="↑ / ↓" /> move <Keys keys="Enter" /> open <Keys keys="Esc" /> close
+          <Keys keys="↑ / ↓" /> {t('move')} <Keys keys="Enter" /> {t('open')} <Keys keys="Esc" /> {t('close')}
         </div>
       </div>
     </div>

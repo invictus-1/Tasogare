@@ -34,10 +34,10 @@ function load(id: string): Battle | undefined {
   b.passes.forEach((pass, p) =>
     pass.sides.forEach((side, s) => {
       if (running.has(slotOf(id, p, s))) return
-      for (const t of side.turns)
-        if (t.status === 'streaming') {
-          t.status = 'stopped'
-          t.error ??= 'Tasogare closed before this finished.'
+      for (const one of side.turns)
+        if (one.status === 'streaming') {
+          one.status = 'stopped'
+          one.error ??= t('Tasogare closed before this finished.')
         }
     })
   )
@@ -53,13 +53,13 @@ function save(b: Battle): void {
 
 function need(id: string): Battle {
   const b = load(id)
-  if (!b) throw new Error('That battle no longer exists.')
+  if (!b) throw new Error(t('That battle no longer exists.'))
   return b
 }
 
 function sideOf(b: Battle, pass: number, side: number): BattleSide {
   const found = b.passes[pass]?.sides[side]
-  if (!found) throw new Error('That pass is not part of this battle.')
+  if (!found) throw new Error(t('That pass is not part of this battle.'))
   return found
 }
 
@@ -88,7 +88,7 @@ export function listBattles(): BattleSummary[] {
     .filter((b): b is Battle => !!b)
     .map((b) => ({
       id: b.id,
-      title: b.setup.title || 'Untitled battle',
+      title: b.setup.title || t('Untitled battle'),
       createdAt: b.createdAt,
       passes: b.passes.length,
       judged: b.passes.filter((p) => p.judgmentId).length,
@@ -124,10 +124,10 @@ export function ownSettings(raw: unknown): WriterSettings {
     const extra = r.extraParams.trim()
     try {
       const parsed: unknown = extra ? JSON.parse(extra) : {}
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(t('not an object'))
       out.extraParams = extra
     } catch {
-      throw new Error('Extra request parameters must be a JSON object.')
+      throw new Error(t('Extra request parameters must be a JSON object.'))
     }
   }
   return out
@@ -135,16 +135,16 @@ export function ownSettings(raw: unknown): WriterSettings {
 
 function writer(raw: Partial<BattleWriter> | undefined, letter: string): BattleWriter {
   const w = { providerId: text(raw?.providerId), modelId: text(raw?.modelId), effort: typeof raw?.effort === 'string' && raw.effort ? raw.effort : null, label: text(raw?.label).trim() }
-  if (!w.providerId || !w.modelId) throw new Error(`Choose a model for writer ${letter}.`)
-  if (!w.label) throw new Error(`Give writer ${letter} a name: the result and the leaderboard go by it.`)
+  if (!w.providerId || !w.modelId) throw new Error(t('Choose a model for writer {letter}.', { letter }))
+  if (!w.label) throw new Error(t('Give writer {letter} a name: the result and the leaderboard go by it.', { letter }))
   // Fixed here, in full, so every pass and every Continue of this battle is asked the same way.
   return { ...w, settings: writerSettings(getDefaults(), modelDefaultsFor(w.providerId, w.modelId), ownSettings(raw?.settings)) }
 }
 
 export function createBattle(contents: WebContents, raw: BattleSetup): BattleView {
   const writers: [BattleWriter, BattleWriter] = [writer(raw.writers?.[0], 'A'), writer(raw.writers?.[1], 'B')]
-  if (writers[0].label.toLowerCase() === writers[1].label.toLowerCase()) throw new Error('Give the two writers different names: the leaderboard tallies by name.')
-  if (!text(raw.authorPrompt).trim()) throw new Error('A battle needs a prompt for both models to write from.')
+  if (writers[0].label.toLowerCase() === writers[1].label.toLowerCase()) throw new Error(t('Give the two writers different names: the leaderboard tallies by name.'))
+  if (!text(raw.authorPrompt).trim()) throw new Error(t('A battle needs a prompt for both models to write from.'))
   const rubrics = judge.listRubrics()
   const rubric = rubrics.find((r) => r.id === raw.rubricId) ?? rubrics[0]
   const setup: BattleSetup = {
@@ -169,8 +169,8 @@ export function createBattle(contents: WebContents, raw: BattleSetup): BattleVie
 /** Another pass: both models write from the same setup again, with nothing of the earlier passes. */
 export function addPass(contents: WebContents, id: string): BattleView {
   const b = need(id)
-  if (b.passes.length >= MAX_PASSES) throw new Error(`A battle takes up to ${MAX_PASSES} passes.`)
-  if (b.passes.at(-1)?.sides.some(sideWriting)) throw new Error('This pass is still being written. Let it finish, or stop it, before starting another.')
+  if (b.passes.length >= MAX_PASSES) throw new Error(t('A battle takes up to {MAX_PASSES} passes.', { MAX_PASSES }))
+  if (b.passes.at(-1)?.sides.some(sideWriting)) throw new Error(t('This pass is still being written. Let it finish, or stop it, before starting another.'))
   b.passes.push({ sides: [{ turns: [], finished: false }, { turns: [], finished: false }] })
   save(b)
   const pass = b.passes.length - 1
@@ -207,10 +207,10 @@ function row(id: string, role: 'user' | 'assistant', blocks: Block[]): db.NodeRo
  */
 function write(contents: WebContents, id: string, pass: number, sideIndex: number): void {
   const slot = slotOf(id, pass, sideIndex)
-  if (running.has(slot)) throw new Error('That side is still writing.')
+  if (running.has(slot)) throw new Error(t('That side is still writing.'))
   const b = need(id)
   const side = sideOf(b, pass, sideIndex)
-  if (side.finished) throw new Error('That side is marked finished. Untick Finished to change it.')
+  if (side.finished) throw new Error(t('That side is marked finished. Untick Finished to change it.'))
   const turn = side.turns.length
   const written = side.turns.filter((t) => t.text.trim())
   side.turns.push({ text: '', status: 'streaming' })
@@ -321,10 +321,10 @@ export function continueSide(contents: WebContents, id: string, pass: number, si
 
 /** Throws away what a side wrote in this pass and has it write again from the start. */
 export function redoSide(contents: WebContents, id: string, pass: number, side: number): BattleView {
-  if (running.has(slotOf(id, pass, side))) throw new Error('That side is still writing. Stop it first.')
+  if (running.has(slotOf(id, pass, side))) throw new Error(t('That side is still writing. Stop it first.'))
   const b = need(id)
   const at = sideOf(b, pass, side)
-  if (at.finished) throw new Error('That side is marked finished. Untick Finished to change it.')
+  if (at.finished) throw new Error(t('That side is marked finished. Untick Finished to change it.'))
   at.turns = []
   dropJudgment(b, pass)
   save(b)
@@ -341,8 +341,8 @@ export function setFinished(id: string, pass: number, side: number, finished: bo
   const b = need(id)
   const at = sideOf(b, pass, side)
   if (finished) {
-    if (sideWriting(at)) throw new Error('That side is still writing. Let it finish, or stop it, first.')
-    if (!passageOf(at)) throw new Error('There is nothing written on that side yet.')
+    if (sideWriting(at)) throw new Error(t('That side is still writing. Let it finish, or stop it, first.'))
+    if (!passageOf(at)) throw new Error(t('There is nothing written on that side yet.'))
   }
   at.finished = !!finished
   save(b)
@@ -381,9 +381,9 @@ function inputFor(b: Battle, pass: number): JudgeInput {
 export function judgePasses(contents: WebContents, id: string, passes: number[]): BattleView {
   const b = need(id)
   const wanted = [...new Set(Array.isArray(passes) ? passes : [])].filter((p) => Number.isInteger(p) && p >= 0 && p < b.passes.length).sort((x, y) => x - y)
-  if (!wanted.length) throw new Error('Choose at least one pass to judge.')
+  if (!wanted.length) throw new Error(t('Choose at least one pass to judge.'))
   const unready = wanted.find((p) => !passReady(b.passes[p]))
-  if (unready !== undefined) throw new Error(`Pass ${unready + 1} isn't marked finished on both sides yet.`)
+  if (unready !== undefined) throw new Error(t("Pass {what} isn't marked finished on both sides yet.", { what: unready + 1 }))
   for (const p of wanted) dropJudgment(b, p)
   const judgments = judge.runPasses(contents, wanted.map((p) => inputFor(b, p)), id)
   wanted.forEach((p, i) => (b.passes[p].judgmentId = judgments[i].id))

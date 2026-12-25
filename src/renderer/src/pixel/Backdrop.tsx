@@ -4,6 +4,7 @@ import { setExtras, useExtras, type Horizon } from '../extras'
 import type { Theme } from '../theme'
 import { Stage } from './stage'
 import { compose, original, hasCabin, isScenic, type Artwork } from './scenes'
+import { t } from '@/words'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 function subscribe(change: () => void) {
@@ -24,18 +25,18 @@ export function ArtControls({ scene }: { scene: string }) {
     <div className="astra-controls">
       <label className="check">
         <input type="checkbox" checked={pixelArt} onChange={(e) => setExtras({ pixelArt: e.target.checked })} />
-        Pixel art
+        {t('Pixel art')}
       </label>
       {hasCabin(scene) && (
         <label className="check">
           <input type="checkbox" checked={cabin} onChange={(e) => setExtras({ cabin: e.target.checked })} />
-          Ship interior
+          {t('Ship interior')}
         </label>
       )}
       <button type="button" className="tw-btn" onClick={() => setExtras({ skyPaused: !skyPaused })}>
-        {skyPaused ? 'Resume background' : 'Pause background'}
+        {skyPaused ? t('Resume background') : t('Pause background')}
       </button>
-      {!moving && !skyPaused && <small>Motion is limited by Appearance or your system.</small>}
+      {!moving && !skyPaused && <small>{t('Motion is limited by Appearance or your system.')}</small>}
     </div>
   )
 }

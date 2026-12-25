@@ -3,6 +3,7 @@ import { bestStarter, FIT_LABEL, fitFor, moeOf, paramsLabel, serverId, sizeLabel
 import { useStore } from '../store'
 import { LocalModelSettings } from './LocalModelSettings'
 import { ChevronDown, ChevronRight, ChipIcon, FolderIcon, SearchIcon, SlidersIcon, TrashIcon } from './Icons'
+import { t } from '@/words'
 
 // Settings → Models on this PC: what this computer can run, llama.cpp fetched and started for
 // you, the models you've downloaded (each with settings of its own), a few good first models, and
@@ -53,7 +54,7 @@ export function LocalModelsSection() {
     const timer = setInterval(() => void api.getLocalModels().then(setState), 3000)
     return () => clearInterval(timer)
   }, [running])
-  if (!state) return <p className="field-note local-reading">Reading this PC…</p>
+  if (!state) return <p className="field-note local-reading">{t('Reading this PC…')}</p>
   const { hardware: hw, engine } = state
 
   const search = async (): Promise<void> => {
@@ -83,7 +84,7 @@ export function LocalModelsSection() {
     setStarterError(null)
     try {
       const v = (await api.hubModelVariants(s.repo)).find((x) => x.name === s.quant)
-      if (!v) throw new Error(`${s.label} has no ${s.quant} size on Hugging Face any more; search for it below.`)
+      if (!v) throw new Error(t('{label} has no {quant} size on Hugging Face any more; search for it below.', { label: s.label, quant: s.quant }))
       await api.downloadLocalModel(s.repo, v)
     } catch (err) {
       setStarterError(clean(err))
@@ -97,30 +98,30 @@ export function LocalModelsSection() {
   return (
     <>
       <div className="settings-card local-pc">
-        <h3 className="t-heading">This PC</h3>
+        <h3 className="t-heading">{t('This PC')}</h3>
         <p className="local-hardware">
           <ChipIcon size={14} />
           {sizeLabel(hw.memory)} memory · {hw.gpu ? `${hw.gpu.name}, ${sizeLabel(hw.gpu.memory)}` : 'no graphics card with memory of its own'} · {hw.cpus} processor threads
         </p>
-        <p className="field-note">Every model size below is checked against this: whether it fits on the graphics card (fast), is a mixture of experts that can keep its experts in system memory (still quick), needs some of the system memory too (slower), or is too large.</p>
+        <p className="field-note">{t('Every model size below is checked against this: whether it fits on the graphics card (fast), is a mixture of experts that can keep its experts in system memory (still quick), needs some of the system memory too (slower), or is too large.')}</p>
       </div>
 
       <div className="settings-card local-engine">
         <h3 className="t-heading">llama.cpp</h3>
         <p className="field-note">
-          Tasogare runs your downloaded models with llama.cpp, fetched from its official releases on GitHub. One server serves every model in the folder and loads the one a chat asks for. It shows in the model picker as This PC. LM Studio and Ollama work too, as providers in Model providers.
+          {t('Tasogare runs your downloaded models with llama.cpp, fetched from its official releases on GitHub. One server serves every model in the folder and loads the one a chat asks for. It shows in the model picker as This PC. LM Studio and Ollama work too, as providers in Model providers.')}
         </p>
         {engine.installing ? (
           <>
             <p className="field-note" aria-live="polite">
-              {engine.installing.testing ? 'Trying the new llama.cpp on this PC…' : `Getting llama.cpp: ${sizeLabel(engine.installing.done)} of ${sizeLabel(engine.installing.total)}…`}
+              {engine.installing.testing ? t('Trying the new llama.cpp on this PC…') : t('Getting llama.cpp: {done} of {total}…', { done: sizeLabel(engine.installing.done), total: sizeLabel(engine.installing.total) })}
             </p>
             <Progress done={engine.installing.done} total={engine.installing.total} />
           </>
         ) : !engine.version && !engine.running && !engine.starting ? (
           <div className="data-actions">
             <button className="tw-btn tw-btn-sm local-install" onClick={() => void api.installLlama()}>
-              Get llama.cpp
+              {t('Get llama.cpp')}
             </button>
             <span className="field-note">{hw.gpu ? 'The Vulkan build, which runs on any recent graphics card.' : 'The build for the processor.'} About 40 MB, from its latest stable release.</span>
           </div>
@@ -138,29 +139,29 @@ export function LocalModelsSection() {
                     <span className="field-note">
                       {m.state === 'loading'
                         ? 'Loading…'
-                        : [m.state === 'sleeping' ? 'Asleep' : '', m.ctx ? `${m.ctx.toLocaleString()} tokens of context` : '', m.gpu ? `${sizeLabel(m.gpu)} on the graphics card` : '', m.ram ? `${sizeLabel(m.ram)} in memory` : ''].filter(Boolean).join(' · ')}
+                        : [m.state === 'sleeping' ? 'Asleep' : '', m.ctx ? t('{ctx} tokens of context', { ctx: m.ctx }) : '', m.gpu ? t('{gpu} on the graphics card', { gpu: sizeLabel(m.gpu) }) : '', m.ram ? `${sizeLabel(m.ram)} in memory` : ''].filter(Boolean).join(' · ')}
                     </span>
                     <button className="tw-btn tw-btn-ghost tw-btn-sm local-unload" disabled={m.state === 'loading'} onClick={() => void api.unloadLocalModel(m.id).then(() => api.getLocalModels().then(setState))}>
-                      Unload
+                      {t('Unload')}
                     </button>
                   </div>
                 ))}
-                {!engine.loaded.length && <p className="field-note">No model loaded. A chat on This PC loads its model, which takes a few seconds the first time.</p>}
+                {!engine.loaded.length && <p className="field-note">{t('No model loaded. A chat on This PC loads its model, which takes a few seconds the first time.')}</p>}
               </div>
             )}
             <div className="data-actions">
               {engine.running ? (
                 <button className="tw-btn tw-btn-sm local-stop" onClick={() => void api.stopLlama()}>
-                  Stop
+                  {t('Stop')}
                 </button>
               ) : (
                 <button className="tw-btn tw-btn-sm local-start" disabled={engine.starting} onClick={() => void api.startLlama()}>
-                  Start
+                  {t('Start')}
                 </button>
               )}
               <label className="check">
                 <input type="checkbox" checked={state.autoStart} onChange={(e) => void api.setLlamaAutoStart(e.target.checked)} />
-                Start with Tasogare
+                {t('Start with Tasogare')}
               </label>
             </div>
             <div className="local-updates">
@@ -170,35 +171,35 @@ export function LocalModelsSection() {
                 </p>
               ) : (
                 <p className="field-note local-newer" aria-live="polite">
-                  {engine.checking ? 'Looking for a newer llama.cpp…' : engine.checked ? `Up to date. Last looked ${new Date(engine.checked).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}
+                  {engine.checking ? t('Looking for a newer llama.cpp…') : engine.checked ? `Up to date. Last looked ${new Date(engine.checked).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}
                 </p>
               )}
               <div className="data-actions">
                 {engine.newer ? (
                   <button className="tw-btn tw-btn-sm local-update" onClick={() => void api.installLlama()}>
-                    Update to {engine.newer.tag}
+                    {t('Update to {tag}', { tag: engine.newer.tag })}
                   </button>
                 ) : (
                   <button className="tw-btn tw-btn-ghost tw-btn-sm local-check" disabled={engine.checking} onClick={() => void api.checkLlama(true)}>
-                    Check for updates
+                    {t('Check for updates')}
                   </button>
                 )}
                 {engine.newer?.page && (
                   <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void api.openExternal(engine.newer!.page!)}>
-                    What's new
+                    {t("What's new")}
                   </button>
                 )}
                 {engine.previous && (
                   <button className="tw-btn tw-btn-ghost tw-btn-sm local-back" onClick={() => void api.goBackLlama()}>
-                    Use {engine.previous} instead
+                    {t('Use {previous} instead', { previous: engine.previous })}
                   </button>
                 )}
-                <div className="tw-seg local-channel" role="group" aria-label="Which builds to update to" title="llama.cpp makes several builds a day. Now and then one becomes a stable release.">
+                <div className="tw-seg local-channel" role="group" aria-label={t('Which builds to update to')} title={t('llama.cpp makes several builds a day. Now and then one becomes a stable release.')}>
                   <button aria-pressed={engine.channel === 'stable'} onClick={() => void api.setLlamaChannel('stable')}>
-                    Stable releases
+                    {t('Stable releases')}
                   </button>
                   <button aria-pressed={engine.channel === 'newest'} onClick={() => void api.setLlamaChannel('newest')}>
-                    Every build
+                    {t('Every build')}
                   </button>
                 </div>
               </div>
@@ -210,14 +211,14 @@ export function LocalModelsSection() {
       </div>
 
       <div className="settings-card local-models">
-        <h3 className="t-heading">Downloaded models</h3>
+        <h3 className="t-heading">{t('Downloaded models')}</h3>
         <div className="field-inline">
           <span className="folder-path log-path">{state.folder}</span>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Open the models folder" title="Open the models folder" onClick={() => void api.openModelsFolder()}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Open the models folder')} title={t('Open the models folder')} onClick={() => void api.openModelsFolder()}>
             <FolderIcon size={14} />
           </button>
           <button className="tw-btn tw-btn-sm" onClick={() => void api.chooseModelsFolder().then(setState)}>
-            Choose…
+            {t('Choose…')}
           </button>
         </div>
         {state.downloads.map((d) => (
@@ -248,32 +249,32 @@ export function LocalModelsSection() {
               <Fit fit={m.fit} />
               <button
                 className={`tw-btn tw-btn-ghost tw-btn-icon local-tune ${m.options ? 'is-set' : ''}`}
-                aria-label={`Settings for ${m.name}`}
+                aria-label={t('Settings for {name}', { name: m.name })}
                 aria-expanded={tuning === m.name}
-                title="Settings: context, graphics card and speed"
+                title={t('Settings: context, graphics card and speed')}
                 onClick={() => setTuning((t) => (t === m.name ? null : m.name))}
               >
                 <SlidersIcon size={14} />
               </button>
-              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={`Move ${m.name} to the Recycle Bin`} title="Move to the Recycle Bin" onClick={() => void api.removeLocalModel(m.name)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Move {name} to the Recycle Bin', { name: m.name })} title={t('Move to the Recycle Bin')} onClick={() => void api.removeLocalModel(m.name)}>
                 <TrashIcon size={14} />
               </button>
             </div>
             {tuning === m.name && <LocalModelSettings model={m} models={state.models} hw={hw} onClose={() => setTuning(null)} />}
           </div>
         ))}
-        {!state.models.length && !state.downloads.length && <p className="sidebar-empty">No models yet. Pick a first one below, or search for one.</p>}
+        {!state.models.length && !state.downloads.length && <p className="sidebar-empty">{t('No models yet. Pick a first one below, or search for one.')}</p>}
       </div>
 
       <div className="settings-card local-starters">
-        <h3 className="t-heading">Good first models</h3>
-        <p className="field-note">A few well-known models at the size most people pick, leaving out any too large for this PC.</p>
+        <h3 className="t-heading">{t('Good first models')}</h3>
+        <p className="field-note">{t('A few well-known models at the size most people pick, leaving out any too large for this PC.')}</p>
         {starters.map((s) => (
           <div key={s.repo} className="field-inline local-starter">
             <div className="local-starter-text">
               <span className="local-starter-name">
                 {s.label}
-                {best?.repo === s.repo && <span className="local-best">Best for this PC</span>}
+                {best?.repo === s.repo && <span className="local-best">{t('Best for this PC')}</span>}
               </span>
               <span className="field-note">{s.note}</span>
             </div>
@@ -288,7 +289,7 @@ export function LocalModelsSection() {
       </div>
 
       <div className="settings-card local-search">
-        <h3 className="t-heading">Find a model</h3>
+        <h3 className="t-heading">{t('Find a model')}</h3>
         <form
           className="library-try"
           onSubmit={(e) => {
@@ -296,13 +297,13 @@ export function LocalModelsSection() {
             void search()
           }}
         >
-          <input value={query} placeholder="Search Hugging Face, like qwen, gemma or mistral" onChange={(e) => setQuery(e.target.value)} />
+          <input value={query} placeholder={t('Search Hugging Face, like qwen, gemma or mistral')} onChange={(e) => setQuery(e.target.value)} />
           <button className="tw-btn tw-btn-sm" type="submit" disabled={searching}>
             <SearchIcon size={14} />
             {searching ? 'Searching…' : 'Search'}
           </button>
         </form>
-        <p className="field-note">GGUF models that can chat, most downloaded first. Open one to see its sizes; smaller sizes lose a little quality and need far less memory. Q4_K_M is the usual choice.</p>
+        <p className="field-note">{t('GGUF models that can chat, most downloaded first. Open one to see its sizes; smaller sizes lose a little quality and need far less memory. Q4_K_M is the usual choice.')}</p>
         {error && <p className="form-error">{error}</p>}
         {results && (
           <ul className="hub-results">
@@ -314,14 +315,14 @@ export function LocalModelsSection() {
                     {open === r.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     <span className="local-name">{r.id}</span>
                     <span className="field-note">
-                      {[paramsLabel(r.params), r.vision ? 'sees pictures' : '', `${count(r.downloads)} downloads`, r.gated ? 'needs an account' : ''].filter(Boolean).join(' · ')}
+                      {[paramsLabel(r.params), r.vision ? 'sees pictures' : '', `${count(r.downloads)} downloads`, r.gated ? t('needs an account') : ''].filter(Boolean).join(' · ')}
                     </span>
                   </button>
                   {open === r.id && (
                     <div className="hub-variants">
-                      {v === 'loading' && <p className="field-note">Reading its files…</p>}
+                      {v === 'loading' && <p className="field-note">{t('Reading its files…')}</p>}
                       {v && typeof v === 'object' && 'error' in v && <p className="form-error">{v.error}</p>}
-                      {Array.isArray(v) && !v.length && <p className="field-note">No GGUF files in this repository.</p>}
+                      {Array.isArray(v) && !v.length && <p className="field-note">{t('No GGUF files in this repository.')}</p>}
                       {Array.isArray(v) &&
                         v.map((x) => (
                           <div key={x.name} className="field-inline hub-variant">
@@ -331,7 +332,7 @@ export function LocalModelsSection() {
                               {x.files.length > 1 ? ` in ${x.files.length} parts` : ''}
                             </span>
                             <Fit fit={x.fit} />
-                            <button className="tw-btn tw-btn-sm hub-download" disabled={busy(r.id, x.name) || r.gated || x.fit === 'no'} title={r.gated ? 'This model needs a Hugging Face account and accepted terms.' : undefined} onClick={() => void api.downloadLocalModel(r.id, x)}>
+                            <button className="tw-btn tw-btn-sm hub-download" disabled={busy(r.id, x.name) || r.gated || x.fit === 'no'} title={r.gated ? t('This model needs a Hugging Face account and accepted terms.') : undefined} onClick={() => void api.downloadLocalModel(r.id, x)}>
                               {busy(r.id, x.name) ? 'Downloading…' : 'Download'}
                             </button>
                           </div>
@@ -341,7 +342,7 @@ export function LocalModelsSection() {
                 </li>
               )
             })}
-            {!results.length && <li className="field-note">Nothing matched.</li>}
+            {!results.length && <li className="field-note">{t('Nothing matched.')}</li>}
           </ul>
         )}
       </div>

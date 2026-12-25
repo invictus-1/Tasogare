@@ -113,6 +113,7 @@ import { problemChecks } from './problemChecks'
 import { safeChecks } from './safeChecks'
 import { trendsChecks } from './trendsChecks'
 import { startChecks } from './startChecks'
+import { watchModels, wordsChecks } from './wordsChecks'
 import { draftChecks } from './draftChecks'
 import { keptChecks } from './keptChecks'
 
@@ -988,6 +989,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
   win.webContents.once('did-finish-load', async () => {
     let server: Server | undefined
     try {
+      if (process.env.TWILIGHT_LANG === 'marked') watchModels(outDir)
       server = await startMockServer(log)
       const port = (server.address() as AddressInfo).port
       providers.saveProvider({ id: 'mock', kind: 'openai', name: 'Mock', baseUrl: `http://127.0.0.1:${port}/v1`, enabled: true })
@@ -998,7 +1000,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // =llama runs the updates of llama.cpp from section 49. =main is everything but Story mode, Trends
       // and the start page. An unknown one ends the run, so a typing mistake never passes for a full one.
       const only = process.env.TWILIGHT_E2E_ONLY
-      const PARTS = ['main', 'main1', 'main2', 'main3', 'main4', 'main5', 'main6', 'main7', 'main8', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder']
+      const PARTS = ['main', 'main1', 'main2', 'main3', 'main4', 'main5', 'main6', 'main7', 'main8', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder', 'words']
       if (only && !PARTS.includes(only)) throw new Error(`There is no part called ${only}.`)
       const group = /^main(\d)$/.exec(only ?? '')?.[1]
       const part = (n: number): boolean => !group || Number(group) === n
@@ -1033,6 +1035,13 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           await new Promise((r) => setTimeout(r, 250))
         }
         await llamaChecks({ check, js: (code) => win.webContents.executeJavaScript(code), shot, key: press, outDir, node: NODE, hw: HW49, restore: () => {} })
+        check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
+        return
+      }
+      // =words runs the languages' (wordsChecks.ts).
+      if (only === 'words') {
+        await new Promise((r) => setTimeout(r, 2500))
+        await story(wordsChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }

@@ -328,13 +328,13 @@ async function embed(texts: string[]): Promise<Float32Array[]> {
   const key = getApiKey(provider.id)
   const res = await fetch(`${(provider.baseUrl ?? '').replace(/\/+$/, '')}/embeddings`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
+    headers: { 'content-type': 'application/json', ...(key ? { authorization: t('Bearer {key}', { key }) } : {}) },
     body: JSON.stringify({ model: embedModelId, input: texts })
   })
-  if (!res.ok) throw webError(res.status, `Embeddings from ${provider.name}: ${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  if (!res.ok) throw webError(res.status, t('Embeddings from {name}: {status} {what}', { name: provider.name, status: res.status, what: (await res.text().catch(() => '')).slice(0, 160) }))
   const json = (await res.json()) as { data?: { embedding: number[]; index?: number }[] }
   const rows = [...(json.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-  if (rows.length !== texts.length) throw new Error(`Embeddings from ${provider.name} came back incomplete.`)
+  if (rows.length !== texts.length) throw new Error(t('Embeddings from {name} came back incomplete.', { name: provider.name }))
   return rows.map((r) => normalize(Float32Array.from(r.embedding)))
 }
 

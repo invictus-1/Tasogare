@@ -4,11 +4,12 @@ import { renderMarkdownLive } from '../markdown'
 import { usePane } from '../pane'
 import { useStore } from '../store'
 import { CheckIcon, PenIcon, RefreshIcon, SendIcon } from './Icons'
+import { t } from '@/words'
 
-const groupName = (group: ChoiceGroup, k: number): string => group.title ?? `Choice ${k + 1}`
+const groupName = (group: ChoiceGroup, k: number): string => group.title ?? t('Choice {what}', { what: k + 1 })
 
 /** Sent by "More options": a plain request, so it works with every way of offering choices. */
-export const MORE_OPTIONS = 'Give me a few different options.'
+export const MORE_OPTIONS = t('Give me a few different options.')
 
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]')
@@ -104,7 +105,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
   })
 
   return (
-    <div className={`choice-card ${answered ? 'choice-answered' : ''} ${multi ? 'choice-multi' : ''}`} role="group" aria-label="Choices">
+    <div className={`choice-card ${answered ? 'choice-answered' : ''} ${multi ? 'choice-multi' : ''}`} role="group" aria-label={t('Choices')}>
       {groups.map((group, k) => {
         const pick = chosen[k]
         const pickedIndex = pick !== null ? group.options.findIndex((o) => o.label.trim() === pick) : -1
@@ -127,7 +128,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                       >
                         <span className="choice-num">{i + 1}</span>
                         <input name="choice" autoFocus defaultValue={edited ?? option.label} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setEditing(null))} />
-                        <button className="tw-btn tw-btn-ghost tw-btn-icon" type="submit" aria-label={multi ? 'Use edited choice' : 'Send edited choice'}>
+                        <button className="tw-btn tw-btn-ghost tw-btn-icon" type="submit" aria-label={multi ? t('Use edited choice') : t('Send edited choice')}>
                           {multi ? <CheckIcon size={14} /> : <SendIcon size={14} />}
                         </button>
                       </form>
@@ -144,7 +145,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                           <button
                             className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn"
                             aria-label={`Edit choice ${i + 1} before ${multi ? 'using' : 'sending'}`}
-                            title={multi ? 'Edit before using' : 'Edit before sending'}
+                            title={multi ? t('Edit before using') : t('Edit before sending')}
                             onClick={() => (setEdited(null), setEditing(id))}
                           >
                             <PenIcon size={14} />
@@ -166,8 +167,8 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
               >
                 <input
                   value={own[k]}
-                  placeholder="Something else…"
-                  aria-label={`Something else for ${groupName(group, k)}`}
+                  placeholder={t('Something else…')}
+                  aria-label={t('Something else for {group}', { group: groupName(group, k) })}
                   onChange={(e) => setOwn((o) => o.map((x, j) => (j === k ? e.target.value : x)))}
                 />
                 <button className="tw-btn tw-btn-sm" type="submit" disabled={!own[k].trim() || streaming}>
@@ -175,22 +176,22 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                 </button>
               </form>
             )}
-            {pick !== null && pickedIndex === -1 && <div className="choice-yours">{answered ? (onSend ? 'You wrote' : 'You chose') : 'Your pick'}: {pick}</div>}
+            {pick !== null && pickedIndex === -1 && <div className="choice-yours">{answered ? (onSend ? t('You wrote') : t('You chose')) : t('Your pick')}: {pick}</div>}
           </section>
         )
       })}
       {active && !answered && (
         <div className="choice-send">
-          <button className="tw-btn tw-btn-ghost tw-btn-sm choice-more" disabled={streaming} title="Ask the model for different options" onClick={() => send(MORE_OPTIONS)}>
+          <button className="tw-btn tw-btn-ghost tw-btn-sm choice-more" disabled={streaming} title={t('Ask the model for different options')} onClick={() => send(MORE_OPTIONS)}>
             <RefreshIcon size={14} />
-            More options
+            {t('More options')}
           </button>
-          <span className="choice-keys">{multi ? 'Keys 1–9 pick, Enter sends' : 'Press 1–9 to pick'}</span>
+          <span className="choice-keys">{multi ? t('Keys 1–9 pick, Enter sends') : t('Press 1–9 to pick')}</span>
           {multi && <span className="field-note">{`${picks.filter((p) => p !== null).length} of ${groups.length} chosen`}</span>}
           {multi && (
             <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!ready || streaming} onClick={() => send(compose(groups, picks))}>
               <SendIcon size={14} />
-              Send choices
+              {t('Send choices')}
             </button>
           )}
         </div>

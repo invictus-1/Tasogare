@@ -9,6 +9,7 @@ import { CloseIcon } from './Icons'
 import { ModelPicker } from './ModelPicker'
 import { BlindContext, useBlind } from './Arena'
 import { Thread } from './Thread'
+import { t } from '@/words'
 
 /** The same stats, in the same order, under both panes so they compare at a glance. */
 function PaneFooter({ pane }: { pane: Pane }) {
@@ -28,8 +29,8 @@ function PaneFooter({ pane }: { pane: Pane }) {
   const cost = blind ? null : costOf(last.modelId, u, local)
   return (
     <footer className="tw-pane-foot">
-      <span>{formatTokens(u.output)} out</span>
-      <span>{formatTokens(u.input + u.cacheRead + u.cacheWrite)} in</span>
+      <span>{t('{output} out', { output: formatTokens(u.output) })}</span>
+      <span>{t('{what} in', { what: formatTokens(u.input + u.cacheRead + u.cacheWrite) })}</span>
       <span>{(u.ms / 1000).toFixed(1)}s</span>
       {cost !== null && <span>{formatCost(cost)}</span>}
       {cacheLabel && (
@@ -51,28 +52,28 @@ function PaneColumn({ pane }: { pane: Pane }) {
   return (
     <PaneContext.Provider value={pane}>
       <BlindContext.Provider value={blind}>
-      <section className={`tw-pane tw-pane-${pane}`} aria-label={`Pane ${pane.toUpperCase()}`}>
+      <section className={`tw-pane tw-pane-${pane}`} aria-label={t('Pane {pane}', { pane: pane.toUpperCase() })}>
         <header className="tw-pane-head">
           <span className="tw-pane-tag">{pane.toUpperCase()}</span>
-          {blind ? <span className="arena-hidden">Hidden model</span> : <ModelPicker placement="down" />}
+          {blind ? <span className="arena-hidden">{t('Hidden model')}</span> : <ModelPicker placement="down" />}
           <span className="tw-spacer" />
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
-            title={`Close the split and continue on ${pane.toUpperCase()}`}
+            title={t('Close the split and continue on {pane}', { pane: pane.toUpperCase() })}
             onClick={() => void closeSplit(pane)}
           >
-            Keep {pane.toUpperCase()}
+            {t('Keep {pane}', { pane: pane.toUpperCase() })}
           </button>
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon"
-            aria-label={`Close pane ${pane.toUpperCase()}`}
-            title={`Close ${pane.toUpperCase()} (keeps ${other.toUpperCase()})`}
+            aria-label={t('Close pane {pane}', { pane: pane.toUpperCase() })}
+            title={t('Close {pane} (keeps {other})', { pane: pane.toUpperCase(), other: other.toUpperCase() })}
             onClick={() => void closeSplit(other)}
           >
             <CloseIcon />
           </button>
         </header>
-        {empty ? <div className="pane-empty">Send a message to start this pane.</div> : <Thread />}
+        {empty ? <div className="pane-empty">{t('Send a message to start this pane.')}</div> : <Thread />}
         <PaneFooter pane={pane} />
       </section>
       </BlindContext.Provider>
@@ -98,8 +99,8 @@ export function SplitView() {
         className="resize-handle split-handle"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize the panes (double-click for half and half)"
-        title="Drag to resize · double-click for half and half"
+        aria-label={t('Resize the panes (double-click for half and half)')}
+        title={t('Drag to resize · double-click for half and half')}
         {...drag}
       />
       <PaneColumn pane="b" />

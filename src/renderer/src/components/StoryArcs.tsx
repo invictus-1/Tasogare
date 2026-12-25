@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import { ARCS, type ArcKind, type StoryArcs as Arcs, type StoryView } from '@shared/story'
 import { useCode } from '../codeStore'
 import { arcDraftOf, setArcDraft, type ArcDraft } from '../sessionDrafts'
+import { t, tx } from '@/words'
 
 // Arcs with rules of their own for a while. You read an arc's document and start it; a canon one is
 // written in the story itself, any other in a copy of it, which opens as a session of its own.
 
 const KINDS: [ArcKind, string, string][] = [
-  ['canon', 'Canon', 'It happens in this story. Its rules end with it, and what happened stays.'],
-  ['alternate', 'Another timeline', 'It goes its own way from here, in a copy of the story.'],
-  ['aside', 'Not canon', 'An episode that never counts, in a copy of the story.'],
-  ['standalone', 'By itself', 'The same people and world without anything that has happened, in a copy without chapters, notes and memory.']
+  ['canon', 'Canon', t('It happens in this story. Its rules end with it, and what happened stays.')],
+  ['alternate', t('Another timeline'), t('It goes its own way from here, in a copy of the story.')],
+  ['aside', t('Not canon'), t('An episode that never counts, in a copy of the story.')],
+  ['standalone', t('By itself'), t('The same people and world without anything that has happened, in a copy without chapters, notes and memory.')]
 ]
 
 const problemOf = (err: unknown): string => (err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : String(err))
@@ -52,7 +53,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
   const read = (path: string): Promise<void> => run(async () => {
     setRemoving(false)
     const text = await window.twilight.storyArcText(id, path)
-    if (text === null) throw new Error('This arc could not be read. Its file was left alone.')
+    if (text === null) throw new Error(t('This arc could not be read. Its file was left alone.'))
     setReading({ path, text })
   })
   const shown = useCode.getState
@@ -77,7 +78,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
   return (
     <section
       className="story-accounts story-arcs"
-      aria-label="Arcs"
+      aria-label={t('Arcs')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -85,12 +86,12 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
       }}
     >
       <div className="story-accounts-head">
-        <b>Arcs with their own rules</b>
+        <b>{t('Arcs with their own rules')}</b>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
-      <p className="field-note">A text adventure, a time without powers, a place where other things hold. An arc's rules count while it is on and are gone when it ends. Your profiles stay as they are.</p>
+      <p className="field-note">{t("A text adventure, a time without powers, a place where other things hold. An arc's rules count while it is on and are gone when it ends. Your profiles stay as they are.")}</p>
       {problem && (
         <p className="field-note story-opencode-problem" role="alert">
           {problem}
@@ -100,28 +101,28 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
         <div className="story-arc-on">
           <div className="story-place">
             <span>
-              <b>{on.name}</b> is on. <span className="field-note">{KINDS.find(([k]) => k === on.kind)![1]}</span>
+              {tx('<b>{name}</b> is on. <span>{what}</span>', { b: (s) => <b>{s}</b>, name: on.name, span: (s) => <span className="field-note">{s}</span>, what: KINDS.find(([k]) => k === on.kind)![1] })}
             </span>
             <span>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => (reading?.path === on.path ? setReading(null) : void read(on.path))}>
-                {reading?.path === on.path ? 'Close' : on.changed ? 'Read the changes' : 'Read it'}
+                {reading?.path === on.path ? 'Close' : on.changed ? t('Read the changes') : t('Read it')}
               </button>
               {!ending && (
                 <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setEnding(true)}>
-                  End the arc
+                  {t('End the arc')}
                 </button>
               )}
             </span>
           </div>
-          {on.changed && <p className="field-note">Its document changed since you agreed to it. The model goes by the one you read until you take up the new one.</p>}
+          {on.changed && <p className="field-note">{t('Its document changed since you agreed to it. The model goes by the one you read until you take up the new one.')}</p>}
           {ending && (
-            <div className="story-account-row" role="group" aria-label="End the arc?">
-              <span>Its rules stop counting with your next message. What was written stays.</span>
+            <div className="story-account-row" role="group" aria-label={t('End the arc?')}>
+              <span>{t('Its rules stop counting with your next message. What was written stays.')}</span>
               <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck} onClick={() => void end()}>
-                End it
+                {t('End it')}
               </button>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEnding(false)}>
-                Keep going
+                {t('Keep going')}
               </button>
             </div>
           )}
@@ -145,13 +146,13 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
       )}
       {!!arcs?.archived?.length && (
         <details className="story-arc-new">
-          <summary>Removed arcs ({arcs.archived.length})</summary>
+          <summary>{t('Removed arcs ({length})', { length: arcs.archived.length })}</summary>
           {arcs.archived.map((a) => (
             <div key={a.id} className="story-place">
               <span className="story-place-name">{a.name}</span>
-              <button type="button" className="tw-btn tw-btn-sm" disabled={stuck} aria-label={`Restore ${a.name}`}
+              <button type="button" className="tw-btn tw-btn-sm" disabled={stuck} aria-label={t('Restore {name}', { name: a.name })}
                 onClick={() => void run(async () => setArcs(await window.twilight.restoreStoryArc(id, a.id)))}>
-                Restore
+                {t('Restore')}
               </button>
             </div>
           ))}
@@ -159,17 +160,17 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
       )}
       {reading && (
         <div className="story-arc-read">
-          <pre className="code-output story-rule-text">{reading.text || 'This document is empty, or can no longer be read.'}</pre>
+          <pre className="code-output story-rule-text">{reading.text || t('This document is empty, or can no longer be read.')}</pre>
           {on?.path === reading.path ? (
             on.changed && (
               <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck} onClick={() => void start(on.kind)}>
-                Use it as it is now
+                {t('Use it as it is now')}
               </button>
             )
           ) : (
             <>
               {!on && (
-                <div className="story-modes" role="radiogroup" aria-label="What it is to the story">
+                <div className="story-modes" role="radiogroup" aria-label={t('What it is to the story')}>
                   {KINDS.map(([k, label, says]) => (
                     <label key={k}>
                       <input type="radio" name="story-arc-kind" checked={kind === k} onChange={() => setKind(k)} />
@@ -180,34 +181,34 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                   ))}
                 </div>
               )}
-              {!on && kind !== 'canon' && arcs && <p className="field-note story-arc-where">The copy is made in {arcs.beside}, and opens as a session of its own. This story isn't touched.</p>}
+              {!on && kind !== 'canon' && arcs && <p className="field-note story-arc-where">{t("The copy is made in {beside}, and opens as a session of its own. This story isn't touched.", { beside: arcs.beside })}</p>}
               <div className="story-account-row">
                 {on ? (
-                  <span className="field-note">End "{on.name}" before you start another.</span>
+                  <span className="field-note">{t('End "{name}" before you start another.', { name: on.name })}</span>
                 ) : (
                   <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck || !reading.text.trim()} onClick={() => void start(kind)}>
-                    {kind === 'canon' ? 'Start this arc' : 'Copy the story and start'}
+                    {kind === 'canon' ? t('Start this arc') : t('Copy the story and start')}
                   </button>
                 )}
-                <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working || !reading.text.trim()} title="For other arcs, in any of your stories" onClick={() => void run(async () => setArcs(await window.twilight.keepArcTemplate(id, reading.path)))}>
-                  Keep as a template
+                <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working || !reading.text.trim()} title={t('For other arcs, in any of your stories')} onClick={() => void run(async () => setArcs(await window.twilight.keepArcTemplate(id, reading.path)))}>
+                  {t('Keep as a template')}
                 </button>
                 {!removing && (
                   <button type="button" className="tw-btn tw-btn-ghost tw-btn-sm" disabled={stuck} onClick={() => setRemoving(true)}>
-                    Remove arc…
+                    {t('Remove arc…')}
                   </button>
                 )}
               </div>
               {removing && (
-                <div role="group" aria-label="Remove arc?">
-                  <p className="field-note">Move “{named}” to Removed arcs? You can restore it here. Chapters and progress stay where they are.</p>
+                <div role="group" aria-label={t('Remove arc?')}>
+                  <p className="field-note">{t('Move “{named}” to Removed arcs? You can restore it here. Chapters and progress stay where they are.', { named })}</p>
                   <div className="story-account-row">
-                    <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setRemoving(false)}>Keep it</button>
+                    <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setRemoving(false)}>{t('Keep it')}</button>
                     <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => void run(async () => {
                       setArcs(await window.twilight.archiveStoryArc(id, reading.path, reading.text))
                       setReading(null)
                       setRemoving(false)
-                    })}>Move to archive</button>
+                    })}>{t('Move to archive')}</button>
                   </div>
                 </div>
               )}
@@ -216,24 +217,24 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
         </div>
       )}
       <details className="story-arc-new" open={!!(about || pasted || result || (arcs && !arcs.arcs.length))}>
-        <summary>Make a new arc</summary>
+        <summary>{t('Make a new arc')}</summary>
         <div className="story-arc-from">
-          <label htmlFor="story-arc-name">Name of the arc</label>
+          <label htmlFor="story-arc-name">{t('Name of the arc')}</label>
           <div className="story-account-row">
-            <input id="story-arc-name" className="tw-input" maxLength={60} placeholder="The drowned city" disabled={working} value={name} onChange={(e) => change({ name: e.target.value })} />
-            <label><input type="checkbox" checked={premade} disabled={working} onChange={(e) => change({ premade: e.target.checked })} /> Pre-made arc</label>
+            <input id="story-arc-name" className="tw-input" maxLength={60} placeholder={t('The drowned city')} disabled={working} value={name} onChange={(e) => change({ name: e.target.value })} />
+            <label><input type="checkbox" checked={premade} disabled={working} onChange={(e) => change({ premade: e.target.checked })} /> {t('Pre-made arc')}</label>
           </div>
           {premade ? (
             <>
-              <label htmlFor="story-arc-paste">Paste the complete arc. No model is used.</label>
+              <label htmlFor="story-arc-paste">{t('Paste the complete arc. No model is used.')}</label>
               <textarea id="story-arc-paste" className="tw-input" rows={9} maxLength={60000} disabled={working} value={pasted} onChange={(e) => change({ pasted: e.target.value })} />
             </>
           ) : (
             <>
-              <label htmlFor="story-arc-about">Say what you have in mind</label>
-              <textarea id="story-arc-about" className="tw-input" rows={4} maxLength={60000} disabled={working} placeholder="Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave." value={about} onChange={(e) => change({ about: e.target.value })} />
+              <label htmlFor="story-arc-about">{t('Say what you have in mind')}</label>
+              <textarea id="story-arc-about" className="tw-input" rows={4} maxLength={60000} disabled={working} placeholder={t('Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave.')} value={about} onChange={(e) => change({ about: e.target.value })} />
               <div className="story-account-row">
-                <select className="code-model" aria-label="Template" title={own?.about} disabled={working} value={template || (arcs?.templates[0]?.name ?? '')} onChange={(e) => change({ template: e.target.value })}>
+                <select className="code-model" aria-label={t('Template')} title={own?.about} disabled={working} value={template || (arcs?.templates[0]?.name ?? '')} onChange={(e) => change({ template: e.target.value })}>
                   {arcs?.templates.map((t) => <option key={t.name} value={t.name} title={t.about}>{t.name}{t.own ? ' (yours)' : ''}</option>)}
                 </select>
                 <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck || !name.trim() || !about.trim() || !arcs?.templates.length || !canWrite} onClick={() => void run(async () => {
@@ -246,22 +247,22 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                     setWriting(false)
                   }
                 })}>
-                  {writing ? 'Writing…' : result ? 'Rewrite draft' : 'Make it'}
+                  {writing ? 'Writing…' : result ? t('Rewrite draft') : t('Make it')}
                 </button>
-                {writing && <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.stopCode(id)}>Stop</button>}
+                {writing && <button className="tw-btn tw-btn-sm" onClick={() => void window.twilight.stopCode(id)}>{t('Stop')}</button>}
                 {own?.own && (
                   <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => void run(async () => {
                     setArcs(await window.twilight.dropArcTemplate(id, own.name))
                     change({ template: '' })
-                  })}>Take this template off</button>
+                  })}>{t('Take this template off')}</button>
                 )}
               </div>
               <p className="field-note" role="status">
-                {!canWrite ? 'Choose a working story model and accept the story rules first.' : 'Your story model receives the name, idea and template. Normal model costs apply. Read and edit the draft before saving.'}
+                {!canWrite ? t('Choose a working story model and accept the story rules first.') : t('Your story model receives the name, idea and template. Normal model costs apply. Read and edit the draft before saving.')}
               </p>
               {result !== '' && (
                 <>
-                  <label htmlFor="story-arc-result">Review your arc</label>
+                  <label htmlFor="story-arc-result">{t('Review your arc')}</label>
                   <textarea id="story-arc-result" className="tw-input" rows={10} maxLength={60000} disabled={working} value={result} onChange={(e) => change({ result: e.target.value })} />
                 </>
               )}
@@ -273,13 +274,13 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                 const draft = arcDraftOf(id)
                 const made = await window.twilight.saveWrittenArc(id, name, premade ? pasted : result)
                 const saved = await window.twilight.storyArcText(id, made.path)
-                if (!saved) throw new Error('The arc was saved but could not be read back. Check its file before trying again.')
+                if (!saved) throw new Error(t('The arc was saved but could not be read back. Check its file before trying again.'))
                 setArcs(made.arcs)
                 setRemoving(false)
                 setReading({ path: made.path, text: saved })
                 if (arcDraftOf(id) === draft) change(premade ? { pasted: '', name: '' } : { result: '', about: '', name: '' })
-              })}>Save arc</button>
-              <span className="field-note">Saving puts it in {ARCS}. You decide when to start it.</span>
+              })}>{t('Save arc')}</button>
+              <span className="field-note">{t('Saving puts it in {ARCS}. You decide when to start it.', { ARCS })}</span>
             </div>
           )}
         </div>

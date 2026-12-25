@@ -3,6 +3,7 @@ import { COMMANDS, FIXED_KEYS, fuzzyScore, keysFor, useBindings } from '../comma
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { CloseIcon, DocIcon, SearchIcon, SpeechIcon } from './Icons'
+import { t } from '@/words'
 
 /** "Ctrl+Shift+S" as key caps. */
 export function Keys({ keys }: { keys: string }) {
@@ -62,9 +63,9 @@ export function CommandMenu() {
         .filter((k) => !k.active)
         .map((k) => ({
           key: `key:${p.id}:${k.id}`,
-          title: `Use ${p.name} key: ${k.name}`,
+          title: t('Use {name} key: {name2}', { name: p.name, name2: k.name }),
           group: 'App',
-          hint: 'switch api key account',
+          hint: t('switch api key account'),
           run: () => void useStore.getState().switchKey(p.id, k.id)
         }))
     )
@@ -101,7 +102,7 @@ export function CommandMenu() {
   const searchItem: Item | null = query.trim()
     ? {
         key: 'search',
-        title: `Search chats and documents for “${query.trim()}”`,
+        title: t('Search chats and documents for “{query}”', { query: query.trim() }),
         group: 'Search',
         keys: keysFor('search'),
         run: () => useStore.getState().setOverlay('search', query.trim())
@@ -122,14 +123,14 @@ export function CommandMenu() {
 
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Command menu">
+      <div className="palette" role="dialog" aria-modal="true" aria-label={t('Command menu')}>
         <div className="palette-input">
           <SearchIcon size={16} />
           <input
             autoFocus
             value={query}
-            placeholder="Type a command, chat or document…"
-            aria-label="Command"
+            placeholder={t('Type a command, chat or document…')}
+            aria-label={t('Command')}
             aria-controls="palette-list"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -148,7 +149,7 @@ export function CommandMenu() {
           <Keys keys="Esc" />
         </div>
         <div className="palette-list" id="palette-list" role="listbox" ref={list}>
-          {shown.length === 0 && <div className="palette-empty">Nothing matches.</div>}
+          {shown.length === 0 && <div className="palette-empty">{t('Nothing matches.')}</div>}
           {shown.map((item, i) => (
             <div
               key={item.key}
@@ -181,17 +182,17 @@ export function ShortcutSheet() {
     if (!keys) return
     groups.set(group, [...(groups.get(group) ?? []), [keys, what]])
   }
-  for (const c of COMMANDS) add(c.group === 'Go to' ? 'Go to' : c.group === 'Theme' ? 'App' : c.group, keysFor(c.id), c.title)
+  for (const c of COMMANDS) add(c.group === 'Go to' ? t('Go to') : c.group === 'Theme' ? 'App' : c.group, keysFor(c.id), c.title)
   for (const [keys, what, group] of FIXED_KEYS) add(group, keys, what)
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog shortcut-sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <div className="dialog shortcut-sheet" role="dialog" aria-modal="true" aria-label={t('Keyboard shortcuts')}>
         <div className="panel-head">
-          <h2 className="t-title">Keyboard shortcuts</h2>
+          <h2 className="t-title">{t('Keyboard shortcuts')}</h2>
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => (close(), useStore.getState().setSettingsOpen(true, 'shortcuts'))}>
-            Rebind keys
+            {t('Rebind keys')}
           </button>
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Close" onClick={close}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={close}>
             <CloseIcon />
           </button>
         </div>

@@ -26,6 +26,7 @@ import { SentAt } from './SentAt'
 import { DiffBody, useDiffed } from './SplitDiff'
 import { AlertIcon, BookIcon, BranchIcon, CalendarIcon, ChevronLeft, CloseIcon, ImageIcon, UndoIcon, SlidersIcon, ChevronRight, CheckIcon, CopyIcon, DocIcon, GridIcon, PaperclipIcon, PenIcon, PulseIcon, RefreshIcon, SearchIcon, SplitIcon, StarIcon, ToolIcon, TrashIcon } from './Icons'
 import { step } from '@shared/stepWords'
+import { t, tn, tx } from '@/words'
 
 const COLLAPSE_AT = 3000
 
@@ -78,23 +79,23 @@ function EditBox({ node, onDone, onBack }: { node: NodeView; onDone: () => void;
             // Kept for the next Edit; Cancel drops it.
             if (text === node.text) return close()
             onDone()
-            useStore.getState().offerUndo('Your change was put aside', async () => onBack(), 'chat')
+            useStore.getState().offerUndo(t('Your change was put aside'), async () => onBack(), 'chat')
           }
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save()
         }}
       />
       <div className="edit-box-actions">
-        <span className="field-note">Saved as a new version; the original stays in ‹ › .</span>
+        <span className="field-note">{t('Saved as a new version; the original stays in ‹ › .')}</span>
         <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={close}>
-          Cancel
+          {t('Cancel')}
         </button>
         {node.role === 'user' && (
-          <button className="tw-btn tw-btn-sm" onClick={() => void save(false)} title="Keep the edit without sending it yet; send it from under the message when you're ready">
-            Save
+          <button className="tw-btn tw-btn-sm" onClick={() => void save(false)} title={t("Keep the edit without sending it yet; send it from under the message when you're ready")}>
+            {t('Save')}
           </button>
         )}
         <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => void save()}>
-          {node.role === 'user' ? 'Save and send (Ctrl+Enter)' : 'Save (Ctrl+Enter)'}
+          {node.role === 'user' ? t('Save and send (Ctrl+Enter)') : t('Save (Ctrl+Enter)')}
         </button>
       </div>
     </div>
@@ -134,8 +135,8 @@ function DeleteButton({ node }: { node: NodeView }) {
     <span className="delete-wrap" ref={wrap}>
       <button
         className="tw-btn tw-btn-ghost tw-btn-icon delete-btn"
-        aria-label="Delete this message"
-        title="Delete this message (right-click: delete everything below too)"
+        aria-label={t('Delete this message')}
+        title={t('Delete this message (right-click: delete everything below too)')}
         onClick={() => run('single')}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -147,12 +148,12 @@ function DeleteButton({ node }: { node: NodeView }) {
       {menu && (
         <div className="tw-menu delete-menu" role="menu">
           <div className="tw-menu-item" role="menuitem" onClick={() => run('single')}>
-            Delete this message
+            {t('Delete this message')}
           </div>
           <div className="tw-menu-item danger-text" role="menuitem" onClick={() => run('below')}>
-            Delete this and everything below
+            {t('Delete this and everything below')}
           </div>
-          <div className="delete-menu-note">Both can be restored from “Recently deleted”.</div>
+          <div className="delete-menu-note">{t('Both can be restored from “Recently deleted”.')}</div>
         </div>
       )}
     </span>
@@ -163,13 +164,13 @@ function DeleteButton({ node }: { node: NodeView }) {
  * Copy as an icon that answers: a tick and "Copied" for a moment. It goes through Tasogare's own
  * clipboard, since the page's is refused along with every other web permission.
  */
-export function CopyIconButton({ text, label = 'Copy' }: { text: () => string; label?: string }) {
+export function CopyIconButton({ text, label = t('Copy') }: { text: () => string; label?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <button
       className={`tw-btn tw-btn-ghost ${copied ? 'tw-btn-sm copy-done' : 'tw-btn-icon'}`}
-      aria-label={copied ? 'Copied' : label}
-      title={copied ? 'Copied' : label}
+      aria-label={copied ? t('Copied') : label}
+      title={copied ? t('Copied') : label}
       onClick={() => {
         void window.twilight.copyText(text())
         setCopied(true)
@@ -179,7 +180,7 @@ export function CopyIconButton({ text, label = 'Copy' }: { text: () => string; l
       {copied ? (
         <>
           <CheckIcon />
-          Copied
+          {t('Copied')}
         </>
       ) : (
         <CopyIcon />
@@ -194,9 +195,9 @@ function StarButton({ nodeId }: { nodeId: string }) {
   return (
     <button
       className={`tw-btn tw-btn-ghost tw-btn-icon star-btn ${on ? 'is-on' : ''}`}
-      aria-label={on ? 'Remove the bookmark' : 'Bookmark this reply'}
+      aria-label={on ? t('Remove the bookmark') : t('Bookmark this reply')}
       aria-pressed={on}
-      title={on ? 'Bookmarked: click to remove' : 'Bookmark this reply, to jump back to it from the header'}
+      title={on ? t('Bookmarked: click to remove') : t('Bookmark this reply, to jump back to it from the header')}
       onClick={() => void toggleBookmark(nodeId)}
     >
       <StarIcon />
@@ -233,9 +234,9 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
       <div className="tw-msg-user">
         {node.library && node.library.length > 0 && (
           <div className="msg-attachments">
-            <span className="tw-badge attach-chip instruction-chip library-chip" title={`From your document library:\n${node.library.map((l) => `${l.source}, line ${l.line}`).join('\n')}`}>
+            <span className="tw-badge attach-chip instruction-chip library-chip" title={t('From your document library:\n{what}', { what: node.library.map((l) => `${l.source}, line ${l.line}`).join('\n') })}>
               <BookIcon size={13} />
-              From your library · {node.library.length} passage{node.library.length === 1 ? '' : 's'}
+              {tn('From your library · {n} passages', node.library.length, { one: 'From your library · {n} passage' })}
             </span>
           </div>
         )}
@@ -243,7 +244,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
           <div className="msg-attachments">
             <span className="tw-badge attach-chip instruction-chip" title={node.dateTime}>
               <CalendarIcon size={13} />
-              Date and time
+              {t('Date and time')}
             </span>
           </div>
         )}
@@ -251,7 +252,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
           <div className="msg-attachments">
             <span className="tw-badge attach-chip instruction-chip" title={node.instructionUpdate}>
               <SlidersIcon size={13} />
-              Instructions updated
+              {t('Instructions updated')}
             </span>
           </div>
         )}
@@ -261,7 +262,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
               <span
                 key={`${a.name}-${i}`}
                 className={`tw-badge attach-chip ${a.removed ? 'is-removed' : ''}`}
-                title={a.removed ? 'Taken out of this chat: no longer sent' : a.kind === 'image' ? 'Sent as an image' : a.kind === 'pdf' ? 'Sent as a PDF' : `${a.chars.toLocaleString()} characters, sent in full`}
+                title={a.removed ? t('Taken out of this chat: no longer sent') : a.kind === 'image' ? t('Sent as an image') : a.kind === 'pdf' ? t('Sent as a PDF') : t('{chars} characters, sent in full', { chars: a.chars })}
               >
                 {a.kind === 'image' ? <ImageIcon size={13} /> : a.kind === 'pdf' ? <DocIcon size={13} /> : <PaperclipIcon size={13} />}
                 <span className="attach-name">{a.name}</span>
@@ -269,8 +270,8 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
                 {a.removed ? (
                   <button
                     className="attach-remove"
-                    aria-label={`Put ${a.name} back`}
-                    title="Put it back where it was"
+                    aria-label={t('Put {name} back', { name: a.name })}
+                    title={t('Put it back where it was')}
                     onClick={() => void useStore.getState().setAttachmentRemoved(node.id, i, false)}
                   >
                     <UndoIcon size={12} />
@@ -278,8 +279,8 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
                 ) : (
                   <button
                     className="attach-remove"
-                    aria-label={`Remove ${a.name} from this chat`}
-                    title="Take this file out of the chat, to send a newer copy. Messages after it are read fresh once, not from cache."
+                    aria-label={t('Remove {name} from this chat', { name: a.name })}
+                    title={t('Take this file out of the chat, to send a newer copy. Messages after it are read fresh once, not from cache.')}
                     onClick={() => void useStore.getState().setAttachmentRemoved(node.id, i, true)}
                   >
                     <CloseIcon size={11} />
@@ -300,7 +301,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
         )}
         {long && (
           <button className="msg-expand" onClick={() => setExpanded((e) => !e)}>
-            {expanded ? 'Collapse' : `Show all · ${words.toLocaleString()} words`}
+            {expanded ? 'Collapse' : t('Show all · {words} words', { words })}
           </button>
         )}
       </div>
@@ -309,19 +310,19 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
         {/* The newest message with no reply yet (an edit saved without sending): send it from here. */}
         {waiting && (
           <button className="tw-btn tw-btn-sm tw-btn-primary user-send" onClick={() => void useStore.getState().regenerate(node.id, pane)}>
-            Send
+            {t('Send')}
           </button>
         )}
         <BranchSwitcher node={node} />
         <span className="user-actions">
-          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Edit (makes a new version)" onClick={() => setEditing(true)}>
+          <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Edit')} title={t('Edit (makes a new version)')} onClick={() => setEditing(true)}>
             <PenIcon />
           </button>
           <CopyIconButton text={() => node.text} />
           <button
             className="tw-btn tw-btn-ghost tw-btn-icon"
-            aria-label="Regenerate the reply"
-            title="Regenerate the reply to this message (adds a new version)"
+            aria-label={t('Regenerate the reply')}
+            title={t('Regenerate the reply to this message (adds a new version)')}
             onClick={() => void useStore.getState().regenerate(node.id, pane)}
           >
             <RefreshIcon />
@@ -346,10 +347,10 @@ function BranchSwitcher({ node }: { node: NodeView }) {
     void useStore.getState().switchBranch(node.id, direction, pane)
   }
   return (
-    <span className="tw-branch" role="group" aria-label={`Version ${node.siblingIndex + 1} of ${node.siblingCount}`}>
+    <span className="tw-branch" role="group" aria-label={t('Version {what} of {siblingCount}', { what: node.siblingIndex + 1, siblingCount: node.siblingCount })}>
       <button
         className="tw-btn tw-btn-ghost tw-btn-icon"
-        aria-label="Previous version"
+        aria-label={t('Previous version')}
         disabled={node.siblingIndex === 0}
         onClick={() => switchBranch(-1)}
       >
@@ -358,7 +359,7 @@ function BranchSwitcher({ node }: { node: NodeView }) {
       {node.siblingIndex + 1} / {node.siblingCount}
       <button
         className="tw-btn tw-btn-ghost tw-btn-icon"
-        aria-label="Next version"
+        aria-label={t('Next version')}
         disabled={node.siblingIndex === node.siblingCount - 1}
         onClick={() => switchBranch(1)}
       >
@@ -389,7 +390,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
           <details key={i} className="web-step">
             <summary>
               <SearchIcon size={13} />
-              <span className="web-what">{step.query ? `Searched: ${step.query}` : 'Searched the web'}</span>
+              <span className="web-what">{step.query ? t('Searched: {query}', { query: step.query }) : t('Searched the web')}</span>
               <span className="web-count">{step.error ? `failed (${step.error})` : plural(step.sources.length, 'result')}</span>
             </summary>
             {step.sources.length > 0 && (
@@ -406,7 +407,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
           <div key={i} className="web-step">
             <DocIcon size={13} />
             <span className="web-what">
-              Read:{' '}
+              {t('Read:')}
               {step.sources[0] ? (
                 <a href={step.sources[0].url} title={step.sources[0].url}>
                   {domainOf(step.sources[0].url)}
@@ -415,7 +416,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
                 domainOf(step.query)
               )}
             </span>
-            {step.error && <span className="web-count">failed ({step.error})</span>}
+            {step.error && <span className="web-count">{t('failed ({error})', { error: step.error })}</span>}
           </div>
         )
       )}
@@ -427,7 +428,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
 function WebSources({ sources }: { sources: WebSource[] }) {
   return (
     <div className="web-sources">
-      <div className="web-sources-head">Sources</div>
+      <div className="web-sources-head">{t('Sources')}</div>
       <ol>
         {sources.map((source, i) => (
           <li key={source.url}>
@@ -448,20 +449,20 @@ function ApprovalCard({ approval }: { approval: ToolApproval }) {
     void window.twilight.respondToolApproval(approval.id, { approve, always })
   }
   return (
-    <div className="tool-approval" role="dialog" aria-label="Allow this tool call?">
+    <div className="tool-approval" role="dialog" aria-label={t('Allow this tool call?')}>
       <div className="tool-approval-head">
-        Allow <code>{approval.tool}</code> from {approval.server}?{approval.readOnly && <span className="tw-badge">read-only</span>}
+        {tx('Allow <code>{tool}</code> from {server}?', { code: (s) => <code>{s}</code>, tool: approval.tool, server: approval.server })}{approval.readOnly && <span className="tw-badge">{t('read-only')}</span>}
       </div>
       <pre className="tool-approval-input">{approval.input}</pre>
       <div className="tool-approval-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm" ref={focusUnlessTyping} disabled={sent} onClick={() => answer(true)}>
-          Allow once
+          {t('Allow once')}
         </button>
-        <button className="tw-btn tw-btn-sm" disabled={sent} title={`Run ${approval.tool} without asking from now on (Settings → Tools)`} onClick={() => answer(true, true)}>
-          Always allow {approval.tool}
+        <button className="tw-btn tw-btn-sm" disabled={sent} title={t('Run {tool} without asking from now on (Settings → Tools)', { tool: approval.tool })} onClick={() => answer(true, true)}>
+          {t('Always allow {tool}', { tool: approval.tool })}
         </button>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={sent} onClick={() => answer(false)}>
-          Decline
+          {t('Decline')}
         </button>
       </div>
     </div>
@@ -483,9 +484,9 @@ function ToolSteps({ steps }: { steps: ToolStep[] }) {
             {step.status !== 'done' && <span className="web-count">{step.status === 'declined' ? 'declined' : 'failed'}</span>}
           </summary>
           <div className="tool-io">
-            <div className="tool-io-label">Sent</div>
+            <div className="tool-io-label">{t('Sent')}</div>
             <pre>{step.input}</pre>
-            <div className="tool-io-label">Got back</div>
+            <div className="tool-io-label">{t('Got back')}</div>
             <pre>{step.output}</pre>
           </div>
         </details>
@@ -528,7 +529,7 @@ function Thoughts({ nodeId, text, live, ms, title }: { nodeId: string; text: str
     >
       <summary>
         {live ? <span className="tw-spin" /> : <ChevronRight size={12} />}
-        <span>{live ? title || 'Thinking' : ms ? `Thought for ${thoughtFor(ms)}` : 'Thoughts'}</span>
+        <span>{live ? title || 'Thinking' : ms ? t('Thought for {ms}', { ms: thoughtFor(ms) }) : 'Thoughts'}</span>
       </summary>
       <div className="thinking-body">{text}</div>
     </details>
@@ -580,7 +581,7 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
       </div>
       {text || approval ? null : activity.length > 0 ? null : (
         <div className="msg-pending">
-          <span className="tw-spin" /> {!thinking && !thinks ? 'Waiting for the first token' : thought ? `Thinking, about ${thought.toLocaleString()} tokens so far` : 'Thinking'}
+          <span className="tw-spin" /> {!thinking && !thinks ? t('Waiting for the first token') : thought ? t('Thinking, about {thought} tokens so far', { thought }) : 'Thinking'}
         </div>
       )}
     </>
@@ -593,14 +594,14 @@ export function GameFormatButton({ text }: { text: string }) {
   return (
     <button
       className="tw-btn tw-btn-ghost tw-btn-sm game-format-btn"
-      title="Copy for a game: paragraphs joined with single line breaks; code and HTML blocks kept as they are (options in Settings)"
+      title={t('Copy for a game: paragraphs joined with single line breaks; code and HTML blocks kept as they are (options in Settings)')}
       onClick={() => {
         void window.twilight.copyText(gameFormat(text, readGameFormat()))
         setCopied(true)
         setTimeout(() => setCopied(false), 1200)
       }}
     >
-      {copied ? 'Copied' : 'Game Format'}
+      {copied ? 'Copied' : t('Game Format')}
     </button>
   )
 }
@@ -626,10 +627,10 @@ function UsageLine({ node }: { node: NodeView }) {
     (u.ttftMs ? ` · first token after ${(u.ttftMs / 1000).toFixed(1)}s` : '')
   return (
     <span className="msg-usage" title={detail}>
-      {tps !== null && <>{tps.toFixed(1)} tok/s · </>}
+      {tps !== null && <>{t('{what} tok/s ·', { what: tps.toFixed(1) })} </>}
       {cost !== null && <>{formatCost(cost)} · </>}
-      {formatTokens(total)} tok
-      {prompt > 0 && !local && <> · {cachedPct}% cached</>}
+      {t('{total} tok', { total: formatTokens(total) })}
+      {prompt > 0 && !local && <> {t('· {cachedPct}% cached', { cachedPct })}</>}
     </span>
   )
 }
@@ -658,7 +659,7 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
   if (editing) {
     return (
       <div className="msg tw-msg-ai">
-        <div className="tw-msg-head">{modelName(models, node.modelId)} · editing</div>
+        <div className="tw-msg-head">{t('{models} · editing', { models: modelName(models, node.modelId) })}</div>
         <EditBox node={node} onDone={() => setEditing(false)} onBack={() => setEditing(true)} />
       </div>
     )
@@ -666,18 +667,18 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
   return (
     <div className={`msg tw-msg-ai ${fresh ? 'msg-enter' : ''} ${slide}`} data-node={node.id} style={{ containIntrinsicSize: `auto ${estimateHeight(node.text, 80)}px` }}>
       <div className="tw-msg-head">
-        {blind ? `Model ${pane.toUpperCase()}` : modelName(models, node.modelId)}
+        {blind ? t('Model {pane}', { pane: pane.toUpperCase() }) : modelName(models, node.modelId)}
         {node.usage && <span className="msg-time">· {(node.usage.ms / 1000).toFixed(1)}s</span>}
-        {node.status === 'stopped' && <span className="msg-time">· stopped</span>}
+        {node.status === 'stopped' && <span className="msg-time">{t('· stopped')}</span>}
         {fallback && (
           <button
             className="msg-fallback"
             aria-expanded={why}
-            title={`Not the model you chose: ${modelName(models, fallback.from)} was asked. Click for why.`}
+            title={t('Not the model you chose: {models} was asked. Click for why.', { models: modelName(models, fallback.from) })}
             onClick={() => setWhy((w) => !w)}
           >
             <AlertIcon size={12} />
-            instead of {modelName(models, fallback.from)}
+            {t('instead of {models}', { models: modelName(models, fallback.from) })}
           </button>
         )}
       </div>
@@ -708,7 +709,7 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
         <div className="tw-msg-error" role="alert">
           <AlertIcon className="err-icon" />
           <div>
-            <strong>Request failed.</strong> {node.error}
+            <strong>{t('Request failed.')}</strong> {node.error}
           </div>
         </div>
       )}
@@ -716,9 +717,9 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
           everything before stays cached. */}
       {!streaming && isLast && node.usage?.cutOff && (
         <div className="msg-continue">
-          <span className="field-note">Stopped at the max output tokens.</span>
-          <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => void useStore.getState().send('Continue from exactly where you stopped.', [], pane === 'b' ? 'b' : 'a')}>
-            Continue
+          <span className="field-note">{t('Stopped at the max output tokens.')}</span>
+          <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => void useStore.getState().send(t('Continue from exactly where you stopped.'), [], pane === 'b' ? 'b' : 'a')}>
+            {t('Continue')}
           </button>
         </div>
       )}
@@ -732,9 +733,9 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
             {node.usage?.confidence && pane === 'a' && (
               <button
                 className="tw-btn tw-btn-ghost tw-btn-icon conf-toggle"
-                aria-label="Confidence"
+                aria-label={t('Confidence')}
                 aria-pressed={heatmap}
-                title={heatmap ? 'Back to the reply' : 'Confidence: how sure the model was of each word, and the words it nearly wrote'}
+                title={heatmap ? t('Back to the reply') : t('Confidence: how sure the model was of each word, and the words it nearly wrote')}
                 onClick={() => setHeatmap((h) => !h)}
               >
                 <PulseIcon />
@@ -742,8 +743,8 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
             )}
             <button
               className="tw-btn tw-btn-ghost tw-btn-icon"
-              aria-label="Regenerate"
-              title="Regenerate (adds a new version)"
+              aria-label={t('Regenerate')}
+              title={t('Regenerate (adds a new version)')}
               onClick={() => void useStore.getState().regenerate(node.id, pane)}
             >
               <RefreshIcon />
@@ -751,24 +752,24 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
             {pane === 'a' && (
               <button
                 className="tw-btn tw-btn-ghost tw-btn-icon multiverse-open"
-                aria-label="Multiverse drafts"
-                title={node.siblingCount > 1 ? 'Multiverse: every version of this reply side by side, and more at once' : 'Multiverse: write several versions at once and compare them side by side'}
+                aria-label={t('Multiverse drafts')}
+                title={node.siblingCount > 1 ? t('Multiverse: every version of this reply side by side, and more at once') : t('Multiverse: write several versions at once and compare them side by side')}
                 onClick={() => useStore.getState().openMultiverse(node.id, node.siblingCount < 2)}
               >
                 <GridIcon />
               </button>
             )}
-            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label="Edit" title="Edit (saves as a new version)" onClick={() => setEditing(true)}>
+            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Edit')} title={t('Edit (saves as a new version)')} onClick={() => setEditing(true)}>
               <PenIcon />
             </button>
             {body && <GameFormatButton text={body} />}
             {node.text && (
               <button
                 className="tw-btn tw-btn-ghost tw-btn-icon"
-                aria-label="Send to Writing"
-                title="Send to Writing (opens it as a document you can edit section by section)"
+                aria-label={t('Send to Writing')}
+                title={t('Send to Writing (opens it as a document you can edit section by section)')}
                 onClick={() => {
-                  const title = useStore.getState().current?.title ?? 'From chat'
+                  const title = useStore.getState().current?.title ?? t('From chat')
                   useStore.getState().setMode('write')
                   void useWriting.getState().fromText(title, body)
                 }}
@@ -778,8 +779,8 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
             )}
             <button
               className="tw-btn tw-btn-ghost tw-btn-icon branch-btn"
-              aria-label="Branch into a new chat"
-              title="Branch into a new chat (everything up to here; the original stays as it is)"
+              aria-label={t('Branch into a new chat')}
+              title={t('Branch into a new chat (everything up to here; the original stays as it is)')}
               onClick={() => void useStore.getState().branchToNewChat(node.id, pane)}
             >
               <BranchIcon />
@@ -787,8 +788,8 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
             {pane === 'a' && (
               <button
                 className="tw-btn tw-btn-ghost tw-btn-icon"
-                aria-label="Clone into split"
-                title="Clone into split (Ctrl+Shift+S)"
+                aria-label={t('Clone into split')}
+                title={t('Clone into split (Ctrl+Shift+S)')}
                 onClick={() => void useStore.getState().cloneIntoSplit(node.id)}
               >
                 <SplitIcon />

@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { useExtras } from '../extras'
 import { Stage } from '../pixel/stage'
 import { compose } from '../pixel/scenes'
+import { t } from '@/words'
 
 function CustomSwatch({ palette }: { palette: CustomTheme }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -38,7 +39,7 @@ export function ThemePicker({ value, onPick, className = '', custom = false }: {
   )
   const all: readonly (ThemeInfo & { id: Theme })[] = THEMES
   return (
-    <div className={`theme-picker ${className}`} role="group" aria-label="Theme">
+    <div className={`theme-picker ${className}`} role="group" aria-label={t('Theme')}>
       {all.filter((t) => !t.legacy).map(card)}
       {custom && (
         <button className="theme-option" data-theme-id="custom" aria-pressed={value === 'custom'} onClick={() => onPick('custom')}>
@@ -48,11 +49,11 @@ export function ThemePicker({ value, onPick, className = '', custom = false }: {
               <span key={i} style={{ background: d }} />
             ))}
           </span>
-          <b>Your own</b>
-          <small>Pick a ground and three accents.</small>
+          <b>{t('Your own')}</b>
+          <small>{t('Pick a ground and three accents.')}</small>
         </button>
       )}
-      <h4 className="theme-legacy">Legacy themes</h4>
+      <h4 className="theme-legacy">{t('Legacy themes')}</h4>
       {all.filter((t) => t.legacy).map(card)}
     </div>
   )

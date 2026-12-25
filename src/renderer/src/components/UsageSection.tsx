@@ -4,6 +4,7 @@ import type { UsageRange, UsageStats, UsageTotals } from '@shared/types'
 import { useStore } from '../store'
 import { Bars, Stat } from './InsightsView'
 import { BoltIcon, PulseIcon, ScaleIcon, SendIcon } from './Icons'
+import { t, tx } from '@/words'
 
 // Settings → Usage: tokens and spend over a range, from every reply's stored usage and the
 // Judge's runs. The main process does the counting (and the pricing, with your own prices).
@@ -12,7 +13,7 @@ const RANGES: { id: UsageRange; label: string }[] = [
   { id: '7d', label: '7 days' },
   { id: '30d', label: '30 days' },
   { id: '12m', label: '12 months' },
-  { id: 'all', label: 'All time' }
+  { id: 'all', label: t('All time') }
 ]
 
 // Millions as "3.4M" rather than formatTokens' "3400k": totals here run far past one reply's.
@@ -33,7 +34,7 @@ function barLabel(key: string, i: number, count: number, unit: 'day' | 'month'):
   return count <= 7 ? d.toLocaleDateString(undefined, { weekday: 'short' }) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-const spend = (t: UsageTotals): string => (t.requests > 0 && t.unpriced === t.requests ? 'No price' : formatCost(t.cost))
+const spend = (one: UsageTotals): string => (one.requests > 0 && one.unpriced === one.requests ? t('No price') : formatCost(one.cost))
 
 export function UsageSection() {
   const [range, setRange] = useState<UsageRange>('30d')
@@ -51,10 +52,10 @@ export function UsageSection() {
     }
   }, [range, prices])
 
-  const t = stats?.totals
+  const item = stats?.totals
   const now = new Date()
   const current = stats?.unit === 'month' ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` : stats?.series.at(-1)?.key
-  const modelName = (providerId: string, modelId: string): string => models.find((m) => m.providerId === providerId && m.id === modelId)?.name ?? (modelId || 'Unknown model')
+  const modelName = (providerId: string, modelId: string): string => models.find((m) => m.providerId === providerId && m.id === modelId)?.name ?? (modelId || t('Unknown model'))
   const providerName = (id: string): string => providers.find((p) => p.id === id)?.name ?? id
   const openChat = (id: string): void => {
     const s = useStore.getState()
@@ -65,45 +66,45 @@ export function UsageSection() {
   return (
     <div className="usage-section" data-range={range} data-loaded={stats?.range === range ? '1' : undefined}>
       <div className="usage-bar">
-        <div className="tw-seg ins-seg" role="group" aria-label="Range">
+        <div className="tw-seg ins-seg" role="group" aria-label={t('Range')}>
           {RANGES.map((r) => (
             <button key={r.id} aria-pressed={range === r.id} data-range={r.id} onClick={() => setRange(r.id)}>
               {r.label}
             </button>
           ))}
         </div>
-        <span className="field-note">Costs use today's prices, yours included. Local models are free unless you price them.</span>
+        <span className="field-note">{t("Costs use today's prices, yours included. Local models are free unless you price them.")}</span>
       </div>
 
-      {stats && t && (
+      {stats && item && (
         <>
-          {t.unpriced > 0 && (
+          {item.unpriced > 0 && (
             <p className="usage-unpriced">
-              {plural(t.unpriced, 'request')} {t.unpriced === 1 ? 'has' : 'have'} no price: add one in{' '}
+              {plural(item.unpriced, 'request')} {item.unpriced === 1 ? 'has' : 'have'} no price: add one in{' '}
               <button className="link-btn" onClick={() => useStore.getState().setSettingsOpen(true, 'prices')}>
-                Prices
+                {t('Prices')}
               </button>
               .
             </p>
           )}
           <div className="ins-grid4 usage-stats">
-            <Stat index={0} label="Spend" value={t.cost} format={formatCost} sub={t.unpriced ? `${plural(t.unpriced, 'request')} not priced` : 'every request priced'} icon={<ScaleIcon />} tone="var(--horizon)" />
-            <Stat index={1} label="Requests" value={t.requests} sub={stats.judge.requests ? `${plural(stats.judge.requests, 'Judge run')} among them` : 'replies in chats'} icon={<SendIcon />} tone="var(--iris)" />
+            <Stat index={0} label={t('Spend')} value={item.cost} format={formatCost} sub={item.unpriced ? `${plural(item.unpriced, 'request')} not priced` : t('every request priced')} icon={<ScaleIcon />} tone="var(--horizon)" />
+            <Stat index={1} label={t('Requests')} value={item.requests} sub={stats.judge.requests ? `${plural(stats.judge.requests, t('Judge run'))} among them` : t('replies in chats')} icon={<SendIcon />} tone="var(--iris)" />
             <Stat
               index={2}
-              label="Input tokens"
-              value={t.input}
+              label={t('Input tokens')}
+              value={item.input}
               format={tokens}
-              sub={t.input ? `${Math.round((t.cacheRead / t.input) * 100)}% read from cache` : 'nothing sent yet'}
+              sub={item.input ? t('{what}% read from cache', { what: Math.round((item.cacheRead / item.input) * 100) }) : t('nothing sent yet')}
               icon={<PulseIcon />}
               tone="var(--dusk)"
             />
-            <Stat index={3} label="Output tokens" value={t.output} format={tokens} sub={t.requests ? `${tokens(t.output / t.requests)} a reply` : 'nothing back yet'} icon={<BoltIcon />} tone="var(--success)" />
+            <Stat index={3} label={t('Output tokens')} value={item.output} format={tokens} sub={item.requests ? `${tokens(item.output / item.requests)} a reply` : t('nothing back yet')} icon={<BoltIcon />} tone="var(--success)" />
           </div>
 
-          {t.saved > 0.005 && (
-            <p className="usage-saved" data-saved={t.saved.toFixed(4)}>
-              Prompt caching saved <strong>{formatCost(t.saved)}</strong> in this range. Without it, these requests would have cost {formatCost(t.cost + t.saved)}.
+          {item.saved > 0.005 && (
+            <p className="usage-saved" data-saved={item.saved.toFixed(4)}>
+              {tx('Prompt caching saved <strong>{saved}</strong> in this range. Without it, these requests would have cost {what}.', { strong: (s) => <strong>{s}</strong>, saved: formatCost(item.saved), what: formatCost(item.cost + item.saved) })}
             </p>
           )}
 
@@ -112,12 +113,12 @@ export function UsageSection() {
               <h3 className="ins-card-title">
                 {measure === 'tokens' ? 'Tokens' : 'Spend'} per {stats.unit}
               </h3>
-              <div className="tw-seg" role="group" aria-label="Chart shows">
+              <div className="tw-seg" role="group" aria-label={t('Chart shows')}>
                 <button aria-pressed={measure === 'tokens'} onClick={() => setMeasure('tokens')}>
-                  Tokens
+                  {t('Tokens')}
                 </button>
                 <button aria-pressed={measure === 'cost'} onClick={() => setMeasure('cost')}>
-                  Spend
+                  {t('Spend')}
                 </button>
               </div>
             </div>
@@ -139,20 +140,20 @@ export function UsageSection() {
             />
           </section>
 
-          {t.requests === 0 ? (
-            <div className="ins-empty">No replies in this range yet.</div>
+          {item.requests === 0 ? (
+            <div className="ins-empty">{t('No replies in this range yet.')}</div>
           ) : (
             <div className="ins-two">
               <section className="ins-card">
-                <h3 className="ins-card-title">By model</h3>
+                <h3 className="ins-card-title">{t('By model')}</h3>
                 <table className="ins-table usage-models">
                   <thead>
                     <tr>
-                      <th>Model</th>
-                      <th>Requests</th>
-                      <th>Input</th>
-                      <th>Output</th>
-                      <th>Spend</th>
+                      <th>{t('Model')}</th>
+                      <th>{t('Requests')}</th>
+                      <th>{t('Input')}</th>
+                      <th>{t('Output')}</th>
+                      <th>{t('Spend')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -163,7 +164,7 @@ export function UsageSection() {
                           <span className="usage-provider">{providerName(m.providerId)}</span>
                         </td>
                         <td>{m.requests.toLocaleString()}</td>
-                        <td title={`${tokens(m.cacheRead)} read from cache`}>{tokens(m.input)}</td>
+                        <td title={t('{cacheRead} read from cache', { cacheRead: tokens(m.cacheRead) })}>{tokens(m.input)}</td>
                         <td>{tokens(m.output)}</td>
                         <td className={m.unpriced ? 'usage-nocost' : ''} title={m.unpriced ? `${plural(m.unpriced, 'request')} with no price` : undefined}>
                           {spend(m)}
@@ -174,13 +175,13 @@ export function UsageSection() {
                 </table>
               </section>
               <section className="ins-card">
-                <h3 className="ins-card-title">Top chats</h3>
+                <h3 className="ins-card-title">{t('Top chats')}</h3>
                 <table className="ins-table usage-chats">
                   <thead>
                     <tr>
-                      <th>Chat</th>
-                      <th>Tokens</th>
-                      <th>Spend</th>
+                      <th>{t('Chat')}</th>
+                      <th>{t('Tokens')}</th>
+                      <th>{t('Spend')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -188,12 +189,12 @@ export function UsageSection() {
                       <tr key={c.id} data-chat={c.id} data-trashed={c.trashed ? '1' : undefined}>
                         <td className="ins-table-file">
                           {c.trashed ? (
-                            <span className="usage-chat-trashed" title="Restore it from the trash to open it">
+                            <span className="usage-chat-trashed" title={t('Restore it from the trash to open it')}>
                               {c.title}
-                              <span className="tw-badge">In the trash</span>
+                              <span className="tw-badge">{t('In the trash')}</span>
                             </span>
                           ) : (
-                            <button className="usage-chat" title="Open this chat" onClick={() => openChat(c.id)}>
+                            <button className="usage-chat" title={t('Open this chat')} onClick={() => openChat(c.id)}>
                               {c.title}
                             </button>
                           )}

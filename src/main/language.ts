@@ -27,7 +27,7 @@ export function resolve(choice: LangChoice, system: string | undefined, has: rea
 let forWindow: { lang: Lang; texts: string | null } = { lang: 'en', texts: null }
 export const windowWords = (): typeof forWindow => forWindow
 
-function use(lang: Lang, file: string = lang): void {
+export function use(lang: Lang, file: string = lang): void {
   let texts: string | null = null
   let table: Table = {}
   if (file !== 'en')
@@ -51,10 +51,19 @@ function use(lang: Lang, file: string = lang): void {
 export function speakAtStart(data: boolean, test: boolean): void {
   if (!test) return use(resolve(data ? choiceOf(kvGet(KEPT)) : 'system', windows(), offered()))
   const asked = process.env.TWILIGHT_LANG
-  // English in the ways of numbers and forms, but with a file.
   if (asked === 'long') use('de', 'long')
+  // English in the window, and every text of this side with a mark at its end: one that reaches a model
+  // shows by it (watchModels in wordsChecks.ts).
+  else if (asked === 'marked') speak('en', marked)
   else use(resolve(choiceOf(asked ?? 'en'), undefined, offered()))
 }
+
+/** Ends every text made for a person, so a check can find one where it doesn't belong. */
+export const MARK = '¤'
+export const marked: Table = new Proxy<Record<string, string>>({}, {
+  get: (_all, text) => `${String(text).split('||')[0]}${MARK}`,
+  getOwnPropertyDescriptor: (_all, text) => ({ value: `${String(text)}${MARK}`, configurable: true, enumerable: true })
+})
 
 export const languageSetting = (): { choice: LangChoice; now: Lang; next: Lang; offered: Lang[] } => {
   const choice = choiceOf(kvGet(KEPT))

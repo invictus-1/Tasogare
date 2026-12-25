@@ -29,13 +29,14 @@ import { describeAnthropicError } from './providers/anthropic'
 import { contextOf, engineUp } from './localModels'
 import { ownSettings } from './battle'
 import * as wrapped from './wrapped'
+import { key, t, tn } from '@shared/words'
 
 const SAMPLE_EXCERPTS = 10
 const EXCERPT_WORDS = 2_500
 const HISTORY = 30
 const NOTE_MAX = 1000
 
-const CATEGORIES = ['Adult Content', 'Drama', 'Action', 'Romance', 'Slice of Life', 'War/Conflict', 'Worldbuilding', 'Sci-Fi', 'Fantasy', 'Mystery', 'Horror', 'Comedy']
+const CATEGORIES = [key('Adult Content'), 'Drama', 'Action', 'Romance', key('Slice of Life'), 'War/Conflict', 'Worldbuilding', 'Sci-Fi', 'Fantasy', 'Mystery', 'Horror', 'Comedy']
 
 const PRIVATE_FICTION =
   "The text is the author's own private fiction and may include adult or violent material. Describe and classify it neutrally and accurately, as an editor would; don't refuse, soften, summarise around, or comment on the content."
@@ -244,7 +245,7 @@ export const shortOfRoom = (err: unknown): boolean =>
   (err instanceof Unreadable && err.cut) || /context (size|length|window)|exceeds? (the )?(model's )?(maximum )?context|too many tokens|prompt is too long/i.test(reasonOf(err))
 
 /** An answer that stopped at the output limit, as the end-to-end checks make one. */
-export const outOfRoom = (): Error => new Unreadable('The model ran out of room for its answer.', true, true)
+export const outOfRoom = (): Error => new Unreadable(t('The model ran out of room for its answer.'), true, true)
 
 /** Whether a call failed on the way (the connection dropped, the provider was busy), so it may well work once more. */
 export const passing = (err: unknown): boolean =>
@@ -254,7 +255,7 @@ export const passing = (err: unknown): boolean =>
 const RETRY_SCALE = 4
 
 /** What a call on a model on this PC says when llama.cpp isn't running. */
-const ENGINE_OFF = "llama.cpp isn't running. Start it in Settings → Models on this PC, then try again."
+const ENGINE_OFF = key("llama.cpp isn't running. Start it in Settings → Models on this PC, then try again.")
 class EngineOff extends Error {}
 
 /** A call that failed because llama.cpp stopped, told as such rather than as "fetch failed". */
@@ -348,13 +349,13 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
     // thinking and answer nothing.
     if (result.usage.cutOff || (!said && thought))
       throw new Unreadable(
-        `The model ran out of room for its answer${thought ? ', most of it spent thinking' : ''}. Raise Max output tokens in this model's settings, or lower its effort.`,
+        t("The model ran out of room for its answer{what}. Raise Max output tokens in this model's settings, or lower its effort.", { what: thought ? ', most of it spent thinking' : '' }),
         true,
         true
       )
     // JSON begun and never finished ran out of room; an empty answer that didn't run out at the
     // limit is more like a refusal or a filter, and isn't paid for again.
-    throw new Unreadable("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model.", said.includes('{'))
+    throw new Unreadable(t("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model."), said.includes('{'))
   }
   const local = provider.kind === 'openai' && /localhost|127\.0\.0\.1/.test(provider.baseUrl ?? '')
   return { json, costUsd: costOf(result.modelId, result.usage, local), model: result.modelId }
@@ -362,7 +363,7 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
 
 /** Runs one job at a time, with progress and errors published to the page. */
 async function job<T>(kind: 'story' | 'focus' | 'notes' | 'wrapped', scope: string | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<AiState> {
-  if (running) throw new Error('Another analysis is running. Stop it first, or wait for it to finish.')
+  if (running) throw new Error(t('Another analysis is running. Stop it first, or wait for it to finish.'))
   controller = new AbortController()
   running = { kind, done: 0, total: 1, scope, since: Date.now() }
   lastError = null
@@ -814,7 +815,7 @@ export async function arrangeTags(tags: StoryAnalysis['tags'], ask: Ask, note = 
   if (tags.length < ARRANGE_FROM) return null
   const listing = tags.map((t) => `${t.name}${t.chunks ? ` (${t.chunks})` : ''}`).join('\n')
   const answer = (await ask(ARRANGE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { sections?: unknown }
-  if (!Array.isArray(answer?.sections)) throw new Error("The model's answer had no sections in it.")
+  if (!Array.isArray(answer?.sections)) throw new Error(t("The model's answer had no sections in it."))
   const byKey = new Map(tags.map((t) => [tagKey(t.name), t.name]))
   const placed = new Map<string, string>()
   const names: string[] = []
@@ -829,10 +830,10 @@ export async function arrangeTags(tags: StoryAnalysis['tags'], ask: Ask, note = 
       }
     }
   }
-  if (!placed.size) throw new Error("The model's sections held none of the tags.")
+  if (!placed.size) throw new Error(t("The model's sections held none of the tags."))
   const sections = names.map((name) => ({ name, tags: tags.map((t) => t.name).filter((t) => placed.get(t) === name) }))
   const rest = tags.map((t) => t.name).filter((t) => !placed.has(t))
-  return rest.length ? [...sections, { name: 'Other', tags: rest }] : sections
+  return rest.length ? [...sections, { name: t('Other'), tags: rest }] : sections
 }
 
 /**
@@ -898,7 +899,7 @@ const COMBINE_BATCH = 60
 async function combineOnce(tags: { name: string; n: number }[], ask: Ask, note: string): Promise<Map<string, string>> {
   const listing = tags.map((t) => `${t.name} (${t.n})`).join('\n')
   const answer = (await ask(COMBINE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { tags?: unknown }
-  if (!Array.isArray(answer?.tags)) throw new Error("The model's answer had no tags in it.")
+  if (!Array.isArray(answer?.tags)) throw new Error(t("The model's answer had no tags in it."))
   const given = new Set(tags.map((t) => tagKey(t.name)))
   const into = new Map<string, string>()
   for (const b of answer.tags as { name?: unknown; includes?: unknown }[]) {
@@ -941,7 +942,7 @@ async function combineTags(
   let failed = 0
   let next = 0
   let done = 0
-  opts.onStage?.(`Combining similar tags: batch 1 of ${batches.length}`)
+  opts.onStage?.(t('Combining similar tags: batch 1 of {length}', { length: batches.length }))
   const worker = async (): Promise<void> => {
     while (next < batches.length && !opts.signal?.aborted) {
       const batch = batches[next++]
@@ -954,12 +955,12 @@ async function combineTags(
         error ??= reasonOf(err)
       }
       done++
-      if (done < batches.length) opts.onStage?.(`Combining similar tags: batch ${done + 1} of ${batches.length}`)
+      if (done < batches.length) opts.onStage?.(t('Combining similar tags: batch {what} of {length}', { what: done + 1, length: batches.length }))
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(10, opts.parallel ?? 1)) }, worker))
   if (opts.signal?.aborted) throw new Error('Stopped.')
-  if (failed === batches.length) throw new Error(error ?? "The tags couldn't be combined.")
+  if (failed === batches.length) throw new Error(error ?? t("The tags couldn't be combined."))
   // The broad tags the batches came to, with how many passages their tags had, combined once more.
   const broad = new Map<string, { name: string; n: number }>()
   for (const t of listed) {
@@ -970,7 +971,7 @@ async function combineTags(
   }
   let last = new Map<string, string>()
   if (broad.size >= 2) {
-    opts.onStage?.('Combining similar tags: joining the batches')
+    opts.onStage?.(t('Combining similar tags: joining the batches'))
     try {
       last = await combineOnce([...broad.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_BATCH * 2), ask, note)
     } catch (err) {
@@ -983,7 +984,7 @@ async function combineTags(
     const first = into.get(tagKey(name)) ?? name
     return last.get(tagKey(first)) ?? first
   }
-  return { chunks: renamed(perChunk, final), error: error && `Some similar tags couldn't be combined: ${error}` }
+  return { chunks: renamed(perChunk, final), error: error && t("Some similar tags couldn't be combined: {error}", { error }) }
 }
 
 /**
@@ -1005,7 +1006,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
   let combineError: string | null = null
   let perChunk = found
   try {
-    opts.onStage?.('Combining similar tags')
+    opts.onStage?.(t('Combining similar tags'))
     const combined = await combineTags(found, ask, opts.note?.trim() ?? '', { parallel: opts.parallel, signal: opts.signal, onStage: opts.onStage })
     perChunk = combined.chunks
     combineError = combined.error
@@ -1033,7 +1034,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
     // The answer repeats every subtag once, with a little structure around it.
     const answer = (await ask(GROUP_RULES + tagRules(opts.note?.trim() ?? ''), listing, Math.min(8_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; same?: unknown; elsewhere?: unknown; tags?: { groups?: unknown }[] }
     const groups = Array.isArray(answer?.groups) ? answer.groups : Array.isArray(answer?.tags) ? answer.tags[0]?.groups : null
-    if (!Array.isArray(groups)) throw new Error("The model's answer had no categories in it.")
+    if (!Array.isArray(groups)) throw new Error(t("The model's answer had no categories in it."))
     const into = new Map<string, string>()
     for (const g of groups as { name?: unknown; types?: unknown }[]) {
       const name = String(g?.name ?? '').trim()
@@ -1043,7 +1044,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
         if (tag.sub.has(key) && !into.has(key)) into.set(key, name)
       }
     }
-    if (!into.size) throw new Error("The model's categories held none of the subtags found.")
+    if (!into.size) throw new Error(t("The model's categories held none of the subtags found."))
     const key = tagKey(spelling(tag))
     placed.set(key, into)
     // A subtag put in a category stays, even if it is also called elsewhere.
@@ -1062,7 +1063,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
   }
   let next = 0
   let done = 0
-  opts.onStage?.(`Sorting ${sortable.length} ${sortable.length === 1 ? 'tag' : 'tags'} into categories`)
+  opts.onStage?.(tn('Sorting {n} tags into categories', sortable.length, { one: 'Sorting {n} tag into categories' }))
   opts.onProgress?.(0, sortable.length)
   const worker = async (): Promise<void> => {
     while (next < sortable.length && !opts.signal?.aborted) {
@@ -1106,7 +1107,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
   let sections: TagSection[] | null = null
   let arrangeError: string | null = null
   try {
-    opts.onStage?.('Putting the tags into sections')
+    opts.onStage?.(t('Putting the tags into sections'))
     sections = await arrangeTags(done2, ask, opts.note?.trim() ?? '')
   } catch (err) {
     if (opts.signal?.aborted) throw new Error('Stopped.')
@@ -1181,7 +1182,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
     const cfg = config()
     const { texts, leftOut } = await sources(chosen)
     const words = texts.reduce((n, t) => n + countWords(t.text), 0)
-    if (!words) throw new Error('There is no text to analyse yet.')
+    if (!words) throw new Error(t('There is no text to analyse yet.'))
     // What it is an analysis of: the folder, one document, or some of them.
     const scope = !leftOut.length ? '' : texts.length === 1 ? texts[0].path : 'selection'
     let cost: number | null = 0
@@ -1274,7 +1275,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const ranOut = (i: number): boolean => why.get(i) instanceof Unreadable && (why.get(i) as Unreadable).full
       const again = [...failed.keys()].filter((i) => (ranOut(i) ? (readScale.get(i) ?? 1) < RETRY_SCALE : shortOfRoom(why.get(i)) || passing(why.get(i))))
       total += again.length
-      stage(again.length ? `Reading again the ${again.length} ${again.length === 1 ? 'part' : 'parts'} that didn't finish` : undefined)
+      stage(again.length ? tn("Reading again the {n} parts that didn't finish", again.length, { one: "Reading again the {n} part that didn't finish" }) : undefined)
       progress(done, total)
       for (const i of again) {
         try {
@@ -1300,7 +1301,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         const got = results[i]
         return got ? [{ p, model: got.model, r: got.r }] : []
       })
-      if (!read.length) throw new Error(`None of it could be read. ${[...failed.values()][0] ?? ''}`.trim())
+      if (!read.length) throw new Error(t('None of it could be read. {what}', { what: [...failed.values()][0] ?? '' }).trim())
       const readWords = read.reduce((n, x) => n + x.p.words, 0)
 
       // Merge: categories weighted by words; genres by the share of words they appear in.
@@ -1326,8 +1327,8 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
       const user =
         `Themes counted across ${read.length} chunks: ${topThemes.join('; ')}\n\n` +
         (noteLines.length ? `The author's notes:\n${noteLines.join('\n')}\n\n` : '') +
-        `Chunk summaries, in reading order${spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : ''}:\n${spread.text}`
-      stage('Writing the themes')
+        t('Chunk summaries, in reading order{what}:\n{text}', { what: spread.kept < read.length ? ` (${spread.kept} of ${read.length}, spread evenly across the story)` : '', text: spread.text })
+      stage(t('Writing the themes'))
       const fin = await callRoomy(THEME_RULES, user, 6000, signal)
       calls++
       addCost(fin.costUsd)
@@ -1402,10 +1403,10 @@ export function arrangeResult(at: number): Promise<AiState> {
   return job('story', undefined, async (signal) => {
     const cfg = config()
     const old = history().story.find((r) => r.at === at)
-    if (!old?.tags.length) throw new Error('This result has no tags to arrange.')
+    if (!old?.tags.length) throw new Error(t('This result has no tags to arrange.'))
     let cost: number | null = 0
     let calls = 0
-    stage('Putting the tags into sections')
+    stage(t('Putting the tags into sections'))
     const sections = await arrangeTags(
       old.tags,
       roomier(async (rules, list, answer, scale) => {
@@ -1416,7 +1417,7 @@ export function arrangeResult(at: number): Promise<AiState> {
       }, signal),
       readingOf(cfg).note
     )
-    if (!sections) throw new Error('There are too few tags to put into sections.')
+    if (!sections) throw new Error(t('There are too few tags to put into sections.'))
     rewrite(at, (r) => {
       const next: StoryAnalysis = { ...r, tagSections: sections, calls: r.calls + calls, costUsd: r.costUsd === null || cost === null ? null : r.costUsd + cost }
       delete next.tagsUnarranged
@@ -1447,12 +1448,12 @@ Answer with only a JSON object, no other text:
 /** Names the writer type for a year's Wrapped with the chosen model, from its numbers alone, and keeps it. */
 export function writerType(year: number): Promise<AiState> {
   return job('wrapped', undefined, async (signal) => {
-    stage('Naming your writer type')
+    stage(t('Naming your writer type'))
     const facts = wrapped.writerTypeFacts(wrapped.wrappedFor(year))
     const out = await callRoomy(WRITER_RULES, facts, 1500, signal)
     const j = out.json as { title?: unknown; why?: unknown }
     const title = String(j?.title ?? '').trim()
-    if (!title) throw new Error("The model's answer had no writer type in it.")
+    if (!title) throw new Error(t("The model's answer had no writer type in it."))
     db.kvSet(wrapped.writerTypeKey(year), { title: title.slice(0, 80), why: String(j.why ?? '').trim().slice(0, 600), model: out.model, at: Date.now() })
   })
 }
@@ -1461,7 +1462,7 @@ export function writerType(year: number): Promise<AiState> {
 export async function readYear(year: number): Promise<AiState> {
   const from = new Date(year, 0, 1).getTime()
   const files = (await docs.listDocs()).filter((d) => d.mtime >= from).map((d) => d.path)
-  if (!files.length) throw new Error(`Nothing in the writing folder changed in ${year}.`)
+  if (!files.length) throw new Error(t('Nothing in the writing folder changed in {year}.', { year }))
   return runStory('deep', files)
 }
 
@@ -1475,7 +1476,7 @@ export function redoTags(at: number): Promise<AiState> {
     const cfg = config()
     const h = history()
     const old = h.story.find((r) => r.at === at)
-    if (!old || old.mode !== 'deep') throw new Error('Only a deep scan has tags to count again.')
+    if (!old || old.mode !== 'deep') throw new Error(t('Only a deep scan has tags to count again.'))
     // A result from before files were kept covers its one document, or the folder; one from before
     // chunk sizes could be set read in the size there was then.
     const { texts } = await sources(old.files ? old.files.map((f) => f.path) : old.scope && old.scope !== 'selection' ? [old.scope] : null)
@@ -1491,7 +1492,7 @@ export function redoTags(at: number): Promise<AiState> {
       const got = readOf(p.hash, cfg.modelId, false, have, readingOf(old))
       return got ? [got.r.tags] : []
     })
-    if (!perChunk.length) throw new Error("What this scan read isn't kept for these files any more. Run the deep scan again.")
+    if (!perChunk.length) throw new Error(t("What this scan read isn't kept for these files any more. Run the deep scan again."))
     let calls = 0
     let cost: number | null = 0
     const sorted = await groupTags(
@@ -1558,9 +1559,9 @@ function styleLines(): string {
 export function runFocus(): Promise<AiState> {
   return job('focus', undefined, async (signal) => {
     const passages = await recentPassages(3, 1200)
-    if (!passages.length) throw new Error('There is no writing to look at yet.')
+    if (!passages.length) throw new Error(t('There is no writing to look at yet.'))
     progress(0, 1)
-    const r = await call(FOCUS_RULES, `Prose statistics:\n${styleLines()}\n\nRecent passages:\n${passages.join('\n\n')}`, 4000, signal)
+    const r = await call(FOCUS_RULES, t('Prose statistics:\n{styleLines}\n\nRecent passages:\n{what}', { styleLines: styleLines(), what: passages.join('\n\n') }), 4000, signal)
     const j = r.json as Record<string, unknown>
     const result: FocusResult = {
       model: r.model,
@@ -1586,12 +1587,12 @@ export function runNotes(): Promise<AiState> {
     }
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
     const numbers = [
-      `Tracking since ${s.trackingSince}; ${s.written} words written on ${s.activeDays} days; current streak ${s.streak}, longest ${s.longestStreak}; best day ${s.bestDay?.words ?? 0} words on ${s.bestDay?.day ?? 'n/a'}.`,
-      `Today ${s.today}, this week ${s.week}, this month ${s.month}, this year ${s.year}.`,
-      `Last 14 days: ${s.last14.map((d) => `${d.day} ${d.words}`).join(', ')}`,
-      `By weekday: ${weekdays.map((w, i) => `${names[i]} ${w}`).join(', ')}`,
+      t('Tracking since {trackingSince}; {written} words written on {activeDays} days; current streak {streak}, longest {longestStreak}; best day {what} words on {what2}.', { trackingSince: s.trackingSince ?? '', written: s.written, activeDays: s.activeDays, streak: s.streak, longestStreak: s.longestStreak, what: s.bestDay?.words ?? 0, what2: s.bestDay?.day ?? 'n/a' }),
+      t('Today {today}, this week {week}, this month {month}, this year {year}.', { today: s.today, week: s.week, month: s.month, year: s.year }),
+      t('Last 14 days: {what}', { what: s.last14.map((d) => `${d.day} ${d.words}`).join(', ') }),
+      t('By weekday: {what}', { what: weekdays.map((w, i) => `${names[i]} ${w}`).join(', ') }),
       `By hour: ${s.hours.map((w, h) => `${h}:00 ${w}`).filter((x) => !x.endsWith(' 0')).join(', ') || 'no data yet'}`,
-      `Documents: ${s.files}; largest: ${[...s.perFile].sort((a, b) => b.words - a.words).slice(0, 8).map((f) => `${f.path} ${f.words}`).join(', ')}`,
+      t('Documents: {files}; largest: {what}', { files: s.files, what: [...s.perFile].sort((a, b) => b.words - a.words).slice(0, 8).map((f) => `${f.path} ${f.words}`).join(', ') }),
       styleLines(),
       `Characters by mentions: ${s.characters.map((c) => `${c.name} ${c.mentions} (${c.share.toFixed(0)}%)`).join(', ') || 'none tracked'}`,
       `Most paired: ${s.pairs.slice(0, 8).map((p) => `${p.a}+${p.b} ${p.scenes}`).join(', ') || 'none'}`

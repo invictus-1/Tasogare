@@ -4,6 +4,7 @@ import type { Attachment } from '@shared/types'
 import { attachmentKind, tooBig } from '@shared/attachments'
 import { draftFiles, NEW_CHAT, nowIn, onChatBegun, onDrafts, setDraftFiles } from './sessionDrafts'
 import { useStore } from './store'
+import { t } from '@/words'
 
 // The files that go with a message you haven't sent, in a chat, the Code tab or Story mode. Each box
 // keeps its own; copies are held by the main process (keepDraft in attached.ts there), so they are
@@ -12,13 +13,13 @@ import { useStore } from './store'
 /** A dropped or pasted file as an attachment: text read as text, images and PDFs as base64. */
 export async function fileToAttachment(file: File): Promise<Attachment> {
   // A pasted screenshot arrives as "image.png"; give it a name worth keeping.
-  const name = file.name && file.name !== 'image.png' ? file.name : `Pasted image ${new Date().toLocaleTimeString().replace(/[:\s]/g, '-')}.png`
+  const name = file.name && file.name !== 'image.png' ? file.name : t('Pasted image {what}.png', { what: new Date().toLocaleTimeString().replace(/[:\s]/g, '-') })
   const { kind, mediaType } = attachmentKind(name, file.type)
   const big = tooBig(kind, file.size, name)
   if (big) throw new Error(big)
   if (kind === 'text') {
     const text = await file.text()
-    if (text.includes('\u0000')) throw new Error(`${name} isn't a text file. Text, images (PNG, JPEG, GIF, WebP) and PDFs can be attached.`)
+    if (text.includes('\u0000')) throw new Error(t("{name} isn't a text file. Text, images (PNG, JPEG, GIF, WebP) and PDFs can be attached.", { name }))
     return { name, text }
   }
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -72,7 +73,7 @@ function keep(id: string, files: Attachment[]): void {
     if (status.get(id) !== state) return
     state.busy = false
     if (!state.failed.length) state.failed = files.map(f => f.name)
-    if (!state.failed.length) state.failed.push('Attachment list')
+    if (!state.failed.length) state.failed.push(t('Attachment list'))
     redraw()
     complain(err)
     draftWarnings.set(id, useStore.getState().error ?? '')
@@ -89,11 +90,11 @@ function keep(id: string, files: Attachment[]): void {
       } else {
         saved.delete(file)
         state.failed.push(file.name)
-        why ||= copy?.error ?? 'The attachment could not be saved.'
+        why ||= copy?.error ?? t('The attachment could not be saved.')
       }
     })
     if (why) return failed(new Error(why))
-    if (!setDraftFiles(id, names)) return failed(new Error('The draft list could not be saved. Check the storage space.'))
+    if (!setDraftFiles(id, names)) return failed(new Error(t('The draft list could not be saved. Check the storage space.')))
     state.busy = false
     const warning = draftWarnings.get(id)
     if (warning && useStore.getState().error === warning) useStore.getState().setError(null)
@@ -120,7 +121,7 @@ function fetchKept(id: string): void {
     }
     drafts.set(to, all)
     redraw()
-    complain(new Error('Some draft copies are missing. Check your attachments before sending.'))
+    complain(new Error(t('Some draft copies are missing. Check your attachments before sending.')))
   }, (err) => {
     coming.delete(id)
     complain(err)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePane } from '../pane'
 import { modelName, paneOf, useStore } from '../store'
 import { CheckIcon, ChevronDown, ChipIcon, CloudIcon, RefreshIcon, SearchIcon } from './Icons'
+import { t } from '@/words'
 
 /** Closes a menu on a press anywhere outside its root while it is open. */
 function useOutside(open: boolean, close: () => void) {
@@ -56,7 +57,7 @@ function ModelMenu(props: {
       <div className="picker-search">
         <input
           autoFocus
-          placeholder="Filter models"
+          placeholder={t('Filter models')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), props.onClose())}
@@ -64,8 +65,8 @@ function ModelMenu(props: {
         <button
           type="button"
           className="tw-btn tw-btn-ghost tw-btn-icon"
-          aria-label="Refresh model list"
-          title="Refresh model list"
+          aria-label={t('Refresh model list')}
+          title={t('Refresh model list')}
           onClick={() => void useStore.getState().refreshModels(true)}
         >
           <RefreshIcon size={14} />
@@ -91,12 +92,12 @@ function ModelMenu(props: {
         ))}
         {groups.length === 0 &&
           (filter.trim() && models.some((m) => props.all || !m.hidden) ? (
-            <div className="picker-empty">No model matches “{filter.trim()}”.</div>
+            <div className="picker-empty">{t('No model matches “{filter}”.', { filter: filter.trim() })}</div>
           ) : (
             <div className="picker-empty">
               {models.some((m) => m.hidden) ? 'No models chosen yet. Tick the ones you want in ' : 'No models found. Add an API key, or a local server, in '}
               <button type="button" className="link-btn" onClick={settings}>
-                Settings → Model providers
+                {t('Settings → Model providers')}
               </button>
               .
             </div>
@@ -104,7 +105,7 @@ function ModelMenu(props: {
       </div>
       <div className="tw-menu-item picker-find" role="button" tabIndex={0} onClick={settings} onKeyDown={(e) => e.key === 'Enter' && settings()}>
         <SearchIcon className="muted" />
-        <span className="picker-name">Add or find models…</span>
+        <span className="picker-name">{t('Add or find models…')}</span>
       </div>
       {props.children}
     </div>
@@ -131,13 +132,13 @@ export function ModelPicker({ placement = 'up', scope = 'chat' }: { placement?: 
 
   return (
     <div className="picker" ref={root}>
-      <button className="tw-chip" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="Model">
+      <button className="tw-chip" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={t('Model')}>
         {modelName(models, settings?.modelId)}
         <ChevronDown size={14} className="chip-chevron" />
       </button>
       {open && (
         <ModelMenu placement={placement} selected={settings} onPick={pick} onClose={() => setOpen(false)}>
-          {started && <div className="picker-note">Switching models mid-chat starts a fresh prompt cache.</div>}
+          {started && <div className="picker-note">{t('Switching models mid-chat starts a fresh prompt cache.')}</div>}
         </ModelMenu>
       )}
     </div>

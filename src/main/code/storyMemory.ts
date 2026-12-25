@@ -5,6 +5,7 @@ import { COMPLETE_FILE, type StoryMemory } from '@shared/story'
 import { kvGet, kvSet } from '../db'
 import { chaptersOf, framed, place, storySettings, storyWords, textAt } from './storyFolder'
 import * as ws from './workspace'
+import { t } from '@shared/words'
 
 // What a story remembers. Every section in the chapters has a number of its own that never changes
 // and is never given again, and a checkpoint says up to which of them the memory has been brought
@@ -62,7 +63,7 @@ function readLedger(folder: string): Ledger | null {
     if (!whole(x.next) || !whole(x.checkpoint)) throw new Error('not numbers')
     return { next: Math.max(x.next, 1, ...sections.map((s) => s.n + 1)), checkpoint: x.checkpoint, sections }
   } catch {
-    throw new Error(`${LEDGER}, where the sections' numbers are kept, can't be read any more. Put back a copy of it, or take it away to number the story afresh.`)
+    throw new Error(t("{LEDGER}, where the sections' numbers are kept, can't be read any more. Put back a copy of it, or take it away to number the story afresh.", { LEDGER }))
   }
 }
 
@@ -324,7 +325,7 @@ function stateOf(folder: string, text: string | null): StoryMemory['workflow'] {
 /** You read the workflow and agree to it, as it was shown to you. */
 export function agreeToWorkflow(folder: string, shown: string): void {
   const text = workflowText(folder)
-  if (!text || text !== shown) throw new Error(`${COMPLETE_FILE} changed while you were reading it. Look at it again.`)
+  if (!text || text !== shown) throw new Error(t('{COMPLETE_FILE} changed while you were reading it. Look at it again.', { COMPLETE_FILE }))
   kvSet('story.complete', { ...kvGet<Agreed>('story.complete'), [place(folder)]: hash(text) })
 }
 
@@ -339,8 +340,8 @@ export async function memoryView(folder: string): Promise<StoryMemory> {
 /** Why a session can't be completed yet, or null. */
 export function cannotComplete(folder: string): string | null {
   const state = stateOf(folder, workflowText(folder))
-  if (state === 'missing') return `There is no ${COMPLETE_FILE} in the story's folder yet. It says what to do when a session is completed. Open "Complete session" to have one proposed.`
-  if (state !== 'same') return `Read ${COMPLETE_FILE} and agree to it first: open "Complete session".`
+  if (state === 'missing') return t('There is no {COMPLETE_FILE} in the story\'s folder yet. It says what to do when a session is completed. Open "Complete session" to have one proposed.', { COMPLETE_FILE })
+  if (state !== 'same') return t('Read {COMPLETE_FILE} and agree to it first: open "Complete session".', { COMPLETE_FILE })
   return null
 }
 

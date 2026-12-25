@@ -5,6 +5,7 @@ import { kvGet, kvSet } from '../db'
 import { deleteSecret, getSecret, setSecret } from '../secrets'
 import { McpClient, type McpCallResult, type McpToolInfo } from './client'
 import { because, note, Problem } from '../problems'
+import { t } from '@shared/words'
 
 // The MCP servers you've added, and live connections to them. A server is started (or reached)
 // the first time a chat needs it and kept until it's changed, switched off or the app quits.
@@ -66,11 +67,11 @@ export function saveServer(input: McpServerInput): McpServerView[] {
   const id = input.id || randomUUID()
   const name = input.name.trim() || 'Server'
   // Tool names start with the server's name, so two servers can't share one.
-  if (list.some((s) => s.id !== id && serverSlug(s.name) === serverSlug(name))) throw new Error(`There's already a server called ${name}. Give this one another name.`)
+  if (list.some((s) => s.id !== id && serverSlug(s.name) === serverSlug(name))) throw new Error(t("There's already a server called {name}. Give this one another name.", { name }))
   if (input.kind === 'stdio' && !input.command.trim()) throw new Error('Give the command that starts the server, like npx or python.')
-  if (input.kind === 'http' && !/^https?:\/\//.test(input.url.trim())) throw new Error('Give the server\'s address, starting with https:// (or http:// for one on this PC).')
+  if (input.kind === 'http' && !/^https?:\/\//.test(input.url.trim())) throw new Error(t("Give the server's address, starting with https:// (or http:// for one on this PC)."))
   // Its headers often carry a key, which plain http would send where anyone on the way can read it.
-  if (input.kind === 'http' && /^http:/i.test(input.url.trim()) && !/^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i.test(input.url.trim())) throw new Error('Use https:// for a server that isn\'t on this PC.')
+  if (input.kind === 'http' && /^http:/i.test(input.url.trim()) && !/^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i.test(input.url.trim())) throw new Error(t("Use https:// for a server that isn't on this PC."))
   const old = list.find((s) => s.id === id)
   const keys = (kind: 'env' | 'header', given: Record<string, string> | undefined, had: string[]): string[] => {
     const names = new Set(had)
@@ -151,7 +152,7 @@ async function connect(server: McpServer): Promise<Live> {
       )
       const tools = await client.listTools()
       // Changed or removed while it was connecting: this connection is nobody's now.
-      if ((turn.get(server.id) ?? 0) !== mine) throw new Error('it was changed while connecting')
+      if ((turn.get(server.id) ?? 0) !== mine) throw new Error(t('it was changed while connecting'))
       const entry = { client, tools }
       live.set(server.id, entry)
       setStatus({
@@ -168,7 +169,7 @@ async function connect(server: McpServer): Promise<Live> {
         setStatus({ id: server.id, state: 'error', error: (err as Error).message, tools: [] })
         note(__HERE__, Problem.ToolServer, because(err))
       }
-      throw new Error(`The MCP server ${server.name} couldn't connect: ${(err as Error).message}`)
+      throw new Error(t("The MCP server {name} couldn't connect: {message}", { name: server.name, message: (err as Error).message }))
     } finally {
       if ((turn.get(server.id) ?? 0) === mine) connecting.delete(server.id)
     }
@@ -180,7 +181,7 @@ async function connect(server: McpServer): Promise<Live> {
 /** Connects (or reconnects) and lists the tools; the outcome shows in Settings. */
 export async function testServer(id: string): Promise<McpServerView[]> {
   const server = servers().find((s) => s.id === id)
-  if (!server) throw new Error('That server no longer exists.')
+  if (!server) throw new Error(t('That server no longer exists.'))
   disconnect(id)
   await connect(server).catch(() => undefined)
   return listServers()

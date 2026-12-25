@@ -6,6 +6,7 @@
 
 import type { CodeFile } from './code'
 import type { ModelInfo } from './types'
+import { key, t } from './words'
 
 /** Who pays for a session: your Claude plan (Claude Code's own sign-in), or an API key. */
 export type StoryBilling = 'plan' | 'api'
@@ -100,7 +101,7 @@ export function withNewer(models: StoryModel[], listed: ModelInfo[]): StoryModel
     const key = `${is.family} ${is.version}`
     // The same model can be listed by its date too; the plain id is the shorter one.
     if ((newer.get(key)?.id.length ?? Infinity) <= m.id.length) continue
-    newer.set(key, { id: m.id, ...is, model: { value: m.id, name: (m.originalName ?? m.name).replace(/^Claude /, ''), note: "Newer than the Claude Code on this PC. If it doesn't answer, run \"claude update\" in a terminal.", efforts: m.options?.efforts ?? [] } })
+    newer.set(key, { id: m.id, ...is, model: { value: m.id, name: (m.originalName ?? m.name).replace(/^Claude /, ''), note: t('Newer than the Claude Code on this PC. If it doesn\'t answer, run "claude update" in a terminal.'), efforts: m.options?.efforts ?? [] } })
   }
   const out = [...models]
   for (const { family, model } of [...newer.values()].sort((a, b) => a.version - b.version)) {
@@ -340,7 +341,7 @@ export const MOST_AT_ONCE = 12
 export const AGENT_TIMES = [30, 60, 120, 300, 600, 1200, 1800, 0]
 export const HELPER_TIMES = [60, 120, 180, 300, 600, 1200, 1800, 0]
 /** A time limit in words, and the list of them in order with "No time limit" last. */
-export const timeName = (s: number): string => (s === 0 ? 'No time limit' : s % 60 ? `${s} seconds` : `${s / 60} min`)
+export const timeName = (s: number): string => (s === 0 ? t('No time limit') : s % 60 ? `${s} seconds` : `${s / 60} min`)
 export const timesWith = (times: number[], now: number): number[] =>
   [...new Set([...times, now])].sort((a, b) => (a || Infinity) - (b || Infinity))
 export const CAST: StoryCast = { mode: 'standard', limits: { ordinary: 2, involved: 4, major: 6 }, seconds: 180, model: '', members: [] }
@@ -469,7 +470,7 @@ export interface StoryDoc {
 export interface StoryContext {
   parts: { name: string; characters: number }[]
 }
-export const THEIR_TOOLS = "Tasogare's instructions and tools"
+export const THEIR_TOOLS = key("Tasogare's instructions and tools")
 
 /** The document that says what to do when a session is completed, and the message that starts it. */
 export const COMPLETE_FILE = 'session-complete.md'
@@ -796,11 +797,11 @@ export const usesPlan = (s: Pick<StoryView, 'runner' | 'billing' | 'open'>): boo
 /** Whether a session is paid for by a plan of yours with anyone: Claude's, or a service OpenCode is signed in to. */
 export const needsPlan = (s: Pick<StoryView, 'runner' | 'billing' | 'open'>): boolean => usesPlan(s) || (s.runner === 'opencode' && !!s.open?.provider.startsWith(SIGN_IN))
 
-export const NO_PLANS = "This version of Tasogare doesn't use Claude plans or other sign-ins. Choose an API key or a model on this PC to go on."
+export const NO_PLANS = key("This version of Tasogare doesn't use Claude plans or other sign-ins. Choose an API key or a model on this PC to go on.")
 
 /** Advice to sign in, for the account it is about: the plain command would sign in to the main one. */
 export const signInAdvice = (text: string, account: string): string =>
-  account === 'main' ? text : text.replace('Run "claude auth login" in a terminal', 'Sign in to this account with the line under the account button')
+  account === 'main' ? text : text.replace(t('Run "claude auth login" in a terminal'), t('Sign in to this account with the line under the account button'))
 
 /** What Claude Code says about how it is signed in. */
 export interface StoryAccount {
@@ -815,10 +816,10 @@ export interface StoryAccount {
  */
 export function billingProblem(want: StoryBilling, account: StoryAccount): string | null {
   const source = account.apiKeySource && account.apiKeySource !== 'none' ? account.apiKeySource : null
-  if (account.apiProvider !== 'firstParty') return "Claude Code is set up to use another company's service, so nothing was sent. Set it back to Anthropic to use Story mode."
+  if (account.apiProvider !== 'firstParty') return t("Claude Code is set up to use another company's service, so nothing was sent. Set it back to Anthropic to use Story mode.")
   if (want === 'plan') {
-    if (source) return 'Claude Code would use an API key, which is billed separately, not your plan. Nothing was sent. Run "claude auth login" in a terminal and choose your Claude account, or switch this session to the API key.'
-    return account.subscriptionType ? null : 'Claude Code isn\'t signed in with a Claude plan, so nothing was sent. Run "claude auth login" in a terminal, or switch this session to the API key.'
+    if (source) return t('Claude Code would use an API key, which is billed separately, not your plan. Nothing was sent. Run "claude auth login" in a terminal and choose your Claude account, or switch this session to the API key.')
+    return account.subscriptionType ? null : t('Claude Code isn\'t signed in with a Claude plan, so nothing was sent. Run "claude auth login" in a terminal, or switch this session to the API key.')
   }
-  return source === 'ANTHROPIC_API_KEY' ? null : "Claude Code didn't take the API key, so it might have used your plan. Nothing was sent."
+  return source === 'ANTHROPIC_API_KEY' ? null : t("Claude Code didn't take the API key, so it might have used your plan. Nothing was sent.")
 }

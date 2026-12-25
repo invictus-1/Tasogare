@@ -2,6 +2,7 @@ import { readdirSync, watch } from 'node:fs'
 import { docSections, findSections, pathOf, sealedFile, type StoryContext, type StoryDoc, type StoryPanel, NOW, type StoryTab } from '@shared/story'
 import { storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
+import { t } from '@shared/words'
 
 // The panel beside a story: your own documents, read straight from the folder, and what the
 // conversation holds. No model is asked for any of it, and the secret notes are never shown.
@@ -36,9 +37,9 @@ export function panelFiles(folder: string): string[] {
 function firstTabs(files: string[], arc?: string): StoryTab[] {
   const named = (x: RegExp): string => files.find((f) => /^state\//i.test(f) && x.test(f.split('/').pop()!)) ?? files.find((f) => !/^chapters\//i.test(f) && x.test(f.split('/').pop()!)) ?? ''
   return [
-    { name: 'Status', path: named(/status/i) || (files.find((f) => f.toLowerCase() === NOW) ?? '') },
-    { name: 'Roster', path: files.find((f) => /^roster\.(md|txt)$/i.test(f)) ?? named(/roster/i) },
-    { name: 'Active Arc', path: arc || named(/(^|[^a-z])arcs?([^a-z]|$)/i) }
+    { name: t('Status'), path: named(/status/i) || (files.find((f) => f.toLowerCase() === NOW) ?? '') },
+    { name: t('Roster'), path: files.find((f) => /^roster\.(md|txt)$/i.test(f)) ?? named(/roster/i) },
+    { name: t('Active Arc'), path: arc || named(/(^|[^a-z])arcs?([^a-z]|$)/i) }
   ]
 }
 

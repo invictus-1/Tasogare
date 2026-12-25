@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { BackupInfo, BackupSettings, DataInfo, OldCopies } from '@shared/backups'
 import { useStore } from '../store'
 import { FolderIcon, RefreshIcon, TrashIcon } from './Icons'
+import { t, tn } from '@/words'
 
 // Settings → Data: where Tasogare keeps its data, moving it, and backups you can go back to.
 
@@ -10,9 +11,9 @@ const errText = (err: unknown): string => (err instanceof Error ? err.message : 
 
 const REASONS: Record<BackupInfo['reason'], string> = { manual: 'by you', scheduled: 'scheduled', 'before-restore': 'before a restore', 'before-move': 'before a move' }
 const SCHEDULES: { id: BackupSettings['schedule']; label: string }[] = [
-  { id: 'off', label: 'Off' },
-  { id: 'daily', label: 'Daily' },
-  { id: 'weekly', label: 'Weekly' }
+  { id: 'off', label: t('Off') },
+  { id: 'daily', label: t('Daily') },
+  { id: 'weekly', label: t('Weekly') }
 ]
 
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
@@ -53,12 +54,12 @@ export function DataSection() {
   return (
     <>
       <div className="settings-card data-where">
-        <h3 className="t-heading">Where your data lives</h3>
-        <p className="field-note">Chats, workspaces, settings, encrypted keys, your background and the pictures chats made. Updating or reinstalling Tasogare never touches it.</p>
+        <h3 className="t-heading">{t('Where your data lives')}</h3>
+        <p className="field-note">{t('Chats, workspaces, settings, encrypted keys, your background and the pictures chats made. Updating or reinstalling Tasogare never touches it.')}</p>
         <div className="field-inline">
           <span className="folder-path log-path">{info.folder}</span>
           <button className="tw-btn tw-btn-sm" onClick={() => void api.openDataFolder()}>
-            Open folder
+            {t('Open folder')}
           </button>
         </div>
         <div className="data-actions">
@@ -72,12 +73,12 @@ export function DataSection() {
             }
           >
             <FolderIcon size={14} />
-            Move to another folder…
+            {t('Move to another folder…')}
           </button>
-          {info.moved && <Confirm label="Move back to the standard place" armed="Restart and move back" onConfirm={() => void api.moveDataBack().then(setNote).catch(fail)} />}
+          {info.moved && <Confirm label={t('Move back to the standard place')} armed={t('Restart and move back')} onConfirm={() => void api.moveDataBack().then(setNote).catch(fail)} />}
         </div>
         <p className="field-note">
-          Tasogare backs up first, restarts, copies everything to the new folder and checks the copy before using it. The old copy stays where it was until you remove it yourself.
+          {t('Tasogare backs up first, restarts, copies everything to the new folder and checks the copy before using it. The old copy stays where it was until you remove it yourself.')}
         </p>
         {note && (
           <p className="form-error" role="alert">
@@ -86,7 +87,7 @@ export function DataSection() {
         )}
         {info.lastChange && (
           <p className="field-note data-last">
-            {info.lastChange.kind === 'restored' ? `Restored from ${info.lastChange.detail}` : info.lastChange.kind === 'moved' ? `Moved here: ${info.lastChange.detail}` : info.lastChange.kind === 'restore-failed' ? `The restore didn't happen, so your data is as it was. ${info.lastChange.detail}` : `The last move didn't happen: ${info.lastChange.detail}`} ·{' '}
+            {info.lastChange.kind === 'restored' ? t('Restored from {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'moved' ? t('Moved here: {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'restore-failed' ? t("The restore didn't happen, so your data is as it was. {detail}", { detail: info.lastChange.detail }) : t("The last move didn't happen: {detail}", { detail: info.lastChange.detail })} ·{' '}
             {when(info.lastChange.at)}
           </p>
         )}
@@ -94,14 +95,14 @@ export function DataSection() {
 
       {old && old.count > 0 && (
         <div className="settings-card data-copies">
-          <h3 className="t-heading">Old copies</h3>
+          <h3 className="t-heading">{t('Old copies')}</h3>
           <p className="field-note">
-            {old.count === 1 ? '1 copy' : `${old.count} copies`} ({size(old.bytes)}) of files you attached to messages you never sent. Your own files aren&apos;t touched, and nothing is moved unless you say so.
+            {t("{what} ({bytes}) of files you attached to messages you never sent. Your own files aren't touched, and nothing is moved unless you say so.", { what: old.count === 1 ? '1 copy' : `${old.count} copies`, bytes: size(old.bytes) })}
           </p>
           <div className="data-actions">
             <Confirm
-              label="Tidy up…"
-              armed={`Move ${old.count === 1 ? '1 copy' : `${old.count} copies`} to the Recycle Bin`}
+              label={t('Tidy up…')}
+              armed={t('Move {what} to the Recycle Bin', { what: old.count === 1 ? '1 copy' : `${old.count} copies` })}
               onConfirm={() => void api.tidyOldCopies(copiesInUse()).then(setOld).catch(fail)}
             />
           </div>
@@ -109,13 +110,13 @@ export function DataSection() {
       )}
 
       <div className="settings-card data-backups">
-        <h3 className="t-heading">Backups</h3>
+        <h3 className="t-heading">{t('Backups')}</h3>
         <p className="field-note">
-          Each backup is a plain folder with everything above, plus your theme, motion and shortcut settings. Your writing folder isn&apos;t included: those are your own files.
+          {t("Each backup is a plain folder with everything above, plus your theme, motion and shortcut settings. Your writing folder isn't included: those are your own files.")}
         </p>
         <div className="data-row">
-          <span className="field-label">Automatic</span>
-          <div className="tw-seg backup-seg" role="radiogroup" aria-label="Automatic backups">
+          <span className="field-label">{t('Automatic')}</span>
+          <div className="tw-seg backup-seg" role="radiogroup" aria-label={t('Automatic backups')}>
             {SCHEDULES.map((s) => (
               <button key={s.id} role="radio" aria-checked={b.schedule === s.id} aria-pressed={b.schedule === s.id} onClick={() => void api.setBackupSettings({ schedule: s.id }).then(setInfo)}>
                 {s.label}
@@ -123,7 +124,7 @@ export function DataSection() {
             ))}
           </div>
           <label className="data-keep">
-            Keep the last
+            {t('Keep the last')}
             <input
               type="number"
               min={1}
@@ -138,14 +139,14 @@ export function DataSection() {
           Recycle Bin; ones you make stay until you remove them.
           {b.last && ` Last automatic backup: ${when(b.last)}.`}
         </p>
-        {b.lastError && <p className="form-error">The last automatic backup failed: {b.lastError}</p>}
+        {b.lastError && <p className="form-error">{t('The last automatic backup failed: {lastError}', { lastError: b.lastError })}</p>}
         <div className="field-inline">
           <span className="folder-path log-path">{b.resolvedFolder}</span>
           <button className="tw-btn tw-btn-sm" onClick={() => void api.chooseBackupFolder().then(setInfo)}>
-            Change
+            {t('Change')}
           </button>
           <button className="tw-btn tw-btn-sm" onClick={() => void api.openBackupFolder()}>
-            Open
+            {t('Open')}
           </button>
         </div>
         <div className="data-actions">
@@ -162,7 +163,7 @@ export function DataSection() {
             }}
           >
             {busy ? <span className="tw-spin" /> : <RefreshIcon size={14} />}
-            Back up now
+            {t('Back up now')}
           </button>
         </div>
         <div className="backup-list">
@@ -171,21 +172,21 @@ export function DataSection() {
               <div className="backup-what">
                 <span className="backup-name">{when(x.createdAt)}</span>
                 <span className="field-note">
-                  {REASONS[x.reason]} · {x.chats} chat{x.chats === 1 ? '' : 's'} · {size(x.bytes)} · Tasogare {x.version}
+                  {tn('{what} · {n} chats · {bytes} · Tasogare {version}', x.chats, { one: '{what} · {n} chat · {bytes} · Tasogare {version}', what: REASONS[x.reason], bytes: size(x.bytes), version: x.version })}
                 </span>
               </div>
-              <Confirm label="Restore" armed="Back up current, then restart into this" className="tw-btn tw-btn-sm" onConfirm={() => void api.restoreBackup(x.path).catch(fail)} />
+              <Confirm label={t('Restore')} armed={t('Back up current, then restart into this')} className="tw-btn tw-btn-sm" onConfirm={() => void api.restoreBackup(x.path).catch(fail)} />
               <button
                 className="tw-btn tw-btn-ghost tw-btn-icon"
-                aria-label={`Remove the backup from ${when(x.createdAt)}`}
-                title="Send this backup to the Recycle Bin"
+                aria-label={t('Remove the backup from {createdAt}', { createdAt: when(x.createdAt) })}
+                title={t('Send this backup to the Recycle Bin')}
                 onClick={() => void api.removeBackup(x.path).then(setBackups).catch(fail)}
               >
                 <TrashIcon size={14} />
               </button>
             </div>
           ))}
-          {backups.length === 0 && <p className="sidebar-empty">No backups yet.</p>}
+          {backups.length === 0 && <p className="sidebar-empty">{t('No backups yet.')}</p>}
         </div>
       </div>
     </>
