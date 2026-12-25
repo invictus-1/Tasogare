@@ -744,9 +744,11 @@ export async function problemChecks({ check, js, shot, reload, widen, outDir }: 
     const win = BrowserWindow.getAllWindows()[0]
     // A version that can't be drawn: React's message names what is in it.
     const state = await js<Record<string, unknown>>(`window.twilight.getUpdateState()`)
-    win.webContents.send('twilight:update', { ...state, latest: { 'hunter2-Passw0rd': PROMPT } })
-    await js(`localStorage.removeItem('twilight.updateNoticed')`)
-    await press('Close (Esc)', '.settings-view')
+    // The Updates page draws it as it is; a value inside a text would only be written out.
+    await openPage()
+    await press('Updates', '.settings-nav')
+    assert.ok(await ui(`document.querySelector('.settings-content h2')?.textContent === 'Updates'`))
+    win.webContents.send('twilight:update', { ...state, current: { 'hunter2-Passw0rd': PROMPT } })
     const shown = await ui(`document.querySelector('.broken')`)
     await new Promise((r) => setTimeout(r, 900))
     await shot('problems-broken.png')
