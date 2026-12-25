@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { costOf } from '@shared/pricing'
-import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, TAG_COUNT, TAG_NOTE_MAX, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
+import { CHUNK_ANSWER, CHUNK_CALL_EXTRA, CHUNK_DEFAULT_WORDS, chunkWordsFor, chunkWordsOf, clampChunk, clampTags, EMPTY_CATEGORIES, EMPTY_SECTIONS, ENGINE_OFF, NO_CATEGORIES, NO_ROOM, NO_ROOM_RAISE, NO_ROOM_THOUGHT, NO_SECTIONS, NO_TAGS, NOT_COMBINED, NOT_JSON, saidAgain, TAG_COUNT, TAG_NOTE_MAX, tagStyleOf, TOKENS_PER_WORD } from '@shared/insights'
 import { modelKey } from '@shared/modelDefaults'
 import { storyOrder } from '@shared/order'
 import { THIS_PC } from '@shared/localModels'
@@ -29,14 +29,14 @@ import { describeAnthropicError } from './providers/anthropic'
 import { contextOf, engineUp } from './localModels'
 import { ownSettings } from './battle'
 import * as wrapped from './wrapped'
-import { key, t, tn } from '@shared/words'
+import { sentences, t, tn } from '@shared/words'
 
 const SAMPLE_EXCERPTS = 10
 const EXCERPT_WORDS = 2_500
 const HISTORY = 30
 const NOTE_MAX = 1000
 
-const CATEGORIES = [key('Adult Content'), 'Drama', 'Action', 'Romance', key('Slice of Life'), 'War/Conflict', 'Worldbuilding', 'Sci-Fi', 'Fantasy', 'Mystery', 'Horror', 'Comedy']
+const CATEGORIES = ['Adult Content', 'Drama', 'Action', 'Romance', 'Slice of Life', 'War/Conflict', 'Worldbuilding', 'Sci-Fi', 'Fantasy', 'Mystery', 'Horror', 'Comedy']
 
 const PRIVATE_FICTION =
   "The text is the author's own private fiction and may include adult or violent material. Describe and classify it neutrally and accurately, as an editor would; don't refuse, soften, summarise around, or comment on the content."
@@ -237,25 +237,30 @@ class Unreadable extends Error {
 
 const reasonOf = (err: unknown): string => describeAnthropicError(err) ?? (err instanceof Error ? err.message : String(err))
 
+/** What a failed call said, as it came: `reasonOf` is for people and in their language, so nothing is looked for there alone. */
+const rawOf = (err: unknown): string => `${reasonOf(err)}\n${err instanceof Error ? err.message : ''}`
+
+/** The model declined the text. Its message is in the chosen language, so it's told by its kind. */
+class Declined extends Error {}
+
 /** Whether a failed call was about the text it was given (declined, filtered) rather than the key, the network or the model. */
-const aboutTheText = (err: unknown): boolean => err instanceof Unreadable || /declin|refus|content|polic|safety|filter|moderat|blocked|flagged|violat|inappropriate/i.test(reasonOf(err))
+const aboutTheText = (err: unknown): boolean => err instanceof Unreadable || err instanceof Declined || /declin|refus|content|polic|safety|filter|moderat|blocked|flagged|violat|inappropriate/i.test(rawOf(err))
 
 /** Whether a call failed for want of room in the model's context: its answer cut off, or its text too long. */
 export const shortOfRoom = (err: unknown): boolean =>
-  (err instanceof Unreadable && err.cut) || /context (size|length|window)|exceeds? (the )?(model's )?(maximum )?context|too many tokens|prompt is too long/i.test(reasonOf(err))
+  (err instanceof Unreadable && err.cut) || /context (size|length|window)|exceeds? (the )?(model's )?(maximum )?context|too many tokens|prompt is too long/i.test(rawOf(err))
 
 /** An answer that stopped at the output limit, as the end-to-end checks make one. */
-export const outOfRoom = (): Error => new Unreadable(t('The model ran out of room for its answer.'), true, true)
+export const outOfRoom = (): Error => new Unreadable(NO_ROOM, true, true)
 
 /** Whether a call failed on the way (the connection dropped, the provider was busy), so it may well work once more. */
 export const passing = (err: unknown): boolean =>
-  !(err instanceof Unreadable) && /terminated|fetch failed|ECONNRESET|socket hang up|timed? ?out|rate.?limit|too many requests|overloaded|\b(429|500|502|503|504)\b/i.test(reasonOf(err))
+  !(err instanceof Unreadable) && /terminated|fetch failed|ECONNRESET|socket hang up|timed? ?out|rate.?limit|too many requests|overloaded|\b(429|500|502|503|504)\b/i.test(rawOf(err))
 
 /** How many times the usual room an answer is given when asked again after running out. */
 const RETRY_SCALE = 4
 
 /** What a call on a model on this PC says when llama.cpp isn't running. */
-const ENGINE_OFF = key("llama.cpp isn't running. Start it in Settings → Models on this PC, then try again.")
 class EngineOff extends Error {}
 
 /** A call that failed because llama.cpp stopped, told as such rather than as "fetch failed". */
@@ -337,7 +342,7 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
     onThinking: () => undefined
   })
   if (signal.aborted) throw new Error('Stopped.')
-  if (result.error) throw new Error(result.error)
+  if (result.error) throw result.refused ? new Declined(result.error) : new Error(result.error)
   const thought = result.thinking?.length ?? 0
   appendLog({ kind: 'insights', model: result.modelId, response: result.text, ...(thought ? { thinkingChars: thought } : {}), ...(result.usage.cutOff ? { cutOff: true } : {}) })
   let json: unknown
@@ -349,13 +354,13 @@ async function call(system: string, user: string, maxTokens: number, signal: Abo
     // thinking and answer nothing.
     if (result.usage.cutOff || (!said && thought))
       throw new Unreadable(
-        t("The model ran out of room for its answer{what}. Raise Max output tokens in this model's settings, or lower its effort.", { what: thought ? ', most of it spent thinking' : '' }),
+        thought ? NO_ROOM_THOUGHT : NO_ROOM_RAISE,
         true,
         true
       )
     // JSON begun and never finished ran out of room; an empty answer that didn't run out at the
     // limit is more like a refusal or a filter, and isn't paid for again.
-    throw new Unreadable(t("The model's answer wasn't the JSON Tasogare asked for. Try again, or pick another model."), said.includes('{'))
+    throw new Unreadable(NOT_JSON, said.includes('{'))
   }
   const local = provider.kind === 'openai' && /localhost|127\.0\.0\.1/.test(provider.baseUrl ?? '')
   return { json, costUsd: costOf(result.modelId, result.usage, local), model: result.modelId }
@@ -372,7 +377,7 @@ async function job<T>(kind: 'story' | 'focus' | 'notes' | 'wrapped', scope: stri
     if (config().providerId === THIS_PC && !engineUp()) throw new EngineOff(ENGINE_OFF)
     await work(controller.signal)
   } catch (err) {
-    lastError = controller.signal.aborted ? null : reasonOf(err)
+    lastError = controller.signal.aborted ? null : saidAgain(reasonOf(err))
   } finally {
     // Parts of a long text still out when one of them failed stop with the job.
     controller?.abort()
@@ -393,11 +398,15 @@ function progress(done: number, total: number): void {
   emitInsights({ kind: 'aiRunning', running })
 }
 
+/** The stage the label is of: what stays the same while its batches are counted. */
+let stageOf: string | undefined
+
 /** What the job is doing now, for the progress line, when it is past reading the parts. */
-function stage(label: string | undefined): void {
+function stage(label: string | undefined, of = label): void {
   // A new stage is timed from now; within one (batches of a combining), the clock keeps running.
-  if (running && running.label?.split(':')[0] !== label?.split(':')[0]) running = { ...running, label, since: Date.now(), from: undefined }
+  if (running && (running.label === undefined ? undefined : stageOf) !== of) running = { ...running, label, since: Date.now(), from: undefined }
   else if (running) running = { ...running, label }
+  stageOf = of
   emitInsights({ kind: 'aiRunning', running })
 }
 
@@ -815,7 +824,7 @@ export async function arrangeTags(tags: StoryAnalysis['tags'], ask: Ask, note = 
   if (tags.length < ARRANGE_FROM) return null
   const listing = tags.map((t) => `${t.name}${t.chunks ? ` (${t.chunks})` : ''}`).join('\n')
   const answer = (await ask(ARRANGE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { sections?: unknown }
-  if (!Array.isArray(answer?.sections)) throw new Error(t("The model's answer had no sections in it."))
+  if (!Array.isArray(answer?.sections)) throw new Error(NO_SECTIONS)
   const byKey = new Map(tags.map((t) => [tagKey(t.name), t.name]))
   const placed = new Map<string, string>()
   const names: string[] = []
@@ -830,10 +839,10 @@ export async function arrangeTags(tags: StoryAnalysis['tags'], ask: Ask, note = 
       }
     }
   }
-  if (!placed.size) throw new Error(t("The model's sections held none of the tags."))
+  if (!placed.size) throw new Error(EMPTY_SECTIONS)
   const sections = names.map((name) => ({ name, tags: tags.map((t) => t.name).filter((t) => placed.get(t) === name) }))
   const rest = tags.map((t) => t.name).filter((t) => !placed.has(t))
-  return rest.length ? [...sections, { name: t('Other'), tags: rest }] : sections
+  return rest.length ? [...sections, { name: 'Other', tags: rest }] : sections
 }
 
 /**
@@ -873,7 +882,7 @@ interface SortOptions {
   signal?: AbortSignal
   onProgress?: (done: number, total: number) => void
   /** What it is doing now, for the progress line. */
-  onStage?: (label: string) => void
+  onStage?: (label: string, of?: string) => void
 }
 
 /** Asks the model: the rules, what to work on, and room for the answer. */
@@ -899,7 +908,7 @@ const COMBINE_BATCH = 60
 async function combineOnce(tags: { name: string; n: number }[], ask: Ask, note: string): Promise<Map<string, string>> {
   const listing = tags.map((t) => `${t.name} (${t.n})`).join('\n')
   const answer = (await ask(COMBINE_RULES + tagRules(note), listing, Math.min(8_000, Math.ceil(listing.length / 2) + 800))) as { tags?: unknown }
-  if (!Array.isArray(answer?.tags)) throw new Error(t("The model's answer had no tags in it."))
+  if (!Array.isArray(answer?.tags)) throw new Error(NO_TAGS)
   const given = new Set(tags.map((t) => tagKey(t.name)))
   const into = new Map<string, string>()
   for (const b of answer.tags as { name?: unknown; includes?: unknown }[]) {
@@ -922,11 +931,14 @@ async function combineOnce(tags: { name: string; n: number }[], ask: Ask, note: 
  * holding every tag, and run out of room. Batches that fail leave their tags as they are, and
  * `error` says why; only when nothing at all could be combined does it throw.
  */
+/** Combining the tags is one stage, however many batches it takes. */
+const COMBINING = 'combining'
+
 async function combineTags(
   perChunk: ChunkTags[],
   ask: Ask,
   note = '',
-  opts: { parallel?: number; signal?: AbortSignal; onStage?: (label: string) => void } = {}
+  opts: { parallel?: number; signal?: AbortSignal; onStage?: (label: string, of?: string) => void } = {}
 ): Promise<{ chunks: ChunkTags[]; error: string | null }> {
   const tree = tallyTags(perChunk)
   if (tree.size < COMBINE_FROM) return { chunks: perChunk, error: null }
@@ -942,7 +954,7 @@ async function combineTags(
   let failed = 0
   let next = 0
   let done = 0
-  opts.onStage?.(t('Combining similar tags: batch 1 of {length}', { length: batches.length }))
+  opts.onStage?.(t('Combining similar tags: batch {done} of {all}', { done: 1, all: batches.length }), COMBINING)
   const worker = async (): Promise<void> => {
     while (next < batches.length && !opts.signal?.aborted) {
       const batch = batches[next++]
@@ -955,12 +967,12 @@ async function combineTags(
         error ??= reasonOf(err)
       }
       done++
-      if (done < batches.length) opts.onStage?.(t('Combining similar tags: batch {what} of {length}', { what: done + 1, length: batches.length }))
+      if (done < batches.length) opts.onStage?.(t('Combining similar tags: batch {done} of {all}', { done: done + 1, all: batches.length }), COMBINING)
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(10, opts.parallel ?? 1)) }, worker))
   if (opts.signal?.aborted) throw new Error('Stopped.')
-  if (failed === batches.length) throw new Error(error ?? t("The tags couldn't be combined."))
+  if (failed === batches.length) throw new Error(error ?? NOT_COMBINED)
   // The broad tags the batches came to, with how many passages their tags had, combined once more.
   const broad = new Map<string, { name: string; n: number }>()
   for (const t of listed) {
@@ -971,7 +983,7 @@ async function combineTags(
   }
   let last = new Map<string, string>()
   if (broad.size >= 2) {
-    opts.onStage?.(t('Combining similar tags: joining the batches'))
+    opts.onStage?.(t('Combining similar tags: joining the batches'), COMBINING)
     try {
       last = await combineOnce([...broad.values()].sort((a, b) => b.n - a.n).slice(0, COMBINE_BATCH * 2), ask, note)
     } catch (err) {
@@ -984,7 +996,7 @@ async function combineTags(
     const first = into.get(tagKey(name)) ?? name
     return last.get(tagKey(first)) ?? first
   }
-  return { chunks: renamed(perChunk, final), error: error && t("Some similar tags couldn't be combined: {error}", { error }) }
+  return { chunks: renamed(perChunk, final), error: error && `Some similar tags couldn't be combined: ${error}` }
 }
 
 /**
@@ -1006,7 +1018,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
   let combineError: string | null = null
   let perChunk = found
   try {
-    opts.onStage?.(t('Combining similar tags'))
+    opts.onStage?.(t('Combining similar tags'), COMBINING)
     const combined = await combineTags(found, ask, opts.note?.trim() ?? '', { parallel: opts.parallel, signal: opts.signal, onStage: opts.onStage })
     perChunk = combined.chunks
     combineError = combined.error
@@ -1034,7 +1046,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
     // The answer repeats every subtag once, with a little structure around it.
     const answer = (await ask(GROUP_RULES + tagRules(opts.note?.trim() ?? ''), listing, Math.min(8_000, Math.ceil(listing.length / 3) + 800))) as { groups?: unknown; same?: unknown; elsewhere?: unknown; tags?: { groups?: unknown }[] }
     const groups = Array.isArray(answer?.groups) ? answer.groups : Array.isArray(answer?.tags) ? answer.tags[0]?.groups : null
-    if (!Array.isArray(groups)) throw new Error(t("The model's answer had no categories in it."))
+    if (!Array.isArray(groups)) throw new Error(NO_CATEGORIES)
     const into = new Map<string, string>()
     for (const g of groups as { name?: unknown; types?: unknown }[]) {
       const name = String(g?.name ?? '').trim()
@@ -1044,7 +1056,7 @@ export async function groupTags(found: ChunkTags[], given: Ask, room: number, op
         if (tag.sub.has(key) && !into.has(key)) into.set(key, name)
       }
     }
-    if (!into.size) throw new Error(t("The model's categories held none of the subtags found."))
+    if (!into.size) throw new Error(EMPTY_CATEGORIES)
     const key = tagKey(spelling(tag))
     placed.set(key, into)
     // A subtag put in a category stays, even if it is also called elsewhere.
@@ -1301,7 +1313,7 @@ export function runStory(mode: 'quick' | 'deep', files: string[] | null = null, 
         const got = results[i]
         return got ? [{ p, model: got.model, r: got.r }] : []
       })
-      if (!read.length) throw new Error(t('None of it could be read. {what}', { what: [...failed.values()][0] ?? '' }).trim())
+      if (!read.length) throw new Error(sentences(t('None of it could be read.'), saidAgain([...failed.values()][0] ?? '')))
       const readWords = read.reduce((n, x) => n + x.p.words, 0)
 
       // Merge: categories weighted by words; genres by the share of words they appear in.
@@ -1587,7 +1599,7 @@ export function runNotes(): Promise<AiState> {
     }
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
     const numbers = [
-      `Tracking since ${s.trackingSince ?? ''}; ${s.written} words written on ${s.activeDays} days; current streak ${s.streak}, longest ${s.longestStreak}; best day ${s.bestDay?.words ?? 0} words on ${s.bestDay?.day ?? 'n/a'}.`,
+      `Tracking since ${s.trackingSince}; ${s.written} words written on ${s.activeDays} days; current streak ${s.streak}, longest ${s.longestStreak}; best day ${s.bestDay?.words ?? 0} words on ${s.bestDay?.day ?? 'n/a'}.`,
       `Today ${s.today}, this week ${s.week}, this month ${s.month}, this year ${s.year}.`,
       `Last 14 days: ${s.last14.map((d) => `${d.day} ${d.words}`).join(', ')}`,
       `By weekday: ${weekdays.map((w, i) => `${names[i]} ${w}`).join(', ')}`,

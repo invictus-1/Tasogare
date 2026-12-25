@@ -63,6 +63,8 @@ export interface GenerateResult {
   modelId: string
   /** Set when the model finished without a normal answer (e.g. a refusal). */
   error?: string
+  /** The model declined: `error` says so in the chosen language, so what asks goes by this. */
+  refused?: boolean
   /** Token probabilities, when Confidence asked for them and the server sent them. */
   logprobs?: TokenProb[]
 }

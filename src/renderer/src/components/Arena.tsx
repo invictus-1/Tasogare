@@ -3,7 +3,7 @@ import type { ArenaVote, ArenaWinner, NodeView } from '@shared/types'
 import { ELO_K, ELO_START, tallyLeaderboard, type LeaderboardEntry } from '@shared/judge'
 import { modelName, useStore } from '../store'
 import { CloseIcon, LockIcon, TrophyIcon } from './Icons'
-import { t } from '@/words'
+import { number, t, tx } from '@/words'
 
 // The blind arena: in a split chat, Blind shuffles the two models and hides which pane has which.
 // After a pair of replies you vote, the names show, and the vote joins your own leaderboard
@@ -46,7 +46,7 @@ const VOTES: { winner: ArenaWinner; label: string }[] = [
   { winner: 'bad', label: t('Both bad') }
 ]
 
-const VERDICT: Record<ArenaWinner, string> = { a: t('You picked A'), b: t('You picked B'), tie: t('You called it a tie'), bad: t('You found both bad') }
+const VERDICT: Record<ArenaWinner, string> = { a: t('You picked A.'), b: t('You picked B.'), tie: t('You called it a tie.'), bad: t('You found both bad.') }
 
 /** Under a blind split: the vote once both replies are in, then who was who. */
 export function ArenaBar() {
@@ -59,8 +59,11 @@ export function ArenaBar() {
       <div className="arena-bar arena-reveal" role="status">
         <TrophyIcon size={14} />
         <span>
-          {VERDICT[reveal.winner]}. A was <strong data-pane="a">{modelName(models, reveal.a.modelId)}</strong>, B was{' '}
-          <strong data-pane="b">{modelName(models, reveal.b.modelId)}</strong>.
+          {VERDICT[reveal.winner]}{' '}
+          {tx('A was {a}, B was {b}.', {
+            a: <strong data-pane="a">{modelName(models, reveal.a.modelId)}</strong>,
+            b: <strong data-pane="b">{modelName(models, reveal.b.modelId)}</strong>
+          })}
         </span>
         <span className="tw-spacer" />
         <button className="tw-btn tw-btn-sm arena-again" onClick={() => void useStore.getState().setBlind(true)}>
@@ -119,7 +122,7 @@ export function ArenaBoard() {
               <th className="num">#</th>
               <th>{t('Model')}</th>
               <th className="num">{t('Rating')}</th>
-              <th className="rec">W–L–T</th>
+              <th className="rec">{t('W–L–T')}</th>
               <th className="num">{t('Votes')}</th>
             </tr>
           </thead>
@@ -128,7 +131,7 @@ export function ArenaBoard() {
               <tr key={e.label} className={i === 0 ? 'board-leader' : ''} data-label={e.label} data-rating={Math.round(e.rating)} data-record={`${e.wins}-${e.losses}-${e.ties}`}>
                 <td className="num">{i + 1}</td>
                 <td className="board-label">{e.label}</td>
-                <td className="num board-rating">{Math.round(e.rating)}</td>
+                <td className="num board-rating">{number(Math.round(e.rating))}</td>
                 <td className="num rec">
                   {e.wins}–{e.losses}–{e.ties}
                 </td>
@@ -141,7 +144,7 @@ export function ArenaBoard() {
         <p className="field-note">{t('No votes yet. Split a chat, press Blind, and vote on the two replies.')}</p>
       )}
       <p className="field-note">
-        {t('From your own votes in blind split chats: every model starts at {ELO_START} and each vote moves the two by up to {ELO_K} points. A tie or both bad counts as half a win each.', { ELO_START, ELO_K })}
+        {t('From your own votes in blind split chats: every model starts at {start} and each vote moves the two by up to {most} points. A tie or both bad counts as half a win each.', { start: ELO_START, most: ELO_K })}
       </p>
     </section>
   )

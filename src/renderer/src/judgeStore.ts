@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import { DEFAULT_CONTINUE, type BattleSetup, type BattleSummary, type BattleView } from '@shared/battle'
-import type { JudgeInput, Judgment, JudgmentSummary, Leaderboard, Rubric } from '@shared/judge'
+import { titleOf, type JudgeInput, type Judgment, type JudgmentSummary, type Leaderboard, type Rubric } from '@shared/judge'
 import { useStore } from './store'
 import { keptDraft } from './typed'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 const api = window.twilight
 
@@ -52,17 +52,23 @@ interface JudgeState {
   setRubrics(rubrics: Rubric[]): void
 }
 
-const WINNER_TEXT = { A: t('A won'), B: t('B won'), tie: 'Tie', close: t('Too close to call') } as const
+const WINNER_TEXT = { A: t('A won'), B: t('B won'), tie: t('Tie'), close: t('Too close to call') } as const
+
+/** Every comparison, with its title as it's shown. */
+const comparisons = async (): Promise<JudgmentSummary[]> => (await api.listJudgments()).map((j) => ({ ...j, title: titleOf(j.title) }))
 
 /** How a comparison stands, in a couple of words, for the lists of them. */
 export function judgmentState(j: JudgmentSummary): string {
-  return j.status === 'running' ? 'Judging…' : j.status === 'error' ? 'Failed' : j.winner ? WINNER_TEXT[j.winner] : t('No verdict')
+  return j.status === 'running' ? t('Judging…') : j.status === 'error' ? t('Failed') : j.winner ? WINNER_TEXT[j.winner] : t('No verdict')
 }
 
 /** How a fresh battle stands, in a few words, for the lists of them. */
 export function battleState(b: BattleSummary): string {
-  const passes = `${b.passes} ${b.passes === 1 ? 'pass' : 'passes'}`
-  return b.running ? t('Battle · writing pass {passes}', { passes: b.passes }) : b.judged ? t('Battle · {judged} of {passes} judged', { judged: b.judged, passes }) : t('Battle · {passes}', { passes })
+  return b.running
+    ? t('Battle · writing pass {pass}', { pass: b.passes })
+    : b.judged
+      ? tn('Battle · {judged} of {n} passes judged', b.passes, { one: 'Battle · {judged} of {n} pass judged', judged: b.judged })
+      : tn('Battle · {n} passes', b.passes, { one: 'Battle · {n} pass' })
 }
 
 const message = (err: unknown): string =>
@@ -169,13 +175,13 @@ export const useJudge = create<JudgeState>((set, get) => ({
   error: null,
 
   async init() {
-    const [list, rubrics, battles] = await Promise.all([api.listJudgments(), api.listRubrics(), api.listBattles()])
+    const [list, rubrics, battles] = await Promise.all([comparisons(), api.listRubrics(), api.listBattles()])
     set({ list, rubrics, battles })
   },
 
   async refresh() {
     const board = get().board
-    const [list, fresh, battles] = await Promise.all([api.listJudgments(), board ? api.getLeaderboard(board.roundId) : null, api.listBattles()])
+    const [list, fresh, battles] = await Promise.all([comparisons(), board ? api.getLeaderboard(board.roundId) : null, api.listBattles()])
     // A leaderboard closed or switched while this was loading stays as it now is.
     set(get().board?.roundId === board?.roundId && get().board ? { list, battles, board: fresh } : { list, battles })
     // A battle on screen shows its passes' verdicts, which this may have just changed.

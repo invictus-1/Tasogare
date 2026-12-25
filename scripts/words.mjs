@@ -59,7 +59,8 @@ const MODEL = {
   // What goes wrong with a picture is told to the model that asked for it.
   'main/images.ts': '*',
   'main/generated.ts': '*',
-  'main/insightsAi.ts': 'PRIVATE_FICTION NOTE_RULE CHUNK_RULES tagRules QUICK_RULES THEME_RULES FOCUS_RULES NOTES_RULES COMBINE_RULES GROUP_RULES ARRANGE_RULES WRITER_RULES styleLines STYLE_RULES',
+  'main/battle.ts': 'inputFor',
+  'main/insightsAi.ts': 'CATEGORIES withNote PRIVATE_FICTION NOTE_RULE CHUNK_RULES tagRules QUICK_RULES THEME_RULES FOCUS_RULES NOTES_RULES COMBINE_RULES GROUP_RULES ARRANGE_RULES WRITER_RULES styleLines STYLE_RULES',
   'main/judge.ts': 'RULES rubricText buildContent CONTINUE_REPORT summarize',
   'main/scout.ts': 'SCOUT_SYSTEM FINAL_NOTE ask listing',
   'main/writing.ts': 'RULES CONTINUITY_SYSTEM CHECK_TASK ASK_TASK',

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import type { Rubric, RubricCriterion } from '@shared/judge'
+import { criteriaOf, shownText, type Rubric, type RubricCriterion } from '@shared/judge'
 import { useJudge } from '../judgeStore'
 import { useStore } from '../store'
 import { usePanelDraft } from '../typed'
 import { CloseIcon, ExportIcon, FolderPlusIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
-import { t, tx } from '@/words'
+import { number, t, tn } from '@/words'
 
 // Rubrics, wherever they are chosen or kept: the editor, the actions beside a rubric picker (in a
 // new comparison and a new battle), and the list in Settings.
@@ -30,6 +30,7 @@ async function importRubric(onPick?: (id: string) => void): Promise<void> {
  */
 export function RubricEditor({ rubric, isNew, onClose, onPick }: { rubric: Rubric; isNew?: boolean; onClose: () => void; onPick?: (id: string) => void }) {
   const copy = rubric.builtIn
+  // The copy is what the judge will be told, so it starts from the English the built-in one is told in.
   const [start] = useState<Rubric>(() => (copy ? { ...rubric, id: `custom-${Date.now()}`, name: `${rubric.name} (my copy)`, builtIn: false } : rubric))
   const [draft, setDraft, forget] = usePanelDraft(`rubric:${copy ? `copy of ${rubric.id}` : isNew ? 'new' : rubric.id}`, start)
   const setCriterion = (i: number, patch: Partial<RubricCriterion>): void =>
@@ -127,7 +128,7 @@ export function RubricActions({ rubric, locked, onPick }: { rubric: Rubric | und
       {rubric && !locked && (
         <button type="button" className="chip-action rubric-edit" onClick={() => setEditing(rubric)}>
           <PenIcon size={12} />
-          {rubric.builtIn ? t('View or copy') : 'Edit'}
+          {rubric.builtIn ? t('View or copy') : t('Edit')}
         </button>
       )}
       {rubric && !locked && !rubric.builtIn && (
@@ -155,7 +156,7 @@ export function RubricSettings() {
     <section className="settings-card library-card" data-kind="rubrics" aria-label={t('Rubrics')}>
       <div className="panel-head">
         <h3 className="t-heading">
-          {tx('Rubrics <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: rubrics.length })}
+          {t('Rubrics')} <span className="rm-heading-count">{number(rubrics.length)}</span>
         </h3>
         <button className="tw-btn tw-btn-sm" title={t('Add a rubric from a file')} onClick={() => void importRubric()}>
           <FolderPlusIcon size={14} />
@@ -173,18 +174,18 @@ export function RubricSettings() {
         <div key={r.id} className="library-item" data-rubric={r.id}>
           <div className="library-text">
             <span className="library-name">
-              {r.name} {r.builtIn && <span className="tw-badge">{t('Built in')}</span>}
+              {shownText(r, r.name)} {r.builtIn && <span className="tw-badge">{t('Built in')}</span>}
             </span>
             <span className="library-meta">
               <span className="library-preview">
-                {t('{length} criteria: {what}', { length: r.criteria.length, what: r.criteria.map((c) => c.name).join(', ') })}
+                {tn('{n} criteria: {names}', r.criteria.length, { one: '{n} criterion: {names}', names: criteriaOf(r) })}
               </span>
             </span>
           </div>
           <span className="library-actions">
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEditing({ rubric: r })}>
               <PenIcon size={14} />
-              {r.builtIn ? t('View or copy') : 'Edit'}
+              {r.builtIn ? t('View or copy') : t('Edit')}
             </button>
             {!r.builtIn && (
               <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('Save this rubric to a file')} onClick={() => void window.twilight.exportRubric(r.id).catch(failed)}>

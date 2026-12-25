@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto'
 import {
   computeVerdict,
   MAX_PASSAGES,
+  NO_SCORES,
   parseScores,
   passageLetter,
+  REPORT_CUT,
   roundPairs,
+  RUN_CLOSED,
   tallyLeaderboard,
   type JudgeInput,
   type JudgeOrder,
@@ -75,7 +78,7 @@ export function parseRubric(text: string): Rubric {
     name: raw.name.trim(),
     description: typeof raw.description === 'string' ? raw.description : '',
     criteria: criteria.map((c, i) => {
-      if (typeof c?.name !== 'string' || typeof c?.guide !== 'string') throw new Error(t('Criterion {what} needs a name and a guide.', { what: i + 1 }))
+      if (typeof c?.name !== 'string' || typeof c?.guide !== 'string') throw new Error(t('Criterion {place} needs a name and a guide.', { place: i + 1 }))
       return { id: typeof c.id === 'string' && c.id ? c.id : slug(c.name), name: c.name, weight: Number(c.weight) > 0 ? Number(c.weight) : 1, guide: c.guide }
     })
   }
@@ -159,7 +162,7 @@ function load(id: string): Judgment | undefined {
     for (const r of j.runs)
       if (r.status === 'streaming') {
         r.status = 'stopped'
-        r.error ??= t('Tasogare closed before this run finished.')
+        r.error ??= RUN_CLOSED
       }
   return j
 }
@@ -253,11 +256,11 @@ export function runJudge(contents: WebContents, input: JudgeInput): Judgment {
 export function runRound(contents: WebContents, input: JudgeInput): { roundId: string; judgments: Judgment[] } {
   const passages = [{ passage: input.passageA, label: input.labelA }, { passage: input.passageB, label: input.labelB }, ...(input.morePassages ?? [])]
   if (passages.length < 3) throw new Error(t('A round needs at least three passages.'))
-  if (passages.length > MAX_PASSAGES) throw new Error(t('A round takes up to {MAX_PASSAGES} passages.', { MAX_PASSAGES }))
+  if (passages.length > MAX_PASSAGES) throw new Error(t('A round takes up to {most} passages.', { most: MAX_PASSAGES }))
   if (passages.some((p) => !p.passage.trim())) throw new Error(t('Every passage needs text.'))
   const labels = passages.map((p) => p.label.trim())
   const repeated = labels.find((l, i) => l && labels.indexOf(l) !== i)
-  if (repeated) throw new Error(t('Two passages are both labelled {repeated}.', { repeated }))
+  if (repeated) throw new Error(t('Two passages are both labelled {name}.', { name: repeated }))
   const name = (i: number): string => labels[i] || passageLetter(i)
   const roundId = randomUUID()
   const roundTitle = input.title.trim()
@@ -473,8 +476,8 @@ function startRun(
       }
       const scores = parseScores(report) ?? undefined
       const unread = usage.cutOff
-        ? t("The judge's report was cut off at the output limit before its scores, so this run isn't counted. Lower the judge's effort and judge it again.")
-        : t("The judge's report has no readable score block, so this run isn't counted.")
+        ? REPORT_CUT
+        : NO_SCORES
       finish({
         text: report,
         status: controller.signal.aborted ? 'stopped' : result.error ? 'error' : 'done',

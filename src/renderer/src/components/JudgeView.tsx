@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { computeVerdict, ELO_K, ELO_START, keepSide, MAX_PASSAGES, passageLetter, roundPairs, sameRubric, type JudgeInput, type Judgment } from '@shared/judge'
+import { computeVerdict, ELO_K, ELO_START, keepSide, MAX_PASSAGES, passageLetter, criteriaOf, roundPairs, runError, sameRubric, score, shownText, titleOf, type JudgeInput, type Judgment } from '@shared/judge'
 import { formatTokens } from '@shared/pricing'
 import { battleState, judgmentState, useJudge } from '../judgeStore'
 import { renderMarkdown, renderMarkdownLive } from '../markdown'
@@ -10,10 +10,10 @@ import { ArenaBoard } from './Arena'
 import { BattleForm, BattleScreen } from './Battle'
 import { ModelField } from './ModelPicker'
 import { RubricActions } from './Rubrics'
-import { t, tx } from '@/words'
+import { date, number, sentences, t, tn } from '@/words'
 
 const words = (s: string): number => s.match(/\S+/g)?.length ?? 0
-const fmt = (n: number | null): string => (n === null ? '–' : n.toFixed(1))
+const fmt = (n: number | null): string => (n === null ? '–' : score(n))
 
 async function pickText(): Promise<{ name: string; text: string }[]> {
   try {
@@ -75,7 +75,7 @@ function PassageInput({ index }: { index: number }) {
         )}
       </header>
       <textarea value={text} placeholder={t('Paste passage {side}', { side })} onChange={(e) => set({ passage: e.target.value })} />
-      <span className="field-note">{t('{words} words', { words: words(text) })}</span>
+      <span className="field-note">{tn('{n} words', words(text), { one: '{n} word' })}</span>
     </section>
   )
 }
@@ -108,13 +108,15 @@ function JudgeForm() {
     <div className="judge-form">
       {draft.rubricAsJudged && (
         <p className="field-note judge-carried">
-          From an earlier comparison: its prompts, reference files, rubric and judge are carried over, so this one is measured the same way.
-          {!draft.passageB.trim() ? ' Add the new passage as B.' : ''}
+          {sentences(
+            t('From an earlier comparison: its prompts, reference files, rubric and judge are carried over, so this one is measured the same way.'),
+            !draft.passageB.trim() && t('Add the new passage as B.')
+          )}
         </p>
       )}
       <label className="field">
         <span className="field-label">{t('Title')}</span>
-        <input value={draft.title} placeholder="e.g. Chapter 7 opening — Opus 5.5 vs Sonnet 5.5" onChange={(e) => update({ title: e.target.value })} />
+        <input value={draft.title} placeholder={t('e.g. Chapter 7 opening — Opus 5.5 vs Sonnet 5.5')} onChange={(e) => update({ title: e.target.value })} />
       </label>
 
       <div className="judge-passages">
@@ -131,8 +133,11 @@ function JudgeForm() {
         )}
         <span className="field-note">
           {round
-            ? `A round: each of the ${pairs} pairs is judged blind as its own comparison, and the round gets its own leaderboard.${unlabelled ? ' Unlabelled passages are left out of the leaderboard.' : ''}`
-            : t('Add more passages, up to {MAX_PASSAGES}, to judge every pair and rank them.', { MAX_PASSAGES })}
+            ? sentences(
+                tn('A round: each of the {n} pairs is judged blind as its own comparison, and the round gets its own leaderboard.', pairs, { one: 'A round: the {n} pair is judged blind as its own comparison, and the round gets its own leaderboard.' }),
+                unlabelled && t('Unlabelled passages are left out of the leaderboard.')
+              )
+            : t('Add more passages, up to {most}, to judge every pair and rank them.', { most: MAX_PASSAGES })}
         </span>
       </div>
 
@@ -176,7 +181,7 @@ function JudgeForm() {
             {t('Attach files')}
           </button>
         </div>
-        <span className="field-note">{t('Shared context, ~{Math} tokens: sent once, cached, and reused by the second run.', { Math: formatTokens(Math.round(contextChars / 4)) })}</span>
+        <span className="field-note">{t('Shared context, ~{size} tokens: sent once, cached, and reused by the second run.', { size: formatTokens(Math.round(contextChars / 4)) })}</span>
       </div>
       <label className="field">
         <span className="field-label">{t('Anything else to ask the judge (optional)')}</span>
@@ -214,15 +219,17 @@ function JudgeForm() {
             <RubricActions rubric={rubric} locked={asJudged} onPick={(id) => update({ rubricId: id })} />
           </span>
           <select value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
-            {kept && !saved && <option value={kept.id}>{t('{name} (as judged before)', { name: kept.name })}</option>}
-            {rubrics.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {kept && !saved && <option value={kept.id}>{t('{name} (as judged before)', { name: shownText(kept, kept.name) })}</option>}
+            {rubrics.map((r) => <option key={r.id} value={r.id}>{shownText(r, r.name)}</option>)}
           </select>
         </div>
       </div>
-      {rubric && <p className="field-note">{t('{description} {length} criteria: {what}.', { description: rubric.description, length: rubric.criteria.length, what: rubric.criteria.map((c) => c.name).join(', ') })}</p>}
+      {rubric && <p className="field-note">{sentences(shownText(rubric, rubric.description), tn('{n} criteria: {names}.', rubric.criteria.length, { one: '{n} criterion: {names}.', names: criteriaOf(rubric) }))}</p>}
       {asJudged && (
         <p className="field-note judge-as-judged">
-          Judging with this rubric as it was in the earlier comparison: the saved one has since {saved ? 'changed' : 'been deleted'}.{' '}
+          {saved
+            ? t('Judging with this rubric as it was in the earlier comparison: the saved one has since changed.')
+            : t('Judging with this rubric as it was in the earlier comparison: the saved one has since been deleted.')}{' '}
           {saved && (
             <button className="link-btn" onClick={() => update({ rubricAsJudged: undefined })}>
               {t('Use the saved one')}
@@ -243,10 +250,14 @@ function JudgeForm() {
         <button
           className="tw-btn tw-btn-primary judge-run"
           disabled={!ready || (round && !!repeated)}
-          title={round && repeated ? t('Two passages are both labelled {repeated}', { repeated }) : undefined}
+          title={round && repeated ? t('Two passages are both labelled {name}', { name: repeated }) : undefined}
           onClick={() => void useJudge.getState().run()}
         >
-          {round ? t('Start {pairs} judgments ({runs} runs)', { pairs, runs }) : t('Judge {what}', { what: draft.bothOrders ? '(2 runs)' : '' })}
+          {round
+            ? tn('Start {n} judgments ({runs})', pairs, { one: 'Start {n} judgment ({runs})', runs: tn('{n} runs', runs, { one: '{n} run' }) })
+            : draft.bothOrders
+              ? t('Judge ({runs})', { runs: tn('{n} runs', 2, { one: '{n} run' }) })
+              : t('Judge||the button')}
         </button>
       </div>
     </div>
@@ -255,21 +266,26 @@ function JudgeForm() {
 
 // ——— Leaderboard ———
 
-const PAIR_RESULT = { tie: 'Tie', close: t('Too close to call') } as const
+const PAIR_RESULT = { tie: t('Tie'), close: t('Too close to call') } as const
 
 function LeaderboardView() {
   const board = useJudge((s) => s.board)!
   const round = board.roundId !== null
   const leader = board.entries[0]
-  const status = round
-    ? `${board.counted} of ${board.judgments.length} pairs counted${board.running ? ` · ${board.running} still judging` : ''}`
-    : `${board.counted} ${board.counted === 1 ? 'judgment' : 'judgments'} counted${board.running ? ` · ${board.running} still judging` : ''}`
+  const status = [
+    round
+      ? tn('{counted} of {n} pairs counted', board.judgments.length, { one: '{counted} of {n} pair counted', counted: board.counted })
+      : tn('{n} judgments counted', board.counted, { one: '{n} judgment counted' }),
+    board.running ? tn('{n} still judging', board.running, { one: '{n} still judging' }) : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="judge-result leaderboard" data-round={board.roundId ?? ''}>
       <section className="board-head">
         <div className="verdict-head">
-          <h2 className="t-title">{leader ? `${leader.label} leads` : round && board.running ? t('Judging the pairs…') : t('Nothing ranked yet')}</h2>
+          <h2 className="t-title">{leader ? t('{name} leads', { name: leader.label }) : round && board.running ? t('Judging the pairs…') : t('Nothing ranked yet')}</h2>
           <span className="field-note board-status">{status}</span>
         </div>
         {round && (
@@ -286,7 +302,7 @@ function LeaderboardView() {
               <th className="num">#</th>
               <th>{t('Label')}</th>
               <th className="num">{t('Rating')}</th>
-              <th className="rec">W–L–T</th>
+              <th className="rec">{t('W–L–T')}</th>
               <th className="num">{t('Average score')}</th>
               <th className="num">{t('Judgments')}</th>
             </tr>
@@ -303,7 +319,7 @@ function LeaderboardView() {
               >
                 <td className="num">{i + 1}</td>
                 <td className="board-label">{e.label}</td>
-                <td className="num board-rating">{Math.round(e.rating)}</td>
+                <td className="num board-rating">{number(Math.round(e.rating))}</td>
                 <td className="num rec">
                   {e.wins}–{e.losses}–{e.ties}
                 </td>
@@ -331,14 +347,14 @@ function LeaderboardView() {
           <h3 className="settings-section">{t('Pairs in this round')}</h3>
           {board.judgments.map((j) => (
             <button key={j.id} className="tw-conv board-pair" data-status={j.status} onClick={() => void useJudge.getState().open(j.id)}>
-              <span className="tw-conv-title">{j.title}</span>
+              <span className="tw-conv-title">{titleOf(j.title)}</span>
               <span className="tw-conv-meta">
                 {j.status === 'running'
-                  ? 'Judging…'
+                  ? t('Judging…')
                   : j.status === 'error'
-                    ? 'Failed'
+                    ? t('Failed')
                     : j.winner === 'A' || j.winner === 'B'
-                      ? `${(j.winner === 'A' ? j.labelA : j.labelB) || j.winner} won`
+                      ? t('{name} won', { name: (j.winner === 'A' ? j.labelA : j.labelB) || j.winner })
                       : j.winner
                         ? PAIR_RESULT[j.winner]
                         : t('No verdict')}
@@ -351,7 +367,7 @@ function LeaderboardView() {
       {!round && <ArenaBoard />}
 
       <p className="field-note">
-        {t('Counted by label, from finished judgments where both passages are labelled. Ratings are Elo-style: every label starts at {ELO_START}, and each judgment, oldest first, moves the two by up to {ELO_K} points, more for an upset. A tie or a too-close call counts as half a win each.', { ELO_START, ELO_K })}
+        {t('Counted by label, from finished judgments where both passages are labelled. Ratings are Elo-style: every label starts at {start}, and each judgment, oldest first, moves the two by up to {most} points, more for an upset. A tie or a too-close call counts as half a win each.', { start: ELO_START, most: ELO_K })}
       </p>
     </div>
   )
@@ -369,13 +385,13 @@ function RunReport({ judgment, index }: { judgment: Judgment; index: number }) {
       <div className="md judge-report" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(live) }} />
     ) : (
       <div className="msg-pending">
-        <span className="tw-spin" /> {index === 1 ? t('Waiting for the first run, so this one can read its cache') : 'Judging'}
+        <span className="tw-spin" /> {index === 1 ? t('Waiting for the first run, so this one can read its cache') : t('Judging')}
       </div>
     )
   }
   return (
     <>
-      {run.error && <div className="tw-msg-error"><strong>{run.status === 'stopped' ? 'Stopped.' : 'Problem.'}</strong> {run.error}</div>}
+      {run.error && <div className="tw-msg-error"><strong>{run.status === 'stopped' ? t('Stopped.') : t('Problem.')}</strong> {runError(run.error)}</div>}
       {run.text && <div className="md judge-report" dangerouslySetInnerHTML={{ __html: renderMarkdown(nodeId, run.text) }} />}
     </>
   )
@@ -405,19 +421,20 @@ function JudgeResult() {
     return revealed && label ? `${side} · ${label}` : side
   }
   const headline = running
-    ? 'Judging…'
+    ? t('Judging…')
     : v.winner === 'A' || v.winner === 'B'
-      ? t('{winner} is better written', { winner: name(v.winner) })
+      ? t('{side} is better written', { side: name(v.winner) })
       : v.winner === 'tie'
         ? t('A tie')
         : v.winner === 'close'
           ? t('Too close to call')
           : t('No verdict')
+  const picked = (won: string | null | undefined): string => (won === 'tie' ? t('tie') : (won ?? '–'))
   const agreement =
     v.agreement === 'agree'
-      ? `Both orders agree (${v.runWinners[0] === 'tie' ? 'tie' : `${v.runWinners[0]} both times`}).`
+      ? (v.runWinners[0] === 'tie' ? t('Both orders agree (tie).') : t('Both orders agree ({side} both times).', { side: v.runWinners[0] ?? '–' }))
       : v.agreement === 'flipped'
-        ? t('The order changed the verdict: run 1 picked {what}, run 2 picked {what2}.', { what: v.runWinners[0] ?? '–', what2: v.runWinners[1] ?? '–' })
+        ? t('The order changed the verdict: run 1 picked {first}, run 2 picked {second}.', { first: picked(v.runWinners[0]), second: picked(v.runWinners[1]) })
         : v.agreement === 'single'
           ? t('Judged once, in one order.')
           : ''
@@ -428,7 +445,7 @@ function JudgeResult() {
         <div className="verdict-head">
           <h2 className="t-title">{headline}</h2>
           <span className="field-note">
-            {modelName(models, input.judgeModelId)} · {judgment.rubric.name}
+            {modelName(models, input.judgeModelId)} · {shownText(judgment.rubric, judgment.rubric.name)}
           </span>
         </div>
         <div className="verdict-scores">
@@ -439,7 +456,7 @@ function JudgeResult() {
             <span className="tw-pane-tag judge-tag-b">B</span> <b>{fmt(v.overallB)}</b>
           </div>
         </div>
-        {agreement && <p className="field-note">{t('{agreement} Overall scores are weighted by the rubric and averaged across runs.', { agreement })}</p>}
+        {agreement && <p className="field-note">{sentences(agreement, t('Overall scores are weighted by the rubric and averaged across runs.'))}</p>}
         {(input.labelA || input.labelB) && !running && (
           <button className="tw-btn tw-btn-sm" onClick={() => setRevealed((r) => !r)}>
             {revealed ? t('Hide who wrote which') : t('Reveal who wrote which')}
@@ -447,7 +464,7 @@ function JudgeResult() {
         )}
         {revealed && (
           <p className="reveal">
-            {t('A was')} {input.labelA || 'unlabelled'} {t('· B was')} {input.labelB || 'unlabelled'}
+            {t('A was {a} · B was {b}', { a: input.labelA || t('unlabelled'), b: input.labelB || t('unlabelled') })}
           </p>
         )}
         {!running && (
@@ -484,8 +501,8 @@ function JudgeResult() {
         <tbody>
           {v.criteria.map((c) => (
             <tr key={c.id} className={c.A === null && c.B === null ? 'criterion-na' : ''}>
-              <td>{c.name}</td>
-              <td className="num">{c.weight}</td>
+              <td>{shownText(judgment.rubric, c.name)}</td>
+              <td className="num">{number(c.weight)}</td>
               <td><ScoreBar value={c.A} side="a" /></td>
               <td><ScoreBar value={c.B} side="b" /></td>
             </tr>
@@ -496,7 +513,7 @@ function JudgeResult() {
       <div className="tw-seg run-tabs" role="tablist">
         {judgment.runs.map((r, i) => (
           <button key={i} role="tab" aria-pressed={tab === i} onClick={() => setTab(i)}>
-            Run {i + 1} · {r.order === 'AB' ? 'X = A, Y = B' : 'X = B, Y = A'}
+            {t('Run {place}', { place: i + 1 })} · {r.order === 'AB' ? 'X = A, Y = B' : 'X = B, Y = A'}
           </button>
         ))}
       </div>
@@ -539,14 +556,14 @@ export function JudgeView() {
     : battleDraft
       ? t('New battle')
       : current
-        ? current.input.title || 'Comparison'
+        ? titleOf(current.input.title) || t('Comparison')
         : battle
-          ? battle.battle.setup.title || 'Battle'
+          ? battle.battle.setup.title || t('Battle')
           : board
             ? board.roundId
-              ? board.roundTitle || 'Round'
-              : 'Leaderboard'
-            : 'Judge'
+              ? board.roundTitle || t('Round')
+              : t('Leaderboard')
+            : t('Judge')
 
   return (
     <main className="chat judge">
@@ -634,14 +651,15 @@ export function JudgeView() {
             {battles.length > 0 && (
               <section className="judge-past judge-battles" aria-label={t('Battles')}>
                 <h3 className="judge-past-title">
-                  {tx('Battles<span>{length}</span>', { span: (s) => <span>{s}</span>, length: battles.length })}
+                  {t('Battles')}
+                  <span>{number(battles.length)}</span>
                 </h3>
                 <div className="judge-past-list">
                   {battles.map((b) => (
                     <button key={b.id} className="judge-past-item judge-battle-item" onClick={() => void useJudge.getState().openBattle(b.id)}>
                       <span className="judge-past-name">{b.title}</span>
                       <span className="judge-past-meta">
-                        {battleState(b)} · {new Date(b.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        {battleState(b)} · {date(b.createdAt, { month: 'short', day: 'numeric', year: 'numeric' })}
                       </span>
                     </button>
                   ))}
@@ -651,7 +669,8 @@ export function JudgeView() {
             {list.length > 0 && (
               <section className="judge-past" aria-label={t('Past comparisons')}>
                 <h3 className="judge-past-title">
-                  {tx('Past comparisons<span>{length}</span>', { span: (s) => <span>{s}</span>, length: list.length })}
+                  {t('Past comparisons')}
+                  <span>{number(list.length)}</span>
                 </h3>
                 <p className="field-note">{t("Kept until you delete them. Open one to read it again, or to edit and re-run it with a new model's passages.")}</p>
                 <div className="judge-past-list">
@@ -659,7 +678,7 @@ export function JudgeView() {
                     <button key={j.id} className="judge-past-item" onClick={() => void useJudge.getState().open(j.id)}>
                       <span className="judge-past-name">{j.title}</span>
                       <span className="judge-past-meta">
-                        {judgmentState(j)} · {new Date(j.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        {judgmentState(j)} · {date(j.createdAt, { month: 'short', day: 'numeric', year: 'numeric' })}
                       </span>
                     </button>
                   ))}

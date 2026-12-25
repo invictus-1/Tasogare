@@ -1,3 +1,4 @@
+import type { WebContents } from 'electron'
 import child from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -53,6 +54,31 @@ export function watchModels(outDir: string): void {
     return (spawn as (...all: unknown[]) => unknown)(command, args, ...rest)
   }) as typeof spawn
   syncBuiltinESMExports()
+}
+
+/**
+ * The checks look for buttons by their English names, so in a marked run the page hands its words out without
+ * the mark. Otherwise the first name that isn't found ends the group, and nothing after it is watched.
+ */
+export async function readPlain(page: WebContents): Promise<void> {
+  const script = `(() => {
+    if (window.__plain) return
+    window.__plain = true
+    const plain = (v) => (typeof v === 'string' ? v.replaceAll('${MARK}', '') : v)
+    for (const [of, name] of [[Node.prototype, 'textContent'], [HTMLElement.prototype, 'innerText']]) {
+      const real = Object.getOwnPropertyDescriptor(of, name)
+      Object.defineProperty(of, name, { ...real, get() { return plain(real.get.call(this)) } })
+    }
+    const attribute = Element.prototype.getAttribute
+    Element.prototype.getAttribute = function (name) { return plain(attribute.call(this, name)) }
+    const either = (q) => String(q).replace(/\\[(aria-label|title|placeholder|alt)=("|')(.*?)\\2\\]/g, (_, name, quote, text) => ':is([' + name + '=' + quote + text + quote + '],[' + name + '=' + quote + text + '${MARK}' + quote + '])')
+    for (const of of [Element.prototype, Document.prototype, DocumentFragment.prototype]) for (const name of ['querySelector', 'querySelectorAll', 'closest', 'matches']) {
+      const real = of[name]
+      if (real) of[name] = function (q) { return real.call(this, either(q)) }
+    }
+  })()`
+  page.on('dom-ready', () => void page.executeJavaScript(script).catch(() => {}))
+  await page.executeJavaScript(script)
 }
 
 export async function wordsChecks({ check, js, shot, reload, outDir }: StoryCheckTools): Promise<void> {

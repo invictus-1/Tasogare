@@ -614,7 +614,8 @@ async function generateAnthropic(req: GenerateRequest): Promise<GenerateResult> 
       ...(stopReason === 'max_tokens' ? { cutOff: true } : {}),
       ...(fallback ? { fallback } : {})
     },
-    error: stopReason === 'refusal' ? refusalText(stopDetails) : undefined
+    error: stopReason === 'refusal' ? refusalText(stopDetails) : undefined,
+    ...(stopReason === 'refusal' ? { refused: true } : {})
   }
 }
 

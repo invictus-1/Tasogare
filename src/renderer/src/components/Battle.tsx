@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { countWords, describeSettings, MAX_PASSES, passageOf, passReady, sideCut, sideWriting, tallyBattle, writerSettings, type BattlePass, type BattleSetup, type BattleSide, type BattleWriter, type WriterSettings } from '@shared/battle'
+import { countWords, DEFAULT_CONTINUE, describeSettings, MAX_PASSES, passageOf, passReady, sideCut, sideWriting, tallyBattle, turnError, writerSettings, type BattlePass, type BattleSetup, type BattleSide, type BattleWriter, type WriterSettings } from '@shared/battle'
+import { criteriaOf, score, shownText } from '@shared/judge'
 import { modelKey, type ModelDefaults } from '@shared/modelDefaults'
 import { fallbackText } from '@shared/fallback'
 import { formatTokens } from '@shared/pricing'
@@ -14,14 +15,14 @@ import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
 import { CloseIcon, PaperclipIcon, PlusIcon, SlidersIcon, StopIcon, TrophyIcon } from './Icons'
 import { ModelField } from './ModelPicker'
 import { RubricActions } from './Rubrics'
-import { t, tn, tx } from '@/words'
+import { number, sentences, t, tn } from '@/words'
 
 // A fresh battle (see @shared/battle): the form that sets one up, and the battle itself, where
 // both models write side by side, pass after pass, and the passes you choose are judged.
 
 const LETTERS = ['A', 'B'] as const
-const fmt = (v: number | null): string => (v === null ? '–' : v.toFixed(1))
-const WON = { A: t('A won'), B: t('B won'), tie: 'Tie', close: t('Too close to call') } as const
+const fmt = (v: number | null): string => (v === null ? '–' : score(v))
+const WON = { A: t('A won'), B: t('B won'), tie: t('Tie'), close: t('Too close to call') } as const
 
 async function pickText(): Promise<{ name: string; text: string }[]> {
   try {
@@ -63,10 +64,10 @@ function WriterSettingsDialog({ index, modelDefaults, onClose }: { index: number
   })()
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog writer-settings" role="dialog" aria-modal="true" aria-label={t('Settings for writer {index}', { index: LETTERS[index] })}>
+      <div className="dialog writer-settings" role="dialog" aria-modal="true" aria-label={t('Settings for writer {letter}', { letter: LETTERS[index] })}>
         <div className="panel-head">
           <h2 className="t-title">
-            {t('Writer {index} · {models}', { index: LETTERS[index], models: modelName(models, writer.modelId) })}
+            {t('Writer {letter} · {model}', { letter: LETTERS[index], model: modelName(models, writer.modelId) })}
           </h2>
           <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={onClose}>
             <CloseIcon />
@@ -91,7 +92,7 @@ function WriterSettingsDialog({ index, modelDefaults, onClose }: { index: number
           max={options.maxOutput ?? 128000}
           step={256}
           inputStep={1}
-          note={shown.maxTokens ? t('The most one turn can write; Continue goes on from there.') : provider?.kind === 'anthropic' ? t('Off: up to {Math} a turn.', { Math: Math.min(64000, options.maxOutput ?? 64000) }) : t('Off: the server decides.')}
+          note={shown.maxTokens ? t('The most one turn can write; Continue goes on from there.') : provider?.kind === 'anthropic' ? t('Off: up to {most} a turn.', { most: Math.min(64000, options.maxOutput ?? 64000) }) : t('Off: the server decides.')}
           onChange={(maxTokens) => set({ maxTokens })}
         />
         {options.caching && (
@@ -168,7 +169,7 @@ function WriterField({ index, modelDefaults }: { index: number; modelDefaults: M
         <div className="field">
           <span className="field-label">{t('Model')}</span>
           <ModelField
-            label={t('Writer {index} model', { index: LETTERS[index] })}
+            label={t('Writer {letter} model', { letter: LETTERS[index] })}
             providerId={writer.providerId}
             modelId={writer.modelId}
             onPick={(providerId, modelId) => {
@@ -193,14 +194,14 @@ function WriterField({ index, modelDefaults }: { index: number; modelDefaults: M
         )}
         <label className="field">
           <span className="field-label">{t('Name in the result')}</span>
-          <input className="battle-label" value={writer.label} placeholder="e.g. the model's name" onChange={(e) => set({ label: e.target.value })} />
+          <input className="battle-label" value={writer.label} placeholder={t("e.g. the model's name")} onChange={(e) => set({ label: e.target.value })} />
         </label>
         <button className="tw-btn battle-settings" title={t('Temperature, length and the rest of how this model is asked')} onClick={() => setEditing(true)}>
           <SlidersIcon size={15} />
           {t('Settings')}
         </button>
       </div>
-      {writer.settings && <p className="field-note battle-own">{t('Changed for this battle{what}', { what: own ? `: ${own}` : '' })}</p>}
+      {writer.settings && <p className="field-note battle-own">{own ? t('Changed for this battle: {changes}', { changes: own }) : t('Changed for this battle')}</p>}
       {editing && <WriterSettingsDialog index={index} modelDefaults={modelDefaults} onClose={() => setEditing(false)} />}
     </>
   )
@@ -257,7 +258,7 @@ export function BattleForm() {
       </p>
       <label className="field">
         <span className="field-label">{t('Title')}</span>
-        <input value={draft.title} placeholder="e.g. Harbour scene — two models, fresh" onChange={(e) => update({ title: e.target.value })} />
+        <input value={draft.title} placeholder={t('e.g. Harbour scene — two models, fresh')} onChange={(e) => update({ title: e.target.value })} />
       </label>
 
       <h3 className="settings-section">{t('The two writers')}</h3>
@@ -270,19 +271,19 @@ export function BattleForm() {
       <h3 className="settings-section">{t('What both write from')}</h3>
       <div className="field">
         <span className="field-label judge-row">
-          Prompt
+          {t('Prompt')}
           <span className="chip-actions">
             {prompts.length > 0 && (
               <select
                 className="battle-saved-prompts"
                 value=""
-                aria-label="Use a saved prompt"
+                aria-label={t('Use a saved prompt')}
                 onChange={(e) => {
                   const saved = prompts.find((p) => p.id === e.target.value)
                   if (saved) addKept('authorPrompt', saved.text, prompts.map((p) => p.text))
                 }}
               >
-                <option value="">Use a saved prompt…</option>
+                <option value="">{t('Use a saved prompt…')}</option>
                 {prompts.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
@@ -292,11 +293,11 @@ export function BattleForm() {
               type="button"
               className="chip-action battle-save-prompt"
               disabled={!draft.authorPrompt.trim() || savingAs !== null}
-              title="Keeps this prompt with your saved prompts, to write from again"
+              title={t('Keeps this prompt with your saved prompts, to write from again')}
               onClick={() => setSavingAs('')}
             >
               <PlusIcon size={12} />
-              Save this prompt
+              {t('Save this prompt')}
             </button>
           </span>
         </span>
@@ -314,7 +315,7 @@ export function BattleForm() {
               }}
             />
             <button className="tw-btn tw-btn-primary tw-btn-sm battle-save-confirm" disabled={!savingAs.trim()} onClick={() => void savePrompt()}>
-              {sameName ? 'Replace' : 'Save'}
+              {sameName ? t('Replace') : t('Save')}
             </button>
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setSavingAs(null)}>
               {t('Cancel')}
@@ -326,25 +327,25 @@ export function BattleForm() {
       </div>
       <div className="field">
         <span className="field-label judge-row">
-          Writing system prompt
+          {t('Writing system prompt')}
           <span className="chip-actions">
             {personas.length > 0 && (
-              <select className="battle-personas" value="" aria-label="Use a persona's prompt" onChange={(e) => {
+              <select className="battle-personas" value="" aria-label={t("Use a persona's prompt")} onChange={(e) => {
                 const persona = personas.find((p) => p.id === e.target.value)
                 if (persona) addKept('systemPrompt', persona.systemPrompt, systemPrompts)
               }}>
-                <option value="">Use a persona's prompt…</option>
+                <option value="">{t("Use a persona's prompt…")}</option>
                 {personas.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
             )}
             {folders.some((f) => f.systemPrompt.trim()) && (
-              <select value="" aria-label="Use a workspace's prompt" onChange={(e) => {
+              <select value="" aria-label={t("Use a workspace's prompt")} onChange={(e) => {
                 const ws = folders.find((f) => f.id === e.target.value)
                 if (ws) addKept('systemPrompt', ws.systemPrompt, systemPrompts)
               }}>
-                <option value="">Use a workspace's prompt…</option>
+                <option value="">{t("Use a workspace's prompt…")}</option>
                 {folders.filter((f) => f.systemPrompt.trim()).map((f) => (
                   <option key={f.id} value={f.id}>{f.name}</option>
                 ))}
@@ -372,11 +373,11 @@ export function BattleForm() {
             {t('Attach files')}
           </button>
         </div>
-        <span className="field-note">{t('About {Math} tokens go to each model at the start of every pass.', { Math: formatTokens(Math.round(contextChars / 4)) })}</span>
+        <span className="field-note">{t('About {size} tokens go to each model at the start of every pass.', { size: formatTokens(Math.round(contextChars / 4)) })}</span>
       </div>
       <label className="field">
         <span className="field-label">{t('What Continue sends')}</span>
-        <input value={draft.continueText} placeholder={t('Continue.')} onChange={(e) => update({ continueText: e.target.value })} />
+        <input value={draft.continueText} placeholder={DEFAULT_CONTINUE} onChange={(e) => update({ continueText: e.target.value })} />
         <span className="field-note">{t('Each side has its own Continue, for when it stops before the prompt is done. Both are sent these same words.')}</span>
       </label>
 
@@ -406,11 +407,11 @@ export function BattleForm() {
             <RubricActions rubric={rubric} onPick={(id) => update({ rubricId: id })} />
           </span>
           <select className="battle-rubric" value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
-            {rubrics.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {rubrics.map((r) => <option key={r.id} value={r.id}>{shownText(r, r.name)}</option>)}
           </select>
         </div>
       </div>
-      {rubric && <p className="field-note">{t('{description} {length} criteria: {what}. Every pass is judged with the rubric as it is now.', { description: rubric.description, length: rubric.criteria.length, what: rubric.criteria.map((c) => c.name).join(', ') })}</p>}
+      {rubric && <p className="field-note">{sentences(shownText(rubric, rubric.description), tn('{n} criteria: {names}.', rubric.criteria.length, { one: '{n} criterion: {names}.', names: criteriaOf(rubric) }), t('Every pass is judged with the rubric as it is now.'))}</p>}
       <label className="field">
         <span className="field-label">{t('Anything else to ask the judge (optional)')}</span>
         <textarea rows={2} value={draft.extraInstructions} onChange={(e) => update({ extraInstructions: e.target.value })} />
@@ -442,7 +443,7 @@ function LiveTurn({ nodeId }: { nodeId: string }) {
     <div className="md battle-live" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(live) }} />
   ) : (
     <div className="msg-pending">
-      <span className="tw-spin" /> Writing
+      <span className="tw-spin" /> {t('Writing||going on now')}
     </div>
   )
 }
@@ -466,15 +467,18 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
         <span className={`tw-pane-tag judge-tag-${letter.toLowerCase()}`}>{letter}</span>
         <span className="battle-side-name">{writer.label}</span>
         <span className="battle-side-meta">
-          {writing ? 'Writing… · ' : ''}
-          {countWords(written).toLocaleString()} words{parts > 1 ? ` · ${parts} parts` : ''}
+          {writing ? `${t('Writing…')} · ` : ''}
+          {tn('{n} words', countWords(written), { one: '{n} word' })}
+          {parts > 1 ? ` · ${tn('{n} parts', parts, { one: '{n} part' })}` : ''}
           {writer.label !== modelName(models, writer.modelId) ? ` · ${modelName(models, writer.modelId)}` : ''}
         </span>
       </header>
       {/* A fallback wrote some of this side: the comparison is not of the model chosen. */}
       {fell && (
         <p className="msg-fallback-why battle-fallback">
-          {fellAll ? `All of this pass was written by ${modelName(models, fell.to)}` : `Part of this pass was written by ${modelName(models, fell.to)}`}, not {modelName(models, fell.from)}.{' '}
+          {fellAll
+            ? t('All of this pass was written by {wrote}, not {asked}.', { wrote: modelName(models, fell.to), asked: modelName(models, fell.from) })
+            : t('Part of this pass was written by {wrote}, not {asked}.', { wrote: modelName(models, fell.to), asked: modelName(models, fell.from) })}{' '}
           {fallbackText(fell, (id) => modelName(models, id))}
         </p>
       )}
@@ -485,7 +489,7 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
       </div>
       {last?.error && !writing && (
         <div className="tw-msg-error">
-          <strong>{last.status === 'stopped' ? 'Stopped.' : 'Problem.'}</strong> {last.error}
+          <strong>{last.status === 'stopped' ? t('Stopped.') : t('Problem.')}</strong> {turnError(last.error)}
         </div>
       )}
       {!writing && !side.finished && sideCut(side) && (
@@ -505,7 +509,7 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
               title={side.finished ? t('Marked finished: untick Finished to go on') : written ? t('Asks this side to go on from where it stopped') : t('Has this side write again')}
               onClick={() => void run(() => api.continueBattleSide(id, pass, index))}
             >
-              {written ? 'Continue' : t('Try again')}
+              {written ? t('Continue') : t('Try again')}
             </button>
             {written &&
               (confirming ? (
@@ -536,10 +540,10 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
 
 /** A pass's state in a couple of words, for its tab and its tick box. */
 function passState(pass: BattlePass, judged: boolean, judging: boolean): string {
-  if (pass.sides.some(sideWriting)) return 'writing'
-  if (judging) return 'judging'
-  if (judged) return 'judged'
-  return passReady(pass) ? 'finished' : 'not finished'
+  if (pass.sides.some(sideWriting)) return t('writing||a pass')
+  if (judging) return t('judging||a pass')
+  if (judged) return t('judged||a pass')
+  return passReady(pass) ? t('finished||a pass') : t('not finished||a pass')
 }
 
 export function BattleScreen() {
@@ -569,8 +573,10 @@ export function BattleScreen() {
   return (
     <div className="judge-result battle" data-battle={battle.id}>
       <p className="ins-note battle-about">
-        {names[0]} against {names[1]}, written fresh from the same prompt{setup.contextDocs.length ? ` and ${setup.contextDocs.length} reference ${setup.contextDocs.length === 1 ? 'file' : 'files'}` : ''} · judged by{' '}
-        {modelName(models, setup.judgeModelId)} with {battle.rubric.name}{' '}
+        {setup.contextDocs.length
+          ? tn('{a} against {b}, written fresh from the same prompt and {n} reference files', setup.contextDocs.length, { one: '{a} against {b}, written fresh from the same prompt and {n} reference file', a: names[0], b: names[1] })
+          : t('{a} against {b}, written fresh from the same prompt', { a: names[0], b: names[1] })}{' '}
+        · {t('judged by {model} with {rubric}', { model: modelName(models, setup.judgeModelId), rubric: shownText(battle.rubric, battle.rubric.name) })}{' '}
         <button className="link-btn" aria-expanded={showSetup} onClick={() => setShowSetup((o) => !o)}>
           {showSetup ? t('Hide what they write from') : t('Show what they write from')}
         </button>
@@ -596,12 +602,12 @@ export function BattleScreen() {
             {setup.writers.map((w, i) => (
               <li key={i}>
                 {LETTERS[i]} · {w.label}: {modelName(models, w.modelId)}
-                {w.effort ? ` · effort ${w.effort}` : ''}
+                {w.effort ? ` · ${t('effort {level}', { level: w.effort })}` : ''}
                 {describeSettings(w.settings) ? ` · ${describeSettings(w.settings)}` : ''}
               </li>
             ))}
           </ul>
-          <p className="field-note">{t('Continue sends: {continueText}', { continueText: setup.continueText })}</p>
+          <p className="field-note">{t('Continue sends: {words}', { words: setup.continueText })}</p>
         </section>
       )}
 
@@ -609,7 +615,7 @@ export function BattleScreen() {
         <div className="tw-seg" role="tablist" aria-label={t('Passes')}>
           {battle.passes.map((p, i) => (
             <button key={i} role="tab" aria-pressed={at === i} className="battle-pass-tab" title={passState(p, !!judgments[i], judging(i))} onClick={() => setTab(i)}>
-              {t('Pass {what}', { what: i + 1 })}
+              {t('Pass {place}', { place: i + 1 })}
             </button>
           ))}
         </div>
@@ -618,7 +624,7 @@ export function BattleScreen() {
           disabled={lastWriting || battle.passes.length >= MAX_PASSES}
           title={
             battle.passes.length >= MAX_PASSES
-              ? t('A battle takes up to {MAX_PASSES} passes', { MAX_PASSES })
+              ? t('A battle takes up to {most} passes', { most: MAX_PASSES })
               : lastWriting
                 ? t('This pass is still being written')
                 : t('Both models write from the same prompt again, fresh: nothing of the earlier passes reaches them')
@@ -626,9 +632,9 @@ export function BattleScreen() {
           onClick={() => void run(() => api.addBattlePass(battle.id))}
         >
           <PlusIcon />
-          {t('Pass {what}', { what: battle.passes.length + 1 })}
+          {t('Pass {place}', { place: battle.passes.length + 1 })}
         </button>
-        <span className="field-note battle-pass-state">{t('Pass {what}: {pass}', { what: at + 1, pass: passState(pass, !!judgments[at], judging(at)) })}</span>
+        <span className="field-note battle-pass-state">{t('Pass {place}: {state}', { place: at + 1, state: passState(pass, !!judgments[at], judging(at)) })}</span>
       </div>
 
       <div className="battle-sides">
@@ -652,7 +658,8 @@ export function BattleScreen() {
                   setLeft(next)
                 }}
               />
-              {tx('Pass {what}<span>{p}</span>', { what: i + 1, span: (s) => <span className="battle-pick-state">{s}</span>, p: passState(p, !!judgments[i], judging(i)) })}
+              {t('Pass {place}', { place: i + 1 })}
+              <span className="battle-pick-state">{passState(p, !!judgments[i], judging(i))}</span>
             </label>
           ))}
           <span className="tw-spacer" />
@@ -663,11 +670,24 @@ export function BattleScreen() {
             onClick={() => void run(() => api.judgeBattle(battle.id, toJudge.length ? toJudge : ready))}
           >
             <TrophyIcon />
-            {toJudge.length ? `Judge ${toJudge.length === 1 ? `pass ${toJudge[0] + 1}` : `${toJudge.length} passes`}` : ready.length ? tn('Judge them again', ready.length, { one: 'Judge it again' }) : 'Judge'}
+            {toJudge.length === 1
+              ? t('Judge pass {place}', { place: toJudge[0] + 1 })
+              : toJudge.length
+                ? tn('Judge {n} passes', toJudge.length, { one: 'Judge {n} pass' })
+                : ready.length === 1
+                  ? t('Judge it again')
+                  : ready.length
+                    ? t('Judge them again')
+                    : t('Judge||the button')}
           </button>
         </div>
         <p className="field-note">
-          {t('Each pass is judged as its own blind comparison of what the two wrote in that pass{what}, and the judge is told which pass it is. The ticked passes are averaged below. A pass can be judged once both of its sides are marked Finished.', { what: setup.bothOrders ? ', in both orders' : '' })}
+          {sentences(
+            setup.bothOrders
+              ? t('Each pass is judged as its own blind comparison of what the two wrote in that pass, in both orders, and the judge is told which pass it is.')
+              : t('Each pass is judged as its own blind comparison of what the two wrote in that pass, and the judge is told which pass it is.'),
+            t('The ticked passes are averaged below. A pass can be judged once both of its sides are marked Finished.')
+          )}
         </p>
       </section>
 
@@ -676,11 +696,11 @@ export function BattleScreen() {
           <div className="verdict-head">
             <h2 className="t-title">
               {tally.counted === 0
-                ? 'Judging…'
+                ? t('Judging…')
                 : tally.winner === 'tie'
                   ? t('Level on average')
                   : tally.winner
-                    ? t('{winner} is ahead on average', { winner: who(tally.winner) })
+                    ? t('{side} is ahead on average', { side: who(tally.winner) })
                     : t('No verdict yet')}
             </h2>
             <span className="field-note">
@@ -708,10 +728,10 @@ export function BattleScreen() {
             <tbody>
               {tally.passes.map((p) => (
                 <tr key={p.pass} data-pass={p.pass + 1}>
-                  <td>{t('Pass {what}', { what: p.pass + 1 })}</td>
+                  <td>{t('Pass {place}', { place: p.pass + 1 })}</td>
                   <td className="num">{fmt(p.overallA)}</td>
                   <td className="num">{fmt(p.overallB)}</td>
-                  <td>{p.running ? 'Judging…' : p.winner ? WON[p.winner] : t('No verdict')}</td>
+                  <td>{p.running ? t('Judging…') : p.winner ? WON[p.winner] : t('No verdict')}</td>
                   <td>
                     <button className="link-btn" onClick={() => void useJudge.getState().open(p.judgmentId)}>
                       {t('Read the report')}
@@ -726,7 +746,7 @@ export function BattleScreen() {
                   <td className="num">{fmt(tally.averageB)}</td>
                   <td>
                     {tally.winsA}–{tally.winsB}
-                    {tally.drawn ? ` · ${tally.drawn} too close` : ''}
+                    {tally.drawn ? ` · ${tn('{n} too close', tally.drawn, { one: '{n} too close' })}` : ''}
                   </td>
                   <td />
                 </tr>
@@ -747,7 +767,7 @@ export function BattleScreen() {
         <table className="criteria-table">
           <thead>
             <tr>
-              <th>{t('Criterion{what}', { what: tally.counted > 1 ? ' (averaged)' : '' })}</th>
+              <th>{tally.counted > 1 ? t('Criterion (averaged)') : t('Criterion')}</th>
               <th>{t('Weight')}</th>
               <th>A</th>
               <th>B</th>
@@ -756,8 +776,8 @@ export function BattleScreen() {
           <tbody>
             {tally.criteria.map((c) => (
               <tr key={c.id} className={c.A === null && c.B === null ? 'criterion-na' : ''}>
-                <td>{c.name}</td>
-                <td className="num">{c.weight}</td>
+                <td>{shownText(battle.rubric, c.name)}</td>
+                <td className="num">{number(c.weight)}</td>
                 {(['A', 'B'] as const).map((side) => (
                   <td key={side}>
                     <div className="score">

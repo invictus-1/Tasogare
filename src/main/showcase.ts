@@ -386,7 +386,12 @@ async function demoSessions(): Promise<void> {
 /** Leaves out what only a copy run from its source shows. */
 const PLAIN_PAGE = `const style = document.createElement('style'); style.textContent = '.folder-btn, .updates-dev-note { display: none !important; }'; document.head.appendChild(style)`
 
-const INSIGHTS_PAGE = (name: string): string => `[...document.querySelectorAll('.insights-nav-item')].find((b) => b.textContent.trim() === '${name}')?.click(); await wait(600)`
+const TO_INSIGHTS = `document.querySelector('[data-mode="insights"]').click(); await wait(400)`
+const TO_JUDGE = `document.querySelector('[data-mode="judge"]').click(); await wait(400)`
+
+/** The pages of Insights in the order of its sidebar, by which they are found in every language. */
+const INSIGHTS_PAGES = ['Dashboard', 'Heatmap', 'Trends', 'Records', 'Word analysis', 'Characters', 'Story analysis', 'Focus', 'Insights', 'Achievements', 'Reports'] as const
+const INSIGHTS_PAGE = (name: (typeof INSIGHTS_PAGES)[number]): string => `document.querySelectorAll('.insights-nav-item')[${INSIGHTS_PAGES.indexOf(name)}]?.click(); await wait(600)`
 
 /**
  * Every theme on the chat, the Code tab, Story mode, two models side by side, the Judge, the sky by itself, an empty
@@ -432,7 +437,24 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['storysheet', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(700); ${typed};
       [...document.querySelectorAll('.story-finish')].find((b) => /Prepare/.test(b.textContent))?.click(); await wait(700)`],
     ['command', `${TO_CHAT}; await wait(400); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await wait(400)`],
-    ['shortcuts', `window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true })); await wait(400)`]
+    ['shortcuts', `window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true })); await wait(400)`],
+    ['rubrics', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[7]?.click(); await wait(500)`],
+    ['wrappedsettings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400); document.querySelectorAll('.settings-nav-item')[9]?.click(); await wait(500)`],
+    ['words', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Word analysis')}`],
+    ['characters', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Characters')}`],
+    ['analysis', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Story analysis')}`],
+    ['analysistags', `document.querySelector('.tag-section .tag-head')?.click(); await wait(150); document.querySelector('.tag-category')?.click(); await wait(150); document.querySelector('.tags-card')?.scrollIntoView({ block: 'start' }); await wait(300)`],
+    ['focus', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Focus')}`],
+    ['notes', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Insights')}`],
+    ['achievements', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Achievements')}`],
+    ['reports', `${TO_INSIGHTS}; ${INSIGHTS_PAGE('Reports')}`],
+    ['wrapped', `${TO_INSIGHTS}; document.querySelector('.insights-wrapped')?.click(); await wait(800); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); await wait(1800)`],
+    ['wrappedrecap', `${TO_INSIGHTS}; document.querySelector('.insights-wrapped')?.click(); await wait(800); [...document.querySelectorAll('.wrapped-dots button')].at(-1)?.click(); await wait(900)`],
+    ['judgehome', `${TO_JUDGE}; document.querySelector('.judge-home-item')?.click(); await wait(400)`],
+    ['compare', `${TO_JUDGE}; document.querySelector('.judge-home-item')?.click(); await wait(300); document.querySelector('.judge-start-actions .tw-btn-primary')?.click(); await wait(400)`],
+    ['battle', `${TO_JUDGE}; document.querySelector('.judge-home-item')?.click(); await wait(300); document.querySelector('.judge-new-battle')?.click(); await wait(400)`],
+    ['battledown', `document.querySelectorAll('.judge-scroll').forEach((e) => { e.scrollTop = e.scrollHeight }); await wait(300)`],
+    ['board', `${TO_JUDGE}; document.querySelector('.judge-board-item')?.click(); await wait(500)`]
   ]
   const escape = async (): Promise<void> => {
     for (const type of ['keyDown', 'keyUp'] as const) win.webContents.sendInputEvent({ type, keyCode: 'Escape' })
@@ -500,6 +522,9 @@ export const SPILL = `(() => {
     // In a strip that scrolls sideways, being out of view is how it's meant to be.
     let rolls = false
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) rolls = true
+    // A whole page that scrolls down shouldn't scroll sideways as well.
+    const page = [...document.querySelectorAll('.judge-scroll, .insights-scroll, .page, main *')].find((p) => p.contains(el) && p !== el && p.clientHeight > innerHeight / 2 && p.scrollWidth > p.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(p).overflowX))
+    if (page && r.right > page.getBoundingClientRect().left + page.clientWidth + 2) { out.push({ el: name(el), why: 'makes ' + name(page).slice(-40) + ' scroll sideways', right: Math.round(r.right), box: Math.round(page.getBoundingClientRect().left + page.clientWidth) }); continue }
     if (rolls) continue
     if (r.right > innerWidth + 2 || r.left < -2) { out.push({ el: name(el), why: 'past the window', left: Math.round(r.left), right: Math.round(r.right), width: innerWidth }); continue }
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
