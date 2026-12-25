@@ -370,7 +370,7 @@ export async function catchUp(id: string): Promise<void> {
 export async function newSession(win: BrowserWindow | null, folder?: string, story = false): Promise<CodeSessionView | null> {
   let chosen = folder
   if (!chosen) {
-    const options: Electron.OpenDialogOptions = { title: story ? 'Choose the folder your story is in' : 'Choose the project folder', properties: ['openDirectory'] }
+    const options: Electron.OpenDialogOptions = { title: story ? t('Choose the folder your story is in') : t('Choose the project folder'), properties: ['openDirectory'] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     if (result.canceled || !result.filePaths[0]) return null
     chosen = result.filePaths[0]
@@ -983,7 +983,7 @@ export async function tryModel(id: string, index: number, choices: EngineChoices
     const { runner, open, billing, account, model, effort } = st
     Object.assign(own.story!, { runner, open, billing, account, model, effort, paidBy: null, plan: null })
     send(made, yours.text, attached)
-    own.title = `Test, ${called}: ${s.title}`.slice(0, 80)
+    own.title = t('Test, {model}: {title}', { model: called, title: s.title }).slice(0, 80)
     push(own)
     emit({ kind: 'list' })
     return view(own)

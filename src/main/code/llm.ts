@@ -245,7 +245,7 @@ async function stepOpenAI(req: StepRequest): Promise<StepResult> {
   })
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => '')
-    throw webError(res.status, `${req.config.name} returned ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`)
+    throw webError(res.status, detail ? t('{name} returned {status}: {what}', { name: req.config.name, status: res.status, what: detail.slice(0, 300) }) : t('{name} returned {status}', { name: req.config.name, status: res.status }))
   }
   let text = ''
   const calls: { id: string; name: string; raw: string }[] = []

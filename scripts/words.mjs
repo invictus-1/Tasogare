@@ -32,16 +32,18 @@ export function areaOf(file) {
 // language in there would change what is sent, and with it every chat's prompt cache.
 const MODEL = {
   'main/chat.ts': 'toolRunner LIBRARY_TOOL fromMcp LOCAL_SUMMARY PASSAGE_RULES',
-  'main/code/agent.ts': 'TOOLS changesOf runTool',
+  'main/code/agent.ts': 'TOOLS changesOf runTool folderProblem',
   'main/code/attached.ts': 'fileNote fileText mediaBlock',
-  'main/code/coder.ts': 'openRules STOPPED WEB_OFF missed shownResult',
-  'main/code/engine.ts': 'recap askAside',
+  'main/code/coder.ts': 'openRules STOPPED WEB_OFF missed shownResult coderGate noteFailed runCoder',
+  // What goes wrong here can be passed on to the model by a story's helpers (askAside).
+  'main/code/engine.ts': 'recap askAside openSource',
   // What a hook said goes on to the model.
-  'main/code/hooks.ts': 'runHooks',
+  'main/code/hooks.ts': '*',
   // Asks OpenCode a made-up question before it is used.
   'main/code/openCodeSetup.ts': 'tryOut',
-  'main/code/openCode.ts': 'SHELL_TOOL USUAL sendTool settings bodyOf ofAide',
-  'main/code/claudeCode.ts': 'toolServer coding',
+  'main/code/openCode.ts': '*',
+  'main/code/claudeCode.ts': '*',
+  'main/code/extrasRun.ts': 'readyExtras words',
   'main/code/prompt.ts': '*',
   'main/code/story.ts': 'AGENTS_OFF OFFER NO_OFFER',
   'main/code/storyAgents.ts': 'consult proposal design whyNot reason',
@@ -55,7 +57,10 @@ const MODEL = {
   'main/code/storyTools.ts': 'STORY_TOOLS goneFrom PAGE ONLY_ADD AT_END SHOWN closed IN_ARC RULES paged ASKED',
   'main/code/workspace.ts': '*',
   'main/mcp/client.ts': '*',
-  'main/code/gate.ts': 'declined PLAN_ONLY',
+  // A call of a tool can bring a connection about.
+  'main/mcp/index.ts': 'connect callTool',
+  // What asks first, and why: kept, and translated where it is drawn (codeWords.ts).
+  'main/code/gate.ts': '*',
   // What goes wrong with a picture is told to the model that asked for it.
   'main/images.ts': '*',
   'main/generated.ts': '*',
@@ -71,9 +76,9 @@ const MODEL = {
   'shared/attachments.ts': 'instructionBlock FILE_REMOVED_NOTE',
   'shared/choices.ts': '*',
   'shared/docLibrary.ts': '*',
-  'shared/story.ts': 'CAST_ACTING',
+  'shared/story.ts': 'CAST_ACTING signInAdvice billingProblem',
   // Told to the agent with its refusal as well as to you; code.ts asks for one of them by its words.
-  'shared/code.ts': 'editRisk RISKY commandRisk',
+  'shared/code.ts': '*',
   // Scripts and file names, no texts.
   'main/voice.ts': 'speak powershell',
   'shared/mcp.ts': '*'
