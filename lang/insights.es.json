@@ -742,7 +742,6 @@
   "{n} parts already read, never billed twice": ["{n} parte ya leída, nunca se cobra dos veces", "{n} partes ya leídas, nunca se cobran dos veces"],
   "{n} passages||judged texts": ["{n} pasaje", "{n} pasajes"],
   "{n} replies": ["{n} respuesta", "{n} respuestas"],
-  "{n} runs": ["{n} vuelta", "{n} vueltas"],
   "{n} scenes": ["{n} escena", "{n} escenas"],
   "{n} still judging": ["{n} aún en curso", "{n} aún en curso"],
   "{n} tags couldn't be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.": ["No se pudo ordenar {n} etiqueta en categorías, así que muestra sus tipos en una sola lista. {reason} «Rehacer etiquetas» lo intenta de nuevo.", "No se pudieron ordenar {n} etiquetas en categorías, así que muestran sus tipos en una sola lista. {reason} «Rehacer etiquetas» lo intenta de nuevo."],

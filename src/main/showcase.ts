@@ -418,7 +418,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('Two takes on the storm'))?.click(); await wait(600)`],
     ['judge', `document.querySelector('[data-mode="judge"]').click(); await wait(400); [...document.querySelectorAll('.judgment-item')][0]?.click(); await wait(500)`],
     ['settings', `document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
-      [...document.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.includes('Appearance'))?.click(); await wait(400)`],
+      document.querySelectorAll('.settings-nav-item')[1]?.click(); await wait(400)`],
     ['insights', `document.querySelector('.ach-toast [aria-label="Dismiss"]')?.click(); document.querySelector('[data-mode="insights"]').click(); await wait(500); ${INSIGHTS_PAGE('Dashboard')}`],
     ['heatmap', INSIGHTS_PAGE('Heatmap')],
     ['trends', INSIGHTS_PAGE('Trends')],
@@ -487,6 +487,25 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       await js(go)
       await look(name)
       await escape()
+    }
+    // Only when named: every Settings page by its place in the list, and every step of the first start.
+    if (pages?.includes('settingsall')) {
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400)`)
+      const count = (await js(`return document.querySelectorAll('.settings-nav-item').length`)) as number
+      for (let i = 0; i < count; i++) {
+        await js(`document.querySelectorAll('.settings-nav-item')[${i}].click(); await wait(${i === 11 ? 8000 : 700})`)
+        await look(`settings${String(i).padStart(2, '0')}`)
+      }
+    }
+    if (pages?.includes('welcome')) {
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
+        [...document.querySelectorAll('.settings-nav-item')].at(-1).click(); await wait(400); [...document.querySelectorAll('.settings-content .field-inline .tw-btn')].at(-1)?.click(); await wait(3600)`)
+      await look('welcome0')
+      await js(`document.querySelector('.wl-begin')?.click(); await wait(900)`)
+      for (let i = 1; i <= 4; i++) {
+        await look(`welcome${i}`)
+        await js(`document.querySelector('.wl-foot .tw-btn-primary')?.click(); await wait(900)`)
+      }
     }
     if (wanted('sky') || wanted('empty')) {
       // The Chats button shows the sky by itself; then an empty chat under it.

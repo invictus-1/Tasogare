@@ -2,22 +2,22 @@ import { useEffect, useState } from 'react'
 import type { BackupInfo, BackupSettings, DataInfo, OldCopies } from '@shared/backups'
 import { useStore } from '../store'
 import { FolderIcon, RefreshIcon, TrashIcon } from './Icons'
-import { t, tn } from '@/words'
+import { date, number, sentences, t, tn } from '@/words'
 
 // Settings → Data: where Tasogare keeps its data, moving it, and backups you can go back to.
 
 const api = window.twilight
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-const REASONS: Record<BackupInfo['reason'], string> = { manual: 'by you', scheduled: 'scheduled', 'before-restore': 'before a restore', 'before-move': 'before a move' }
+const REASONS: Record<BackupInfo['reason'], string> = { manual: t('by you'), scheduled: t('scheduled'), 'before-restore': t('before a restore'), 'before-move': t('before a move') }
 const SCHEDULES: { id: BackupSettings['schedule']; label: string }[] = [
   { id: 'off', label: t('Off') },
   { id: 'daily', label: t('Daily') },
   { id: 'weekly', label: t('Weekly') }
 ]
 
-const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
-const when = (t: number): string => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${number(bytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} MB`)
+const when = (at: number): string => date(at, { dateStyle: 'medium', timeStyle: 'short' })
 
 /** The names of copies that anything written here still needs: a message not sent yet keeps its files. */
 const copiesInUse = (): string[] => Object.values({ ...localStorage }).join(' ').match(/\b[0-9a-f]{32}\.(?:txt|png|jpg|gif|webp|pdf)\b/g) ?? []
@@ -87,7 +87,7 @@ export function DataSection() {
         )}
         {info.lastChange && (
           <p className="field-note data-last">
-            {info.lastChange.kind === 'restored' ? t('Restored from {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'moved' ? t('Moved here: {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'restore-failed' ? t("The restore didn't happen, so your data is as it was. {detail}", { detail: info.lastChange.detail }) : t("The last move didn't happen: {detail}", { detail: info.lastChange.detail })} ·{' '}
+            {info.lastChange.kind === 'restored' ? t('Restored from {backup}', { backup: info.lastChange.detail }) : info.lastChange.kind === 'moved' ? t('Moved here: {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'restore-failed' ? t("The restore didn't happen, so your data is as it was. {reason}", { reason: info.lastChange.detail }) : t("The last move didn't happen: {reason}", { reason: info.lastChange.detail })} ·{' '}
             {when(info.lastChange.at)}
           </p>
         )}
@@ -97,12 +97,12 @@ export function DataSection() {
         <div className="settings-card data-copies">
           <h3 className="t-heading">{t('Old copies')}</h3>
           <p className="field-note">
-            {t("{what} ({bytes}) of files you attached to messages you never sent. Your own files aren't touched, and nothing is moved unless you say so.", { what: old.count === 1 ? '1 copy' : `${old.count} copies`, bytes: size(old.bytes) })}
+            {tn("{n} copies ({size}) of files you attached to messages you never sent. Your own files aren't touched, and nothing is moved unless you say so.", old.count, { one: "{n} copy ({size}) of files you attached to messages you never sent. Your own files aren't touched, and nothing is moved unless you say so.", size: size(old.bytes) })}
           </p>
           <div className="data-actions">
             <Confirm
               label={t('Tidy up…')}
-              armed={t('Move {what} to the Recycle Bin', { what: old.count === 1 ? '1 copy' : `${old.count} copies` })}
+              armed={tn('Move {n} copies to the Recycle Bin', old.count, { one: 'Move {n} copy to the Recycle Bin' })}
               onConfirm={() => void api.tidyOldCopies(copiesInUse()).then(setOld).catch(fail)}
             />
           </div>
@@ -135,11 +135,17 @@ export function DataSection() {
           </label>
         </div>
         <p className="field-note">
-          {b.schedule === 'off' ? 'No automatic backups.' : `A backup ${b.schedule === 'daily' ? 'each day' : 'each week'}, a minute after Tasogare starts when one is due.`} Older automatic ones go to the
-          Recycle Bin; ones you make stay until you remove them.
-          {b.last && ` Last automatic backup: ${when(b.last)}.`}
+          {sentences(
+            b.schedule === 'off'
+              ? t('No automatic backups.')
+              : b.schedule === 'daily'
+                ? t('A backup each day, a minute after Tasogare starts when one is due.')
+                : t('A backup each week, a minute after Tasogare starts when one is due.'),
+            t('Older automatic ones go to the Recycle Bin; ones you make stay until you remove them.'),
+            !!b.last && t('Last automatic backup: {when}.', { when: when(b.last) })
+          )}
         </p>
-        {b.lastError && <p className="form-error">{t('The last automatic backup failed: {lastError}', { lastError: b.lastError })}</p>}
+        {b.lastError && <p className="form-error">{t('The last automatic backup failed: {reason}', { reason: b.lastError })}</p>}
         <div className="field-inline">
           <span className="folder-path log-path">{b.resolvedFolder}</span>
           <button className="tw-btn tw-btn-sm" onClick={() => void api.chooseBackupFolder().then(setInfo)}>
@@ -172,13 +178,13 @@ export function DataSection() {
               <div className="backup-what">
                 <span className="backup-name">{when(x.createdAt)}</span>
                 <span className="field-note">
-                  {tn('{what} · {n} chats · {bytes} · Tasogare {version}', x.chats, { one: '{what} · {n} chat · {bytes} · Tasogare {version}', what: REASONS[x.reason], bytes: size(x.bytes), version: x.version })}
+                  {tn('{reason} · {n} chats · {size} · Tasogare {version}', x.chats, { one: '{reason} · {n} chat · {size} · Tasogare {version}', reason: REASONS[x.reason], size: size(x.bytes), version: x.version })}
                 </span>
               </div>
               <Confirm label={t('Restore')} armed={t('Back up current, then restart into this')} className="tw-btn tw-btn-sm" onConfirm={() => void api.restoreBackup(x.path).catch(fail)} />
               <button
                 className="tw-btn tw-btn-ghost tw-btn-icon"
-                aria-label={t('Remove the backup from {createdAt}', { createdAt: when(x.createdAt) })}
+                aria-label={t('Remove the backup from {when}', { when: when(x.createdAt) })}
                 title={t('Send this backup to the Recycle Bin')}
                 onClick={() => void api.removeBackup(x.path).then(setBackups).catch(fail)}
               >

@@ -87,9 +87,9 @@ export function Studio({ theme }: { theme: string }) {
                 {name}
               </option>
             ))}
-            {THEMES.filter((t) => isWorld(t.id)).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            {THEMES.filter((x) => isWorld(x.id)).map((x) => (
+              <option key={x.id} value={x.id}>
+                {t(x.name)}
               </option>
             ))}
           </select>

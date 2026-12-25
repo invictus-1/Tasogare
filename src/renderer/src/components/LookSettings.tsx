@@ -3,7 +3,7 @@ import { contrast, customTokens, DEFAULT_CUSTOM, loadCustom, saveCustom, type Cu
 import { setTheme } from '../theme'
 import { GRADIENTS, backdropImage, framing, setBackdrop, setChatText, setEmphasis, setMotion, setScrollFx, useBackdrop, useChatText, useEmphasis, useMotion, useScrollFx, type Backdrop, type ChatText, type Emphasis, type Motion, type ScrollFxStyle } from '../look'
 import { useStore } from '../store'
-import { t } from '@/words'
+import { lang, number, sentences, t } from '@/words'
 
 /** None, a built-in gradient, or your own picture; then how dark and soft it sits behind the text. */
 export function BackgroundPicker() {
@@ -51,7 +51,7 @@ export function BackgroundPicker() {
           <label className="bg-slider">
             <span>{t('Blur')}</span>
             <input type="range" min={0} max={24} step={2} value={b.blur} onChange={(e) => setBackdrop({ blur: Number(e.target.value) })} />
-            <span className="bg-value">{t('{blur}px', { blur: b.blur })}</span>
+            <span className="bg-value">{b.blur}px</span>
           </label>
           {b.kind === 'image' && <Framing b={b} />}
           {b.kind === 'image' && (
@@ -151,7 +151,7 @@ export function MotionPicker() {
 
 const CHAT_TEXTS: { id: ChatText; label: string }[] = [
   { id: 'small', label: t('Small') },
-  { id: 'medium', label: t('Medium') },
+  { id: 'medium', label: t('Medium||text size') },
   { id: 'large', label: t('Large') }
 ]
 
@@ -174,22 +174,27 @@ function themeTint(kind: Emphasis): string {
   return `#${rgb.map((n) => n.toString(16).padStart(2, '0')).join('')}`
 }
 
+const EMPHASIS: Record<Emphasis, { on: string; colour: string; pick: string }> = {
+  bold: { on: t('Colour bold text in chats'), colour: t('Colour for bold text'), pick: t('Pick any colour for bold text') },
+  italic: { on: t('Colour italic text in chats'), colour: t('Colour for italic text'), pick: t('Pick any colour for italic text') }
+}
+
 /** A switch for coloured bold or italic words, with a swatch to pick any colour and the way back to the theme's. */
-function EmphasisRow({ kind, label }: { kind: Emphasis; label: string }) {
+function EmphasisRow({ kind }: { kind: Emphasis }) {
   const { on, tint } = useEmphasis(kind)
   return (
     <div className={`emphasis-row ${kind}-color-row`}>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => setEmphasis(kind, { on: e.target.checked })} />
-        {t('Colour {label} text in chats', { label })}
+        {EMPHASIS[kind].on}
       </label>
       {on && (
         <>
           <input
             type="color"
             className={`emphasis-tint ${kind}-tint`}
-            aria-label={t('Colour for {label} text', { label })}
-            title={t('Pick any colour for {label} text', { label })}
+            aria-label={EMPHASIS[kind].colour}
+            title={EMPHASIS[kind].pick}
             value={tint ?? themeTint(kind)}
             onChange={(e) => setEmphasis(kind, { tint: e.target.value })}
           />
@@ -213,15 +218,15 @@ export function ChatTextPicker() {
     <div className="look-block">
       <span className="field-label">{t('Chat text size')}</span>
       <div className="tw-seg motion-seg" role="radiogroup" aria-label={t('Chat text size')}>
-        {CHAT_TEXTS.map((t) => (
-          <button key={t.id} role="radio" aria-checked={size === t.id} aria-pressed={size === t.id} onClick={() => setChatText(t.id)}>
-            {t.label}
+        {CHAT_TEXTS.map((s) => (
+          <button key={s.id} role="radio" aria-checked={size === s.id} aria-pressed={size === s.id} onClick={() => setChatText(s.id)}>
+            {s.label}
           </button>
         ))}
       </div>
       <p className="field-note">{t('The words in chats, your messages and the message box. Menus and labels stay as they are.')}</p>
-      <EmphasisRow kind="bold" label="bold" />
-      <EmphasisRow kind="italic" label="italic" />
+      <EmphasisRow kind="bold" />
+      <EmphasisRow kind="italic" />
     </div>
   )
 }
@@ -255,8 +260,7 @@ export function ScrollFxPicker() {
             ))}
           </div>
           <p className="field-note">
-            {t('{what} The faster you scroll, the more there are.', { what: FX_STYLES.find((s) => s.id === fx.style)?.note ?? '' })}
-            {motion !== 'full' && ' They show only with Motion set to Full.'}
+            {sentences(FX_STYLES.find((s) => s.id === fx.style)?.note, t('The faster you scroll, the more there are.'), motion !== 'full' && t('They show only with Motion set to Full.'))}
           </p>
         </>
       )}
@@ -267,7 +271,7 @@ export function ScrollFxPicker() {
 const FIELDS: { key: keyof CustomTheme; label: string; note: string }[] = [
   { key: 'ground', label: t('Ground'), note: t('The darkest colour, behind everything') },
   { key: 'actions', label: t('Actions'), note: t('Buttons, selection, links') },
-  { key: 'tools', label: t('Tools'), note: 'AI pages, highlights, code keywords' },
+  { key: 'tools', label: t('Tools'), note: t('AI pages, highlights, code keywords') },
   { key: 'writing', label: t('Writing'), note: t('Warm accents, the sun, pane B') }
 ]
 
@@ -306,11 +310,11 @@ export function ThemeBuilder() {
           <span style={{ background: tokens['--dusk-soft'], color: tokens['--dusk'] }}>{t('Insights')}</span>
           <span style={{ background: tokens['--horizon-soft'], color: tokens['--horizon'] }}>{t('Pane B')}</span>
         </span>
-        <small style={{ color: tokens['--ink-faint'] }}>{t('Text contrast {what}:1', { what: contrast(tokens['--ink'], tokens['--surface']).toFixed(1) })}</small>
+        <small style={{ color: tokens['--ink-faint'] }}>{t('Text contrast {ratio}:1', { ratio: number(contrast(tokens['--ink'], tokens['--surface']), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</small>
       </div>
       <p className="field-note">
         {adjusted.length
-          ? t('Adjusted to stay readable: {what}. Every colour keeps text at 4.5:1 or better.', { what: adjusted.map((f) => f.label.toLowerCase()).join(', ') })
+          ? t('Adjusted to stay readable: {colours}. Every colour keeps text at 4.5:1 or better.', { colours: adjusted.map((f) => (lang() === 'de' ? f.label : f.label.toLowerCase())).join(', ') })
           : t('Every colour keeps text at 4.5:1 or better; ones that would not are lightened (or, for the ground, darkened) automatically.')}
       </p>
       <button className="tw-btn tw-btn-ghost tw-btn-sm builder-reset" onClick={() => change(DEFAULT_CUSTOM)}>

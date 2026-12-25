@@ -8,7 +8,6 @@ import { date, number, t, tn } from '@/words'
 // Settings → Wrapped: every year with writing in it, side by side, each opening its Wrapped again
 // at any time of year. A year's Wrapped is kept as it stood in its December.
 
-const n = (v: number): string => number(v)
 const monthName = (year: number, m: number | null): string => (m === null ? '—' : date(new Date(year, m, 1), { month: 'long' }))
 
 export function WrappedSection() {
@@ -22,8 +21,8 @@ export function WrappedSection() {
   if (!years) return <p className="field-note">{t('Adding up your years…')}</p>
   if (!years.length) return <p className="field-note wrapped-years-empty">{t('No years yet. Wrapped counts the words you write in your writing folder; once there are some, each year shows here.')}</p>
   const rows: { label: string; value: (y: WrappedYear) => string }[] = [
-    { label: t('Words'), value: (y) => n(y.words) },
-    { label: t('Days written'), value: (y) => n(y.days) },
+    { label: t('Words'), value: (y) => number(y.words) },
+    { label: t('Days written'), value: (y) => number(y.days) },
     { label: t('Longest run'), value: (y) => (y.longestStreak ? tn('{n} days', y.longestStreak, { one: '{n} day' }) : '—') },
     { label: t('Busiest month'), value: (y) => monthName(y.year, y.busiestMonth) },
     { label: t('Top genre'), value: (y) => y.topGenre ?? '—' },

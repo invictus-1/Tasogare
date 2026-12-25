@@ -6,7 +6,7 @@ import { savedTheme, setTheme, type Theme } from '../theme'
 import { useWriting } from '../writingStore'
 import { AppIcon } from './AppIcon'
 import { CheckIcon, ChipIcon, CloudIcon, FolderIcon, SparkIcon } from './Icons'
-import { t } from '@/words'
+import { list, t } from '@/words'
 
 // The first-run welcome: an evening falling over the window, then four short steps (connect a
 // model, choose a writing folder, pick a look, done). Every step can be skipped; closing it marks
@@ -62,7 +62,7 @@ function ModelStep() {
       if (kind === 'local') {
         await refresh()
         const found = useStore.getState().providers.filter((p) => p.kind === 'openai' && /localhost|127\.0\.0\.1/.test(p.baseUrl ?? '') && p.status?.ok)
-        setMessage(found.length ? { ok: true, text: `Found ${found.map((p) => p.name).join(' and ')}.` } : { ok: false, text: t('No local server answered. Download a model in Settings → Models on this PC, or start LM Studio or Ollama, then look again.') })
+        setMessage(found.length ? { ok: true, text: t('Found {servers}.', { servers: list(found.map((p) => p.name)) }) } : { ok: false, text: t('No local server answered. Download a model in Settings → Models on this PC, or start LM Studio or Ollama, then look again.') })
       } else {
         const existing = providers.find((p) => p.id === providerId)
         const config = existing ?? OPENROUTER
@@ -130,7 +130,7 @@ function ModelStep() {
           />
         )}
         <button className="tw-btn tw-btn-primary" disabled={busy || (kind !== 'local' && !key.trim())} onClick={() => void connect()}>
-          {busy ? 'Connecting…' : kind === 'local' ? t('Look for local servers') : 'Connect'}
+          {busy ? t('Connecting…') : kind === 'local' ? t('Look for local servers') : t('Connect')}
         </button>
       </div>
       {message && <p className={`wl-status ${message.ok ? 'ok' : 'bad'}`}>{message.ok && <CheckIcon size={14} />}{message.text}</p>}
@@ -198,10 +198,10 @@ function LookStep() {
 }
 
 const TIPS: [string, string][] = [
-  ['Ctrl+N', t('A new chat. Pick its model at the bottom right.')],
-  ['Split', t('Compare two models side by side from the same point in a chat.')],
-  ['Writing', t('Your manuscripts, with Ask, Rewrite and Tighten on any selection.')],
-  ['Insights', t('Words written, streaks, characters and story analysis.')]
+  [t('Ctrl+N'), t('A new chat. Pick its model at the bottom right.')],
+  [t('Split'), t('Compare two models side by side from the same point in a chat.')],
+  [t('Writing'), t('Your manuscripts, with Ask, Rewrite and Tighten on any selection.')],
+  [t('Insights'), t('Words written, streaks, characters and story analysis.')]
 ]
 
 export function Welcome() {
@@ -244,17 +244,17 @@ export function Welcome() {
               <h2 className="wl-title">{t("You're all set")}</h2>
               <p className="wl-sub">{t('A few places to start. Everything else is in Settings, and the Roadmap there shows what has shipped.')}</p>
               <div className="wl-tips">
-                {TIPS.map(([k, t]) => (
+                {TIPS.map(([k, what]) => (
                   <div key={k} className="wl-tip">
                     <b>{k}</b>
-                    <span>{t}</span>
+                    <span>{what}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
           <footer className="wl-foot">
-            <div className="wl-dots" aria-label={t('Step {index} of {what}', { index, what: STEPS.length - 1 })}>
+            <div className="wl-dots" aria-label={t('Step {step} of {steps}', { step: index, steps: STEPS.length - 1 })}>
               {STEPS.slice(1).map((s) => (
                 <span key={s} className={s === step ? 'on' : STEPS.indexOf(s) < index ? 'done' : ''} />
               ))}

@@ -742,7 +742,6 @@
   "{n} parts already read, never billed twice": ["{n} 个部分已读取，绝不重复计费"],
   "{n} passages||judged texts": ["{n} 个片段"],
   "{n} replies": ["{n} 条回复"],
-  "{n} runs": ["运行 {n} 次"],
   "{n} scenes": ["{n} 个场景"],
   "{n} still judging": ["{n} 个仍在评审"],
   "{n} tags couldn't be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.": ["有 {n} 个标签无法归类，因此其细分显示在一个列表中。{reason}点击“重做标签”可重试。"],

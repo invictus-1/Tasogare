@@ -3,12 +3,18 @@ import { parseRoadmap, type Roadmap, type RoadmapItem } from '@shared/roadmap'
 import roadmapFile from '../../../../ROADMAP.md?raw'
 import { useStore } from '../store'
 import { CheckIcon } from './Icons'
-import { t, tx } from '@/words'
+import { t } from '@/words'
 
 // The Roadmap page: ROADMAP.md, bundled at build time, drawn as a page. Planned work as cards by
 // area, ideas as quieter tiles, and everything shipped as a timeline of releases.
 
 const AREAS: Record<string, string> = { Core: 'var(--iris)', Chat: 'var(--horizon)', Writing: 'var(--dusk)', Judge: 'var(--success)' }
+/** An area's name as it's shown; ROADMAP.md itself is English. */
+const AREA_NAMES: Record<string, string> = {
+  Core: t('Core'), Chat: t('Chat'), Writing: t('Writing'), Judge: t('Judge'), Code: t('Code'), Story: t('Story'), Insights: t('Insights'),
+  Models: t('Models'), Look: t('Look||roadmap area'), Data: t('Data'), Settings: t('Settings'), App: t('App')
+}
+const areaName = (area: string): string => AREA_NAMES[area] ?? area
 const areaColor = (area: string): string => AREAS[area] ?? 'var(--ink-faint)'
 const sentence = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
@@ -16,7 +22,7 @@ function AreaTag({ area }: { area: string }) {
   return (
     <span className="rm-area" style={{ '--area': areaColor(area) } as React.CSSProperties}>
       <span className="rm-area-dot" />
-      {area}
+      {areaName(area)}
     </span>
   )
 }
@@ -32,7 +38,7 @@ function Card({ item, index }: { item: RoadmapItem; index: number }) {
         {item.status === 'doing' && (
           <span className="rm-doing">
             <span className="rm-pulse" />
-            In progress
+            {t('In progress')}
           </span>
         )}
       </div>
@@ -86,8 +92,7 @@ function Journey({ roadmap, version, progress }: { roadmap: Roadmap; version?: s
                 <span className="rm-step-dot" />
                 <span className="rm-step-v">{building.version.replace(/\.0$/, '')}</span>
                 <span className="rm-step-note">
-                  {building.version.startsWith('1.0') ? 'the final pass · ' : ''}
-                  {building.items.length} done{left ? ` · ${left} to go` : ''}
+                  {[building.version.startsWith('1.0') ? t('the final pass') : '', t('{n} done', { n: building.items.length }), left ? t('{n} to go', { n: left }) : ''].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>
@@ -98,7 +103,7 @@ function Journey({ roadmap, version, progress }: { roadmap: Roadmap; version?: s
                 <span className="rm-step-dot" />
                 <span className="rm-step-v">{r.version.replace(/\.0$/, '')}</span>
                 <span className="rm-step-note">
-                  {t('{length} shipped{what}', { length: r.items.length, what: r.version === version ? ' · installed' : '' })}
+                  {[t('{n} shipped', { n: r.items.length }), r.version === version ? t('installed') : ''].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>
@@ -109,7 +114,7 @@ function Journey({ roadmap, version, progress }: { roadmap: Roadmap; version?: s
         <div className="rm-aside-head">{t('Shipped by area')}</div>
         {byArea.map((a) => (
           <div key={a.area} className="rm-area-row" style={{ '--area': areaColor(a.area) } as React.CSSProperties}>
-            <span className="rm-area-name">{a.area}</span>
+            <span className="rm-area-name">{areaName(a.area)}</span>
             <span className="rm-area-bar">
               <span style={{ width: `${(a.done / most) * 100}%` }} />
             </span>
@@ -147,7 +152,7 @@ export function RoadmapSection() {
             <span className="rm-band rm-band-3" />
           </div>
           <div className="rm-hero-body">
-            <span className="rm-eyebrow">{version ? t("You're on {version}", { version }) : 'Roadmap'}</span>
+            <span className="rm-eyebrow">{version ? t("You're on {version}", { version }) : t('Roadmap')}</span>
             <h3 className="rm-hero-title">{t('Where Tasogare is headed')}</h3>
             <p className="rm-hero-text">{t("What has shipped, what's being built, and what's further out on the horizon.")}</p>
             <div className="rm-stats">
@@ -182,7 +187,7 @@ export function RoadmapSection() {
           {areas.map((a) => (
             <button key={a} className="rm-chip" aria-pressed={area === a} onClick={() => setArea(area === a ? null : a)} style={{ '--area': areaColor(a) } as React.CSSProperties}>
               <span className="rm-area-dot" />
-              {a}
+              {areaName(a)}
               <span className="rm-chip-count">{everything.filter((i) => i.area === a && i.status !== 'shipped').length}</span>
             </button>
           ))}
@@ -191,7 +196,7 @@ export function RoadmapSection() {
         {next.length > 0 && (
           <section className="rm-section">
             <h4 className="rm-heading">
-              {tx('Now and next <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: next.length })}
+              {t('Now and next')} <span className="rm-heading-count">{next.length}</span>
             </h4>
             <div className="rm-grid">
               {next.map((item, i) => (
@@ -204,7 +209,7 @@ export function RoadmapSection() {
         {later.length > 0 && (
           <section className="rm-section">
             <h4 className="rm-heading">
-              {tx('Later <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: later.length })}
+              {t('Later')} <span className="rm-heading-count">{later.length}</span>
             </h4>
             <div className="rm-grid rm-grid-later">
               {later.map((item, i) => (
@@ -217,7 +222,7 @@ export function RoadmapSection() {
         {ideas.length > 0 && (
           <section className="rm-section">
             <h4 className="rm-heading">
-              {tx('Ideas, not promises <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: ideas.length })}
+              {t('Ideas, not promises')} <span className="rm-heading-count">{ideas.length}</span>
             </h4>
             <div className="rm-ideas">
               {ideas.map((item) => (
@@ -233,7 +238,7 @@ export function RoadmapSection() {
 
         <section className="rm-section">
           <h4 className="rm-heading">
-            {tx('Shipped <span>{shippedCount}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, shippedCount })}
+            {t('Shipped')} <span className="rm-heading-count">{shippedCount}</span>
           </h4>
           <ol className="rm-timeline">
             {roadmap.shipped.map((release, r) => {

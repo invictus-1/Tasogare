@@ -742,7 +742,6 @@
   "{n} parts already read, never billed twice": ["{n}か所は読み取り済みで、二重に課金されません"],
   "{n} passages||judged texts": ["文章{n}つ"],
   "{n} replies": ["返答{n}件"],
-  "{n} runs": ["{n}回実行"],
   "{n} scenes": ["{n}場面"],
   "{n} still judging": ["{n}件は審査中"],
   "{n} tags couldn't be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.": ["{n}個のタグを分類できなかったため、種類を1つの一覧で表示しています。{reason}「タグをやり直す」でもう一度試せます。"],

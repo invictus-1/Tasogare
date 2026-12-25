@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { existsSync } from 'node:fs'
-import { forgetMoved, holdsData, moveData, replaceNote, standardFolder, startFolder, type MoveProgress } from './location'
+import { forgetMoved, holdsData, moveData, moveInWords, replaceNote, standardFolder, startFolder, type MoveProgress } from './location'
 import { lang, number, t } from '@shared/words'
 
 // A start that can't open the data yet: it was moved to a folder that isn't there now, or a move
@@ -154,7 +154,7 @@ export async function settle(options: SettleOptions = {}): Promise<void> {
   if (start.move) {
     const { win, show } = await moveWindow(start.move)
     const moved = await moveData(standard, show)
-    if (moved.failed) tell(t("Your data wasn't moved"), `${moved.failed}\n\n${t('Nothing was changed. Tasogare goes on using {folder}.', { folder: moved.folder })}`)
+    if (moved.failed) tell(t("Your data wasn't moved"), `${moveInWords(moved.failed)}\n\n${t('Nothing was changed. Tasogare goes on using {folder}.', { folder: moved.folder })}`)
     if (moved.stuck) {
       finish('quit')
       if (!win.isDestroyed()) win.destroy()

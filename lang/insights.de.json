@@ -742,7 +742,6 @@
   "{n} parts already read, never billed twice": ["{n} Teil schon gelesen, wird nie doppelt berechnet", "{n} Teile schon gelesen, werden nie doppelt berechnet"],
   "{n} passages||judged texts": ["{n} Text", "{n} Texte"],
   "{n} replies": ["{n} Antwort", "{n} Antworten"],
-  "{n} runs": ["{n} Lauf", "{n} Läufe"],
   "{n} scenes": ["{n} Szene", "{n} Szenen"],
   "{n} still judging": ["{n} läuft noch", "{n} laufen noch"],
   "{n} tags couldn't be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.": ["{n} Tag ließ sich nicht in Kategorien einordnen und zeigt seine Arten deshalb in einer Liste. {reason} „Tags neu zählen“ versucht es noch einmal.", "{n} Tags ließen sich nicht in Kategorien einordnen und zeigen ihre Arten deshalb in einer Liste. {reason} „Tags neu zählen“ versucht es noch einmal."],

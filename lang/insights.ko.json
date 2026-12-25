@@ -742,7 +742,6 @@
   "{n} parts already read, never billed twice": ["이미 읽은 부분 {n}개는 두 번 청구되지 않아요"],
   "{n} passages||judged texts": ["글 {n}편"],
   "{n} replies": ["답변 {n}개"],
-  "{n} runs": ["{n}회 실행"],
   "{n} scenes": ["장면 {n}개"],
   "{n} still judging": ["{n}건은 심사 중"],
   "{n} tags couldn't be sorted into categories, so they show their kinds in one list. {reason} Redo tags tries again.": ["태그 {n}개를 분류하지 못해 종류를 한 목록에 보여 줘요. {reason} ‘태그 다시 하기’를 누르면 다시 시도해요."],

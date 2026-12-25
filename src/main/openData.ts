@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BackupInfo } from '@shared/backups'
 import type { ProviderConfig } from '@shared/types'
-import { DB, listBackups, putBackNow, restoreProblem } from './backups'
+import { DB, inWords, listBackups, putBackNow, restoreProblem } from './backups'
 import { isDamaged, notDatabase, setAside } from './damaged'
 import { documentsFolder } from './location'
 import { because, note, Problem } from './problems'
@@ -76,6 +76,6 @@ export async function openData(dataDir: string, options: OpenDataOptions): Promi
       return restored
     }
     aside?.back()
-    problem = sentences(t("That backup couldn't be put back."), restoreProblem())
+    problem = sentences(t("That backup couldn't be put back."), inWords(restoreProblem() ?? ''))
   }
 }

@@ -3,18 +3,18 @@ import { bestStarter, FIT_LABEL, fitFor, moeOf, paramsLabel, serverId, sizeLabel
 import { useStore } from '../store'
 import { LocalModelSettings } from './LocalModelSettings'
 import { ChevronDown, ChevronRight, ChipIcon, FolderIcon, SearchIcon, SlidersIcon, TrashIcon } from './Icons'
-import { t } from '@/words'
+import { date, number, sentences, t, tn } from '@/words'
 
 // Settings → Models on this PC: what this computer can run, llama.cpp fetched and started for
 // you, the models you've downloaded (each with settings of its own), a few good first models, and
 // a search of Hugging Face where every size says whether it fits before you download it.
 
 const api = window.twilight
-const count = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
+const count = (n: number): string => (n >= 1e6 ? `${number(n / 1e6, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
 const clean = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 function Fit({ fit }: { fit: ModelFit }) {
-  return <span className={`fit-badge fit-${fit}`}>{FIT_LABEL[fit]}</span>
+  return <span className={`fit-badge fit-${fit}`}>{t(FIT_LABEL[fit])}</span>
 }
 
 function Progress({ done, total }: { done: number; total: number }) {
@@ -24,6 +24,13 @@ function Progress({ done, total }: { done: number; total: number }) {
       <span style={{ width: `${pct}%` }} />
     </div>
   )
+}
+
+/** A newer llama.cpp, by what GitHub says of it. */
+function isOut({ tag, stable, date: at }: NonNullable<LocalState['engine']['newer']>): string {
+  const day = at && date(new Date(at), { day: 'numeric', month: 'short' })
+  if (stable) return day ? t('llama.cpp {tag} is out (stable release {stable}), {day}.', { tag, stable, day }) : t('llama.cpp {tag} is out (stable release {stable}).', { tag, stable })
+  return day ? t('llama.cpp {tag} is out, {day}.', { tag, day }) : t('llama.cpp {tag} is out.', { tag })
 }
 
 export function LocalModelsSection() {
@@ -101,7 +108,11 @@ export function LocalModelsSection() {
         <h3 className="t-heading">{t('This PC')}</h3>
         <p className="local-hardware">
           <ChipIcon size={14} />
-          {sizeLabel(hw.memory)} memory · {hw.gpu ? `${hw.gpu.name}, ${sizeLabel(hw.gpu.memory)}` : 'no graphics card with memory of its own'} · {hw.cpus} processor threads
+          {[
+            t('{size} memory', { size: sizeLabel(hw.memory) }),
+            hw.gpu ? `${hw.gpu.name}, ${sizeLabel(hw.gpu.memory)}` : t('no graphics card with memory of its own'),
+            tn('{n} processor threads', hw.cpus, { one: '{n} processor thread' })
+          ].join(' · ')}
         </p>
         <p className="field-note">{t('Every model size below is checked against this: whether it fits on the graphics card (fast), is a mixture of experts that can keep its experts in system memory (still quick), needs some of the system memory too (slower), or is too large.')}</p>
       </div>
@@ -123,13 +134,13 @@ export function LocalModelsSection() {
             <button className="tw-btn tw-btn-sm local-install" onClick={() => void api.installLlama()}>
               {t('Get llama.cpp')}
             </button>
-            <span className="field-note">{hw.gpu ? 'The Vulkan build, which runs on any recent graphics card.' : 'The build for the processor.'} About 40 MB, from its latest stable release.</span>
+            <span className="field-note">{sentences(hw.gpu ? t('The Vulkan build, which runs on any recent graphics card.') : t('The build for the processor.'), t('About 40 MB, from its latest stable release.'))}</span>
           </div>
         ) : (
           <>
             <p className="local-engine-status" aria-live="polite">
               <span className={`local-dot ${engine.running ? 'is-on' : ''}`} />
-              {engine.starting ? 'Starting…' : `${engine.running ? 'Running' : 'Stopped'} · llama.cpp${engine.version ? ` ${engine.version} (${engine.kind})` : ''}`}
+              {engine.starting ? t('Starting…') : `${engine.running ? t('Running') : t('Stopped')} · llama.cpp${engine.version ? ` ${engine.version} (${engine.kind})` : ''}`}
             </p>
             {engine.running && (
               <div className="local-loaded">
@@ -138,8 +149,8 @@ export function LocalModelsSection() {
                     <span className="local-name">{m.id}</span>
                     <span className="field-note">
                       {m.state === 'loading'
-                        ? 'Loading…'
-                        : [m.state === 'sleeping' ? 'Asleep' : '', m.ctx ? t('{ctx} tokens of context', { ctx: m.ctx }) : '', m.gpu ? t('{gpu} on the graphics card', { gpu: sizeLabel(m.gpu) }) : '', m.ram ? `${sizeLabel(m.ram)} in memory` : ''].filter(Boolean).join(' · ')}
+                        ? t('Loading…')
+                        : [m.state === 'sleeping' ? t('Asleep') : '', m.ctx ? tn('{n} tokens of context', m.ctx, { one: '{n} token of context' }) : '', m.gpu ? t('{size} on the graphics card', { size: sizeLabel(m.gpu) }) : '', m.ram ? t('{size} in memory', { size: sizeLabel(m.ram) }) : ''].filter(Boolean).join(' · ')}
                     </span>
                     <button className="tw-btn tw-btn-ghost tw-btn-sm local-unload" disabled={m.state === 'loading'} onClick={() => void api.unloadLocalModel(m.id).then(() => api.getLocalModels().then(setState))}>
                       {t('Unload')}
@@ -167,17 +178,22 @@ export function LocalModelsSection() {
             <div className="local-updates">
               {engine.newer ? (
                 <p className="field-note local-newer">
-                  {`llama.cpp ${engine.newer.tag} is out${engine.newer.stable ? ` (stable release ${engine.newer.stable})` : ''}${engine.newer.date ? `, ${new Date(engine.newer.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}. It's tried on this PC before it's used, and ${engine.version ?? 'the one you have'} is kept so you can go back.`}
+                  {sentences(
+                    isOut(engine.newer),
+                    engine.version
+                      ? t("It's tried on this PC before it's used, and {version} is kept so you can go back.", { version: engine.version })
+                      : t("It's tried on this PC before it's used, and the one you have is kept so you can go back.")
+                  )}
                 </p>
               ) : (
                 <p className="field-note local-newer" aria-live="polite">
-                  {engine.checking ? t('Looking for a newer llama.cpp…') : engine.checked ? `Up to date. Last looked ${new Date(engine.checked).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}
+                  {engine.checking ? t('Looking for a newer llama.cpp…') : engine.checked ? t('Up to date. Last looked {when}.', { when: date(engine.checked, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) }) : ''}
                 </p>
               )}
               <div className="data-actions">
                 {engine.newer ? (
                   <button className="tw-btn tw-btn-sm local-update" onClick={() => void api.installLlama()}>
-                    {t('Update to {tag}', { tag: engine.newer.tag })}
+                    {t('Update to {version}', { version: engine.newer.tag })}
                   </button>
                 ) : (
                   <button className="tw-btn tw-btn-ghost tw-btn-sm local-check" disabled={engine.checking} onClick={() => void api.checkLlama(true)}>
@@ -227,9 +243,9 @@ export function LocalModelsSection() {
               <span className="local-name">
                 {d.repo} · {d.variant}
               </span>
-              <span className="field-note">{d.error ? '' : `${sizeLabel(d.done)} of ${sizeLabel(d.total)}${d.rate ? ` · ${sizeLabel(d.rate)}/s` : ''}`}</span>
+              <span className="field-note">{d.error ? '' : `${t('{done} of {total}', { done: sizeLabel(d.done), total: sizeLabel(d.total) })}${d.rate ? ` · ${sizeLabel(d.rate)}/s` : ''}`}</span>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void api.cancelLocalDownload(d.key)}>
-                {d.error ? 'Dismiss' : 'Cancel'}
+                {d.error ? t('Dismiss') : t('Cancel')}
               </button>
             </div>
             {d.error ? <p className="form-error">{d.error}</p> : <Progress done={d.done} total={d.total} />}
@@ -243,8 +259,8 @@ export function LocalModelsSection() {
               </span>
               <span className="field-note">
                 {sizeLabel(m.size)}
-                {m.options?.ctx ? ` · ${m.options.ctx.toLocaleString()} tokens` : ''}
-                {engine.loaded.some((l) => l.id === serverId(m.name) && l.state === 'loaded') ? ' · loaded' : ''}
+                {m.options?.ctx ? ` · ${tn('{n} tokens', m.options.ctx, { one: '{n} token' })}` : ''}
+                {engine.loaded.some((l) => l.id === serverId(m.name) && l.state === 'loaded') ? ` · ${t('loaded')}` : ''}
               </span>
               <Fit fit={m.fit} />
               <button
@@ -276,12 +292,12 @@ export function LocalModelsSection() {
                 {s.label}
                 {best?.repo === s.repo && <span className="local-best">{t('Best for this PC')}</span>}
               </span>
-              <span className="field-note">{s.note}</span>
+              <span className="field-note">{t(s.note)}</span>
             </div>
             <span className="field-note">{sizeLabel(s.size)}</span>
             <Fit fit={fitFor(s.size, hw, moeOf(s.repo))} />
             <button className="tw-btn tw-btn-sm local-starter-get" disabled={have(s.repo, s.quant) || busy(s.repo, s.quant)} onClick={() => void getStarter(s)}>
-              {have(s.repo, s.quant) ? 'Downloaded' : busy(s.repo, s.quant) ? 'Downloading…' : 'Download'}
+              {have(s.repo, s.quant) ? t('Downloaded') : busy(s.repo, s.quant) ? t('Downloading…') : t('Download')}
             </button>
           </div>
         ))}
@@ -300,7 +316,7 @@ export function LocalModelsSection() {
           <input value={query} placeholder={t('Search Hugging Face, like qwen, gemma or mistral')} onChange={(e) => setQuery(e.target.value)} />
           <button className="tw-btn tw-btn-sm" type="submit" disabled={searching}>
             <SearchIcon size={14} />
-            {searching ? 'Searching…' : 'Search'}
+            {searching ? t('Searching…') : t('Search')}
           </button>
         </form>
         <p className="field-note">{t('GGUF models that can chat, most downloaded first. Open one to see its sizes; smaller sizes lose a little quality and need far less memory. Q4_K_M is the usual choice.')}</p>
@@ -315,7 +331,7 @@ export function LocalModelsSection() {
                     {open === r.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     <span className="local-name">{r.id}</span>
                     <span className="field-note">
-                      {[paramsLabel(r.params), r.vision ? 'sees pictures' : '', `${count(r.downloads)} downloads`, r.gated ? t('needs an account') : ''].filter(Boolean).join(' · ')}
+                      {[paramsLabel(r.params), r.vision ? t('sees pictures') : '', tn('{count} downloads', r.downloads, { one: '{count} download', count: count(r.downloads) }), r.gated ? t('needs an account') : ''].filter(Boolean).join(' · ')}
                     </span>
                   </button>
                   {open === r.id && (
@@ -328,12 +344,11 @@ export function LocalModelsSection() {
                           <div key={x.name} className="field-inline hub-variant">
                             <span className="local-name">{x.name}</span>
                             <span className="field-note">
-                              {sizeLabel(x.size)}
-                              {x.files.length > 1 ? ` in ${x.files.length} parts` : ''}
+                              {x.files.length > 1 ? tn('{size} in {n} parts', x.files.length, { one: '{size} in {n} part', size: sizeLabel(x.size) }) : sizeLabel(x.size)}
                             </span>
                             <Fit fit={x.fit} />
                             <button className="tw-btn tw-btn-sm hub-download" disabled={busy(r.id, x.name) || r.gated || x.fit === 'no'} title={r.gated ? t('This model needs a Hugging Face account and accepted terms.') : undefined} onClick={() => void api.downloadLocalModel(r.id, x)}>
-                              {busy(r.id, x.name) ? 'Downloading…' : 'Download'}
+                              {busy(r.id, x.name) ? t('Downloading…') : t('Download')}
                             </button>
                           </div>
                         ))}
