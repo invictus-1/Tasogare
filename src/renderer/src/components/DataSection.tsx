@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BackupInfo, BackupSettings, DataInfo, OldCopies } from '@shared/backups'
+import { BACKUP_HOLDS, DATA_HOLDS, filesLeft, filesMissing, type BackupInfo, type BackupSettings, type DataInfo, type OldCopies } from '@shared/backups'
 import { useStore } from '../store'
 import { FolderIcon, RefreshIcon, TrashIcon } from './Icons'
 import { t, tn } from '@/words'
@@ -55,7 +55,7 @@ export function DataSection() {
     <>
       <div className="settings-card data-where">
         <h3 className="t-heading">{t('Where your data lives')}</h3>
-        <p className="field-note">{t('Chats, workspaces, settings, encrypted keys, your background and the pictures chats made. Updating or reinstalling Tasogare never touches it.')}</p>
+        <p className="field-note">{t(DATA_HOLDS)}</p>
         <div className="field-inline">
           <span className="folder-path log-path">{info.folder}</span>
           <button className="tw-btn tw-btn-sm" onClick={() => void api.openDataFolder()}>
@@ -89,6 +89,7 @@ export function DataSection() {
           <p className="field-note data-last">
             {info.lastChange.kind === 'restored' ? t('Restored from {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'moved' ? t('Moved here: {detail}', { detail: info.lastChange.detail }) : info.lastChange.kind === 'restore-failed' ? t("The restore didn't happen, so your data is as it was. {detail}", { detail: info.lastChange.detail }) : t("The last move didn't happen: {detail}", { detail: info.lastChange.detail })} ·{' '}
             {when(info.lastChange.at)}
+            {!!info.lastChange.missing && ` ${filesMissing(info.lastChange.missing)}`}
           </p>
         )}
       </div>
@@ -112,7 +113,7 @@ export function DataSection() {
       <div className="settings-card data-backups">
         <h3 className="t-heading">{t('Backups')}</h3>
         <p className="field-note">
-          {t("Each backup is a plain folder with everything above, plus your theme, motion and shortcut settings. Your writing folder isn't included: those are your own files.")}
+          {t(BACKUP_HOLDS)}
         </p>
         <div className="data-row">
           <span className="field-label">{t('Automatic')}</span>
@@ -173,6 +174,7 @@ export function DataSection() {
                 <span className="backup-name">{when(x.createdAt)}</span>
                 <span className="field-note">
                   {tn('{what} · {n} chats · {bytes} · Tasogare {version}', x.chats, { one: '{what} · {n} chat · {bytes} · Tasogare {version}', what: REASONS[x.reason], bytes: size(x.bytes), version: x.version })}
+                  {!!x.attached?.left && ` ${filesLeft(x.attached.left)}`}
                 </span>
               </div>
               <Confirm label={t('Restore')} armed={t('Back up current, then restart into this')} className="tw-btn tw-btn-sm" onConfirm={() => void api.restoreBackup(x.path).catch(fail)} />

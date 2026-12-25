@@ -16,7 +16,8 @@ import { t } from '@shared/words'
 // message as text; pictures and PDFs go as the files they are.
 
 const MOST = 20
-const KEPT = /^[0-9a-f]{32}\.(txt|png|jpg|gif|webp|pdf)$/
+/** A kept file's name: the start of its contents' SHA-256, and its kind. */
+export const KEPT = /^[0-9a-f]{32}\.(txt|png|jpg|gif|webp|pdf)$/
 const ENDINGS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'application/pdf': 'pdf' }
 const TYPES = Object.fromEntries(Object.entries(ENDINGS).map(([type, ending]) => [ending, type]))
 

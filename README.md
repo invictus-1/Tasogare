@@ -160,7 +160,7 @@ Twenty-six themes, each with a painted picture of its own that gently moves, or 
 
 ### Your data, kept safe
 
-- **Backups:** everything (chats, settings, keys, pictures, your theme) backed up as a plain folder, whenever you like and automatically each day or week. Restore any of them in a click; what's there is backed up first.
+- **Backups:** everything (chats, settings, keys, pictures, the files attached in Code and Story, your theme) backed up as a plain folder, whenever you like and automatically each day or week. Restore any of them in a click; what's there is backed up first.
 - **Keep it where you want:** move Tasogare's data to another drive or a synced folder. It's copied and checked before it's used, and the old copy stays until you remove it.
 
 ### Fast, and measured

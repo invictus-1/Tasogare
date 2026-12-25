@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import type { McpServer } from '@shared/mcp'
 import type { ProviderConfig } from '@shared/types'
 import type { BackupInfo, BackupSettings } from '@shared/backups'
+import { backUpAttached, clearReady, placeAttached, readyAttached } from './attachedBackup'
 import { backupDatabase, kvGet, kvSet } from './db'
 import { toRecycleBin } from './code/workspace'
 import { isDamaged } from './damaged'
@@ -16,7 +17,7 @@ import { key, t } from '@shared/words'
 
 // Backups of everything Tasogare keeps: the database (chats, workspaces, settings, encrypted
 // keys), your background picture, the pictures chats made, and the window's own settings (theme,
-// motion, shortcuts). Each is a plain folder, so it can be copied anywhere and looked into. A
+// motion, shortcuts), and the files attached in Code and Story (attachedBackup.ts). Each is a plain folder, so it can be copied anywhere and looked into. A
 // restore happens on the next start, before anything is open, and the state it replaces is
 // backed up first; old scheduled backups go to the Recycle Bin, never straight to deletion.
 
@@ -124,11 +125,13 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
       const from = join(app.getPath('userData'), f)
       if (existsSync(from)) await cp(from, join(dir, f), { recursive: true })
     }
+    // The newest backups are enough to find a file that is kept already.
+    const attached = await backUpAttached(app.getPath('userData'), dir, (await backupsIn(root)).slice(0, 10).map((b) => b.path))
     await writeFile(join(dir, SETTINGS), JSON.stringify(await windowSettings(), null, 2))
     const counts = new Database(join(dir, DB), { readonly: true })
     const chats = (counts.prepare('SELECT COUNT(*) AS n FROM conversations').get() as { n: number }).n
     counts.close()
-    info = { name: dir.split(/[\\/]/).pop()!, createdAt: now.getTime(), reason, version: app.getVersion(), chats }
+    info = { name: dir.split(/[\\/]/).pop()!, createdAt: now.getTime(), reason, version: app.getVersion(), chats, attached }
     await writeFile(join(dir, MANIFEST), JSON.stringify(info, null, 2))
   } catch (err) {
     // A backup that stopped part way (a full disk, a drive unplugged) isn't one; the folder
@@ -142,15 +145,19 @@ async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
 
 /** Every backup in the folder, newest first. */
 export async function listBackups(root = backupFolder()): Promise<BackupInfo[]> {
+  return Promise.all((await backupsIn(root)).map(async (b) => ({ ...b, bytes: await folderSize(b.path) })))
+}
+
+async function backupsIn(root: string): Promise<Omit<BackupInfo, 'bytes'>[]> {
   if (!existsSync(root)) return []
-  const out: BackupInfo[] = []
+  const out: Omit<BackupInfo, 'bytes'>[] = []
   for (const e of await readdir(root, { withFileTypes: true })) {
     if (!e.isDirectory()) continue
     const dir = join(root, e.name)
     try {
       const info = JSON.parse(await readFile(join(dir, MANIFEST), 'utf8')) as Omit<BackupInfo, 'path' | 'bytes'>
       if (!existsSync(join(dir, DB))) continue
-      out.push({ ...info, path: dir, bytes: await folderSize(dir) })
+      out.push({ ...info, path: dir })
     } catch {
       // Not a backup (or an unfinished one); left alone.
     }
@@ -239,6 +246,20 @@ export function knownBeforeRestore(dataDir: string): string[] {
   }
 }
 
+/** How many attached files a backup says it has. */
+function attachedIn(backup: string): number {
+  try {
+    const { attached } = JSON.parse(readFileSync(join(backup, MANIFEST), 'utf8')) as Partial<BackupInfo>
+    return Number.isSafeInteger(attached?.files) ? attached!.files : 0
+  } catch {
+    return 0
+  }
+}
+
+let missing = 0
+/** How many of the backup's attached files the restore of this start couldn't bring back. */
+export const attachedMissing = (): number => missing
+
 let problem: string | null = null
 /** Why the restore of this start didn't happen, or null. */
 export const restoreProblem = (): string | null => problem
@@ -256,6 +277,7 @@ export function putBackNow(dataDir: string, from: string, guard: (saved?: Provid
 export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderConfig[]) => ProviderConfig[]): string | null {
   const pending = join(dataDir, PENDING)
   problem = null
+  missing = 0
   if (!existsSync(pending)) return null
   let from = ''
   try {
@@ -285,6 +307,7 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
   const folders = FOLDERS.filter((f) => existsSync(join(from, f)))
   const clearSpare = (): void => {
     for (const f of [DB, ...FOLDERS]) rmSync(spare(f), { recursive: true, force: true })
+    clearReady(dataDir)
   }
   try {
     clearSpare()
@@ -310,9 +333,12 @@ export function applyPendingRestore(dataDir: string, guard?: (saved?: ProviderCo
       } finally { copy.close() }
     }
     for (const f of folders) cpSync(join(from, f), spare(f), { recursive: true })
+    const unread = readyAttached(dataDir, from, attachedIn(from))
     // What's there moves aside rather than being deleted, so a file that won't move undoes it all.
     for (const f of SWAPPED) if (existsSync(join(dataDir, f))) renameFirmly(join(dataDir, f), aside(f))
     for (const f of [DB, ...folders]) renameFirmly(spare(f), join(dataDir, f))
+    // Only added to what is here, so a restore that is undone after this has lost nothing.
+    missing = unread + placeAttached(dataDir)
   } catch (err) {
     note(__HERE__, Problem.BackupRestore, because(err))
     problem = isDamaged(err) ? DAMAGED : (err as Error).message

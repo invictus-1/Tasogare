@@ -56,7 +56,7 @@ import { ruleText } from './code/storyFolder'
 import { extraMarks, keepKnownExtras, listExtras, setExtra, showExtra } from './code/extras'
 import { closeExtra, closeExtras } from './code/extrasRun'
 import { cancelOpenCodeSignIn, checkOpenCode, goBackOpenCode, installOpenCode, openCodeState, refreshSignIns, signInOpenCode, signOutOpenCode } from './code/openCodeSetup'
-import { applyPendingRestore, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, forgetRestoredWindowSettings, restoredWindowSettings, restoreProblem } from './backups'
+import { applyPendingRestore, attachedMissing, backupFolder, backupSettings, chooseBackupFolder, createBackup, knownBeforeRestore, listBackups, setBackupSettings, stageRestore, startBackupSchedule, forgetRestoredWindowSettings, restoredWindowSettings, restoreProblem } from './backups'
 import { attachContextMenu, setSpellcheck, spellcheckOn } from './contextMenu'
 import { languageSetting, setLanguage, speakAtStart, windowWords } from './language'
 import { doneNotificationOn, setDoneNotification } from './doneNotice'
@@ -949,7 +949,7 @@ app.whenReady().then(async () => {
   if (opened === 'quit') return app.exit(0)
   const restored = opened ?? asked
   if (restored) {
-    db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now() })
+    db.kvSet('data.lastRestore', { kind: 'restored', detail: restored, at: Date.now(), missing: attachedMissing() })
     keepKnownExtras(known)
   } else if (problem) db.kvSet('data.lastRestore', { kind: 'restore-failed', detail: problem, at: Date.now() })
   mark('databaseOpen')
