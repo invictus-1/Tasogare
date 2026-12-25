@@ -13,7 +13,7 @@ export const FILES: readonly string[] = [
   'pastReleases.ts', 'permitChecks.ts', 'problemChecks.ts', 'problemList.ts', 'problems.ts', 'providers/anthropic.ts', 'providers/compactionBlocks.ts',
   'providers/failures.ts', 'providers/index.ts', 'providers/openai.ts', 'providers/types.ts', 'raised.ts', 'readyChecks.ts', 'reports.ts', 'reviewChecks.ts', 'safeChecks.ts', 'sameServer.ts', 'scout.ts', 'search.ts', 'secrets.ts',
   'selftest.ts', 'settle.ts', 'shared/attachments.ts', 'shared/backups.ts', 'shared/battle.ts', 'shared/branchMap.ts', 'shared/choices.ts',
-  'shared/code.ts', 'shared/confidence.ts', 'shared/diff.ts', 'shared/docLibrary.ts', 'shared/extras.ts', 'shared/fallback.ts',
+  'shared/code.ts', 'shared/codeWords.ts', 'shared/confidence.ts', 'shared/diff.ts', 'shared/docLibrary.ts', 'shared/extras.ts', 'shared/fallback.ts',
   'shared/gameFormat.ts', 'shared/insights.ts', 'shared/judge.ts', 'shared/library.ts', 'shared/localModels.ts', 'shared/mcp.ts',
   'shared/modelDefaults.ts', 'shared/order.ts', 'shared/passage.ts', 'shared/pricing.ts', 'shared/problems.ts', 'shared/roadmap.ts', 'shared/sky.ts',
   'shared/story.ts', 'shared/stepWords.ts', 'shared/themes.ts', 'shared/time.ts', 'shared/trends.ts', 'shared/types.ts', 'shared/voice.ts', 'shared/webTools.ts', 'shared/wrapped.ts', 'shared/words.ts', 'language.ts', 'wordsChecks.ts',
