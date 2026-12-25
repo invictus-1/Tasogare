@@ -53,7 +53,7 @@
   "Approve": "Разрешить",
   "Approve all edits": "Разрешить все правки",
   "Approve, and let later edits in this session through without asking": "Разрешить и пропускать следующие правки в этом сеансе без вопроса",
-  "Ask first": "Сначала спрашивать",
+  "Ask first": "Спрашивать",
   "Ask for something in <b>{folder}</b>: fix a bug, explain a file, add a feature, run the tests.": "Попросите что-нибудь в <b>{folder}</b>: исправить ошибку, объяснить файл, добавить функцию, запустить тесты.",
   "Ask the agent": "Спросите агента",
   "Asked: {question}": "Вопрос: {question}",
