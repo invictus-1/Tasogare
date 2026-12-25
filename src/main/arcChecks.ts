@@ -152,6 +152,8 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const cancelIn = (within: string): Promise<boolean> => ui(`[...document.querySelectorAll('${within} button')].some((b) => b.textContent.trim() === 'Cancel the arc' && !b.disabled)`)
     const line = (): boolean => view().entries.some((e) => e.kind === 'note' && /started the arc|changed rules of the arc/.test(e.text))
     const mayCancel = (await cancelIn('.story-left')) && line()
+    const seen = await ui(`(() => { const b = [...document.querySelectorAll('.story-left button')].find((x) => x.textContent.trim() === 'Cancel the arc')?.getBoundingClientRect(); return !!b && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.textContent.trim() === 'Cancel the arc' })()`)
+    check('arcs: the chat shows it at once, without being scrolled', seen)
     await shot('e2e-arc-cancel.png')
     await button('Cancel the arc', '.story-left')
     const gone = await ui(`[...document.querySelectorAll('.story-finish')].some((b) => b.textContent === 'Arcs') && !document.querySelector('.story-left')`)

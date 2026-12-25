@@ -700,7 +700,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
       <SessionThread
         id={id}
         grows={`${current.entries.length}:${length}:${current.pending?.id ?? ''}:${toWrite?.length ?? 0}`}
-        jump={`${current.pending?.id ?? ''}:${asked}:${sends}`}
+        jump={`${current.pending?.id ?? ''}:${asked}:${sends}:${(story.arcUnsent && story.arc?.started) ?? ''}`}
         running={current.running}
         top={
           current.entries.length > 0 && (
