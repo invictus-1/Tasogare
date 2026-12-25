@@ -69,8 +69,11 @@ function page() {
     `@font-face { font-family: "Geist Variable"; font-weight: 100 900; font-display: block; src: url(data:font/woff2;base64,${font('geist/files/geist-cyrillic-wght-normal.woff2')}) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }`
   ].join('\n')
   // Its words in every language, from the same files as the app's (scripts/words.mjs checks them).
-  const words = Object.fromEntries(['de', 'es', 'ru', 'zh', 'ja', 'ko'].map((l) => [l, JSON.parse(readFileSync(join(root, 'lang', `setup.${l}.json`), 'utf8'))]))
-  const html = readFileSync(join(__dirname, 'ui', 'index.html'), 'utf8')
+  // One the app has too stands with the app's, in shared.
+  const source = readFileSync(join(__dirname, 'ui', 'index.html'), 'utf8')
+  const read = (area, l) => Object.entries(JSON.parse(readFileSync(join(root, 'lang', `${area}.${l}.json`), 'utf8'))).filter(([text]) => source.includes(text) || source.includes(text.replaceAll("'", "\\'")))
+  const words = Object.fromEntries(['de', 'es', 'ru', 'zh', 'ja', 'ko'].map((l) => [l, Object.fromEntries([...read('shared', l), ...read('setup', l)])]))
+  const html = source
     .replace('/*FONTS*/', () => faces)
     .replace('/*WORDS*/ {}', () => JSON.stringify(words).replaceAll('<', '\\u003c'))
   if (Buffer.byteLength(html) > 1.9 * 1024 * 1024) fail('the installer page is over WebView2\'s 2 MB limit for inline pages.')
