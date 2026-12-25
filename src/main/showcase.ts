@@ -421,6 +421,23 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     ['writing', `document.querySelector('[data-mode="write"]').click(); await wait(400);
       document.querySelector('.doc-item[data-path=' + JSON.stringify(${JSON.stringify(docPath)}) + ']')?.click(); await wait(700)`]
   ]
+  // Only when named in TWILIGHT_SHOWCASE_PAGES: what opens over a page, with words in the message box. Escape closes each.
+  const typed = `const box = document.querySelector('.tw-composer textarea'); if (box) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'The green light holds still while the swell runs under it. Keep Grandmother out of the lamp room for now, and let Wren decide alone.'); box.dispatchEvent(new Event('input', { bubbles: true })); box.focus() } await wait(300)`
+  const over: [string, string][] = [
+    ['menu', `${TO_CHAT}; await wait(300); [...document.querySelectorAll('.tw-conv')].find((r) => r.textContent.includes('The lighthouse at Gull Point'))?.click(); await wait(600); ${typed};
+      document.querySelector('.tw-composer [aria-haspopup="true"]')?.click(); await wait(400)`],
+    ['picker', `${TO_CHAT}; await wait(400); ${typed}; document.querySelector('.tw-chip[aria-haspopup="listbox"]')?.click(); await wait(400)`],
+    ['panel', `${TO_CHAT}; await wait(400); [...document.querySelectorAll('.chat-head [aria-expanded]')].at(-1)?.click(); await wait(500)`],
+    ['codebox', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Code')?.click(); await wait(600); ${typed}`],
+    ['storysheet', `${TO_CODE}; await wait(400); [...document.querySelectorAll('.code-kind button')].find((b) => b.textContent.trim() === 'Story mode')?.click(); await wait(700); ${typed};
+      [...document.querySelectorAll('.story-finish')].find((b) => /Prepare/.test(b.textContent))?.click(); await wait(700)`],
+    ['command', `${TO_CHAT}; await wait(400); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await wait(400)`],
+    ['shortcuts', `window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true })); await wait(400)`]
+  ]
+  const escape = async (): Promise<void> => {
+    for (const type of ['keyDown', 'keyUp'] as const) win.webContents.sendInputEvent({ type, keyCode: 'Escape' })
+    await js(`await wait(300)`)
+  }
   const again = async (startWith: 'chat' | 'page', theme: string): Promise<void> => {
     await js(`localStorage.setItem('twilight.theme', '${theme}'); localStorage.setItem('twilight.startWith', '${startWith}');
       ${process.env.TWILIGHT_SHOWCASE_EXTRAS ? `localStorage.setItem('twilight.extras', ${JSON.stringify(process.env.TWILIGHT_SHOWCASE_EXTRAS)})` : ''}`)
@@ -442,6 +459,12 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       if (!wanted(name) && !(name === 'chat' && wanted('top')) && !(name === 'code' && (wanted('story') || wanted('storytop'))) && !(name === 'story' && wanted('storytop'))) continue
       await js(go)
       if (wanted(name)) await look(name)
+    }
+    for (const [name, go] of over) {
+      if (!pages?.includes(name)) continue
+      await js(go)
+      await look(name)
+      await escape()
     }
     if (wanted('sky') || wanted('empty')) {
       // The Chats button shows the sky by itself; then an empty chat under it.

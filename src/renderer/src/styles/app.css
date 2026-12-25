@@ -650,6 +650,8 @@ body.resizing .resize-handle { pointer-events: auto; }
 .tw-suggest b { color: var(--horizon); font-weight: 600; }
 .suggest-error { color: var(--danger); max-width: 320px; }
 .tw-btn-accept { background: var(--horizon); border-color: var(--horizon); color: var(--on-horizon); }
+/* A key cap, as in design/components. */
+.tw-kbd { font-family: var(--font-mono); font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px; color: var(--ink-muted); background: var(--surface-raised); }
 .accept-kbd { background: transparent; border-color: currentColor; color: inherit; }
 .tw-ins { background: var(--horizon-soft); color: var(--ink); text-decoration: underline; text-decoration-color: var(--horizon); text-underline-offset: 4px; text-decoration-thickness: 1.5px; border-radius: 2px; }
 .tw-ins-streaming { text-decoration-style: dotted; }

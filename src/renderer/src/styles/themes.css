@@ -62,7 +62,7 @@ html:root {
     font-weight: 600;
   }
   & .rail-item[aria-selected='true'] .rail-icon { background: transparent; color: var(--iris); }
-  & .rail-item[aria-selected='true'] .rail-label { font-weight: 650; }
+  & .rail-item[aria-selected='true'] .rail-label { font-weight: 650; letter-spacing: -.01em; }
   & .rail-item[aria-selected='true'] .icon-twilight { fill: color-mix(in srgb, var(--iris) 18%, transparent); }
   & .rail-item:active { background-color: var(--surface-overlay); }
   & .chat-title { font-size: 15px; font-weight: 610; }
@@ -189,6 +189,10 @@ html:root {
       pointer-events: none;
     }
   }
+}
+/* In a narrow window the settings stand in rows: the mark goes under the words, where it can't touch them. */
+@media (max-width: 900px) {
+  html:root .settings-nav-item[aria-current='true']::before { left: var(--space-2); right: var(--space-2); top: auto; bottom: 2px; width: auto; height: 2px; transform: none; }
 }
 html:root[data-motion='off'] .rail-glide, html:root:is([data-motion='off'], [data-motion='reduced']) .rail-item::before { transition: none; }
 @media (prefers-reduced-motion: reduce) {
