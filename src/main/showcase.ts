@@ -468,7 +468,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
     }
     // Only when named: every Settings page by its place in the list, and every step of the first start.
     if (pages?.includes('settingsall')) {
-      await js(`document.querySelector('.rail [data-rail="settings"]').click(); await wait(400)`)
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400)`)
       const count = (await js(`return document.querySelectorAll('.settings-nav-item').length`)) as number
       for (let i = 0; i < count; i++) {
         await js(`document.querySelectorAll('.settings-nav-item')[${i}].click(); await wait(700)`)
@@ -476,7 +476,7 @@ async function themeTour(win: BrowserWindow, js: (code: string) => Promise<unkno
       }
     }
     if (pages?.includes('welcome')) {
-      await js(`document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
+      await js(`if (!document.querySelector('.settings-nav-item')) document.querySelector('.rail [data-rail="settings"]').click(); await wait(400);
         [...document.querySelectorAll('.settings-nav-item')].at(-1).click(); await wait(400); [...document.querySelectorAll('.settings-content .field-inline .tw-btn')].at(-1)?.click(); await wait(3600)`)
       await look('welcome0')
       await js(`document.querySelector('.wl-begin')?.click(); await wait(900)`)
