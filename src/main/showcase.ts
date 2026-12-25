@@ -522,6 +522,9 @@ export const SPILL = `(() => {
     // In a strip that scrolls sideways, being out of view is how it's meant to be.
     let rolls = false
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) rolls = true
+    // A whole page that scrolls down shouldn't scroll sideways as well.
+    const page = [...document.querySelectorAll('.judge-scroll, .insights-scroll, .page, main *')].find((p) => p.contains(el) && p !== el && p.clientHeight > innerHeight / 2 && p.scrollWidth > p.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(p).overflowX))
+    if (page && r.right > page.getBoundingClientRect().left + page.clientWidth + 2) { out.push({ el: name(el), why: 'makes ' + name(page).slice(-40) + ' scroll sideways', right: Math.round(r.right), box: Math.round(page.getBoundingClientRect().left + page.clientWidth) }); continue }
     if (rolls) continue
     if (r.right > innerWidth + 2 || r.left < -2) { out.push({ el: name(el), why: 'past the window', left: Math.round(r.left), right: Math.round(r.right), width: innerWidth }); continue }
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {

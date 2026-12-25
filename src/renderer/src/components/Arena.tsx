@@ -122,7 +122,7 @@ export function ArenaBoard() {
               <th className="num">#</th>
               <th>{t('Model')}</th>
               <th className="num">{t('Rating')}</th>
-              <th className="rec">W–L–T</th>
+              <th className="rec">{t('W–L–T')}</th>
               <th className="num">{t('Votes')}</th>
             </tr>
           </thead>

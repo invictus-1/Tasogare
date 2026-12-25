@@ -302,7 +302,7 @@ function LeaderboardView() {
               <th className="num">#</th>
               <th>{t('Label')}</th>
               <th className="num">{t('Rating')}</th>
-              <th className="rec">W–L–T</th>
+              <th className="rec">{t('W–L–T')}</th>
               <th className="num">{t('Average score')}</th>
               <th className="num">{t('Judgments')}</th>
             </tr>

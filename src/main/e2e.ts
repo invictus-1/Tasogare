@@ -113,7 +113,7 @@ import { problemChecks } from './problemChecks'
 import { safeChecks } from './safeChecks'
 import { trendsChecks } from './trendsChecks'
 import { startChecks } from './startChecks'
-import { watchModels, wordsChecks } from './wordsChecks'
+import { readPlain, watchModels, wordsChecks } from './wordsChecks'
 import { draftChecks } from './draftChecks'
 import { keptChecks } from './keptChecks'
 
@@ -989,7 +989,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
   win.webContents.once('did-finish-load', async () => {
     let server: Server | undefined
     try {
-      if (process.env.TWILIGHT_LANG === 'marked') watchModels(outDir)
+      if (process.env.TWILIGHT_LANG === 'marked') {
+        watchModels(outDir)
+        await readPlain(win.webContents)
+      }
       server = await startMockServer(log)
       const port = (server.address() as AddressInfo).port
       providers.saveProvider({ id: 'mock', kind: 'openai', name: 'Mock', baseUrl: `http://127.0.0.1:${port}/v1`, enabled: true })
@@ -2447,10 +2450,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         out.carried = document.querySelector('.judge-carried')?.textContent ?? ''
         out.blocked = document.querySelector('.judge-run')?.disabled === true
         out.asJudged = document.querySelector('.judge-as-judged')?.textContent ?? ''
-        out.criteria = [...document.querySelectorAll('.judge-form .field-note')].find((p) => /criteria:/.test(p.textContent))?.textContent ?? ''
+        out.criteria = [...document.querySelectorAll('.judge-form .field-note')].find((p) => /criteri(a|on):/.test(p.textContent))?.textContent ?? ''
         document.querySelector('.judge-as-judged .link-btn')?.click()
         await until(() => !document.querySelector('.judge-as-judged'))
-        out.savedNow = [...document.querySelectorAll('.judge-form .field-note')].find((p) => /criteria:/.test(p.textContent))?.textContent ?? ''
+        out.savedNow = [...document.querySelectorAll('.judge-form .field-note')].find((p) => /criteri(a|on):/.test(p.textContent))?.textContent ?? ''
         out.noteGone = !document.querySelector('.judge-as-judged')
         // The judge model is picked from a list that typing filters.
         const modelBox = () => document.querySelector('.judge-form .model-field-btn')
@@ -2490,7 +2493,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       )
       check(
         'when the saved rubric has changed, the new comparison says it is judged with the rubric as it was, and can use the saved one',
-        /has since changed/.test(String(keepUi.asJudged)) && /^From a file 3 criteria/.test(String(keepUi.criteria)) && /^From a file 1 criteria/.test(String(keepUi.savedNow)) && keepUi.noteGone === true,
+        /has since changed/.test(String(keepUi.asJudged)) && /^From a file 3 criteria/.test(String(keepUi.criteria)) && /^From a file 1 criterion/.test(String(keepUi.savedNow)) && keepUi.noteGone === true,
         keepUi
       )
       check(

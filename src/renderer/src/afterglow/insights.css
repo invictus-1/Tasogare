@@ -26,6 +26,7 @@
   text-align: center;
 }
 .ag-switch button {
+  white-space: nowrap;
   color: var(--ink-muted);
   cursor: pointer;
   border: 0;
