@@ -233,6 +233,7 @@ const methods: Exclude<keyof TwilightApi, 'words' | 'onStream' | 'onUpdate' | 'o
   'dropArcTemplate',
   'startStoryArc',
   'endStoryArc',
+  'cancelStoryArc',
   'answerArcEnd',
   'prepareStory',
   'checkStory',

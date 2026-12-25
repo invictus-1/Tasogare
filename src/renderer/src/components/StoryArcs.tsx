@@ -19,6 +19,32 @@ const TEMPLATES = [key('Text adventure'), key('Without their powers'), key('A pl
 
 const problemOf = (err: unknown): string => (err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : String(err))
 
+/** Takes back an arc you started and sent nothing in. One in a copy asks first, as the copy goes with it. */
+export function CancelArc({ how, busy }: { how: 'here' | 'copy'; busy: boolean }) {
+  const [asking, setAsking] = useState(false)
+  const cancel = (): void => {
+    setAsking(false)
+    void useCode.getState().cancelArc()
+  }
+  if (asking)
+    return (
+      <span role="group" aria-label={t('Cancel the arc?')}>
+        {t('The copy of the story made for it goes to the Recycle Bin, and you are back in the story itself.')}{' '}
+        <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={busy} onClick={cancel}>
+          {t('Cancel the arc')}
+        </button>{' '}
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setAsking(false)}>
+          {t('Keep it')}
+        </button>
+      </span>
+    )
+  return (
+    <button className="tw-btn tw-btn-sm" disabled={busy} title={t('As if it had not been started. The model never hears of it.')} onClick={() => (how === 'copy' ? setAsking(true) : cancel())}>
+      {t('Cancel the arc')}
+    </button>
+  )
+}
+
 export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; story: StoryView; busy: boolean; canWrite: boolean; onClose: () => void }) {
   const on = story.arc
   const [arcs, setArcs] = useState<Arcs | null>(null)
@@ -110,7 +136,8 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
               <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={working} onClick={() => (reading?.path === on.path ? setReading(null) : void read(on.path))}>
                 {reading?.path === on.path ? t('Close') : on.changed ? t('Read the changes') : t('Read it')}
               </button>
-              {!ending && (
+              {story.arcUnsent && <CancelArc how={story.arcUnsent} busy={stuck} />}
+              {!ending && story.arcUnsent !== 'here' && (
                 <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setEnding(true)}>
                   {t('End the arc')}
                 </button>

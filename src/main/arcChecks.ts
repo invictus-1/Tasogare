@@ -147,7 +147,30 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     await ui(`[...document.querySelectorAll('.story-arc-read button')].some((b) => b.textContent.trim() === 'Start this arc')`)
     await button('Start this arc')
     check('arcs: it starts with your click, and the page says which is on', (await ui(`[...document.querySelectorAll('.story-finish')].some((b) => b.textContent === 'Arc: The drowned city')`)) && view().story!.arc?.kind === 'canon', view().story!.arc)
+
+    // ——— Taken back before anything was sent in it (3.6.0) ———
+    const cancelIn = (within: string): Promise<boolean> => ui(`[...document.querySelectorAll('${within} button')].some((b) => b.textContent.trim() === 'Cancel the arc' && !b.disabled)`)
+    const line = (): boolean => view().entries.some((e) => e.kind === 'note' && /started the arc|changed rules of the arc/.test(e.text))
+    const mayCancel = (await cancelIn('.story-left')) && line()
+    await shot('e2e-arc-cancel.png')
+    await button('Cancel the arc', '.story-left')
+    const gone = await ui(`[...document.querySelectorAll('.story-finish')].some((b) => b.textContent === 'Arcs') && !document.querySelector('.story-left')`)
+    check('arcs: one you started by mistake is taken back in the chat, and its line goes with it', mayCancel && gone && view().story!.arc === null && !line(), { mayCancel, gone, arc: view().story!.arc })
+    await say('Not into the city.')
+    check('arcs: the model never hears of one that was taken back', !/REEF-MARK|started an arc|ended the arc/.test(await sent()), await sent())
+    await code.beginArc(id, REEF, text, 'canon')
+    await code.beginArc(id, REEF, text, 'canon')
+    await ui(`[...document.querySelectorAll('.story-finish')].some((b) => b.textContent === 'Arc: The drowned city')`)
+    if (!(await js<boolean>(`!!document.querySelector('.story-arcs')`))) await js(`document.querySelector('.story-arc-button').click()`)
+    const inSheet = await cancelIn('.story-arc-on')
+    const noEnd = await js<boolean>(`![...document.querySelectorAll('.story-arc-on button')].some((b) => b.textContent.trim() === 'End the arc')`)
+    await button('Cancel the arc', '.story-arc-on')
+    const goneToo = await ui(`[...document.querySelectorAll('.story-finish')].some((b) => b.textContent === 'Arcs')`)
+    check('arcs: and among the arcs, where nothing is left of it either', inSheet && noEnd && goneToo && view().story!.arc === null && !line() && !!(await at(REEF)), { inSheet, noEnd, goneToo })
+    await button('Done', '.story-arcs')
+    await code.beginArc(id, REEF, text, 'canon')
     await say('Into the city.')
+    check('arcs: once something was sent in it, it is ended and no longer cancelled', view().story!.arcUnsent === undefined && /already sent/.test(await refused(() => code.cancelArc(id))) && view().story!.arc !== null)
     const first = await sent()
     await say('Further in.')
     check('arcs: its rules go with your next message, once', /The author has started an arc: "The drowned city"/.test(first) && first.includes('REEF-MARK') && first.includes('It is canon') && !(await sent()).includes('REEF-MARK'), first)
@@ -422,6 +445,17 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     // ——— Not canon: in a copy ———
     const before = { chapter: await at('chapters/Chapter 01.md'), entries: view().entries.length, id }
     code.setSettings(id, { memory: 'memory.md' })
+    // Taken back with its copy, which nobody else may be writing in.
+    const wrong = await code.beginArc(id, made.path, arcText(folder, made.path)!, 'alternate')
+    mine.push(wrong.id)
+    const second = (await code.newSession(null, wrong.folder, true))!
+    mine.push(second.id)
+    const shared = await refused(() => code.cancelArc(wrong.id))
+    const stood = existsSync(join(wrong.folder, 'chapters/Chapter 01.md')) && code.openSession(wrong.id).story!.arc !== null
+    await code.deleteSessionForever(second.id)
+    const back = await code.cancelArc(wrong.id)
+    check('arcs: a copy another session writes in is left alone', wrong.story!.arcUnsent === 'copy' && /Another session/.test(shared) && stood, { shared, stood })
+    check('arcs: one taken back takes its copy along, and the story is as it was', back?.id === id && !existsSync(wrong.folder) && !code.listSessions().some((x) => x.id === wrong.id) && (await at('chapters/Chapter 01.md')) === before.chapter && view().entries.length === before.entries && !!(await at(made.path)), { back: back?.id, folder: existsSync(wrong.folder) })
     const aside = await code.beginArc(id, made.path, arcText(folder, made.path)!, 'alternate')
     mine.push(aside.id)
     const copy = aside.folder

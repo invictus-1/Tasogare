@@ -2,7 +2,7 @@ import { BrowserWindow, dialog } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join, parse, sep } from 'node:path'
+import { basename, join, parse, resolve, sep } from 'node:path'
 import { app } from 'electron'
 import type { Attachment, DraftItem, DraftResult } from '@shared/types'
 import { lineDiff, secretFile, stripHidden, type CodeEntry, type CodeEvent, type CodeFile, type CodeMode, type CodePending, type CodeResponse, type CodeSessionSummary, type CodeSessionView, type TurnUse, type CodeTask } from '@shared/code'
@@ -33,7 +33,7 @@ import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './story
 import { openOf, setOpen } from './storyOpen'
 import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
 import { inTurn, STORY_TOOLS } from './storyTools'
-import { beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
+import { arcStarted, arcUnsent, beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
 import { findTimes } from './sentTimes'
 import { agentsKey } from './storyAgents'
 import { forgetCopy } from './storyArcs'
@@ -695,6 +695,8 @@ export function dropArcTemplate(id: string, name: string): StoryArcs {
   return storyArcs(id)
 }
 
+const ARC_TAKEN_UP = 'You took up the changed rules of the arc. They go with your next message.'
+
 /**
  * Starts an arc you have read. A canon one begins in the story, from its next message on. Any other
  * begins in a copy of the story with a session of its own, which is what comes back.
@@ -704,8 +706,10 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
   if (!s.story) return view(s)
   if (kind === 'canon' || storyView(s)?.arc?.path === path) {
     const on = storyView(s)?.arc
+    const mine = !on || !!arcUnsent(s)
     startArc(s.folder, path, shown, 'canon')
-    s.entries.push({ kind: 'note', text: on ? 'You took up the changed rules of the arc. They go with your next message.' : `You started the arc "${storyView(s)!.arc!.name}". Its rules go with your next message and hold until you end it.` })
+    if (mine) s.story.arcBegan = storyView(s)!.arc!.started
+    s.entries.push({ kind: 'note', text: on ? ARC_TAKEN_UP : arcStarted(storyView(s)!.arc!.name) })
     push(s)
     return view(s)
   }
@@ -716,7 +720,7 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
   const made = await newSession(null, to, true)
   const own = load(made!.id)
   // It goes on with the engine and model this story has, whatever was used last elsewhere.
-  Object.assign(own.story!, { runner, open, billing, account, model, effort, askSaves: s.story.askSaves, choices: s.story.choices })
+  Object.assign(own.story!, { runner, open, billing, account, model, effort, askSaves: s.story.askSaves, choices: s.story.choices, arcBegan: storyView(own)!.arc!.started, arcOf: s.id })
   own.entries.push({ kind: 'note', text: `This is a copy of the story, for the arc "${storyView(own)!.arc!.name}". Nothing written here reaches the story it was copied from.` })
   push(own)
   return view(own)
@@ -741,6 +745,35 @@ export async function finishArc(id: string, expected?: string, keep = false): Pr
     return view(s)
   }
   s.entries.push({ kind: 'note', text: `You ended the arc "${on.name}". Its rules no longer hold.` })
+  push(s)
+  return view(s)
+}
+
+/**
+ * Takes back an arc that was started and that nothing was sent in yet, as if it hadn't been: the line
+ * about it goes, and the model never hears of it. A copy made for it goes to the Recycle Bin with its
+ * session, and the one it was begun from comes back.
+ */
+export async function cancelArc(id: string): Promise<CodeSessionView | null> {
+  const s = idle(id)
+  const how = arcUnsent(s)
+  if (!how) throw new Error(t('Something was already sent in this arc, or it is over. End it instead.'))
+  if (how === 'copy') {
+    const from = s.story!.arcOf!
+    const here = resolve(s.folder).toLowerCase()
+    if (listSessions().some((x) => x.id !== id && resolve(x.folder).toLowerCase() === here)) throw new Error(t('Another session writes in this copy too, so it was left alone. End the arc instead.'))
+    await moved(s, () => binCopy(s.folder))
+    await deleteSessionForever(id)
+    return listSessions().some((x) => x.id === from) ? openSession(from) : null
+  }
+  const name = storyView(s)!.arc!.name
+  await moved(s, () => inTurn(s.folder, async () => {
+    if (arcUnsent(s) !== 'here') throw new Error(t('The active arc changed. Read it again before deciding.'))
+    await endArc(s.folder)
+  }))
+  const at = s.entries.findLastIndex((e) => e.kind === 'note' && e.text === arcStarted(name))
+  s.entries = s.entries.filter((e, i) => i < at || !(e.kind === 'note' && [arcStarted(name), ARC_TAKEN_UP].includes(e.text)))
+  s.story!.arcBegan = s.story!.suggestedEnd = undefined
   push(s)
   return view(s)
 }
@@ -1026,15 +1059,19 @@ export async function keepTrial(id: string): Promise<CodeSessionView> {
   return view(own)
 }
 
+/** Sends a copy of a story to the Recycle Bin, and forgets what was set for it. */
+async function binCopy(folder: string): Promise<void> {
+  if (!existsSync(folder)) return
+  const [agents, forget] = [agentsKey(folder), forgetCopy(folder)]
+  await ws.toRecycleBin(folder)
+  kvDelete(agents)
+  forget()
+}
+
 /** Deletes a test for good. Its copy of the story goes to the Recycle Bin. */
 export async function dropTrial(id: string): Promise<void> {
   const own = trialOf(id)
-  if (existsSync(own.folder)) {
-    const [agents, forget] = [agentsKey(own.folder), forgetCopy(own.folder)]
-    await ws.toRecycleBin(own.folder)
-    kvDelete(agents)
-    forget()
-  }
+  await binCopy(own.folder)
   await deleteSessionForever(id)
 }
 

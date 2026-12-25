@@ -270,6 +270,8 @@ export interface StoryView extends EngineView {
   toWrite: string[]
   /** The arc that is on, and whether its file changed since you agreed to it. */
   arc: (StoryArc & { changed: boolean }) | null
+  /** Nothing was sent since that arc was started here, so it can be taken back: in the story itself, or with the copy made for it. */
+  arcUnsent?: 'here' | 'copy'
   suggestedEnd?: string
 }
 

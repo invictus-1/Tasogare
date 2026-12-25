@@ -967,6 +967,8 @@ export interface TwilightApi {
   startStoryArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView>
   answerArcEnd(id: string, key: string, end: boolean): Promise<CodeSessionView>
   endStoryArc(id: string): Promise<CodeSessionView>
+  /** Takes back an arc nothing was sent in yet, with the copy made for it. The session to go on with comes back, if it is still there. */
+  cancelStoryArc(id: string): Promise<CodeSessionView | null>
   /** How a story stands before you write, from its files alone. A session that hasn't begun takes its documents as they are now. */
   prepareStory(id: string): Promise<{ view: CodeSessionView; ready: StoryReady }>
   /** Has the story's model compare its notes for contradictions: one request. */

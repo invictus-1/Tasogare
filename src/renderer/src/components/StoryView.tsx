@@ -18,7 +18,7 @@ import { together } from '../typed'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryAgents } from './StoryAgents'
-import { StoryArcs } from './StoryArcs'
+import { CancelArc, StoryArcs } from './StoryArcs'
 import { modeName, StoryCast } from './StoryCast'
 import { StoryComplete } from './StoryComplete'
 import { StoryContinue } from './StoryContinue'
@@ -753,6 +753,11 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           ) : e.kind === 'note' ? (
             <DecisionNote key={e.decline?.id ?? i} entry={e} />
           ) : null
+        )}
+        {story.arcUnsent && !current.running && (
+          <div className="code-note story-left" role="group" aria-label={t('Nothing was sent in this arc yet')}>
+            <CancelArc key={story.arc?.started} how={story.arcUnsent} busy={false} />
+          </div>
         )}
         {left && !current.running && (
           <div className="code-note story-left" role="group" aria-label={t('What followed is kept')}>

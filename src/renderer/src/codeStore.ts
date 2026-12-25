@@ -3,7 +3,7 @@ import type { CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionV
 import type { Attachment } from '@shared/types'
 import type { ExtraDetail, ExtraView } from '@shared/extras'
 import type { OpenChoice, OpenCodeState, StoryBilling, StoryEngineStatus, StoryLogin, StoryRunner, StorySettings } from '@shared/story'
-import { keepOnly, setAnswer } from './sessionDrafts'
+import { draftOf, keepOnly, setAnswer, setDraft } from './sessionDrafts'
 import { useStore } from './store'
 
 const api = window.twilight
@@ -73,6 +73,8 @@ interface CodeState {
   keepTrial(): Promise<void>
   /** Throws the open test away and goes back to its story. */
   dropTrial(): Promise<void>
+  /** Takes back an arc nothing was sent in yet; from the copy made for one it goes back to the story. */
+  cancelArc(): Promise<void>
   /** Rewinds to before one of your messages; returns its text for the message box. */
   rewind(entryIndex: number): Promise<{ text: string; files: CodeFile[] } | null>
   remove(id: string): Promise<void>
@@ -385,6 +387,18 @@ export const useCode = create<CodeState>((set, get) => ({
       if (!current?.trial) return
       await api.dropStoryTrial(current.id)
       if (get().sessions.some((x) => x.id === current.trial!.of)) await get().open(current.trial.of)
+      await get().refresh()
+    }),
+
+  cancelArc: () =>
+    guard(async () => {
+      const id = get().current?.id
+      if (!id) return
+      const written = draftOf(id)
+      const view = await api.cancelStoryArc(id)
+      // What you had written in the copy and not sent goes along, unless something waits there already.
+      if (view && view.id !== id && written && !draftOf(view.id)) setDraft(view.id, written)
+      if (get().current?.id === id) set({ current: view })
       await get().refresh()
     }),
 

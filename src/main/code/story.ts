@@ -26,6 +26,9 @@ import { key, sentences, t } from '@shared/words'
 
 export interface StoryState extends EngineState {
   suggestedEnd?: string
+  /** The start of the arc that was begun here, and, in a copy made for one, the session it was begun from. */
+  arcBegan?: string
+  arcOf?: string
   /** An agent the writer proposed, shown on a card until you answer. */
   proposedAgent?: ProposedAgent
   askSaves: boolean
@@ -107,6 +110,19 @@ export function forgetStory(s: Stored): void {
   forgetEngine(s.story)
 }
 
+/** What a session says when an arc starts in it. */
+export const arcStarted = (name: string): string => `You started the arc "${name}". Its rules go with your next message and hold until you end it.`
+
+/** Whether the arc that is on was started here and nothing was sent since, so that it can be taken back. */
+export function arcUnsent(s: Stored): 'here' | 'copy' | undefined {
+  const arc = s.story && !s.trial ? arcView(s.folder) : null
+  if (!arc || (s.story!.arcBegan && s.story!.arcBegan !== arc.started)) return undefined
+  const only = (entries: CodeEntry[]): boolean => entries.every((e) => e.kind === 'note' && !e.text.startsWith('You ended the arc'))
+  if (arc.kind !== 'canon') return s.story!.arcOf && only(s.entries) ? 'copy' : undefined
+  const at = s.entries.findLastIndex((e) => e.kind === 'note' && e.text === arcStarted(arc.name))
+  return at >= 0 && only(s.entries.slice(at)) ? 'here' : undefined
+}
+
 export function storyView(s: Stored): StoryView | null {
   const st = s.story
   if (!st) return null
@@ -129,7 +145,7 @@ export function storyView(s: Stored): StoryView | null {
   const sum = codeContext({ ...st, summarizeAt: settingsNow.summarizeAt })
   const least = Math.max(sum.minimum, SUMMARIZE_AT[1])
   const context = { ...sum, minimum: least, adjustable: sum.adjustable && sum.maximum >= least }
-  return { ...engineView(st), codeContext: context, askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: settingsNow, completing: !!st.completing, toWrite: openOf(s.folder), arc, suggestedEnd, agentBook: agentsNow, proposedAgent, rules, trusted: rules.every((r) => r.state === 'same'), changed }
+  return { ...engineView(st), codeContext: context, askSaves: st.askSaves, choices: !!st.choices, versions: (s.forks ?? []).map(({ at, here, last, takes }) => ({ at, here, last, of: takes.length })), loaded: st.loaded, left: st.left ?? [], settings: settingsNow, completing: !!st.completing, toWrite: openOf(s.folder), arc, arcUnsent: arcUnsent(s), suggestedEnd, agentBook: agentsNow, proposedAgent, rules, trusted: rules.every((r) => r.state === 'same'), changed }
 }
 
 export function setStory(s: Stored, patch: Choices): void {
