@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ProblemLog } from '@shared/problems'
-import { t } from '@/words'
+import { date, t, tn } from '@/words'
 
 // Settings → Problems: what went wrong, where and when (src/main/problems.ts). The page shows the
 // whole report before it is copied, and says so when emptying the list or switching it off failed.
@@ -8,7 +8,7 @@ import { t } from '@/words'
 /** "2026-12-12 16:40" as this PC writes a date and time. */
 function told(when: string): string {
   const [y, m, d, h, min] = when.split(/[- :]/).map(Number)
-  return new Date(y, m - 1, d, h, min).toLocaleString(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+  return date(new Date(y, m - 1, d, h, min), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 }
 
 export function ProblemsSection() {
@@ -37,7 +37,7 @@ export function ProblemsSection() {
                   <span className="problem-place">{p.place}</span>
                   <span className="field-note">
                     {told(p.when)}
-                    {p.times > 1 ? ` · ${p.times.toLocaleString()} times` : ''}
+                    {p.times > 1 ? ` · ${tn('{n} times', p.times, { one: '{n} time' })}` : ''}
                   </span>
                 </div>
                 <p>{p.what}</p>
@@ -69,7 +69,7 @@ export function ProblemsSection() {
             </button>
             {copied && (
               <span className="field-note" role="status">
-                {copied === 'yes' ? 'Copied.' : t("Couldn't copy it. Select the text above instead.")}
+                {copied === 'yes' ? t('Copied.') : t("Couldn't copy it. Select the text above instead.")}
               </span>
             )}
           </div>

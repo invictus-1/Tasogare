@@ -7,7 +7,7 @@ import { useLibrary } from '../libraryStore'
 import { modelName, optionsFor, paneOf, useStore } from '../store'
 import { modelKey, pickModelDefaults, type ModelDefaults } from '@shared/modelDefaults'
 import { CloseIcon, PinIcon, TrashIcon } from './Icons'
-import { t } from '@/words'
+import { sentences, t } from '@/words'
 
 /** Settings a preset carries (everything about how the model is asked, not which chat). */
 const PRESET_KEYS: (keyof ChatSettings)[] = [
@@ -39,7 +39,7 @@ export function SamplerSettings({ samplers, onChange }: { samplers: Samplers; on
           min={s.min}
           max={s.max}
           step={s.step}
-          note={samplers[s.key] === null ? t("Off: the server's default. {note}", { note: s.note }) : s.note}
+          note={samplers[s.key] === null ? sentences(t("Off: the server's default."), s.note) : s.note}
           onChange={(v) => onChange({ ...samplers, [s.key]: v })}
         />
       ))}
@@ -169,8 +169,9 @@ function PersonaRow(props: { settings: ChatSettings; started: boolean; split: bo
             {t('Change from the next message')}
           </button>
           <span className="field-note">
-            Replacing restarts the prompt cache for this chat{props.split ? ' pane' : ''}. A change from the next message keeps everything before it cached.
-            Either way the model stays as it is.
+            {props.split
+              ? t('Replacing restarts the prompt cache for this chat pane. A change from the next message keeps everything before it cached. Either way the model stays as it is.')
+              : t('Replacing restarts the prompt cache for this chat. A change from the next message keeps everything before it cached. Either way the model stays as it is.')}
           </span>
         </div>
       )}
@@ -336,8 +337,8 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
         )}
         <span className="field-note">
           {hasModelDefaults
-            ? t("{models} starts with its saved settings whenever it's picked.", { models: modelName(models, settings.modelId) })
-            : t('Whenever {models} is picked, it starts with these settings. The system prompt stays with the chat.', { models: modelName(models, settings.modelId) })}
+            ? t("{model} starts with its saved settings whenever it's picked.", { model: modelName(models, settings.modelId) })
+            : t('Whenever {model} is picked, it starts with these settings. The system prompt stays with the chat.', { model: modelName(models, settings.modelId) })}
         </span>
       </div>
 
@@ -427,7 +428,7 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
         max={options.maxOutput ?? 128000}
         step={256}
         inputStep={1}
-        note={settings.maxTokens ? undefined : provider?.kind === 'anthropic' ? t('Off: up to {Math}.', { Math: Math.min(64000, options.maxOutput ?? 64000) }) : t('Off: the server decides.')}
+        note={settings.maxTokens ? undefined : provider?.kind === 'anthropic' ? t('Off: up to {most}.', { most: Math.min(64000, options.maxOutput ?? 64000) }) : t('Off: the server decides.')}
         onChange={(maxTokens) => void update({ maxTokens })}
       />
 
@@ -443,10 +444,14 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
             ))}
           </select>
           <span className="field-note">
-            {options.effortsFromProvider
-              ? `Levels as ${provider?.name ?? 'the provider'} lists them for this model.`
-              : t('Standard level names; this server may ignore them for models without reasoning.')}
-            {current.started && ' Changing effort mid-chat re-caches the conversation once.'}
+            {sentences(
+              !options.effortsFromProvider
+                ? t('Standard level names; this server may ignore them for models without reasoning.')
+                : provider
+                  ? t('Levels as {provider} lists them for this model.', { provider: provider.name })
+                  : t('Levels as the provider lists them for this model.'),
+              current.started && t('Changing effort mid-chat re-caches the conversation once.')
+            )}
           </span>
         </label>
       )}

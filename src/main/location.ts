@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { setAside } from './damaged'
 import { because, note, Problem } from './problems'
-import { key, t } from '@shared/words'
+import { again, counted, key, t } from '@shared/words'
 
 // Where Tasogare keeps its data. The standard place is %APPDATA%\Twilight (the name it had before
 // 1.6, kept so existing data stays where it is: the database holds full paths into it); you can choose another
@@ -28,7 +28,19 @@ interface Pointer {
 }
 
 /** Chromium's caches are rebuilt on their own; copying them would only slow a move. */
-const SKIP = new Set(['Cache', key('Code Cache'), 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GPUPersistentCache', 'GrShaderCache', 'ShaderCache', 'blob_storage', POINTER])
+const SKIP = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GPUPersistentCache', 'GrShaderCache', 'ShaderCache', 'blob_storage', POINTER])
+
+// How a move went is kept in the pointer file, so it stays English until it's shown. `moveInWords` knows each of these.
+const KEPT = [
+  key('{path} could not be found, so Tasogare went back to its standard folder.'),
+  key('{path} could not be found.'),
+  key("There isn't room there: the data is {size} and the drive has {room} free."),
+  key("{file} didn't copy whole."),
+  counted('{n} files from {folder}', { one: '{n} file from {folder}' })
+]
+
+/** How the last move went, as it was kept, in the chosen language. */
+export const moveInWords = (kept: string): string => again(kept, KEPT)
 
 export const standardFolder = (): string => join(app.getPath('appData'), LEGACY_NAME)
 
@@ -94,7 +106,7 @@ export function startFolder(standard = standardFolder()): StartFolder {
 export function forgetMoved(standard = standardFolder()): void {
   const pointer = read(standard)
   if (!pointer.path) return
-  write(standard, { last: { kind: 'move-failed', detail: t('{path} could not be found, so Tasogare went back to its standard folder.', { path: pointer.path }), at: Date.now() } })
+  write(standard, { last: { kind: 'move-failed', detail: `${pointer.path} could not be found, so Tasogare went back to its standard folder.`, at: Date.now() } })
 }
 
 /** Settles a note that couldn't be read: it is kept beside, and the folder you chose is written down (none: the standard one). */
@@ -131,12 +143,12 @@ export async function moveData(standard = standardFolder(), onProgress?: (p: Mov
   if (!target) return { folder: current }
   delete pointer.pendingMove
   try {
-    if (!existsSync(current)) throw new Error(t('{current} could not be found.', { current }))
+    if (!existsSync(current)) throw new Error(`${current} could not be found.`)
     await fs.mkdir(target, { recursive: true })
     const files = await listData(current)
     const total = files.reduce((sum, f) => sum + f.size, 0)
     const room = await freeSpace(target)
-    if (room !== null && room < total) throw new Error(t("There isn't room there: the data is {total} and the drive has {room} free.", { total: sizeLabel(total), room: sizeLabel(room) }))
+    if (room !== null && room < total) throw new Error(`There isn't room there: the data is ${sizeLabel(total)} and the drive has ${sizeLabel(room)} free.`)
     // The standard folder can still hold what an earlier crash left beside its old database. SQLite would
     // read that into the one copied in now, so it steps aside.
     for (const end of ['-wal', '-shm']) {

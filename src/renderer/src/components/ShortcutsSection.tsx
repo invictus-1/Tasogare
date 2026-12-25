@@ -32,7 +32,7 @@ export function ShortcutsSection() {
       }
       const taken = COMMANDS.find((c) => c.id !== editing && keysFor(c.id) === combo)
       bind(editing, combo)
-      setNote(taken ? t('{combo} moved here from “{title}”, which now has no shortcut.', { combo, title: taken.title }) : '')
+      setNote(taken ? t('{keys} moved here from “{command}”, which now has no shortcut.', { keys: combo, command: taken.title }) : '')
       setEditing(null)
     }
     window.addEventListener('keydown', onKey, true)
@@ -51,7 +51,7 @@ export function ShortcutsSection() {
             {t('Reset all')}
           </button>
         </div>
-        <p className="field-note">{t('Everything here is also in the command menu (')}{keysFor('menu') || 'no shortcut'}{t('). Click Change and press the new keys; Backspace removes a shortcut, Esc cancels.')}</p>
+        <p className="field-note">{t('Everything here is also in the command menu ({keys}). Click Change and press the new keys; Backspace removes a shortcut, Esc cancels.', { keys: keysFor('menu') || t('no shortcut') })}</p>
         {note && <p className="field-note keys-note">{note}</p>}
         <table className="shortcut-table keys-table">
           <tbody>
@@ -59,16 +59,16 @@ export function ShortcutsSection() {
               const keys = keysFor(c.id)
               return (
                 <tr key={c.id} data-command={c.id}>
-                  <td>{c.group === 'Theme' ? t('Theme: {title}', { title: c.title }) : c.group === 'Go to' ? t('Go to {title}', { title: c.title }) : c.title}</td>
-                  <td className="keys-cell">{editing === c.id ? <span className="keys-recording">{t('Press keys…')}</span> : keys ? <Keys keys={keys} /> : <span className="field-note">{t('None')}</span>}</td>
+                  <td>{c.group === 'Theme' ? t('Theme: {name}', { name: c.title }) : c.group === 'Go to' ? t('Go to {place}', { place: c.title }) : c.title}</td>
+                  <td className="keys-cell">{editing === c.id ? <span className="keys-recording">{t('Press keys…')}</span> : keys ? <Keys keys={keys} /> : <span className="field-note">{t('None||no shortcut')}</span>}</td>
                   <td className="keys-actions">
                     {isCustom(c.id) && editing !== c.id && (
-                      <button className="tw-btn tw-btn-ghost tw-btn-sm" title={`Back to ${c.keys ?? 'none'}`} onClick={() => bind(c.id, c.keys ?? '')}>
+                      <button className="tw-btn tw-btn-ghost tw-btn-sm" title={c.keys ? t('Back to {keys}', { keys: c.keys }) : t('Back to none')} onClick={() => bind(c.id, c.keys ?? '')}>
                         {t('Reset')}
                       </button>
                     )}
                     <button className="tw-btn tw-btn-sm" onClick={() => setEditing(editing === c.id ? null : c.id)}>
-                      {editing === c.id ? 'Cancel' : 'Change'}
+                      {editing === c.id ? t('Cancel') : t('Change')}
                     </button>
                   </td>
                 </tr>

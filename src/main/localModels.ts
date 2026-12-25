@@ -11,7 +11,7 @@ import { kvGet, kvSet } from './db'
 import { ENGINE_KEY } from './engineKey'
 import { getProviders, runningProvider, saveProvider } from './providers'
 import { because, note, Problem, system, webError } from './problems'
-import { key, t } from '@shared/words'
+import { sentences, t, tn } from '@shared/words'
 
 // Models on this PC (see shared/localModels.ts). Everything that reaches the network is here, in
 // the main process, and only when you ask: a search, a download, fetching llama.cpp.
@@ -96,7 +96,7 @@ export function hardware(): Promise<Hardware> {
 
 export async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await fetch(url, { headers: { accept: 'application/json', ...headers } })
-  if (!res.ok) throw webError(res.status, `${new URL(url).host} answered ${res.status}.`)
+  if (!res.ok) throw webError(res.status, t('{site} answered {status}.', { site: new URL(url).host, status: res.status }))
   return (await res.json()) as T
 }
 
@@ -253,10 +253,13 @@ const TUNING: FetchTuning = { connections: 8, block: 32 * 2 ** 20, from: 64 * 2 
 const WRITE_AT = 2 ** 20
 const BLOCK_TRIES = 4
 
-const ENDED_EARLY = key('The download ended early. Start it again and it picks up where it left off.')
-const MISMATCH = key("The download didn't match the file's size. Start it again.")
+const endedEarly = (): Error => new Error(t('The download ended early. Start it again and it picks up where it left off.'))
+/** Errors that asking the server again can't change. */
+const final = new WeakSet<Error>()
+const forGood = (err: Error): Error => (final.add(err), err)
+const mismatch = (): Error => forGood(new Error(t("The download didn't match the file's size. Start it again.")))
 const failedWith = (status: number): Error =>
-  webError(status, status === 401 || status === 403 ? t('This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.') : t('The download failed: {status}.', { status }))
+  status === 401 || status === 403 ? forGood(webError(status, t('This model needs a Hugging Face account and accepted terms; download it on huggingface.co instead.'))) : webError(status, t('The download failed: {status}.', { status }))
 
 /** Which blocks of a download are on disk, kept beside its .part so a stopped download resumes. */
 interface BlockMap {
@@ -286,7 +289,7 @@ async function probe(url: string, signal: AbortSignal): Promise<{ total: number;
 export async function fetchTo(url: string, dest: string, signal: AbortSignal, progress: (bytes: number) => void, tuning: Partial<FetchTuning> = {}): Promise<void> {
   const t = { ...TUNING, ...tuning }
   const found = await probe(url, signal).catch((err: Error) => {
-    if (signal.aborted || /Hugging Face account/.test(err.message)) throw err
+    if (signal.aborted || final.has(err)) throw err
     // A server that won't answer a range still gets the plain request, and gives its own error.
     return null
   })
@@ -339,7 +342,7 @@ async function fetchBlocks(url: string, firstAt: string, total: number, dest: st
     if (at !== was) return Promise.resolve(at)
     fresh ??= probe(url, inner.signal)
       .then((p) => {
-        if (!p) throw new Error(ENDED_EARLY)
+        if (!p) throw endedEarly()
         return (at = p.at)
       })
       .finally(() => (fresh = null))
@@ -372,7 +375,7 @@ async function fetchBlocks(url: string, firstAt: string, total: number, dest: st
           const buf = Buffer.concat(held, heldBytes)
           held = []
           heldBytes = 0
-          if (got + buf.byteLength > want) throw new Error(MISMATCH)
+          if (got + buf.byteLength > want) throw mismatch()
           await file.write(buf, 0, buf.byteLength, start + got)
           got += buf.byteLength
           progress(buf.byteLength)
@@ -383,11 +386,11 @@ async function fetchBlocks(url: string, firstAt: string, total: number, dest: st
           if (heldBytes >= WRITE_AT) await flush()
         }
         await flush()
-        if (got !== want) throw new Error(ENDED_EARLY)
+        if (got !== want) throw endedEarly()
         return
       } catch (err) {
         if (got) progress(-got)
-        if (inner.signal.aborted || attempt >= BLOCK_TRIES || /Hugging Face account|match the file/.test((err as Error).message)) throw err
+        if (inner.signal.aborted || attempt >= BLOCK_TRIES || final.has(err as Error)) throw err
         // A dropped connection is tried again after a moment; the other blocks carry on meanwhile.
         await new Promise((r) => setTimeout(r, 400 * attempt))
       }
@@ -421,7 +424,7 @@ async function fetchBlocks(url: string, firstAt: string, total: number, dest: st
   if (signal.aborted) throw new Error('Stopped.')
   if (failure) throw failure
   const got = (await fs.stat(part)).size
-  if (done.size !== count || got !== total) throw new Error(got < total ? ENDED_EARLY : MISMATCH)
+  if (done.size !== count || got !== total) throw got < total ? endedEarly() : mismatch()
   await fs.rename(part, dest)
   await fs.rm(mapFile, { force: true })
 }
@@ -472,7 +475,7 @@ async function fetchWhole(url: string, dest: string, signal: AbortSignal, progre
   if (failed.error) throw failed.error
   // A connection that drops can end the stream quietly; a short file would load as a broken model.
   const got = (await fs.stat(part)).size
-  if (whole > 0 && got !== whole) throw new Error(got < whole ? ENDED_EARLY : MISMATCH)
+  if (whole > 0 && got !== whole) throw got < whole ? endedEarly() : mismatch()
   await fs.rename(part, dest)
 }
 
@@ -695,7 +698,7 @@ async function offered(channel: EngineChannel, gpu: boolean): Promise<(EnginePic
   if (named) {
     const res = await fetch(named.browser_download_url)
     const tag = res.ok ? (await res.text()).trim() : ''
-    if (!buildOf(tag)) throw new Error(t("llama.cpp's stable release {tag_name} doesn't say which build it is.", { tag_name: latest.tag_name }))
+    if (!buildOf(tag)) throw new Error(t("llama.cpp's stable release {release} doesn't say which build it is.", { release: latest.tag_name }))
     release = await getJson<Release>(`${GITHUB}/releases/tags/${tag}`)
   }
   const pick = pickEngine([release], gpu)
@@ -759,7 +762,7 @@ function runProgram(exe: string, args: string[], timeout: number): Promise<{ ok:
   const [command, all] = runAsNode ? [runAsNode, [exe, ...args]] : [exe, args]
   return new Promise((resolve) =>
     execFile(command, all, { windowsHide: true, cwd: dirname(exe), timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...(runAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}) } }, (err, stdout, stderr) =>
-      resolve({ ok: !err, said: `${stdout}\n${stderr}`, why: !err ? '' : err.killed ? t("It hadn't answered after {what} seconds.", { what: timeout / 1000 }) : `It ended with error ${err.code ?? err.signal ?? 'unknown'}.` })
+      resolve({ ok: !err, said: `${stdout}\n${stderr}`, why: !err ? '' : err.killed ? tn("It hadn't answered after {n} seconds.", timeout / 1000, { one: "It hadn't answered after {n} second." }) : t('It ended with error {code}.', { code: err.code ?? err.signal ?? '?' }) })
     )
   )
 }
@@ -806,7 +809,7 @@ export async function installEngine(): Promise<void> {
     installing = { ...installing, testing: true }
     announce()
     const test = await runProgram(exe, ['--version'], 30_000)
-    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(t("llama.cpp {tag} didn't run on this PC{what}. {what2}", { tag: pick.tag, what: old ? `, so Tasogare kept ${old.version}` : '', what2: [test.why, test.said.trim().split(/\r?\n/).slice(-1)[0]].filter(Boolean).join(' ') }).trim())
+    if (!test.ok || buildOf(test.said) !== buildOf(pick.tag)) throw new Error(sentences(old ? t("llama.cpp {tag} didn't run on this PC, so Tasogare kept {old}.", { tag: pick.tag, old: old.version }) : t("llama.cpp {tag} didn't run on this PC.", { tag: pick.tag }), test.why, test.said.trim().split(/\r?\n/).slice(-1)[0]))
     dir = null
     await moveTo({ version: pick.tag, kind: pick.kind, exe }, old, true)
   } catch (err) {
@@ -845,7 +848,7 @@ async function moveTo(next: Build, from: Build | null, fresh: boolean): Promise<
     save({ engine: from, previous: fresh ? before : next })
     helpCache.clear()
     await startEngine()
-    engineError = t("llama.cpp {version} didn't start, so Tasogare went back to {version2}.{what}", { version: next.version, version2: from.version, what: why ? ` ${why}` : '' })
+    engineError = sentences(t("llama.cpp {tag} didn't start, so Tasogare went back to {old}.", { tag: next.version, old: from.version }), why)
   }
   await tidyCopies()
 }
@@ -932,7 +935,7 @@ export async function startEngine(): Promise<void> {
       if (engine !== child) return
       engine = null
       port = null
-      engineError = `llama.cpp couldn't start: ${err.message}`
+      engineError = t("llama.cpp couldn't start: {message}", { message: err.message })
       note(__HERE__, Problem.LlamaRun, because(err))
       announce()
     })
@@ -941,7 +944,7 @@ export async function startEngine(): Promise<void> {
       engine = null
       port = null
       if (code) {
-        engineError = `llama.cpp stopped (code ${code}). ${lastOutput.trim().split(/\r?\n/).slice(-2).join(' ')}`.trim()
+        engineError = sentences(t('llama.cpp stopped (code {code}).', { code }), lastOutput.trim().split(/\r?\n/).slice(-2).join(' '))
         note(__HERE__, Problem.LlamaRun, system(code))
       }
       announce()
@@ -954,7 +957,7 @@ export async function startEngine(): Promise<void> {
       if (ok) break
       if (Date.now() > end) {
         note(__HERE__, Problem.LlamaRun)
-        throw new Error("llama.cpp didn't start within 30 seconds.")
+        throw new Error(t("llama.cpp didn't start within 30 seconds."))
       }
       await new Promise((r) => setTimeout(r, 250))
     }

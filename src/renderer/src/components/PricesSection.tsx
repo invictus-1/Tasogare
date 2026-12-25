@@ -41,8 +41,8 @@ function PriceRow({ price, index, models }: { price: CustomPrice; index: number;
       <td>{field('model', t('Model id or pattern'), models[0] ?? 'openai/gpt-*')}</td>
       <td>{field('input', t('Input, per million tokens'))}</td>
       <td>{field('output', t('Output, per million tokens'))}</td>
-      <td>{field('cacheRead', t('Cache read, per million tokens'), 'auto')}</td>
-      <td>{field('cacheWrite', t('Cache write, per million tokens'), 'auto')}</td>
+      <td>{field('cacheRead', t('Cache read, per million tokens'), t('auto'))}</td>
+      <td>{field('cacheWrite', t('Cache write, per million tokens'), t('auto'))}</td>
       <td>
         <button
           className="tw-btn tw-btn-ghost tw-btn-icon"

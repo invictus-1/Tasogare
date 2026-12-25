@@ -10,7 +10,7 @@ import { t } from '@/words'
 // dictation. Both run on this PC; only fetching whisper.cpp and a model touches the network.
 
 const api = window.twilight
-const SAMPLE = t('The lamps came on along the harbour one by one, and the ferry turned for home.')
+const SAMPLE = 'The lamps came on along the harbour one by one, and the ferry turned for home.'
 const clean = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 function Progress({ done, total }: { done: number; total: number }) {
@@ -59,12 +59,12 @@ export function VoiceSection() {
             <label className="field">
               <span className="field-label">{t('Speed')}</span>
               <input type="range" className="voice-rate" min={-5} max={5} step={1} value={state.rate} onChange={(e) => set({ rate: Number(e.target.value) })} />
-              <span className="field-note">{state.rate === 0 ? 'Normal' : state.rate > 0 ? t('Faster (+{rate})', { rate: state.rate }) : t('Slower ({rate})', { rate: state.rate })}</span>
+              <span className="field-note">{state.rate === 0 ? t('Normal') : state.rate > 0 ? t('Faster (+{rate})', { rate: state.rate }) : t('Slower ({rate})', { rate: state.rate })}</span>
             </label>
             <div className="data-actions">
               <button className="tw-btn tw-btn-sm voice-try" onClick={() => (reading.id === 'voice-sample' ? stopReading() : tryVoice())}>
                 <SpeakerIcon size={14} />
-                {reading.id === 'voice-sample' ? (reading.loading ? t('Getting ready…') : 'Stop') : t('Try it')}
+                {reading.id === 'voice-sample' ? (reading.loading ? t('Getting ready…') : t('Stop')) : t('Try it')}
               </button>
             </div>
           </>
@@ -102,9 +102,9 @@ export function VoiceSection() {
             <div key={m.file} className={`voice-model ${state.model === m.file ? 'is-chosen' : ''}`} data-file={m.file}>
               <div className="local-starter-text">
                 <span className="local-starter-name">
-                  {m.label} <span className="field-note">· {sizeLabel(m.size)}</span>
+                  {t(m.label)} <span className="field-note">· {sizeLabel(m.size)}</span>
                 </span>
-                <span className="field-note">{m.note}</span>
+                <span className="field-note">{t(m.note)}</span>
                 {m.downloading && <Progress done={m.downloading.done} total={m.downloading.total} />}
               </div>
               {m.downloading ? (

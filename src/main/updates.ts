@@ -138,7 +138,7 @@ async function github(path: string): Promise<Response> {
     headers: { accept: 'application/vnd.github+json', 'user-agent': `Tasogare/${app.getVersion()}` },
     signal: AbortSignal.timeout(15000)
   })
-  if (!res.ok) throw webError(res.status, res.status === 403 ? t('GitHub is rate limiting checks right now; try again in an hour.') : `GitHub answered ${res.status}.`)
+  if (!res.ok) throw webError(res.status, res.status === 403 ? t('GitHub is rate limiting checks right now; try again in an hour.') : t('{site} answered {status}.', { site: 'GitHub', status: res.status }))
   return res
 }
 
@@ -314,7 +314,7 @@ async function prune(folder: string, pattern: RegExp, keep: number, protect?: st
 
 /** Installs a listed version, newer or older. Returns only if something went wrong. */
 export async function install(version: string): Promise<UpdateState> {
-  if (own()) throw new Error(t("Tasogare Local isn't updated from GitHub. Build it again with npm run dist:local."))
+  if (own()) throw new Error("Tasogare Local isn't updated from GitHub. Build it again with npm run dist:local.")
   const release = releases.find((r) => r.version === version)
   if (!release) throw new Error(t('Check for updates first.'))
   if (downloading || installing) throw new Error(t('A download is already running.'))

@@ -3,19 +3,19 @@ import type { ReleaseInfo } from '@shared/types'
 import { renderMarkdown } from '../markdown'
 import { useStore } from '../store'
 import { RefreshIcon } from './Icons'
-import { t } from '@/words'
+import { date, sentences, t } from '@/words'
 
 /** How many versions below the current one are offered for rolling back. */
 const ROLLBACK_DEPTH = 3
 
-const day = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+const day = (ms: number): string => date(ms, { year: 'numeric', month: 'short', day: 'numeric' })
 const mb = (bytes: number): string => `${(bytes / 1048576).toFixed(0)} MB`
 
 function ago(ms: number): string {
   const m = Math.round((Date.now() - ms) / 60000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m} min ago`
-  if (m < 1440) return `${Math.round(m / 60)} h ago`
+  if (m < 1) return t('just now')
+  if (m < 60) return t('{n} min ago', { n: m })
+  if (m < 1440) return t('{n} h ago', { n: Math.round(m / 60) })
   return day(ms)
 }
 
@@ -31,7 +31,7 @@ function ReleaseRow({ release, current }: { release: ReleaseInfo; current: strin
   const order = compare(release.version, current)
   const isCurrent = order === 0
   const busy = u.downloading?.version === release.version
-  const verb = order > 0 ? 'Update' : t('Roll back')
+  const verb = order > 0 ? t('Update') : t('Roll back')
   const install = async (): Promise<void> => {
     setConfirming(false)
     try {
@@ -59,7 +59,7 @@ function ReleaseRow({ release, current }: { release: ReleaseInfo; current: strin
           ) : confirming ? (
             <span className="release-confirm">
               <button className={`tw-btn tw-btn-sm ${order > 0 ? 'tw-btn-primary' : ''}`} onClick={() => void install()}>
-                {t('{verb} to {version}', { verb, version: release.version })}
+                {order > 0 ? t('Update to {version}', { version: release.version }) : t('Roll back to {version}', { version: release.version })}
               </button>
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setConfirming(false)}>
                 {t('Cancel')}
@@ -78,9 +78,13 @@ function ReleaseRow({ release, current }: { release: ReleaseInfo; current: strin
       </div>
       {confirming && (
         <p className="field-note">
-          Tasogare backs up your data, closes, installs {release.version}
-          {u.canInstall ? ' and opens again' : ''}. Your chats, documents and settings carry over.
-          {order < 0 ? ' Anything a newer version added that this one doesn’t know about stays in the backup.' : ''}
+          {sentences(
+            u.canInstall
+              ? t('Tasogare backs up your data, closes, installs {version} and opens again.', { version: release.version })
+              : t('Tasogare backs up your data, closes, installs {version}.', { version: release.version }),
+            t('Your chats, documents and settings carry over.'),
+            order < 0 && t('Anything a newer version added that this one doesn’t know about stays in the backup.')
+          )}
         </p>
       )}
       {release.notes.trim() && (
@@ -99,8 +103,8 @@ export function UpdatesSection() {
   if (u.local)
     return (
       <div className="settings-card">
-        <h3 className="t-heading">{t('黄昏 Tasogare Local {current}', { current: u.current })}</h3>
-        <p className="field-note">{t("Your own copy, with Claude plans and other sign-ins. It isn't updated from GitHub, as that is the public version: it's built again from the source with each new one.")}</p>
+        <h3 className="t-heading">黄昏 Tasogare Local {u.current}</h3>
+        <p className="field-note">Your own copy, with Claude plans and other sign-ins. It isn't updated from GitHub, as that is the public version: it's built again from the source with each new one.</p>
         <div className="field-inline">
           <button className="tw-btn tw-btn-sm tw-btn-ghost" onClick={() => void window.twilight.openBackupsFolder()}>
             {t('Open backups folder')}
@@ -118,26 +122,28 @@ export function UpdatesSection() {
   return (
     <>
       <div className="settings-card">
-        <h3 className="t-heading">{t('黄昏 Tasogare {current}', { current: u.current })}</h3>
+        <h3 className="t-heading">黄昏 Tasogare {u.current}</h3>
         <p className="field-note">
-          {installedAt ? t('Running since {installedAt}.', { installedAt: day(installedAt) }) : ''}
-          {earlier.length > 0 && ` Before that: ${earlier.map((h) => `${h.version} (${day(h.installedAt)})`).join(', ')}.`}
+          {sentences(
+            !!installedAt && t('Running since {date}.', { date: day(installedAt) }),
+            earlier.length > 0 && t('Before that: {versions}.', { versions: earlier.map((h) => `${h.version} (${day(h.installedAt)})`).join(', ') })
+          )}
         </p>
-        {u.addon && <p className="field-note addon-note">{t("With your own copy's extras. An update brings the public version, without them, until you run the add-on made for it.")}</p>}
+        {u.addon && <p className="field-note addon-note">With your own copy's extras. An update brings the public version, without them, until you run the add-on made for it.</p>}
         <div className="update-status">
           <span className={`status-dot ${u.error ? 'status-error' : u.latest ? 'status-warn' : u.lastChecked ? 'status-ok' : ''}`} />
           <span className="update-status-text">
             {u.checking
-              ? 'Checking…'
+              ? t('Checking…')
               : u.error
                 ? u.error
                 : u.latest
-                  ? t('Tasogare {latest} is available.', { latest: u.latest })
+                  ? t('Tasogare {version} is available.', { version: u.latest })
                   : u.lastChecked
                     ? t('You have the newest version.')
                     : t('Not checked yet.')}
           </span>
-          {u.lastChecked && !u.checking && <span className="field-note">{t('Checked {lastChecked}', { lastChecked: ago(u.lastChecked) })}</span>}
+          {u.lastChecked && !u.checking && <span className="field-note">{t('Checked {when}', { when: ago(u.lastChecked) })}</span>}
           <button className="tw-btn tw-btn-sm" disabled={u.checking} onClick={() => void window.twilight.checkForUpdates()}>
             <RefreshIcon className={u.checking ? 'spinning' : ''} />
             {t('Check now')}
@@ -153,7 +159,7 @@ export function UpdatesSection() {
         <div className="settings-card">
           <h3 className="t-heading">{t('Versions')}</h3>
           <p className="field-note">
-            {t('Newer releases, this one, and up to {ROLLBACK_DEPTH} earlier ones to roll back to. Before any switch Tasogare saves a copy of its database (the last 3 are kept).', { ROLLBACK_DEPTH })}
+            {t('Newer releases, this one, and up to {count} earlier ones to roll back to. Before any switch Tasogare saves a copy of its database (the last 3 are kept).', { count: ROLLBACK_DEPTH })}
           </p>
           <ul className="release-list">
             {shown.map((r) => (

@@ -3,7 +3,7 @@
 // started by Tasogare in router mode, so every downloaded model is one server). LM Studio and
 // Ollama stay as they are: providers that point at servers those apps run.
 
-import { key, t } from './words'
+import { key, number, t, tn } from './words'
 
 export interface Hardware {
   /** System memory in bytes. */
@@ -155,7 +155,7 @@ export function parseExtra(text: string, known: { has(name: string): boolean } |
     const value = (m[2] ?? 'true').trim()
     if (RESERVED.has(name)) problems.push(t('{name} is set by Tasogare itself.', { name }))
     else if (known && !known.has(name)) problems.push(t('llama.cpp has no setting called {name}.', { name }))
-    else if (/[\r\n[\]]/.test(value)) problems.push(`${name} has a value llama.cpp can't read.`)
+    else if (/[\r\n[\]]/.test(value)) problems.push(t("{name} has a value llama.cpp can't read.", { name }))
     else settings.push([name, value])
   }
   return { settings, problems }
@@ -189,13 +189,13 @@ export function suggestFor(model: LocalModel, hw: Hardware, models: LocalModel[]
     if (model.size > vram * 0.6) out.kv = { patch: { kv: 'q8_0' }, why: t('Half the memory for the chat, so more of it fits on your card, with almost no difference.') }
   }
   // When any of it runs on the processor, a thread per core is quickest (more than that slows it).
-  if ((model.fit !== 'gpu' || !vram) && hw.cpus > 2) out.threads = { patch: { threads: Math.max(1, Math.floor(hw.cpus / 2)) }, why: t("One for each of your processor's {what} cores, for the parts in system memory.", { what: Math.floor(hw.cpus / 2) }) }
+  if ((model.fit !== 'gpu' || !vram) && hw.cpus > 2) out.threads = { patch: { threads: Math.max(1, Math.floor(hw.cpus / 2)) }, why: tn("One for each of your processor's {n} cores, for the parts in system memory.", Math.floor(hw.cpus / 2), { one: "One for your processor's {n} core, for the parts in system memory." }) }
   // A much smaller model of the same family drafts words this one only has to check.
   const family = familyOf(model.name)
   const draft = !model.moe && family
     ? models.filter((m) => m.name !== model.name && familyOf(m.name) === family && m.size <= model.size / 4).sort((a, b) => b.size - a.size)[0]
     : undefined
-  if (draft) out.draft = { patch: { draft: draft.name }, why: t('{what} is a smaller model of the same family: it guesses ahead and this one checks, often making replies faster.', { what: draft.name.replace(/\.gguf$/i, '') }) }
+  if (draft) out.draft = { patch: { draft: draft.name }, why: t('{model} is a smaller model of the same family: it guesses ahead and this one checks, often making replies faster.', { model: draft.name.replace(/\.gguf$/i, '') }) }
   return out
 }
 
@@ -287,7 +287,7 @@ export const THIS_PC = 'thispc'
 /** Bytes as Windows counts them (a 24 GB card reads 24 GB): 4.9 GB, 812 MB. */
 export function sizeLabel(bytes: number): string {
   const [gb, mb] = [1024 ** 3, 1024 ** 2]
-  if (bytes >= gb) return `${Number((bytes / gb).toFixed(bytes >= 10 * gb ? 0 : 1))} GB`
+  if (bytes >= gb) return `${number(bytes / gb, { maximumFractionDigits: bytes >= 10 * gb ? 0 : 1, useGrouping: false })} GB`
   if (bytes >= mb) return `${Math.round(bytes / mb)} MB`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
@@ -327,12 +327,12 @@ const gib = (n: number): number => Math.round(n * 1024 ** 3)
 
 /** Good first models, smallest first; the page offers the ones this PC can run. */
 export const STARTERS: StarterModel[] = [
-  { repo: 'unsloth/Qwen3.5-4B-GGUF', quant: 'Q4_K_M', label: key('Qwen3.5 4B'), note: key('Small and quick; runs on most laptops.'), size: gib(2.55) },
-  { repo: 'unsloth/Qwen3.5-9B-GGUF', quant: 'Q4_K_M', label: key('Qwen3.5 9B'), note: key('A capable all-rounder for an 8 GB graphics card.'), size: gib(5.29) },
-  { repo: 'unsloth/gemma-4-12b-it-GGUF', quant: 'Q4_K_M', label: key('Gemma 4 12B'), note: key("Google's mid-size model, for a 12 GB graphics card."), size: gib(6.63) },
-  { repo: 'unsloth/Qwen3.8-27B-GGUF', quant: 'UD-Q4_K_M', label: key('Qwen3.8 27B'), note: key('The most downloaded model of its size, for a 24 GB graphics card.'), size: gib(15.33) },
-  { repo: 'unsloth/gemma-4-26B-A4B-it-GGUF', quant: 'UD-Q4_K_M', label: key('Gemma 4 26B A4B'), note: key('Large but quick: only a small part of it works on each word.'), size: gib(15.78) },
-  { repo: 'unsloth/Qwen3.6-35B-A3B-GGUF', quant: 'UD-Q4_K_M', label: key('Qwen3.6 35B A3B'), note: key('Larger still, and quick for its size even partly in system memory.'), size: gib(20.61) }
+  { repo: 'unsloth/Qwen3.5-4B-GGUF', quant: 'Q4_K_M', label: 'Qwen3.5 4B', note: key('Small and quick; runs on most laptops.'), size: gib(2.55) },
+  { repo: 'unsloth/Qwen3.5-9B-GGUF', quant: 'Q4_K_M', label: 'Qwen3.5 9B', note: key('A capable all-rounder for an 8 GB graphics card.'), size: gib(5.29) },
+  { repo: 'unsloth/gemma-4-12b-it-GGUF', quant: 'Q4_K_M', label: 'Gemma 4 12B', note: key("Google's mid-size model, for a 12 GB graphics card."), size: gib(6.63) },
+  { repo: 'unsloth/Qwen3.8-27B-GGUF', quant: 'UD-Q4_K_M', label: 'Qwen3.8 27B', note: key('The most downloaded model of its size, for a 24 GB graphics card.'), size: gib(15.33) },
+  { repo: 'unsloth/gemma-4-26B-A4B-it-GGUF', quant: 'UD-Q4_K_M', label: 'Gemma 4 26B A4B', note: key('Large but quick: only a small part of it works on each word.'), size: gib(15.78) },
+  { repo: 'unsloth/Qwen3.6-35B-A3B-GGUF', quant: 'UD-Q4_K_M', label: 'Qwen3.6 35B A3B', note: key('Larger still, and quick for its size even partly in system memory.'), size: gib(20.61) }
 ]
 
 /** The starter to suggest: the largest that fits the graphics card, or without one, the largest that stays quick on the processor. (A larger mixture of experts that would run with its experts in memory is marked so in the list, not pushed.) */

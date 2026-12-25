@@ -5,7 +5,7 @@ import { useLibrary } from '../libraryStore'
 import { modelName, useStore } from '../store'
 import { usePanelDraft } from '../typed'
 import { ExportIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
-import { t, tx } from '@/words'
+import { t } from '@/words'
 
 // Settings → Library: your personas and prompts, made and changed here, and moved between
 // installs as a library file.
@@ -34,7 +34,7 @@ function ModelSelect({ persona, onChange }: { persona: Persona; onChange: (patch
       }}
     >
       <option value="">{t('The chat default')}</option>
-      {value && !known && <option value={value}>{t('{models} (not in the picker now)', { models: modelName(models, persona.modelId ?? '') })}</option>}
+      {value && !known && <option value={value}>{t('{model} (not in the picker now)', { model: modelName(models, persona.modelId ?? '') })}</option>}
       {providers.map((p) => (
         <optgroup key={p.id} label={p.name}>
           {models
@@ -105,7 +105,7 @@ function PromptEditor({ prompt, onDone }: { prompt: SavedPrompt; onDone: () => v
         <span className="field-label">{t('Text')}</span>
         <textarea rows={6} value={draft.text} placeholder={t('The message it puts in the box')} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
         <span className="field-note">
-          {t('Write {INPUT_PLACEHOLDER} where something changes each time: Tasogare asks for it when you insert the prompt.', { INPUT_PLACEHOLDER })}
+          {t('Write {mark} where something changes each time: Tasogare asks for it when you insert the prompt.', { mark: INPUT_PLACEHOLDER })}
         </span>
       </label>
       <div className="dialog-actions">
@@ -163,7 +163,7 @@ export function LibrarySection() {
       <section className="settings-card library-card" data-kind="personas" aria-label={t('Personas')}>
         <div className="panel-head">
           <h3 className="t-heading">
-            {tx('Personas <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: personas.length })}
+            {t('Personas')} <span className="rm-heading-count">{personas.length}</span>
           </h3>
           <button className="tw-btn tw-btn-sm" disabled={is('persona', '')} onClick={() => setEditing({ kind: 'persona', id: '' })}>
             <PlusIcon size={14} />
@@ -207,7 +207,7 @@ export function LibrarySection() {
       <section className="settings-card library-card" data-kind="prompts" aria-label={t('Prompts')}>
         <div className="panel-head">
           <h3 className="t-heading">
-            {tx('Prompts <span>{length}</span>', { span: (s) => <span className="rm-heading-count">{s}</span>, length: prompts.length })}
+            {t('Prompts')} <span className="rm-heading-count">{prompts.length}</span>
           </h3>
           <button className="tw-btn tw-btn-sm" disabled={is('prompt', '')} onClick={() => setEditing({ kind: 'prompt', id: '' })}>
             <PlusIcon size={14} />
