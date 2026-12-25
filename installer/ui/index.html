@@ -51,6 +51,7 @@ body.night .sun { box-shadow: none; }
 .wordmark:lang(ja) { font-family: 'Yu Mincho', 'YuMincho', var(--font-serif); letter-spacing: .08em; }
 .wordmark { margin: 0 0 .2em; font-family: var(--font-serif); font-size: 92px; line-height: 1; font-weight: 600; letter-spacing: -.03em; color: var(--ink); text-shadow: 0 0 60px color-mix(in srgb, var(--dusk) 45%, transparent); animation: rise 900ms 1.6s cubic-bezier(.2, .8, .2, 1) both; }
 .tagline { margin: 0; font-size: 16px; color: var(--ink-muted); min-height: 22px; animation: rise 700ms 2s both; }
+.tagline.error { max-width: 720px; }
 .actions { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 22px; min-height: 92px; animation: rise 700ms 2.4s both; }
 .primary { height: 44px; padding: 0 32px; font-size: 15px; font-weight: 500; color: var(--night); border-radius: 9999px; background: linear-gradient(90deg, var(--iris), var(--dusk)); border: 0; box-shadow: 0 10px 40px -10px var(--dusk); transition: transform 160ms ease, box-shadow 160ms ease; }
 .primary:hover { transform: translateY(-1px); box-shadow: 0 14px 44px -10px var(--dusk); }
