@@ -219,7 +219,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
   const decide = async (call: EngineCall, entry: ToolEntry): Promise<{ input: Record<string, unknown> } | Refusal> => {
     const i = call.input
     // Named before it is checked, so a refusal says what was refused.
-    const name = (text: string): void => void (entry.title = call.helper ? t('Helper · {text}', { text: stripHidden(text) }) : stripHidden(text))
+    const name = (text: string): void => void (entry.title = call.helper ? `Helper · ${stripHidden(text)}` : stripHidden(text))
     const show = (text: string): void => {
       name(text)
       s.entries.push(entry)

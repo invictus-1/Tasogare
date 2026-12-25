@@ -86,7 +86,7 @@ export async function wordsChecks({ check, js, shot, reload, outDir }: StoryChec
       open: openNote(folder),
       next: continueNote(folder),
       library: libraryBlock([{ id: 1, source: 'notes/a.md', section: 'Lamps', line: 3, text: 'Nine of them.' }] as Parameters<typeof libraryBlock>[0], true),
-      workspace: workspaceSystemPrompt({ id: 'w', name: 'Lamps', instructions: 'Be brief.', files: [] } as unknown as Parameters<typeof workspaceSystemPrompt>[0])
+      workspace: workspaceSystemPrompt({ id: 'w', name: 'Lamps', description: 'A bridge.', includeContext: true, systemPrompt: 'Be brief.' } as unknown as Parameters<typeof workspaceSystemPrompt>[0])
     })
     const english = prompts()
     const other: string[] = []

@@ -969,7 +969,7 @@ export async function tryModel(id: string, index: number, choices: EngineChoices
     const { runner, open, billing, account, model, effort } = st
     Object.assign(own.story!, { runner, open, billing, account, model, effort, paidBy: null, plan: null })
     send(made, yours.text, attached)
-    own.title = t('Test, {called}: {title}', { called, title: s.title }).slice(0, 80)
+    own.title = `Test, ${called}: ${s.title}`.slice(0, 80)
     push(own)
     emit({ kind: 'list' })
     return view(own)
@@ -1367,14 +1367,14 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
     }
     switch (call.name) {
       case 'list_files': {
-        entry.title = t('Listed {path}', { path })
+        entry.title = `Listed ${path}`
         s.entries.push(entry)
         const out = await ws.listFiles(root(), path, Math.min(4, Math.max(1, Number(i.depth) || 2)))
         entry.output = out
         return finish('done', out)
       }
       case 'read_file': {
-        entry.title = t('Read {path}', { path })
+        entry.title = `Read ${path}`
         s.entries.push(entry)
         const no = await secretGate(s, path, asks)
         if (no) return finish('declined', no)
@@ -1404,7 +1404,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
           // file that holds keys is asked about before the edit is even tried.
           const no = await secretGate(s, path, asks)
           if (no) {
-            entry.title = t('Edit {path}', { path })
+            entry.title = `Edit ${path}`
             s.entries.push(entry)
             return finish('declined', no)
           }
@@ -1432,7 +1432,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         return finish('done', `${verb} ${path} (+${added} −${removed} lines).`)
       }
       case 'delete_file': {
-        entry.title = t('Moved {path} to the Recycle Bin', { path })
+        entry.title = `Moved ${path} to the Recycle Bin`
         s.entries.push(entry)
         const no = await deleteGate(s, path, asks)
         if (no) return finish('declined', no.content, no.error)
@@ -1445,7 +1445,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
       }
       case 'run_command': {
         const command = str(i.command).trim()
-        entry.title = t('Ran {command}', { command: stripHidden(command) })
+        entry.title = `Ran ${stripHidden(command)}`
         s.entries.push(entry)
         const no = await commandGate(s, command, asks)
         if (no) return finish('declined', no.content, no.error)

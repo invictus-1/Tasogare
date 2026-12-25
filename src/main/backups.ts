@@ -40,7 +40,7 @@ export function setBackupSettings(patch: Partial<BackupSettings>): BackupSetting
 export function backupFolder(): string {
   const chosen = backupSettings().folder
   if (chosen) return chosen
-  return process.env.TWILIGHT_E2E ? join(app.getPath('userData'), 'backups') : documentsFolder(t('Tasogare backups'), t('Twilight backups'))
+  return process.env.TWILIGHT_E2E ? join(app.getPath('userData'), 'backups') : documentsFolder('Tasogare backups', 'Twilight backups')
 }
 
 export async function chooseBackupFolder(win: BrowserWindow | null): Promise<BackupSettings> {
