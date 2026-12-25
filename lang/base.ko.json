@@ -325,6 +325,7 @@
   "Wait for the reply to finish before putting a file back.": "파일을 되돌리려면 답변이 끝날 때까지 기다리세요.",
   "Wait for the reply to finish before removing a file.": "파일을 빼려면 답변이 끝날 때까지 기다리세요.",
   "Wait for the reply to finish before restoring.": "복원하려면 답변이 끝날 때까지 기다리세요.",
+  "Waiting for {who}": "{who} 기다리는 중",
   "Where your data is": "데이터 위치",
   "Windows couldn't unlock a saved key.": "Windows가 저장된 키의 잠금을 풀지 못했어요.",
   "Windows error {code}": "Windows 오류 {code}",
@@ -335,6 +336,7 @@
   "Your chats and settings can't be read.": "채팅과 설정을 읽을 수 없어요.",
   "Your data couldn't be moved, so it stayed where it was.": "데이터를 옮기지 못해서 원래 자리에 그대로 있어요.",
   "Your data wasn't moved": "데이터를 옮기지 않았어요",
+  "a character": "등장인물 한 명",
   "files: {count}": "파일: {count}",
   "just now": "방금",
   "llama.cpp couldn't be fetched, or didn't run once it was here.": "llama.cpp를 받지 못했거나, 받은 뒤에 실행되지 않았어요.",
@@ -355,10 +357,14 @@
   "{name} returned {status}": "{name} 응답 {status}",
   "{name} returned {status}: {what}": "{name} 응답 {status}: {what}",
   "{name} stopped the reply: {what}": "{name}에서 답변을 멈췄어요: {what}",
+  "{n} characters": ["등장인물 {n}명"],
   "{n} hours ago": ["{n}시간 전"],
   "{n} min ago": "{n}분 전",
+  "{n} others": ["다른 {n}명"],
   "{n} replies or sessions": ["답변 또는 세션 {n}개"],
   "{summary} · {n} changes": ["{summary} · 변경 {n}개"],
   "{summary} · {n} changes, {left} left out": ["{summary} · 변경 {n}개, 제외 {left}개"],
-  "{to} answered instead of {from}, and Anthropic didn't say why.": "{from} 대신 {to}이(가) 답했고, Anthropic은 이유를 알려 주지 않았어요."
+  "{to} answered instead of {from}, and Anthropic didn't say why.": "{from} 대신 {to}이(가) 답했고, Anthropic은 이유를 알려 주지 않았어요.",
+  "{who} acted for themselves": "스스로 행동함: {who}",
+  "{who} acted for themselves, {n} couldn't": ["스스로 행동함: {who}, {n}명은 못 함"]
 }

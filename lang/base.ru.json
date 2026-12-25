@@ -325,6 +325,7 @@
   "Wait for the reply to finish before putting a file back.": "Прежде чем возвращать файл, дождитесь конца ответа.",
   "Wait for the reply to finish before removing a file.": "Прежде чем убирать файл, дождитесь конца ответа.",
   "Wait for the reply to finish before restoring.": "Прежде чем восстанавливать, дождитесь конца ответа.",
+  "Waiting for {who}": "Ожидание: {who}",
   "Where your data is": "Где лежат ваши данные",
   "Windows couldn't unlock a saved key.": "Windows не удалось расшифровать сохранённый ключ.",
   "Windows error {code}": "Ошибка Windows {code}",
@@ -335,6 +336,7 @@
   "Your chats and settings can't be read.": "Ваши чаты и настройки не читаются.",
   "Your data couldn't be moved, so it stayed where it was.": "Ваши данные не удалось переместить, поэтому они остались на прежнем месте.",
   "Your data wasn't moved": "Ваши данные не перемещены",
+  "a character": "персонаж",
   "files: {count}": "файлов: {count}",
   "just now": "только что",
   "llama.cpp couldn't be fetched, or didn't run once it was here.": "Не удалось скачать llama.cpp, или после загрузки он не заработал.",
@@ -355,10 +357,14 @@
   "{name} returned {status}": "{name}: ответ {status}",
   "{name} returned {status}: {what}": "{name}: ответ {status}: {what}",
   "{name} stopped the reply: {what}": "{name} прервал ответ: {what}",
+  "{n} characters": ["{n} персонаж", "{n} персонажа", "{n} персонажей"],
   "{n} hours ago": ["{n} час назад", "{n} часа назад", "{n} часов назад"],
   "{n} min ago": "{n} мин назад",
+  "{n} others": ["ещё {n}", "ещё {n}", "ещё {n}"],
   "{n} replies or sessions": ["{n} ответ или сеанс", "{n} ответа или сеанса", "{n} ответов или сеансов"],
   "{summary} · {n} changes": ["{summary} · {n} изменение", "{summary} · {n} изменения", "{summary} · {n} изменений"],
   "{summary} · {n} changes, {left} left out": ["{summary} · {n} изменение, пропущено: {left}", "{summary} · {n} изменения, пропущено: {left}", "{summary} · {n} изменений, пропущено: {left}"],
-  "{to} answered instead of {from}, and Anthropic didn't say why.": "Вместо {from} ответила {to}, и Anthropic не сообщил почему."
+  "{to} answered instead of {from}, and Anthropic didn't say why.": "Вместо {from} ответила {to}, и Anthropic не сообщил почему.",
+  "{who} acted for themselves": "Действовали сами: {who}",
+  "{who} acted for themselves, {n} couldn't": ["Действовали сами: {who}; не смог {n}", "Действовали сами: {who}; не смогли {n}", "Действовали сами: {who}; не смогли {n}"]
 }

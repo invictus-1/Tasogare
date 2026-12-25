@@ -325,6 +325,7 @@
   "Wait for the reply to finish before putting a file back.": "ファイルを戻す前に、返答が終わるのを待ってください。",
   "Wait for the reply to finish before removing a file.": "ファイルを外す前に、返答が終わるのを待ってください。",
   "Wait for the reply to finish before restoring.": "復元する前に、返答が終わるのを待ってください。",
+  "Waiting for {who}": "{who}を待っています",
   "Where your data is": "データの場所",
   "Windows couldn't unlock a saved key.": "保存済みのキーをWindowsが解除できませんでした。",
   "Windows error {code}": "Windowsエラー {code}",
@@ -335,6 +336,7 @@
   "Your chats and settings can't be read.": "チャットと設定を読み込めません。",
   "Your data couldn't be moved, so it stayed where it was.": "データを移動できなかったため、元の場所にあります。",
   "Your data wasn't moved": "データは移動されませんでした",
+  "a character": "登場人物1人",
   "files: {count}": "ファイル：{count}",
   "just now": "たった今",
   "llama.cpp couldn't be fetched, or didn't run once it was here.": "llama.cppを取得できなかったか、取得しても動きませんでした。",
@@ -355,10 +357,14 @@
   "{name} returned {status}": "{name}の応答 {status}",
   "{name} returned {status}: {what}": "{name}の応答 {status}：{what}",
   "{name} stopped the reply: {what}": "{name}が返答を止めました：{what}",
+  "{n} characters": ["登場人物{n}人"],
   "{n} hours ago": ["{n}時間前"],
   "{n} min ago": "{n}分前",
+  "{n} others": ["ほか{n}人"],
   "{n} replies or sessions": ["返答またはセッション{n}件"],
   "{summary} · {n} changes": ["{summary} · 変更{n}件"],
   "{summary} · {n} changes, {left} left out": ["{summary} · 変更{n}件、除外{left}件"],
-  "{to} answered instead of {from}, and Anthropic didn't say why.": "{from}の代わりに{to}が答えました。理由はAnthropicから示されていません。"
+  "{to} answered instead of {from}, and Anthropic didn't say why.": "{from}の代わりに{to}が答えました。理由はAnthropicから示されていません。",
+  "{who} acted for themselves": "自分で行動：{who}",
+  "{who} acted for themselves, {n} couldn't": ["自分で行動：{who}（{n}人は行動できず）"]
 }
