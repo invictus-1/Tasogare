@@ -195,6 +195,17 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
     for (const id of binned.splice(0)) db.restoreConversation(id)
     await reload()
 
+    // A new chat takes a moment, and you type on at once.
+    stand('createConversation', (before) => async (...a) => {
+      await later(600, null)
+      return before(...a)
+    })
+    const quick = await page<{ made: Box; left: Box }>(`
+      ${TO_CHAT}; await until(() => row('North pier')); await go('North pier'); put(chatBox(), 'Stays here'); $('.sidebar-head [aria-label="New chat (Ctrl+N)"]').click(); await wait(50); put(chatBox(), 'Stays here, goes there')
+      await until(() => $('.chat-title')?.textContent === 'New chat'); const made = box(); put(chatBox(), ''); await go('North pier'); const left = box(); put(chatBox(), ''); return { made, left }`)
+    check('drafts: words typed while a new chat is being made go into it, and the rest stays', quick.made?.text === ', goes there' && quick.left?.text === 'Stays here', quick)
+    back()
+
     // ——— Esc closes and keeps, Cancel drops ———
     const change = await page<{ closed: boolean; again?: string; dropped?: string }>(`
       ${TO_CHAT}; await until(() => row('North pier')); await go('North pier'); await until(() => $('.msg-user-row')); await noUndo()
@@ -227,6 +238,21 @@ export async function draftChecks({ check, js, reload, outDir }: StoryCheckTools
     check('drafts: both are there after a restart, the open one still open', restarted.first === 'Left at the pier.' && restarted.battle === 'Left to fight.', restarted)
 
     // ——— Code and Story mode ———
+    // A session clicked while the tab is still loading its lists: the click counts, not the one it opens by itself.
+    await js(`localStorage.setItem('twilight.storyMode', '0')`)
+    await reload()
+    let lists = 0
+    stand('listCodeTrash', (before) => async (...a) => {
+      if (lists++) await later(800, null)
+      return before(...a)
+    })
+    stand('openCodeSession', (before) => async (...a) => {
+      await later(1500, null)
+      return before(...a)
+    })
+    const clicked = await page<{ title?: string }>(`${TO_CODE}; await until(() => row('Pier one')); row('Pier one').click(); await shown('Pier one'); return { title: $('.chat-title')?.textContent }`)
+    check('drafts: a session clicked while the tab still loads is the one that opens', clicked.title === 'Pier one' && lists > 1, { clicked, lists })
+    back()
     const coding = await page<{ there?: string; undone?: string; back?: string; focus: boolean }>(`
       ${TO_CODE}; await until(() => $('.code-kind') && $('.chat-title')?.textContent.startsWith('Pier ')); button('Code', $('.code-kind')).click(); await until(() => row('Pier one') && $('.chat-title')?.textContent.startsWith('Pier ') && codeBox()); row('Pier one').click(); if (!(await shown('Pier one'))) throw new Error('not opened'); await until(codeBox); typeIn(codeBox(), 'For pier one')
       row('Pier two').click(); await shown('Pier two'); const focus = document.activeElement === codeBox(); const there = codeBox().value; codeBox().focus(); document.execCommand('undo'); document.execCommand('undo'); const undone = codeBox().value

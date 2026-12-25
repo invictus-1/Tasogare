@@ -117,9 +117,17 @@ export const nowIn = (box: string): string => (box === NEW_CHAT && became ? beca
 const begun = new Set<(box: string) => void>()
 export const onChatBegun = (cb: (box: string) => void): void => void begun.add(cb)
 
-/** A new chat was made: what was written before there was one goes into it. */
-export function chatBegun(chat: string): void {
+/**
+ * A new chat was made: what was written before there was one goes into it. So do words typed at the
+ * end of the chat you were in (`before`, as it was when you asked) while the new one was being made.
+ */
+export function chatBegun(chat: string, before?: { box: string; text: string }): void {
   const box = chatBox(chat)
+  const since = before && before.box !== NEW_CHAT && before.box !== box ? draftOf(before.box) : ''
+  if (before && since.length > before.text.length && since.startsWith(before.text)) {
+    setDraft(before.box, before.text)
+    setDraft(box, together(since.slice(before.text.length), draftOf(box)))
+  }
   const text = draftOf(NEW_CHAT)
   became = box
   if (text) {

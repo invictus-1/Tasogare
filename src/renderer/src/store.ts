@@ -18,7 +18,7 @@ import type {
   SendTarget,
   UpdateState
 } from '@shared/types'
-import { chatBegun, chatGone, draftOf, NEW_CHAT } from './sessionDrafts'
+import { chatBegun, chatBox, chatGone, draftOf, NEW_CHAT } from './sessionDrafts'
 import { clearStream } from './stream'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
 
@@ -281,9 +281,11 @@ export const useStore = create<State>((set, get) => {
       // Reuse an untouched chat instead of piling up empty ones. It's set up afresh for where it
       // now goes: only moving it once left a workspace's chat without the workspace's system prompt.
       const untouched = current ? (current.path.length === 0 && !current.split ? current.id : null) : spare
+      const box = chatBox(current?.id)
+      const before = { box, text: draftOf(box) }
       const view = await guard(set, () => api.createConversation(folderId, null, untouched))
       if (!view) return
-      chatBegun(view.id)
+      chatBegun(view.id, before)
       set({ current: view, deletions: [], undo: appUndo() })
       await get().refreshList()
     },
@@ -291,9 +293,11 @@ export const useStore = create<State>((set, get) => {
     async newChatFromPersona(personaId, folderId = null) {
       const current = get().current
       const untouched = current ? (current.path.length === 0 && !current.split ? current.id : null) : spare
+      const box = chatBox(current?.id)
+      const before = { box, text: draftOf(box) }
       const view = await guard(set, () => api.createConversation(folderId, personaId, untouched))
       if (!view) return
-      chatBegun(view.id)
+      chatBegun(view.id, before)
       set({ current: view, deletions: [], undo: appUndo() })
       await get().refreshList()
     },

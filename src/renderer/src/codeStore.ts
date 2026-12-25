@@ -247,9 +247,11 @@ export const useCode = create<CodeState>((set, get) => ({
           set({ current: { ...current, entries: current.entries.map((e) => (e.kind === 'scene' && e.id === event.id ? { ...e, text: e.text + event.delta } : e)) } })
       })
     }
+    const turn = opening
     await get().refresh()
     const first = get().sessions.find((x) => x.story === get().story)
-    if (!get().current && first) await get().open(first.id)
+    // Not over one you clicked while the list was loading: what you type next belongs there.
+    if (!get().current && first && turn === opening) await get().open(first.id)
   },
 
   async refresh() {
