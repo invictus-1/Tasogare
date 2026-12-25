@@ -81,7 +81,7 @@ function words(result: McpCallResult): string {
   const parts = (result.content ?? []).map((c) => (c.type === 'text' ? (c.text ?? '') : c.type === 'resource' && c.resource?.text ? c.resource.text : c.type === 'image' ? "(A picture, which can't be shown here.)" : `(${c.type}${c.resource?.uri ? `: ${c.resource.uri}` : ''})`))
   if (!parts.length && result.structuredContent !== undefined) parts.push(JSON.stringify(result.structuredContent, null, 2))
   const whole = stripHidden(parts.filter(Boolean).join('\n\n')) || '(It gave nothing back.)'
-  return whole.length > MAX_RESULT ? `${whole.slice(0, MAX_RESULT)}\n\n(Cut: the result was ${whole.length.toLocaleString()} characters; the first ${MAX_RESULT.toLocaleString()} are shown.)` : whole
+  return whole.length > MAX_RESULT ? `${whole.slice(0, MAX_RESULT)}\n\n(Cut: the result was ${whole.length.toLocaleString('en-US')} characters; the first ${MAX_RESULT.toLocaleString('en-US')} are shown.)` : whole
 }
 
 // ——— For one message ———

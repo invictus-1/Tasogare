@@ -1007,7 +1007,7 @@ body.resizing .resize-handle { pointer-events: auto; }
 .ins-card { padding: var(--space-5, 20px) var(--space-6); border-radius: var(--radius-lg); background: var(--surface-raised); border: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .ins-card-title { margin: 0; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
 .ins-card-note { margin: -4px 0 0; font-size: 12px; color: var(--ink-faint); }
-.ins-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--space-3); align-items: start; }
+.ins-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--space-3); align-items: start; }
 .ins-stack { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 
 .ins-bars { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); height: 260px; }
@@ -2223,6 +2223,9 @@ input[type='checkbox']:not(.switch input):disabled { opacity: 0.5; cursor: defau
 .local-loaded { display: flex; flex-direction: column; gap: var(--space-1); }
 .local-loaded p { margin: 0; }
 .local-loaded-model { gap: var(--space-2); }
+/* The model's name stands whole; what is said about it wraps. */
+.local-loaded-model .local-name { flex: 1 0 auto; max-width: 60%; }
+.local-loaded-model .field-note { flex: 0 1 auto; min-width: 0; text-align: right; }
 .local-unload { flex: none; }
 .local-starter { gap: var(--space-2); padding: var(--space-1) 0; }
 .local-starter-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }

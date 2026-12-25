@@ -927,7 +927,7 @@ function fromMcp(id: string, result: McpCallResult): ClientOutcome {
   if (!parts.length && result.structuredContent !== undefined) parts.push(JSON.stringify(result.structuredContent, null, 2))
   let text = parts.join('\n\n')
   // One huge result would fill the context; the start is kept and the cut is said.
-  if (text.length > MAX_RESULT) text = `${text.slice(0, MAX_RESULT)}\n\n(Cut: the result was ${text.length.toLocaleString()} characters; the first ${MAX_RESULT.toLocaleString()} are shown.)`
+  if (text.length > MAX_RESULT) text = `${text.slice(0, MAX_RESULT)}\n\n(Cut: the result was ${text.length.toLocaleString('en-US')} characters; the first ${MAX_RESULT.toLocaleString('en-US')} are shown.)`
   return { id, text, ...(images.length ? { images } : {}), ...(result.isError ? { isError: true } : {}) }
 }
 
