@@ -109,7 +109,7 @@ export async function runHooks(hooks: Hook[], event: string, folder: string, ses
     )
     if (signal.aborted) break
     if (code === 2) {
-      const why = words(err) || t('it gave no reason')
+      const why = words(err) || 'it gave no reason'
       if (event === 'PreToolUse' || event === 'UserPromptSubmit') return { ...outcome, stopped: why }
       outcome.said.push(why)
       continue
@@ -125,7 +125,7 @@ export async function runHooks(hooks: Hook[], event: string, folder: string, ses
       // Words that only look like an answer.
     }
     const own = object(answer.hookSpecificOutput)
-    const why = words(own.permissionDecisionReason) || words(answer.reason) || words(answer.stopReason) || t('it gave no reason')
+    const why = words(own.permissionDecisionReason) || words(answer.reason) || words(answer.stopReason) || 'it gave no reason'
     if (answer.decision === 'block' || answer.continue === false || own.permissionDecision === 'deny') {
       if (event === 'PreToolUse' || event === 'UserPromptSubmit') return { ...outcome, stopped: why }
       outcome.said.push(why)

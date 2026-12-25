@@ -36,6 +36,8 @@ const MODEL = {
   'main/code/attached.ts': 'fileNote fileText mediaBlock',
   'main/code/coder.ts': 'openRules STOPPED WEB_OFF missed shownResult',
   'main/code/engine.ts': 'recap askAside',
+  // What a hook said goes on to the model.
+  'main/code/hooks.ts': 'runHooks',
   // Asks OpenCode a made-up question before it is used.
   'main/code/openCodeSetup.ts': 'tryOut',
   'main/code/openCode.ts': 'SHELL_TOOL USUAL sendTool settings bodyOf ofAide',

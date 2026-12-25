@@ -72,7 +72,10 @@ const fingerprint = (parts: unknown): string => createHash('sha256').update(JSON
 /** A place extras are kept: the project, your user folder, or a plugin's folder. */
 interface Place {
   root: string
+  /** In English whatever the language: what you turned on is remembered by it. */
   label: string
+  /** The same for a person, where it isn't just the label in their language. */
+  shown?: string
   /** The project's own files, where a link may not lead out of the folder. */
   project: boolean
   plugin?: string
@@ -178,7 +181,7 @@ export function loose(source: string | null): Record<string, unknown> {
 
 const made = (kind: ExtraKind, place: Place, key: string, x: Omit<Extra, 'id' | 'kind' | 'from' | 'seen'> & { mark?: unknown }): Extra => {
   const { mark, ...rest } = x
-  return { ...rest, id: `${kind}:${place.label}:${key}`, kind, from: place.label, seen: fingerprint([kind, place.label, key, mark ?? rest.parts]) }
+  return { ...rest, id: `${kind}:${place.label}:${key}`, kind, from: place.shown ?? t(place.label), seen: fingerprint([kind, place.label, key, mark ?? rest.parts]) }
 }
 
 function skills(place: Place, dir: string): Extra[] {
@@ -426,16 +429,16 @@ function installed(user: string): Place[] {
     const path = str(object(Array.isArray(entries) ? entries[0] : entries).installPath)
     // Only where Claude Code keeps them, whatever the list says.
     if (!path || !resolve(path).toLowerCase().startsWith(join(user, '.claude', 'plugins').toLowerCase() + sep) || !existsSync(path)) return []
-    return [{ root: path, label: t('The {what} plugin', { what: line(name.split('@')[0], 40) }), project: false, plugin: path }]
+    return [{ root: path, label: `The ${line(name.split('@')[0], 40)} plugin`, shown: t('The {what} plugin', { what: line(name.split('@')[0], 40) }), project: false, plugin: path }]
   })
 }
 
 /** Everything there is for a folder, on or off, in an order that stays the same. */
 export function findExtras(folder: string): Extra[] {
   const root = ws.real(folder)
-  const project: Place = { root, label: t('This project'), project: true }
+  const project: Place = { root, label: key('This project'), project: true }
   const user = home()
-  const mine: Place | null = user ? { root: user, label: t('Your user folder'), project: false } : null
+  const mine: Place | null = user ? { root: user, label: key('Your user folder'), project: false } : null
   const config = (p: Place, files: string[]): [string, Record<string, unknown>][] => files.flatMap((f) => (text(p, f) === null ? [] : [[f, loose(text(p, f))]]))
   const out: Extra[] = []
   const usual = (p: Place, claude: string, open: string): void => {

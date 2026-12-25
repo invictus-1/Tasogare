@@ -333,7 +333,7 @@ export const openaiProvider: Provider = {
         })
         if (!res.ok || !res.body) {
           const detail = await res.text().catch(() => '')
-          throw webError(res.status, `${req.config.name} returned ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`)
+          throw webError(res.status, detail ? t('{name} returned {status}: {what}', { name: req.config.name, status: res.status, what: detail.slice(0, 300) }) : t('{name} returned {status}', { name: req.config.name, status: res.status }))
         }
         const reader = res.body.getReader()
         const decoder = new TextDecoder()
@@ -373,7 +373,7 @@ export const openaiProvider: Provider = {
               continue
             }
             // Some servers answer 200 and then report a failure inside the stream.
-            if (chunk.error) throw new Error(`${req.config.name} stopped the reply: ${(typeof chunk.error === 'string' ? chunk.error : chunk.error.message) || 'no reason given'}`.slice(0, 400))
+            if (chunk.error) throw new Error(t('{name} stopped the reply: {what}', { name: req.config.name, what: (typeof chunk.error === 'string' ? chunk.error : chunk.error.message) || t('no reason given') }).slice(0, 400))
             const delta = chunk.choices?.[0]?.delta
             if (settings.confidence && !rounds.length) tokens.push(...readLogprobs(chunk.choices?.[0]?.logprobs?.content))
             // "length": it hit the max output tokens mid-thought, so the reply can offer Continue.
