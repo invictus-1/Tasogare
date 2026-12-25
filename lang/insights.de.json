@@ -425,7 +425,7 @@
   "Screen time": "Auftritte",
   "Second Opinion": "Zweitmeinung",
   "Selected year": "Gewähltes Jahr",
-  "Sends {what} to {provider}. Nothing runs until you press the button.": "An {provider} geht: {what}. Nichts läuft, bevor du auf den Knopf drückst.",
+  "Sends {what} to {provider}. Nothing runs until you press the button.": "An {provider} geht: {what}. Nichts läuft, bevor du auf die Schaltfläche drückst.",
   "Sent with every part a deep scan reads, and with combining and sorting the tags. New instructions read the files again, as a new tag style does; the reads with the old ones are kept. Redo tags uses them for combining and sorting without reading again.": "Geht mit jedem Teil mit, den eine Tiefenanalyse liest, sowie beim Zusammenfassen und Einordnen der Tags. Neue Anweisungen lesen die Dateien noch einmal, genau wie ein neuer Tag-Stil; was mit den alten gelesen wurde, bleibt erhalten. „Tags neu zählen“ nutzt sie zum Zusammenfassen und Einordnen, ohne neu zu lesen.",
   "Settings for writer {letter}": "Einstellungen für Autor {letter}",
   "Shared context, ~{size} tokens: sent once, cached, and reused by the second run.": "Gemeinsamer Kontext, ~{size} Token: einmal gesendet, im Cache behalten und beim zweiten Lauf wiederverwendet.",
