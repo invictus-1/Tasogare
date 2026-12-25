@@ -4,13 +4,13 @@ import { locatePassage } from '@shared/passage'
 import { usePane } from '../pane'
 import { optionsFor, paneOf, useStore } from '../store'
 import { CloseIcon, PenIcon, SpeechIcon } from './Icons'
-import { t } from '@/words'
+import { sentences, t } from '@/words'
 
-// Quick asks, in the editor's spirit; anything else goes in the box.
+// Quick asks, in the editor's spirit; anything else goes in the box. The model gets them in English, whatever the language.
 const QUICK: { label: string; ask: string }[] = [
-  { label: t('Rewrite'), ask: t('Rewrite this passage: the same events and meaning, in fresher, stronger prose.') },
-  { label: t('Tighten'), ask: t('Tighten this passage: cut filler and repetition, keep every beat.') },
-  { label: t('Expand'), ask: t('Expand this passage: more sensory detail, interiority and dialogue, the same events and voice.') }
+  { label: t('Rewrite'), ask: 'Rewrite this passage: the same events and meaning, in fresher, stronger prose.' },
+  { label: t('Tighten'), ask: 'Tighten this passage: cut filler and repetition, keep every beat.' },
+  { label: t('Expand'), ask: 'Expand this passage: more sensory detail, interiority and dialogue, the same events and voice.' }
 ]
 
 const CONTEXT_KEY = 'twilight.passageWithChat'
@@ -40,7 +40,9 @@ function cacheLapse(key: string): string | null {
   const last = Math.max(path.at(-1)?.createdAt ?? 0, lastSent.get(key) ?? 0)
   const hour = settings.cacheTtl === '1h'
   if (!last || Date.now() - last < (hour ? 60 : 5) * 60_000) return null
-  return `This chat's cache has lapsed: the provider keeps it for ${hour ? 'an hour' : '5 minutes'} after the last reply, so the whole chat is sent at full price this once.`
+  return hour
+    ? t("This chat's cache has lapsed: the provider keeps it for an hour after the last reply, so the whole chat is sent at full price this once.")
+    : t("This chat's cache has lapsed: the provider keeps it for 5 minutes after the last reply, so the whole chat is sent at full price this once.")
 }
 
 type Picked = { nodeId: string; source: string; start: number; end: number; top: number; left: number }
@@ -225,7 +227,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
         busy ? (
           <>
             <span className="passage-working field-note">
-              <span className="tw-spin" /> Working…
+              <span className="tw-spin" /> {t('Working…')}
             </span>
             <button className="tw-btn tw-btn-ghost tw-btn-sm passage-stop" onClick={stop}>
               {t('Stop')}
@@ -238,7 +240,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
               e.preventDefault()
               if (asking === 'ask') void run(ask)
               // An empty note is a plain rewrite.
-              else void run(ask.trim() ? t('{ask}\nWhat I want from the rewrite: {ask2}', { ask: rewrite.ask, ask2: ask.trim() }) : rewrite.ask)
+              else void run(ask.trim() ? `${rewrite.ask}\nWhat I want from the rewrite: ${ask.trim()}` : rewrite.ask)
             }}
           >
             <input
@@ -293,7 +295,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
                 !withChat
                   ? t('The model sees the passage alone. Click to send the whole chat with it.')
                   : lapse
-                    ? t('{lapse} Click to send the passage alone.', { lapse })
+                    ? sentences(lapse, t('Click to send the passage alone.'))
                     : t("The model sees the whole chat, read from its cache (the request isn't added to the chat). Click to send the passage alone.")
               }
               onClick={() => {
@@ -315,7 +317,7 @@ export function PassageTools({ scroller }: { scroller: React.RefObject<HTMLDivEl
       ) : (
         <>
           <div className="passage-head" onPointerDown={drag} title={t('Drag to move')}>
-            <span className="field-note">Before and after · {usedChat ? 'with the whole chat' : 'from the passage alone'}</span>
+            <span className="field-note">{usedChat ? t('Before and after · with the whole chat') : t('Before and after · from the passage alone')}</span>
             <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close (Esc)')} title={t('Close (Esc)')} onClick={close}>
               <CloseIcon size={14} />
             </button>

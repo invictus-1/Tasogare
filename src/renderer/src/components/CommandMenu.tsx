@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { COMMANDS, FIXED_KEYS, fuzzyScore, keysFor, useBindings } from '../commands'
+import { COMMANDS, FIXED_KEYS, fuzzyScore, GROUP_NAMES, keyName, keysFor, useBindings, type Command } from '../commands'
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { CloseIcon, DocIcon, SearchIcon, SpeechIcon } from './Icons'
@@ -15,7 +15,7 @@ export function Keys({ keys }: { keys: string }) {
           {i > 0 && <span className="keys-or">/</span>}
           {combo.split(/\+(?!$)/).map((k) => (
             <kbd key={k} className="tw-kbd">
-              {k}
+              {keyName(k)}
             </kbd>
           ))}
         </span>
@@ -52,7 +52,7 @@ export function CommandMenu() {
     const commands: Item[] = COMMANDS.filter((c) => c.id !== 'menu' && (!c.when || c.when())).map((c) => ({
       key: `cmd:${c.id}`,
       title: c.title,
-      group: c.group,
+      group: GROUP_NAMES[c.group],
       keys: keysFor(c.id),
       run: c.run,
       hint: c.hint
@@ -63,8 +63,8 @@ export function CommandMenu() {
         .filter((k) => !k.active)
         .map((k) => ({
           key: `key:${p.id}:${k.id}`,
-          title: t('Use {name} key: {name2}', { name: p.name, name2: k.name }),
-          group: 'App',
+          title: t('Use {provider} key: {name}', { provider: p.name, name: k.name }),
+          group: GROUP_NAMES.App,
           hint: t('switch api key account'),
           run: () => void useStore.getState().switchKey(p.id, k.id)
         }))
@@ -72,7 +72,7 @@ export function CommandMenu() {
     const chats: Item[] = conversations.map((c) => ({
       key: `chat:${c.id}`,
       title: c.title,
-      group: 'Chats',
+      group: t('Chats'),
       icon: 'chat',
       run: () => {
         useStore.getState().setMode('chat')
@@ -82,7 +82,7 @@ export function CommandMenu() {
     const documents: Item[] = docs.map((d) => ({
       key: `doc:${d.path}`,
       title: d.path.replace(/\.md$/i, ''),
-      group: 'Documents',
+      group: t('Documents'),
       icon: 'doc',
       run: () => {
         useStore.getState().setMode('write')
@@ -103,7 +103,7 @@ export function CommandMenu() {
     ? {
         key: 'search',
         title: t('Search chats and documents for “{query}”', { query: query.trim() }),
-        group: 'Search',
+        group: t('Search'),
         keys: keysFor('search'),
         run: () => useStore.getState().setOverlay('search', query.trim())
       }
@@ -177,12 +177,12 @@ export function CommandMenu() {
 export function ShortcutSheet() {
   useBindings()
   const close = (): void => useStore.getState().setOverlay(null)
-  const groups = new Map<string, [string, string][]>()
-  const add = (group: string, keys: string, what: string): void => {
+  const groups = new Map<Command['group'], [string, string][]>()
+  const add = (group: Command['group'], keys: string, what: string): void => {
     if (!keys) return
     groups.set(group, [...(groups.get(group) ?? []), [keys, what]])
   }
-  for (const c of COMMANDS) add(c.group === 'Go to' ? t('Go to') : c.group === 'Theme' ? 'App' : c.group, keysFor(c.id), c.title)
+  for (const c of COMMANDS) add(c.group === 'Theme' ? 'App' : c.group, keysFor(c.id), c.title)
   for (const [keys, what, group] of FIXED_KEYS) add(group, keys, what)
   return (
     <div className="dialog-backdrop overlay-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -199,7 +199,7 @@ export function ShortcutSheet() {
         <div className="sheet-grid">
           {[...groups].map(([group, rows]) => (
             <section key={group} className="sheet-group">
-              <h3 className="t-label">{group}</h3>
+              <h3 className="t-label">{GROUP_NAMES[group]}</h3>
               {rows.map(([keys, what]) => (
                 <div key={what} className="sheet-row">
                   <span>{what}</span>

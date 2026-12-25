@@ -3,14 +3,14 @@ import type { NodeView } from '@shared/types'
 import { renderMarkdown } from '../markdown'
 import { useStore } from '../store'
 import { ChevronLeft, CloseIcon, UndoIcon } from './Icons'
-import { t } from '@/words'
+import { date, t } from '@/words'
 
 function ago(ms: number): string {
   const s = Math.round((Date.now() - ms) / 1000)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  return new Date(ms).toLocaleDateString()
+  if (s < 60) return t('just now')
+  if (s < 3600) return t('{n} min ago', { n: Math.floor(s / 60) })
+  if (s < 86400) return t('{n} h ago', { n: Math.floor(s / 3600) })
+  return date(ms, { dateStyle: 'short' })
 }
 
 /**
@@ -68,7 +68,7 @@ export function DeletedPanel({ onClose }: { onClose: () => void }) {
           <div className="deleted-view">
             {viewing.nodes.map((n) => (
               <div key={n.id} className={`deleted-msg deleted-${n.role}`}>
-                <span className="deleted-role">{n.role === 'user' ? 'You' : 'Reply'}</span>
+                <span className="deleted-role">{n.role === 'user' ? t('You') : t('Reply')}</span>
                 <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(`deleted:${n.id}`, n.text) }} />
               </div>
             ))}
@@ -87,8 +87,8 @@ export function DeletedPanel({ onClose }: { onClose: () => void }) {
             {deletions.map((d) => (
               <li key={d.id} className="deleted-item">
                 <div className="deleted-meta">
-                  <span>{d.role === 'user' ? 'You' : 'Reply'}</span>
-                  {d.count > 1 && <span className="tw-badge">{t('+{what} below', { what: d.count - 1 })}</span>}
+                  <span>{d.role === 'user' ? t('You') : t('Reply')}</span>
+                  {d.count > 1 && <span className="tw-badge">{t('+{count} below', { count: d.count - 1 })}</span>}
                   <span className="deleted-when">{ago(d.createdAt)}</span>
                 </div>
                 <p className="deleted-preview">{d.preview}</p>

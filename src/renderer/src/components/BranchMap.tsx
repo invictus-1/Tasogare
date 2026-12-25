@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BranchMap, MapNode } from '@shared/branchMap'
 import { useStore } from '../store'
 import { BranchIcon, CloseIcon } from './Icons'
-import { t } from '@/words'
+import { date, t, tn } from '@/words'
 
 // The branch map (Ctrl+Shift+B): the open chat's whole tree, every version and regeneration, with
 // the thread shown now drawn in the accent colour. Straight runs fold into their edge with a
@@ -14,8 +14,8 @@ const PAD = 24
 
 const at = (n: MapNode): { x: number; y: number } => ({ x: PAD + n.x * COL + COL / 2, y: PAD + n.y * ROW + 10 })
 
-const when = (t: number): string =>
-  new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const when = (at: number): string =>
+  date(at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export function BranchMapPanel() {
   const current = useStore((s) => s.current)
@@ -64,13 +64,13 @@ export function BranchMapPanel() {
           <span className="branch-title">{t('Branch map')}</span>
           {map && (
             <span className="field-note branch-count">
-              {map.total.toLocaleString()} {map.total === 1 ? 'message' : 'messages'} · {map.branches} {map.branches === 1 ? 'branch' : 'branches'}
+              {tn('{n} messages', map.total, { one: '{n} message' })} · {tn('{n} branches', map.branches, { one: '{n} branch' })}
             </span>
           )}
           <span className="tw-spacer" />
           <span className="branch-legend field-note">
-            <span className="branch-key branch-key-user" /> You
-            <span className="branch-key branch-key-ai" /> Reply
+            <span className="branch-key branch-key-user" /> {t('You')}
+            <span className="branch-key branch-key-ai" /> {t('Reply')}
           </span>
           <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={close}>
             <CloseIcon />
@@ -109,7 +109,7 @@ export function BranchMapPanel() {
                     className={`branch-node branch-${n.role} ${n.onPath ? 'on-path' : ''} ${n.id === map.current ? 'is-current' : ''}`}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${n.role === 'user' ? 'You' : 'Reply'}: ${n.preview}`}
+                    aria-label={`${n.role === 'user' ? t('You') : t('Reply')}: ${n.preview}`}
                     onMouseEnter={() => setHover(n)}
                     onMouseLeave={() => setHover(null)}
                     onFocus={() => setHover(n)}
@@ -127,12 +127,12 @@ export function BranchMapPanel() {
         {shown && (
           <div className="branch-detail">
             <div className="branch-detail-meta field-note">
-              <strong>{shown.role === 'user' ? 'You' : 'Reply'}</strong>
+              <strong>{shown.role === 'user' ? t('You') : t('Reply')}</strong>
               {shown.modelId && shown.role === 'assistant' && <span>{modelName(shown.modelId)}</span>}
               <span>{when(shown.createdAt)}</span>
               {shown.id === map?.current ? <span className="branch-here">{t('Shown now')}</span> : shown.leaf ? <span>{t('End of a branch')}</span> : null}
             </div>
-            <p className="branch-preview">{shown.preview || '(empty)'}</p>
+            <p className="branch-preview">{shown.preview || t('(empty)')}</p>
           </div>
         )}
       </div>

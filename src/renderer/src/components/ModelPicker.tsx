@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePane } from '../pane'
 import { modelName, paneOf, useStore } from '../store'
 import { CheckIcon, ChevronDown, ChipIcon, CloudIcon, RefreshIcon, SearchIcon } from './Icons'
-import { t } from '@/words'
+import { t, tx } from '@/words'
 
 /** Closes a menu on a press anywhere outside its root while it is open. */
 function useOutside(open: boolean, close: () => void) {
@@ -51,6 +51,11 @@ function ModelMenu(props: {
     // this PC are the page under it.
     useStore.getState().setSettingsOpen(true, 'providers')
   }
+  const page = (
+    <button type="button" className="link-btn" onClick={settings}>
+      {t('Settings → Model providers')}
+    </button>
+  )
 
   return (
     <div className={`tw-menu picker-menu picker-${props.placement}`} role="listbox">
@@ -76,7 +81,7 @@ function ModelMenu(props: {
         {groups.map(({ provider, models: list }) => (
           <div key={provider.id}>
             <div className="tw-menu-label">
-              {provider.name} · {provider.kind === 'anthropic' ? 'API' : list[0]?.local ? 'Local' : 'API'}
+              {provider.name} · {provider.kind === 'anthropic' ? 'API' : list[0]?.local ? t('Local') : 'API'}
             </div>
             {list.map((m) => {
               const chosen = selected?.modelId === m.id && selected?.providerId === m.providerId
@@ -95,11 +100,7 @@ function ModelMenu(props: {
             <div className="picker-empty">{t('No model matches “{filter}”.', { filter: filter.trim() })}</div>
           ) : (
             <div className="picker-empty">
-              {models.some((m) => m.hidden) ? 'No models chosen yet. Tick the ones you want in ' : 'No models found. Add an API key, or a local server, in '}
-              <button type="button" className="link-btn" onClick={settings}>
-                {t('Settings → Model providers')}
-              </button>
-              .
+              {models.some((m) => m.hidden) ? tx('No models chosen yet. Tick the ones you want in {page}.', { page }) : tx('No models found. Add an API key, or a local server, in {page}.', { page })}
             </div>
           ))}
       </div>

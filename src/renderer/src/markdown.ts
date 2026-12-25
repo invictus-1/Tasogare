@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import taskLists from 'markdown-it-task-lists'
 import { highlight } from './highlight'
+import { t } from '@/words'
 
 // CommonMark + GFM tables, strikethrough, autolinks, footnotes and task lists — the same
 // markdown Obsidian writes — plus a safe subset of raw HTML, so a model's collapsible
@@ -38,8 +39,8 @@ md.renderer.rules.fence = (tokens, idx, _options, env: { own?: string }) => {
   const lang = token.info.trim().split(/\s+/)[0] ?? ''
   return (
     `<div class="tw-codeblock" data-own="${env.own ?? ''}"><div class="tw-codeblock-head"><span>${escapeHtml(lang || 'text')}</span>` +
-    `<span class="tw-codeblock-tools"><button class="tw-codeblock-btn" data-collapse aria-label="Collapse">Collapse</button>` +
-    `<button class="tw-codeblock-btn" data-copy>Copy</button></span></div>` +
+    `<span class="tw-codeblock-tools"><button class="tw-codeblock-btn" data-collapse aria-label="${escapeHtml(t('Collapse'))}">${escapeHtml(t('Collapse'))}</button>` +
+    `<button class="tw-codeblock-btn" data-copy>${escapeHtml(t('Copy'))}</button></span></div>` +
     `<pre><code>${highlight(token.content, lang)}</code></pre></div>`
   )
 }

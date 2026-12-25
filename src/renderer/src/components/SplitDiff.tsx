@@ -3,7 +3,7 @@ import { extractChoices } from '@shared/choices'
 import { compareTexts, plainProse, type Comparison } from '@shared/diff'
 import type { ChatSettings, NodeView, Pane } from '@shared/types'
 import { paneOf, useStore } from '../store'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 // Split differences: each pane's latest reply drawn as a word diff against the other's, words
 // only in A in A's colour and words only in B in B's. Only the drawing changes; the stored
@@ -94,11 +94,11 @@ export function DiffSummary() {
       ) : (
         <>
           <span className="diff-count">
-            {n.toLocaleString()} {n === 1 ? 'word differs' : 'words differ'}
+            {tn('{n} words differ', n, { one: '{n} word differs' })}
           </span>
-          <span className="diff-key diff-key-a">{t('{onlyA} only in A', { onlyA })}</span>
-          <span className="diff-key diff-key-b">{t('{onlyB} only in B', { onlyB })}</span>
-          <span className="diff-similar">{t('{similarity}% similar', { similarity: percent(similarity) })}</span>
+          <span className="diff-key diff-key-a">{t('{count} only in A', { count: onlyA })}</span>
+          <span className="diff-key diff-key-b">{t('{count} only in B', { count: onlyB })}</span>
+          <span className="diff-similar">{t('{percent}% similar', { percent: percent(similarity) })}</span>
         </>
       )}
       {by === 'paragraphs' && <span className="diff-mode">{t('Long replies, so compared paragraph by paragraph')}</span>}

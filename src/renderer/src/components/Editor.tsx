@@ -23,9 +23,10 @@ import {
   type Suggestion
 } from '../editor/suggestion'
 import { twilightEditorTheme } from '../editor/theme'
+import { keyText } from '../commands'
 import { FIX_EVENT, OPEN_EVENT } from './ContinuityPanel'
 import { ChevronDown, CloseIcon, RedoIcon, UndoIcon } from './Icons'
-import { t, tx } from '@/words'
+import { date, t, tx } from '@/words'
 
 /** Accepted-edit history per document, kept across switching documents for this session. */
 const savedEdits = new Map<string, { text: string; edits: AppliedEdit[] }>()
@@ -39,7 +40,7 @@ const FORMAT = [
   { label: '❝', title: t('Quote'), run: toggleQuote, className: '' }
 ]
 
-const timeOf = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const timeOf = (ts: number): string => date(ts, { hour: 'numeric', minute: '2-digit' })
 
 const SAVE_DELAY = 700
 /** How long after a save that failed it's tried again. */
@@ -47,13 +48,20 @@ const RETRY_DELAY = 5000
 const CONTEXT_BEFORE = 6000
 const CONTEXT_AFTER = 3000
 
-const TOOLS = {
-  Rewrite: t('Rewrite this passage so it reads better, keeping its meaning.'),
-  Tighten: t('Tighten this passage: cut redundancy and filler, keep every important detail.'),
-  Expand: t('Expand this passage with more concrete detail and texture, about one and a half to two times as long.')
-} as const
+// What the model is asked stays English in every language; only the names are translated.
+const TOOLS: { name: string; ask: string }[] = [
+  { name: t('Rewrite'), ask: 'Rewrite this passage so it reads better, keeping its meaning.' },
+  { name: t('Tighten'), ask: 'Tighten this passage: cut redundancy and filler, keep every important detail.' },
+  { name: t('Expand'), ask: 'Expand this passage with more concrete detail and texture, about one and a half to two times as long.' }
+]
 
-const TONES = ['warmer', 'darker', 'plainer', 'more vivid', 'more formal']
+const TONES: { tone: string; name: string; label: string }[] = [
+  { tone: 'warmer', name: t('Warmer'), label: t('Tone: warmer') },
+  { tone: 'darker', name: t('Darker'), label: t('Tone: darker') },
+  { tone: 'plainer', name: t('Plainer'), label: t('Tone: plainer') },
+  { tone: 'more vivid', name: t('More vivid'), label: t('Tone: more vivid') },
+  { tone: 'more formal', name: t('More formal'), label: t('Tone: more formal') }
+]
 
 const countWords = (text: string): number => text.match(/\S+/g)?.length ?? 0
 
@@ -285,7 +293,7 @@ export function Editor({ docPath }: { docPath: string }) {
       const { quote, instruction } = (e as CustomEvent<{ quote: string; instruction: string }>).detail
       if (!view) return
       const at = view.state.doc.toString().indexOf(quote)
-      if (at >= 0) runToolRef.current?.('Continuity', instruction, { from: at, to: at + quote.length })
+      if (at >= 0) runToolRef.current?.(t('Continuity'), instruction, { from: at, to: at + quote.length })
     }
     window.addEventListener(FIX_EVENT, onFix)
     return () => window.removeEventListener(FIX_EVENT, onFix)
@@ -392,7 +400,7 @@ export function Editor({ docPath }: { docPath: string }) {
               onSubmit={(e) => {
                 e.preventDefault()
                 const value = new FormData(e.currentTarget).get('ask')?.toString().trim()
-                if (value) runTool('Ask', value)
+                if (value) runTool(t('Ask'), value)
               }}
             >
               <input name="ask" autoFocus placeholder={t('What should change? Enter to run')} onKeyDown={(e) => e.key === 'Escape' && setAsking(false)} />
@@ -403,8 +411,8 @@ export function Editor({ docPath }: { docPath: string }) {
                 {t('Ask')}
               </button>
               <span className="tw-sep" />
-              {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((name) => (
-                <button key={name} className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => runTool(name, TOOLS[name])}>
+              {TOOLS.map(({ name, ask }) => (
+                <button key={ask} className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => runTool(name, ask)}>
                   {name}
                 </button>
               ))}
@@ -415,9 +423,9 @@ export function Editor({ docPath }: { docPath: string }) {
                 </button>
                 {toneOpen && (
                   <div className="tw-menu tone-menu">
-                    {TONES.map((tone) => (
-                      <div key={tone} className="tw-menu-item" onClick={() => runTool(t('Tone: {tone}', { tone }), t('Rewrite this passage in a {tone} tone.', { tone }))}>
-                        {tone[0].toUpperCase() + tone.slice(1)}
+                    {TONES.map(({ tone, name, label }) => (
+                      <div key={tone} className="tw-menu-item" onClick={() => runTool(label, `Rewrite this passage in a ${tone} tone.`)}>
+                        {name}
                       </div>
                     ))}
                   </div>
@@ -472,7 +480,7 @@ export function Editor({ docPath }: { docPath: string }) {
         </div>
       )}
       {historyOpen && (
-        <aside className="edit-history" aria-label="AI edits">
+        <aside className="edit-history" aria-label={t('AI edits')}>
           <div className="panel-head">
             <h2 className="t-heading">{t('AI edits this session')}</h2>
             <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Close')} onClick={() => useWriting.getState().toggleHistory()}>
@@ -484,8 +492,8 @@ export function Editor({ docPath }: { docPath: string }) {
             <div key={e.id} className={`edit-item edit-${e.state}`}>
               <div className="edit-meta">
                 <b>{e.label}</b> · {timeOf(e.at)}
-                {e.state === 'reverted' && ' · reverted'}
-                {e.state === 'changed' && ' · edited since'}
+                {e.state === 'reverted' && ` · ${t('reverted')}`}
+                {e.state === 'changed' && ` · ${t('edited since')}`}
               </div>
               <div className="edit-text">
                 <span className="tw-del">{e.original.length > 140 ? `${e.original.slice(0, 140)}…` : e.original}</span>
@@ -529,7 +537,7 @@ export function Editor({ docPath }: { docPath: string }) {
             {t('Retry')}
           </button>
           <button className="tw-btn tw-btn-sm" onClick={reject} title={t('Reject (Alt+Backspace)')}>
-            {bar.suggestion.status === 'streaming' ? 'Stop' : 'Reject'}
+            {bar.suggestion.status === 'streaming' ? t('Stop') : t('Reject')}
           </button>
           {bar.suggestion.status === 'ready' && (
             <button
@@ -540,7 +548,7 @@ export function Editor({ docPath }: { docPath: string }) {
                 viewRef.current?.focus()
               }}
             >
-              {tx('Accept <span>Alt+Enter</span>', { span: (s) => <span className="tw-kbd accept-kbd">{s}</span> })}
+              {t('Accept')} <span className="tw-kbd accept-kbd">{keyText('Alt+Enter')}</span>
             </button>
           )}
         </div>

@@ -10,6 +10,7 @@ import { ModelPicker } from './ModelPicker'
 import { BlindContext, useBlind } from './Arena'
 import { Thread } from './Thread'
 import { t } from '@/words'
+import { took } from '../durations'
 
 /** The same stats, in the same order, under both panes so they compare at a glance. */
 function PaneFooter({ pane }: { pane: Pane }) {
@@ -22,16 +23,16 @@ function PaneFooter({ pane }: { pane: Pane }) {
   const blind = useBlind()
   const u = last?.usage
   const cache = cacheStatus(u, settings, optionsFor(models, providers, settings.providerId, settings.modelId))
-  const cacheLabel = { hit: 'cache hit', write: 'cache written', miss: 'not cached', off: 'caching off', idle: '' }[cache.tone]
-  if (!u) return <footer className="tw-pane-foot">No reply yet{cache.tone === 'off' ? ' · caching off' : ''}</footer>
+  const cacheLabel = { hit: t('cache hit'), write: t('cache written'), miss: t('not cached'), off: t('caching off'), idle: '' }[cache.tone]
+  if (!u) return <footer className="tw-pane-foot">{t('No reply yet')}{cache.tone === 'off' && ` · ${t('caching off')}`}</footer>
   const local = models.find((m) => m.id === last.modelId && m.providerId === last.providerId)?.local ?? false
   // A price would give the model away in a blind round.
   const cost = blind ? null : costOf(last.modelId, u, local)
   return (
     <footer className="tw-pane-foot">
-      <span>{t('{output} out', { output: formatTokens(u.output) })}</span>
-      <span>{t('{what} in', { what: formatTokens(u.input + u.cacheRead + u.cacheWrite) })}</span>
-      <span>{(u.ms / 1000).toFixed(1)}s</span>
+      <span>{t('{tokens} out', { tokens: formatTokens(u.output) })}</span>
+      <span>{t('{tokens} in', { tokens: formatTokens(u.input + u.cacheRead + u.cacheWrite) })}</span>
+      <span>{took(u.ms)}</span>
       {cost !== null && <span>{formatCost(cost)}</span>}
       {cacheLabel && (
         <span className={`cache-${cache.tone}`} title={cache.text}>

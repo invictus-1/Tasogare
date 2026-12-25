@@ -3,7 +3,7 @@ import type { ChatSettings } from '@shared/types'
 import { webSupport, type WebSupport } from '@shared/webTools'
 import { useStore } from '../store'
 import { ToolIcon } from './Icons'
-import { t } from '@/words'
+import { sentences, t, tn } from '@/words'
 
 /**
  * A small description that appears after the pointer rests on a control for a moment (or when it
@@ -100,6 +100,7 @@ export function ToolsMenu() {
   const servers = allServers.filter((m) => m.enabled)
   const mcpOn = servers.filter((m) => settings.mcpServers.includes(m.id)).length
   const active = (settings.choiceCards ? 1 + (settings.choiceTool ? 1 : 0) : 0) + (searchOn ? 1 : 0) + (fetchOn ? 1 : 0) + (settings.dateTime ? 1 : 0) + mcpOn + (settings.imageGen ? 1 : 0) + (settings.library ? 1 : 0)
+  const both = split ? ` · ${t('both panes')}` : ''
   return (
     <div className="tools-menu" ref={box}>
       <Hint title={t('Tools')} text={t('Switch on what the model can use in this chat: choice cards, web search and fetch, the date and time, your document library, MCP servers and pictures.')}>
@@ -111,7 +112,7 @@ export function ToolsMenu() {
       </Hint>
       {open && (
         <div className="tools-pop" role="dialog" aria-label={t('Tools')}>
-          <div className="tools-head">{t('Choices{what}', { what: split ? ' · both panes' : '' })}</div>
+          <div className="tools-head">{t('Choices')}{both}</div>
           <Row
             label={t('Choice cards')}
             note={t('When the story reaches a decision, the options become a card you can click, edit or answer in your own words.')}
@@ -150,7 +151,7 @@ export function ToolsMenu() {
             disabled={!settings.choiceCards}
             onChange={(on) => update({ choiceInstructions: on })}
           />
-          <div className="tools-head">{t('Web and time{what}', { what: split ? ' · both panes' : '' })}</div>
+          <div className="tools-head">{t('Web and time')}{both}</div>
           <Row
             tool="webSearch"
             label={t('Web search')}
@@ -179,7 +180,7 @@ export function ToolsMenu() {
             checked={settings.dateTime}
             onChange={(on) => update({ dateTime: on })}
           />
-          <div className="tools-head">{t('Your documents{what}', { what: split ? ' · both panes' : '' })}</div>
+          <div className="tools-head">{t('Your documents')}{both}</div>
           <Row
             tool="library"
             label={t('Document library')}
@@ -192,7 +193,7 @@ export function ToolsMenu() {
             disabled={!libraryFolders}
             onChange={(on) => update({ library: on })}
           />
-          <div className="tools-head">{t('MCP servers and pictures{what}', { what: split ? ' · both panes' : '' })}</div>
+          <div className="tools-head">{t('MCP servers and pictures')}{both}</div>
           {servers.map((m) => (
             <Row
               key={m.id}
@@ -201,7 +202,7 @@ export function ToolsMenu() {
               note={
                 m.status.state === 'error'
                   ? t('Problem: {error}', { error: m.status.error ?? '' })
-                  : `${m.status.state === 'ready' ? `${m.status.tools.length} tool${m.status.tools.length === 1 ? '' : 's'}` : t('Connects when the chat sends')}. ${m.approval === 'ask' ? t('Asks before each call.') : t('Runs calls without asking.')}`
+                  : sentences(m.status.state === 'ready' ? tn('{n} tools.', m.status.tools.length, { one: '{n} tool.' }) : t('Connects when the chat sends.'), m.approval === 'ask' ? t('Asks before each call.') : t('Runs calls without asking.'))
               }
               checked={settings.mcpServers.includes(m.id)}
               onChange={(on) => update({ mcpServers: on ? [...settings.mcpServers, m.id] : settings.mcpServers.filter((x) => x !== m.id) })}

@@ -3,7 +3,8 @@ import type { NodeView } from '@shared/types'
 import { costOf, formatCost, formatTokens } from '@shared/pricing'
 import { useStore } from '../store'
 import { contextUse } from './CacheBar'
-import { t } from '@/words'
+import { t, tn, tx } from '@/words'
+import { lasted } from '../durations'
 
 type Settings = { threshold: number | null; instructions: string; keepDocs: boolean }
 let cached: Settings | null = null
@@ -62,6 +63,7 @@ export async function compactOpenChat(): Promise<void> {
     if (useStore.getState().current?.id === id) useStore.setState({ current: done })
   } catch (err) {
     const why = plainError(err)
+    // Said by the main process in the same language, and there's nothing else to know it by.
     if (why !== t('Compacting stopped.')) useStore.getState().setError(why)
   } finally {
     running = null
@@ -77,7 +79,7 @@ function Elapsed({ since }: { since: number }) {
     return () => clearInterval(timer)
   }, [])
   const s = Math.max(0, Math.round((now - since) / 1000))
-  return <>{s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}</>
+  return <>{lasted(s)}</>
 }
 
 /**
@@ -96,7 +98,7 @@ export function CompactBar() {
     return (
       <div className="compact-bar" role="status">
         <span>
-          <span className="tw-spin" /> Compacting… <Elapsed since={run.since} />{t('. A big chat can take a few minutes; the summary arrives all at once.')}
+          <span className="tw-spin" /> {tx('Compacting… {time}. A big chat can take a few minutes; the summary arrives all at once.', { time: <Elapsed since={run.since} /> })}
         </span>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void window.twilight.cancelCompaction(current.id)}>
           {t('Cancel')}
@@ -114,7 +116,9 @@ export function CompactBar() {
   return (
     <div className="compact-bar" role="status">
       <span>
-        {t('This chat is at {used} tokens. Compacting sums up everything before your latest message, which goes on word for word with its reply, so the chat stays quick and cheaper{what}. Everything stays here to read.', { used: formatTokens(use.used), what: settings.keepDocs ? '; your attached documents come along' : '' })}
+        {settings.keepDocs
+          ? t('This chat is at {tokens} tokens. Compacting sums up everything before your latest message, which goes on word for word with its reply, so the chat stays quick and cheaper; your attached documents come along. Everything stays here to read.', { tokens: formatTokens(use.used) })
+          : t('This chat is at {tokens} tokens. Compacting sums up everything before your latest message, which goes on word for word with its reply, so the chat stays quick and cheaper. Everything stays here to read.', { tokens: formatTokens(use.used) })}
       </span>
       <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!!run} onClick={() => void compactOpenChat()}>
         {t('Compact chat')}
@@ -147,14 +151,18 @@ export function CompactionMarker({ node }: { node: NodeView }) {
           {t('Compacted here')}{' '}
           {node.usage && (
             <span className="compaction-cost">
-              {t('· {what} read, {output} written{what2}', { what: formatTokens(node.usage.input + node.usage.cacheRead + node.usage.cacheWrite), output: formatTokens(node.usage.output), what2: cost !== null ? ` · ${formatCost(cost)}` : '' })}
+              · {t('{read} read, {written} written', { read: formatTokens(node.usage.input + node.usage.cacheRead + node.usage.cacheWrite), written: formatTokens(node.usage.output) })}
+              {cost !== null && ` · ${formatCost(cost)}`}
             </span>
           )}
         </span>
       </div>
       <details className="compaction-summary">
         <summary>
-          {t('Everything above is sent as a {words}-word summary{what}{what2}{what3}', { words, what: carried ? `, with ${carried} attachment${carried === 1 ? '' : 's'} carried over` : '', what2: node.compaction?.local ? ' (written by the model)' : '', what3: node.compaction?.kept ? '; from here on, word for word' : '' })}
+          {tn('Everything above is sent as a {n}-word summary', words, { one: 'Everything above is sent as a {n}-word summary' })}
+          {carried > 0 && tn(', with {n} attachments carried over', carried, { one: ', with {n} attachment carried over' })}
+          {node.compaction?.local && ` ${t('(written by the model)')}`}
+          {node.compaction?.kept ? t('; from here on, word for word') : ''}
         </summary>
         <div className="compaction-text">{node.text}</div>
       </details>

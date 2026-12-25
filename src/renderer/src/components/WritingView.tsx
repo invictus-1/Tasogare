@@ -12,7 +12,7 @@ import { ContinuityPanel, OPEN_EVENT } from './ContinuityPanel'
 import { ModelPicker } from './ModelPicker'
 import { t } from '@/words'
 
-const STATUS = { saved: 'Saved', unsaved: 'Edited', saving: 'Saving…', error: t("Couldn't save") } as const
+const STATUS = { saved: t('Saved'), unsaved: t('Edited'), saving: t('Saving…'), error: t("Couldn't save") } as const
 
 /** Rough token count (~4 characters a token) for the cost hints. */
 const tokensOf = (chars: number): number => Math.round(chars / 4)
@@ -58,7 +58,7 @@ function ContextPanel({ onClose }: { onClose: () => void }) {
 
       <div className="field">
         <span className="field-label">
-          {t('Reference documents')} {context.references.length > 0 && `· ${context.references.length} · ~${formatTokens(tokensOf(refChars))} tokens`}
+          {t('Reference documents')} {context.references.length > 0 && `· ${context.references.length} · ${t('~{tokens} tokens', { tokens: formatTokens(tokensOf(refChars)) })}`}
         </span>
         <input placeholder={t('Filter documents')} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <div className="ref-list">
@@ -75,14 +75,14 @@ function ContextPanel({ onClose }: { onClose: () => void }) {
               <span className="ref-size">~{formatTokens(tokensOf(d.size))}</span>
             </label>
           ))}
-          {candidates.length === 0 && <p className="field-note">No other documents{filter ? ' match' : ''}.</p>}
+          {candidates.length === 0 && <p className="field-note">{filter ? t('No other documents match.') : t('No other documents.')}</p>}
         </div>
         <span className="field-note">{t('Sent in full and cached, so after the first run they cost little.')}</span>
       </div>
 
       <label className="check">
         <input type="checkbox" checked={context.wholeManuscript} onChange={(e) => save({ wholeManuscript: e.target.checked })} />
-        {t('Send the whole manuscript (~{tokensOf} tokens) instead of about 1,000 words around the selection', { tokensOf: formatTokens(tokensOf(docChars)) })}
+        {t('Send the whole manuscript (~{tokens} tokens) instead of about 1,000 words around the selection', { tokens: formatTokens(tokensOf(docChars)) })}
       </label>
       {context.wholeManuscript && (
         <p className="field-note">
@@ -121,11 +121,11 @@ export function WritingView() {
         <button className="tw-btn tw-btn-ghost tw-btn-icon no-drag" aria-label={t('Toggle sidebar (Ctrl+B)')} title={t('Toggle sidebar (Ctrl+B)')} onClick={toggleSidebar}>
           <SidebarIcon />
         </button>
-        <h1 className="chat-title">{open ? open.path.replace(/\.md$/i, '') : 'Writing'}</h1>
+        <h1 className="chat-title">{open ? open.path.replace(/\.md$/i, '') : t('Writing')}</h1>
         {open && (
           <>
             <span className={`doc-status doc-status-${status}`}>
-              {t('{words} words · {status}', { words, status: STATUS[status] })}
+              {t('{words} words', { words })} · {STATUS[status]}
             </span>
             <button
               className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
@@ -145,7 +145,7 @@ export function WritingView() {
                 setTimeout(() => setCopied(false), 1200)
               }}
             >
-              {copied ? 'Copied' : t('Game Format')}
+              {copied ? t('Copied') : t('Game Format')}
             </button>
             <button
               className={`tw-btn tw-btn-ghost tw-btn-sm no-drag ${hasContext ? 'has-context' : ''}`}

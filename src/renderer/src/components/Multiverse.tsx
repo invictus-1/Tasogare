@@ -5,7 +5,7 @@ import { readStream, subscribeStream } from '../stream'
 import { modelName, useStore } from '../store'
 import { keptMap } from '../typed'
 import { CloseIcon, GridIcon, StopIcon } from './Icons'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 // Multiverse drafts: every reply to one message of yours side by side, with the chat's whole
 // context behind each. Before any are written you choose how many, and whether they share your
@@ -78,14 +78,15 @@ function Setup({ id, message, onRun, onCancel }: { id: string; message: string; 
           {t('The same message for all')}
         </label>
         <label className="check">
-          <input type="radio" name="mv-each" className="multiverse-each" checked={each} onChange={() => setEach(true)} />{t('A different message for each')}
+          <input type="radio" name="mv-each" className="multiverse-each" checked={each} onChange={() => setEach(true)} />
+          {t('A different message for each')}
         </label>
       </div>
       {each ? (
         <div className="multiverse-prompts" style={{ '--cols': count } as React.CSSProperties}>
           {prompts.slice(0, count).map((p, i) => (
             <label key={i} className="field multiverse-prompt">
-              <span className="field-label">{t('Draft {what}', { what: i + 1 })}</span>
+              <span className="field-label">{t('Draft {number}', { number: i + 1 })}</span>
               <textarea rows={6} value={p} onChange={(e) => setPrompt(i, e.target.value)} />
             </label>
           ))}
@@ -98,7 +99,7 @@ function Setup({ id, message, onRun, onCancel }: { id: string; message: string; 
       <p className="field-note">{t('Each draft gets the whole chat as context, as a regenerate would. A draft with its own message goes in as a new version of yours.')}</p>
       <div className="data-actions">
         <button className="tw-btn tw-btn-primary tw-btn-sm multiverse-run" disabled={each && prompts.slice(0, count).some((p) => !p.trim())} onClick={run}>
-          {t('Write {count} drafts', { count })}
+          {tn('Write {n} drafts', count, { one: 'Write {n} draft' })}
         </button>
         {onCancel && (
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onCancel}>
@@ -191,7 +192,7 @@ export function MultiversePanel() {
               return (
                 <article key={reply.id} className={`multiverse-draft ${shown ? 'is-shown' : ''}`} data-node={reply.id} data-status={reply.status}>
                   <header className="multiverse-draft-head field-note">
-                    <strong>{t('Version {what}', { what: i + 1 })}</strong>
+                    <strong>{t('Version {number}', { number: i + 1 })}</strong>
                     <span>{modelName(models, reply.modelId)}</span>
                     {streaming ? <span className="tw-spin" /> : <span>{t('{words} words', { words: words(reply.text) })}</span>}
                   </header>

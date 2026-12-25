@@ -12,8 +12,8 @@ import { t } from '@/words'
 
 /** A dropped or pasted file as an attachment: text read as text, images and PDFs as base64. */
 export async function fileToAttachment(file: File): Promise<Attachment> {
-  // A pasted screenshot arrives as "image.png"; give it a name worth keeping.
-  const name = file.name && file.name !== 'image.png' ? file.name : t('Pasted image {what}.png', { what: new Date().toLocaleTimeString().replace(/[:\s]/g, '-') })
+  // A pasted screenshot arrives as "image.png"; give it a name worth keeping. In English: the model reads it.
+  const name = file.name && file.name !== 'image.png' ? file.name : `Pasted image ${new Date().toLocaleTimeString().replace(/[:\s]/g, '-')}.png`
   const { kind, mediaType } = attachmentKind(name, file.type)
   const big = tooBig(kind, file.size, name)
   if (big) throw new Error(big)

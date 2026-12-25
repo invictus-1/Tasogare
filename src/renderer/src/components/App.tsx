@@ -49,7 +49,7 @@ import { SearchPanel } from './SearchPanel'
 import { PersonaChooser } from './PersonaChooser'
 import { BranchMapPanel } from './BranchMap'
 import { MultiversePanel } from './Multiverse'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 /** Your background, under everything, with the night laid over it so text stays readable. */
 function Backdrop() {
@@ -264,7 +264,7 @@ export function App() {
         <div className="toast toast-info ach-toast" role="status">
           {constellations && unlocked.length === 1 ? <Constellation name={unlocked[0]} /> : <TrophyIcon size={16} />}
           <span>
-            {unlocked.length === 1 ? t('Achievement unlocked: {what}', { what: unlocked[0] }) : `${unlocked.length} achievements unlocked: ${unlocked.slice(0, 3).join(', ')}${unlocked.length > 3 ? '…' : ''}`}
+            {unlocked.length === 1 ? t('Achievement unlocked: {name}', { name: t(unlocked[0]) }) : tn('{n} achievements unlocked: {names}', unlocked.length, { one: '{n} achievement unlocked: {names}', names: `${unlocked.slice(0, 3).map((name) => t(name)).join(', ')}${unlocked.length > 3 ? '…' : ''}` })}
           </span>
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
@@ -302,7 +302,7 @@ export function App() {
       {latestUpdate && latestUpdate !== noticed && !crashed && !settingsOpen && !undo && !error && !unlocked.length && (
         <div className="toast toast-info update-toast" role="status">
           <span className="update-dot" />
-          <span>{t('Tasogare {latestUpdate} is available', { latestUpdate })}</span>
+          <span>{t('Tasogare {version} is available', { version: latestUpdate })}</span>
           <button
             className="tw-btn tw-btn-ghost tw-btn-sm"
             onClick={() => {

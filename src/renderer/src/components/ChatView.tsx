@@ -64,7 +64,7 @@ function JudgeSplitButton() {
           labelA: modelName(models, a.modelId),
           labelB: modelName(models, b.modelId),
           authorPrompt: prompt,
-          systemPrompt: sysA === sysB ? sysA : t("Pane A's system prompt:\n{sysA}\n\nPane B's system prompt:\n{sysB}", { sysA, sysB })
+          systemPrompt: sysA === sysB ? sysA : `Pane A's system prompt:\n${sysA}\n\nPane B's system prompt:\n${sysB}`
         })
         useStore.getState().setMode('judge')
       }}
@@ -94,7 +94,7 @@ function ChatHeadTools({ panel, setPanel, openSettings }: { panel: Panel; setPan
         onClick={() => void (split ? useStore.getState().closeSplit('a') : useStore.getState().cloneIntoSplit())}
       >
         <SplitIcon />
-        {split ? t('Close split') : 'Split'}
+        {split ? t('Close split') : t('Split')}
       </button>
       {split && <DiffToggle />}
       {split && <JudgeSplitButton />}
@@ -203,7 +203,7 @@ export function ChatView() {
           {!bare && (
           <div className="empty-copy">
             <h2 className="t-display empty-title">{greeting()}</h2>
-            <p className="empty-sub">{ready ? `${ready} is ready. Start typing.` : t('Pick a model below and start typing.')}</p>
+            <p className="empty-sub">{ready ? t('{model} is ready. Start typing.', { model: ready }) : t('Pick a model below and start typing.')}</p>
             {current && (
               <button className="empty-prompt-chip" aria-expanded={promptOpen} onClick={() => setPromptOpen((o) => !o)} title={t("Check or set this chat's system prompt")}>
                 <SlidersIcon size={13} />

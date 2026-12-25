@@ -61,7 +61,7 @@ export function ConfidenceView({ node }: { node: NodeView }) {
   return (
     <div className="conf-view" ref={box}>
       <p className="conf-legend field-note">
-        {t('Warmer words were less certain ({unsure} of {length} tokens under 90%). Click one for the words the model nearly wrote there.', { unsure, length: data.tokens.length })}
+        {t('Warmer words were less certain ({unsure} of {total} tokens under 90%). Click one for the words the model nearly wrote there.', { unsure, total: data.tokens.length })}
       </p>
       <div className="conf-text">
         {lead && <span className="conf-lead" title={t('Kept from the version this one branched from')}>{lead}</span>}
@@ -73,7 +73,7 @@ export function ConfidenceView({ node }: { node: NodeView }) {
                 className={`conf-tok ${open === i ? 'is-open' : ''}`}
                 data-i={i}
                 style={h ? { background: `color-mix(in srgb, var(--danger) ${Math.round(8 + h * 42)}%, transparent)` } : undefined}
-                title={`${pct(one.p)} sure`}
+                title={t('{percent} sure', { percent: pct(one.p) })}
                 onClick={() => setOpen(open === i ? null : i)}
               >
                 {one.t}
