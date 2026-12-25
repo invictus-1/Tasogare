@@ -647,11 +647,11 @@ function CodingView() {
           <span>{t('The plan is ready. Nothing has changed yet.')}</span>
           <button
             className="tw-btn tw-btn-primary tw-btn-sm"
-            onClick={() => void useCode.getState().setOptions({ mode: 'ask' }).then(() => useCode.getState().send(t('Go ahead with the plan.')))}
+            onClick={() => void useCode.getState().setOptions({ mode: 'ask' }).then(() => useCode.getState().send('Go ahead with the plan.'))}
           >
             {t('Run this plan, asking first')}
           </button>
-          <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().setOptions({ mode: 'edits' }).then(() => useCode.getState().send(t('Go ahead with the plan.')))}>
+          <button className="tw-btn tw-btn-sm" onClick={() => void useCode.getState().setOptions({ mode: 'edits' }).then(() => useCode.getState().send('Go ahead with the plan.'))}>
             {t('Run it, accepting edits')}
           </button>
         </div>

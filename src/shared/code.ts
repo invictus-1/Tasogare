@@ -5,7 +5,7 @@
 
 import type { AttachmentKind } from './attachments'
 import type { EngineView, StoryView } from './story'
-import { key, t } from './words'
+import { key } from './words'
 
 /**
  * How much the agent may do without asking: plan first (nothing changes until you approve the
@@ -362,19 +362,19 @@ export function editRisk(rel: string, before: string | null, after: string): str
   const parts = segments(rel)
   const name = parts[parts.length - 1] ?? ''
   const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''
-  if (AGENT_NOTES.test(name)) return t('it changes the instructions an agent reads for this project')
+  if (AGENT_NOTES.test(name)) return 'it changes the instructions an agent reads for this project'
   if (parts.slice(0, -1).some((p) => TOOL_FOLDERS.has(p)) || TOOL_FILES.test(name) || /(^|\/)\.github\/(workflows|actions)\//.test(parts.join('/')))
-    return t('tools run or load this file by themselves, without asking')
-  if (name === 'desktop.ini' || name === 'autorun.inf' || SHELL_ACTS_ON.has(ext)) return t('Windows runs or acts on this kind of file by itself')
+    return 'tools run or load this file by themselves, without asking'
+  if (name === 'desktop.ini' || name === 'autorun.inf' || SHELL_ACTS_ON.has(ext)) return 'Windows runs or acts on this kind of file by itself'
   if (name === 'package.json') {
     const now = npmScripts(after)
-    if (now === null || now !== npmScripts(before)) return t('it changes the scripts npm runs')
+    if (now === null || now !== npmScripts(before)) return 'it changes the scripts npm runs'
   }
-  if (secretFile(rel)) return t('it holds keys or passwords')
-  if (hiddenCharacters(after) > hiddenCharacters(before ?? '')) return t('it adds invisible characters, which can hide what the text does')
+  if (secretFile(rel)) return 'it holds keys or passwords'
+  if (hiddenCharacters(after) > hiddenCharacters(before ?? '')) return 'it adds invisible characters, which can hide what the text does'
   // A long run of spaces inside a line pushes the rest of it out of the diff's sight.
   const had = new Set((before ?? '').split('\n'))
-  if (after.split('\n').some((line) => !had.has(line) && /\S[ \t]{40,}\S/.test(line))) return t('it has a long gap that can push part of a line out of sight')
+  if (after.split('\n').some((line) => !had.has(line) && /\S[ \t]{40,}\S/.test(line))) return 'it has a long gap that can push part of a line out of sight'
   return null
 }
 
@@ -499,14 +499,14 @@ const RISKY: [RegExp, string][] = [
         '(^|[\\s\'"=(,;\\\\/])\\.\\.([\\\\/\\s\'";|&)]|$)',
         '(^|[\\s\'"=(,;])~([\\\\/\\s]|$)',
         '\\$\\{?(home|pshome)\\b',
-        key('(^|[\\s\'"=(,;])[\\\\/]([\\s;|&)\'"]|$)|(^|[\\s\'"=(,;])[\\\\/](users|windows|programdata|program files|documents and settings|temp|perflogs)\\b'),
+        "(^|[\\s'\"=(,;])[\\\\/]([\\s;|&)'\"]|$)|(^|[\\s'\"=(,;])[\\\\/](users|windows|programdata|program files|documents and settings|temp|perflogs)\\b",
         '\\$\\{?env:(userprofile|appdata|localappdata|homepath|homedrive|home|temp|tmp|programdata|programfiles\\S*|public|onedrive\\w*|systemroot|windir|allusersprofile|systemdrive|commonprogramfiles\\S*)\\b',
         '%(userprofile|appdata|localappdata|temp|tmp|programdata|systemroot|windir|homepath)%',
         'getfolderpath|specialfolder|gettemppath|\\.parent\\b'
       ].join('|'),
       'i'
     ),
-    key('it reaches outside the project folder')
+    'it reaches outside the project folder'
   ]
 ]
 
@@ -520,7 +520,7 @@ const RUNNERS = /\b(npx|pnpx|bunx|uvx|pipx)(?:\.cmd)?\s+((?:-\S+\s+)*)(\S*)/gi
  */
 export function commandRisk(command: string, also: string[] = [], installed: (tool: string) => boolean = () => false): string | null {
   // Patterns below can take long on a very long text, and no one reads one this long anyway.
-  if (command.length > 10_000) return [...also, t('it is too long to read at a glance')].slice(0, 3).join(', ')
+  if (command.length > 10_000) return [...also, 'it is too long to read at a glance'].slice(0, 3).join(', ')
   // PowerShell reads long dashes as hyphens and curly quotes as quotes, and drops a backtick or a
   // caret inside a word, so the command is checked as it will be read as well as how it is written.
   const plain = command.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u2018\u2019\u201a\u201b]/g, "'").replace(/[\u201c\u201d\u201e]/g, '"')
@@ -528,9 +528,9 @@ export function commandRisk(command: string, also: string[] = [], installed: (to
   const why: string[] = [...also]
   for (const [re, reason] of RISKY) if ((re.test(plain) || re.test(joined)) && !why.includes(reason)) why.push(reason)
   const fetched = [...joined.matchAll(RUNNERS)].some((m) => m[1].toLowerCase() !== 'npx' || /(^|\s)(-p|--package|-y|--yes|-c|--call)\b/.test(m[2]) || !/^[\w.-]+$/.test(m[3]) || !installed(m[3]))
-  if (fetched && !why.includes(t('it can download and run a package'))) why.push(t('it can download and run a package'))
-  if (command.length > 2000 || command.split(/\r\n|\r|\n/).length > 15) why.push(t('it is too long to read at a glance'))
-  if (/[ \t]{40,}/.test(command)) why.push(t('it has a long gap that can push part of it out of sight'))
+  if (fetched && !why.includes('it can download and run a package')) why.push('it can download and run a package')
+  if (command.length > 2000 || command.split(/\r\n|\r|\n/).length > 15) why.push('it is too long to read at a glance')
+  if (/[ \t]{40,}/.test(command)) why.push('it has a long gap that can push part of it out of sight')
   if (!why.length) return null
   const said = why.slice(0, 3)
   return said.length === 1 ? said[0] : `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`

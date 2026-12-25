@@ -6,7 +6,7 @@ import { t } from '@/words'
 // Completing a session: going over what was written since the last time and bringing the story's
 // memory up to date, by a workflow of yours. It starts only from here, or with /session-complete.
 
-const ASK = t('Propose a {COMPLETE_FILE} for this story with propose_changes, so I can read it and agree to it. It is the workflow you will follow whenever I complete a session: what to go over in the sections written since the last time, which files to bring up to date and how, what goes into the memory and what into its archive, and what to tell me at the end. Look at the documents first. Change nothing else.', { COMPLETE_FILE })
+const ASK = `Propose a ${COMPLETE_FILE} for this story with propose_changes, so I can read it and agree to it. It is the workflow you will follow whenever I complete a session: what to go over in the sections written since the last time, which files to bring up to date and how, what goes into the memory and what into its archive, and what to tell me at the end. Look at the documents first. Change nothing else.`
 
 export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id: string; story: StoryView; busy: boolean; onStart: () => void; onAsk: (text: string) => void; onClose: () => void }) {
   const [memory, setMemory] = useState<StoryMemory | null>(null)

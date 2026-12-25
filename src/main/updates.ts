@@ -339,7 +339,7 @@ export async function install(version: string): Promise<UpdateState> {
     if (!app.isPackaged) throw new Error(t('Downloaded to {file}. Installing only works from the installed app.', { file }))
     // An installed copy updates quietly and starts again by itself; a portable copy gets the
     // installer's usual pages.
-    const installed = [t('Uninstall Tasogare.exe'), t('Uninstall Twilight.exe')].some((f) => existsSync(join(dirname(app.getPath('exe')), f)))
+    const installed = ['Uninstall Tasogare.exe', 'Uninstall Twilight.exe'].some((f) => existsSync(join(dirname(app.getPath('exe')), f)))
     stage = Problem.UpdateStart
     await new Promise<void>((started, failed) => {
       const child = spawn(file, installed ? ['/S', '--updated', '--force-run'] : [], { detached: true, stdio: 'ignore' })

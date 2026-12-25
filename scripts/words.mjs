@@ -68,6 +68,10 @@ const MODEL = {
   'shared/choices.ts': '*',
   'shared/docLibrary.ts': '*',
   'shared/story.ts': 'CAST_ACTING',
+  // Told to the agent with its refusal as well as to you; code.ts asks for one of them by its words.
+  'shared/code.ts': 'editRisk RISKY commandRisk',
+  // Scripts and file names, no texts.
+  'main/voice.ts': 'speak powershell',
   'shared/mcp.ts': '*'
 }
 

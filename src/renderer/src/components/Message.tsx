@@ -718,7 +718,7 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
       {!streaming && isLast && node.usage?.cutOff && (
         <div className="msg-continue">
           <span className="field-note">{t('Stopped at the max output tokens.')}</span>
-          <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => void useStore.getState().send(t('Continue from exactly where you stopped.'), [], pane === 'b' ? 'b' : 'a')}>
+          <button className="tw-btn tw-btn-sm tw-btn-primary" onClick={() => void useStore.getState().send('Continue from exactly where you stopped.', [], pane === 'b' ? 'b' : 'a')}>
             {t('Continue')}
           </button>
         </div>

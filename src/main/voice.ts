@@ -75,7 +75,7 @@ export function voices(): Promise<string[]> {
       found.length
         ? found
         : powershell(
-            t('Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name }')
+            'Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name }'
           ).then((out) => out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
     )
     .catch(() => [])
@@ -96,7 +96,7 @@ export function speak(text: string): Promise<Uint8Array> {
     const s = settings()
     await powershell(
       [
-        t('Add-Type -AssemblyName System.Speech'),
+        'Add-Type -AssemblyName System.Speech',
         '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
         s.voice ? 'try { $s.SelectVoice($env:TASOGARE_VOICE) } catch {}' : '',
         `$s.Rate = ${Math.max(-10, Math.min(10, Math.round(s.rate)))}`,

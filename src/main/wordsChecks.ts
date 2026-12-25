@@ -1,7 +1,8 @@
 import child from 'node:child_process'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
-import { Socket } from 'node:net'
+import { Socket, type AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { libraryBlock } from '@shared/docLibrary'
 import { step } from '@shared/stepWords'
@@ -36,11 +37,16 @@ export function watchModels(outDir: string): void {
       seen.add(said)
     }
   }
-  const write = Socket.prototype.write
-  Socket.prototype.write = function (this: Socket, chunk: unknown, ...rest: unknown[]): boolean {
-    if (typeof chunk === 'string' || chunk instanceof Uint8Array) look(Buffer.from(chunk as string), 'sent')
-    return (write as (...all: unknown[]) => boolean).call(this, chunk, ...rest)
-  } as typeof write
+  // A last piece can come with end(), which doesn't go through write().
+  for (const way of ['write', 'end'] as const) {
+    const real = Socket.prototype[way] as (...all: unknown[]) => unknown
+    Object.assign(Socket.prototype, {
+      [way](this: Socket, chunk: unknown, ...rest: unknown[]) {
+        if (typeof chunk === 'string' || chunk instanceof Uint8Array) look(Buffer.from(chunk as string), 'sent')
+        return real.call(this, chunk, ...rest)
+      }
+    })
+  }
   const spawn = child.spawn
   child.spawn = ((command: string, args?: unknown, ...rest: unknown[]) => {
     if (Array.isArray(args)) look(Buffer.from(args.join(' ')), 'started')
@@ -99,6 +105,23 @@ export async function wordsChecks({ check, js, shot, reload, outDir }: StoryChec
   } finally {
     speak('en')
   }
+
+  // The watch over what a model is sent sees a text that shouldn't be there.
+  const watched = join(outDir, 'words-watch')
+  mkdirSync(watched, { recursive: true })
+  watchModels(watched)
+  const server = createServer((req, res) => req.resume().on('end', () => res.end('ok')))
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, { method: 'POST', body: JSON.stringify({ prompt: `Sent by the web${MARK}` }) })
+  server.close()
+  await new Promise<void>((done) => {
+    const helper = child.spawn(process.execPath, ['-e', 'process.stdin.resume()'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true })
+    helper.on('exit', () => done())
+    helper.on('error', () => done())
+    helper.stdin.end(`Told to a program${MARK}`)
+  })
+  const caught = existsSync(join(watched, 'leaks.log')) ? readFileSync(join(watched, 'leaks.log'), 'utf8') : ''
+  check('words: the watch over what is sent to a model sees a text for people in it', caught.includes(`Sent by the web${MARK}`) && caught.includes(`Told to a program${MARK}`), caught)
 
   // The setting: kept, and shown with each language's own name once there is one to choose.
   const kept = [setLanguage('ko').choice, (kvSet('language', { odd: true }), languageSetting().choice), setLanguage('nonsense').choice]

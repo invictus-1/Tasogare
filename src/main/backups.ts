@@ -61,7 +61,7 @@ async function windowSettings(): Promise<Record<string, string>> {
   if (!win) return {}
   try {
     return (await win.webContents.executeJavaScript(
-      t("Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('twilight.')).map((k) => [k, localStorage.getItem(k)]))")
+      "Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('twilight.')).map((k) => [k, localStorage.getItem(k)]))"
     )) as Record<string, string>
   } catch {
     return {}
@@ -108,8 +108,8 @@ async function checkWhole(file: string): Promise<void> {
 async function makeBackup(reason: BackupInfo['reason']): Promise<BackupInfo> {
   const root = backupFolder()
   const now = new Date()
-  let dir = join(root, t('Tasogare {now}', { now: stamp(now) }))
-  for (let n = 2; existsSync(dir); n++) dir = join(root, t('Tasogare {now} ({what})', { now: stamp(now), what: n }))
+  let dir = join(root, `Tasogare ${stamp(now)}`)
+  for (let n = 2; existsSync(dir); n++) dir = join(root, `Tasogare ${stamp(now)} (${n})`)
   await mkdir(dir, { recursive: true })
   let info: Omit<BackupInfo, 'path' | 'bytes'>
   try {

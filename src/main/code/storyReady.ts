@@ -111,12 +111,14 @@ export function readiness(folder: string, story: StoryView, system: string, begu
   const essential = [...left, ...fresh.left].filter((x, i, all) => x.essential && all.findIndex((y) => y.path === x.path) === i)
   if (essential.length) look.push(`Essential, and not in front of the model whole: ${[...new Set(essential.map((x) => (x.why === 'sealed' || sealedFile(x.path) ? 'a secret note' : x.path)))].join(', ')}.`)
   rows.push(loaded.length ? { name: t('Documents'), value: `${loaded.length} loaded, as index.md asks${essential.length ? t(', {length} missing or cut', { length: essential.length }) : ''}`, state: essential.length ? 'look' : 'ok' } : { name: t('Documents'), value: t('None are loaded from the start'), state: essential.length ? 'look' : 'none' })
+  let stale = false
   if (begun) {
     const had = frames(system)
     const has = frames(fresh.system)
     const changed = [...had].filter(([file, text]) => !ruleFile(file) && has.get(file) !== text).map(([file]) => file)
     const added = [...has.keys()].filter((file) => !ruleFile(file) && !had.has(file))
     const names = [...new Set([...changed, ...added].map((x) => x.split(', only: ')[0]))]
+    stale = names.length > 0 || story.changed.length > 0
     if (names.length) look.push(t('Changed since this conversation began, which still has them as they were: {what}.', { what: names.join(', ') }))
     if (story.changed.length) look.push(`${story.changed.join(' and ')} changed. This conversation goes by the version it began with.`)
   }
@@ -139,7 +141,7 @@ export function readiness(folder: string, story: StoryView, system: string, begu
   const unread = openProblem(folder)
   if (unread) look.push(unread)
   rows.push({ name: t('Still to write'), value: unread ? t("The list can't be read") : open.length ? count(open.length, 'instruction') : 'Nothing', state: unread ? 'look' : 'ok' })
-  return { rows, look: look.map(stripHidden), stale: begun && look.some((x) => x.startsWith(t('Changed since this conversation')) || x.includes(t('goes by the version it began with'))) }
+  return { rows, look: look.map(stripHidden), stale }
 }
 
 // ——— Contradictions, when you ask for it ———
