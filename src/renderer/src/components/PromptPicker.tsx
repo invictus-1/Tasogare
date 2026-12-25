@@ -85,7 +85,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
           {filling ? (
             <div className="prompt-fill">
               <span className="field-label">
-                {tx('{name}: what goes in place of <code>{INPUT_PLACEHOLDER}</code>', { name: filling.name, code: (s) => <code>{s}</code>, INPUT_PLACEHOLDER })}
+                {tx('{name}: what goes in place of <code>{placeholder}</code>', { name: filling.name, code: (s) => <code>{s}</code>, placeholder: INPUT_PLACEHOLDER })}
               </span>
               <textarea
                 ref={field}

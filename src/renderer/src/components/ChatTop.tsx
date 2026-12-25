@@ -5,7 +5,7 @@ import { keptMap } from '../typed'
 import { usePane } from '../pane'
 import { CopyIcon, PenIcon } from './Icons'
 import { EmptySky } from './Sky'
-import { t } from '@/words'
+import { date, t } from '@/words'
 
 /** Copies text, saying so on the button for a moment. */
 function CopyButton({ text, label = t('Copy') }: { text: string; label?: string }) {
@@ -20,7 +20,7 @@ function CopyButton({ text, label = t('Copy') }: { text: string; label?: string 
       }}
     >
       <CopyIcon size={13} />
-      {copied ? 'Copied' : label}
+      {copied ? t('Copied') : label}
     </button>
   )
 }
@@ -76,7 +76,7 @@ export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
             {prompt && <CopyButton text={prompt} />}
             <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setDraft(prompt)}>
               <PenIcon size={13} />
-              {prompt ? 'Edit' : t('Add one')}
+              {prompt ? t('Edit') : t('Add one')}
             </button>
           </>
         )}
@@ -94,7 +94,7 @@ export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
           <textarea className="chat-prompt-edit" rows={6} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} placeholder={t('Instructions the model follows for this chat')} />
           <div className="chat-prompt-actions">
             <button className="tw-btn tw-btn-sm tw-btn-primary" disabled={!changed} onClick={() => update({ systemPrompt: draft })} title={started ? t('Every message is sent again under the new system prompt') : undefined}>
-              {started ? t('Save, restarting the cache') : 'Save'}
+              {started ? t('Save, restarting the cache') : t('Save')}
             </button>
             {started && (
               <button
@@ -127,15 +127,15 @@ export function SystemPromptCard({ compact = false }: { compact?: boolean }) {
         </details>
       )}
       {settings.pendingInstruction.trim() && draft === null && (
-        <p className="chat-prompt-pending">{t('From your next message: {pendingInstruction}', { pendingInstruction: settings.pendingInstruction })}</p>
+        <p className="chat-prompt-pending">{t('From your next message: {instruction}', { instruction: settings.pendingInstruction })}</p>
       )}
       {history.length > 0 && (
         <details className="chat-prompt-history">
-          <summary>{t('Earlier system prompts ({length})', { length: history.length })}</summary>
+          <summary>{t('Earlier system prompts ({count})', { count: history.length })}</summary>
           {[...history].reverse().map((h) => (
             <div key={h.until} className="chat-prompt-old">
               <div className="chat-prompt-old-head">
-                <span>Used until {new Date(h.until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                <span>{t('Used until {date}', { date: date(h.until, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
                 <CopyButton text={h.text} />
               </div>
               <div className="chat-prompt-text">{h.text}</div>

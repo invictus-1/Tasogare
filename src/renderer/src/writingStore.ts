@@ -175,7 +175,7 @@ export const useWriting = create<WritingState>((set, get) => ({
       const moved = await api.moveDoc(path, folder)
       if (open?.path === path) set({ open: { ...open, path: moved } })
       await get().refresh()
-      useStore.getState().offerUndo(`Moved to ${folder || 'Documents'}`, () => get().moveDoc(moved, from))
+      useStore.getState().offerUndo(t('Moved to {place}', { place: folder || t('Documents') }), () => get().moveDoc(moved, from))
     } catch (err) {
       set({ error: message(err) })
     }

@@ -26,7 +26,8 @@ import { SentAt } from './SentAt'
 import { DiffBody, useDiffed } from './SplitDiff'
 import { AlertIcon, BookIcon, BranchIcon, CalendarIcon, ChevronLeft, CloseIcon, ImageIcon, UndoIcon, SlidersIcon, ChevronRight, CheckIcon, CopyIcon, DocIcon, GridIcon, PaperclipIcon, PenIcon, PulseIcon, RefreshIcon, SearchIcon, SplitIcon, StarIcon, ToolIcon, TrashIcon } from './Icons'
 import { step } from '@shared/stepWords'
-import { t, tn, tx } from '@/words'
+import { number, t, tn, tx } from '@/words'
+import { lasted, took } from '../durations'
 
 const COLLAPSE_AT = 3000
 
@@ -234,7 +235,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
       <div className="tw-msg-user">
         {node.library && node.library.length > 0 && (
           <div className="msg-attachments">
-            <span className="tw-badge attach-chip instruction-chip library-chip" title={t('From your document library:\n{what}', { what: node.library.map((l) => `${l.source}, line ${l.line}`).join('\n') })}>
+            <span className="tw-badge attach-chip instruction-chip library-chip" title={t('From your document library:\n{passages}', { passages: node.library.map((l) => t('{source}, line {line}', { source: l.source, line: String(l.line) })).join('\n') })}>
               <BookIcon size={13} />
               {tn('From your library · {n} passages', node.library.length, { one: 'From your library · {n} passage' })}
             </span>
@@ -262,7 +263,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
               <span
                 key={`${a.name}-${i}`}
                 className={`tw-badge attach-chip ${a.removed ? 'is-removed' : ''}`}
-                title={a.removed ? t('Taken out of this chat: no longer sent') : a.kind === 'image' ? t('Sent as an image') : a.kind === 'pdf' ? t('Sent as a PDF') : t('{chars} characters, sent in full', { chars: a.chars })}
+                title={a.removed ? t('Taken out of this chat: no longer sent') : a.kind === 'image' ? t('Sent as an image') : a.kind === 'pdf' ? t('Sent as a PDF') : tn('{n} characters, sent in full', a.chars ?? 0, { one: '{n} character, sent in full' })}
               >
                 {a.kind === 'image' ? <ImageIcon size={13} /> : a.kind === 'pdf' ? <DocIcon size={13} /> : <PaperclipIcon size={13} />}
                 <span className="attach-name">{a.name}</span>
@@ -301,7 +302,7 @@ function UserMessage({ node, waiting = false }: { node: NodeView; waiting?: bool
         )}
         {long && (
           <button className="msg-expand" onClick={() => setExpanded((e) => !e)}>
-            {expanded ? 'Collapse' : t('Show all · {words} words', { words })}
+            {expanded ? t('Collapse') : tn('Show all · {n} words', words, { one: 'Show all · {n} word' })}
           </button>
         )}
       </div>
@@ -347,7 +348,7 @@ function BranchSwitcher({ node }: { node: NodeView }) {
     void useStore.getState().switchBranch(node.id, direction, pane)
   }
   return (
-    <span className="tw-branch" role="group" aria-label={t('Version {what} of {siblingCount}', { what: node.siblingIndex + 1, siblingCount: node.siblingCount })}>
+    <span className="tw-branch" role="group" aria-label={t('Version {number} of {count}', { number: node.siblingIndex + 1, count: node.siblingCount })}>
       <button
         className="tw-btn tw-btn-ghost tw-btn-icon"
         aria-label={t('Previous version')}
@@ -369,7 +370,6 @@ function BranchSwitcher({ node }: { node: NodeView }) {
   )
 }
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** A source link; the thread opens it in the browser (the window itself never loads it). */
 const SourceLink = ({ source }: { source: WebSource }) => (
@@ -391,7 +391,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
             <summary>
               <SearchIcon size={13} />
               <span className="web-what">{step.query ? t('Searched: {query}', { query: step.query }) : t('Searched the web')}</span>
-              <span className="web-count">{step.error ? `failed (${step.error})` : plural(step.sources.length, 'result')}</span>
+              <span className="web-count">{step.error ? t('failed ({error})', { error: step.error }) : tn('{n} results', step.sources.length, { one: '{n} result' })}</span>
             </summary>
             {step.sources.length > 0 && (
               <ul className="web-links">
@@ -407,14 +407,15 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
           <div key={i} className="web-step">
             <DocIcon size={13} />
             <span className="web-what">
-              {t('Read:')}{' '}
-              {step.sources[0] ? (
-                <a href={step.sources[0].url} title={step.sources[0].url}>
-                  {domainOf(step.sources[0].url)}
-                </a>
-              ) : (
-                domainOf(step.query)
-              )}
+              {tx('Read: {page}', {
+                page: step.sources[0] ? (
+                  <a href={step.sources[0].url} title={step.sources[0].url}>
+                    {domainOf(step.sources[0].url)}
+                  </a>
+                ) : (
+                  domainOf(step.query)
+                )
+              })}
             </span>
             {step.error && <span className="web-count">{t('failed ({error})', { error: step.error })}</span>}
           </div>
@@ -481,7 +482,7 @@ function ToolSteps({ steps }: { steps: ToolStep[] }) {
               {step.server ? `${step.server}: ` : ''}
               {step.tool}
             </span>
-            {step.status !== 'done' && <span className="web-count">{step.status === 'declined' ? 'declined' : 'failed'}</span>}
+            {step.status !== 'done' && <span className="web-count">{step.status === 'declined' ? t('declined') : t('failed')}</span>}
           </summary>
           <div className="tool-io">
             <div className="tool-io-label">{t('Sent')}</div>
@@ -508,10 +509,7 @@ function Pictures({ images }: { images: GeneratedImage[] }) {
 }
 
 /** "12s", "1m 13s": how long a reply thought. */
-function thoughtFor(ms: number): string {
-  const s = Math.max(1, Math.round(ms / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`
-}
+const thoughtFor = (ms: number): string => lasted(Math.max(1, Math.round(ms / 1000)))
 
 // Replies whose thinking you opened, so it stays open as the reply finishes and re-renders.
 const openThoughts = new Set<string>()
@@ -529,7 +527,7 @@ function Thoughts({ nodeId, text, live, ms, title }: { nodeId: string; text: str
     >
       <summary>
         {live ? <span className="tw-spin" /> : <ChevronRight size={12} />}
-        <span>{live ? title || 'Thinking' : ms ? t('Thought for {ms}', { ms: thoughtFor(ms) }) : 'Thoughts'}</span>
+        <span>{live ? title || t('Thinking') : ms ? t('Thought for {time}', { time: thoughtFor(ms) }) : t('Thoughts')}</span>
       </summary>
       <div className="thinking-body">{text}</div>
     </details>
@@ -581,7 +579,7 @@ function StreamingBody({ nodeId }: { nodeId: string }) {
       </div>
       {text || approval ? null : activity.length > 0 ? null : (
         <div className="msg-pending">
-          <span className="tw-spin" /> {!thinking && !thinks ? t('Waiting for the first token') : thought ? t('Thinking, about {thought} tokens so far', { thought }) : 'Thinking'}
+          <span className="tw-spin" /> {!thinking && !thinks ? t('Waiting for the first token') : thought ? tn('Thinking, about {n} tokens so far', thought, { one: 'Thinking, about {n} token so far' }) : t('Thinking')}
         </div>
       )}
     </>
@@ -601,7 +599,7 @@ export function GameFormatButton({ text }: { text: string }) {
         setTimeout(() => setCopied(false), 1200)
       }}
     >
-      {copied ? 'Copied' : t('Game Format')}
+      {copied ? t('Copied') : t('Game Format')}
     </button>
   )
 }
@@ -619,18 +617,24 @@ function UsageLine({ node }: { node: NodeView }) {
   // Speed of generation itself: output tokens over the time after the first token arrived.
   const genMs = u.ms - (u.ttftMs ?? 0)
   const tps = u.output > 1 && genMs > 50 ? u.output / (genMs / 1000) : null
-  const detail =
-    `Input ${u.input.toLocaleString()} · cache read ${u.cacheRead.toLocaleString()} · ` +
-    `cache write ${u.cacheWrite.toLocaleString()} · output ${u.output.toLocaleString()} · ${(u.ms / 1000).toFixed(1)}s` +
-    (u.webSearches ? ` · ${plural(u.webSearches, 'web search')}` : '') +
-    (typeof u.costUsd === 'number' ? ' · cost as reported by the provider' : '') +
-    (u.ttftMs ? ` · first token after ${(u.ttftMs / 1000).toFixed(1)}s` : '')
+  const detail = [
+    t('Input {tokens}', { tokens: u.input }),
+    t('cache read {tokens}', { tokens: u.cacheRead }),
+    t('cache write {tokens}', { tokens: u.cacheWrite }),
+    t('output {tokens}', { tokens: u.output }),
+    took(u.ms),
+    u.webSearches && tn('{n} web searches', u.webSearches, { one: '{n} web search' }),
+    typeof u.costUsd === 'number' && t('cost as reported by the provider'),
+    u.ttftMs && t('first token after {time}', { time: took(u.ttftMs) })
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <span className="msg-usage" title={detail}>
-      {tps !== null && <>{t('{what} tok/s ·', { what: tps.toFixed(1) })} </>}
+      {tps !== null && <>{t('{speed} tok/s', { speed: number(tps, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })} · </>}
       {cost !== null && <>{formatCost(cost)} · </>}
-      {t('{total} tok', { total: formatTokens(total) })}
-      {prompt > 0 && !local && <> {t('· {cachedPct}% cached', { cachedPct })}</>}
+      {t('{tokens} tok', { tokens: formatTokens(total) })}
+      {prompt > 0 && !local && <> · {t('{percent}% cached', { percent: cachedPct })}</>}
     </span>
   )
 }
@@ -659,7 +663,7 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
   if (editing) {
     return (
       <div className="msg tw-msg-ai">
-        <div className="tw-msg-head">{t('{models} · editing', { models: modelName(models, node.modelId) })}</div>
+        <div className="tw-msg-head">{t('{model} · editing', { model: modelName(models, node.modelId) })}</div>
         <EditBox node={node} onDone={() => setEditing(false)} onBack={() => setEditing(true)} />
       </div>
     )
@@ -668,17 +672,17 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
     <div className={`msg tw-msg-ai ${fresh ? 'msg-enter' : ''} ${slide}`} data-node={node.id} style={{ containIntrinsicSize: `auto ${estimateHeight(node.text, 80)}px` }}>
       <div className="tw-msg-head">
         {blind ? t('Model {pane}', { pane: pane.toUpperCase() }) : modelName(models, node.modelId)}
-        {node.usage && <span className="msg-time">· {(node.usage.ms / 1000).toFixed(1)}s</span>}
-        {node.status === 'stopped' && <span className="msg-time">{t('· stopped')}</span>}
+        {node.usage && <span className="msg-time">· {took(node.usage.ms)}</span>}
+        {node.status === 'stopped' && <span className="msg-time">· {t('stopped')}</span>}
         {fallback && (
           <button
             className="msg-fallback"
             aria-expanded={why}
-            title={t('Not the model you chose: {models} was asked. Click for why.', { models: modelName(models, fallback.from) })}
+            title={t('Not the model you chose: {model} was asked. Click for why.', { model: modelName(models, fallback.from) })}
             onClick={() => setWhy((w) => !w)}
           >
             <AlertIcon size={12} />
-            {t('instead of {models}', { models: modelName(models, fallback.from) })}
+            {t('instead of {model}', { model: modelName(models, fallback.from) })}
           </button>
         )}
       </div>
@@ -769,7 +773,7 @@ function AssistantMessage({ node, next, isLast }: { node: NodeView; next?: NodeV
                 aria-label={t('Send to Writing')}
                 title={t('Send to Writing (opens it as a document you can edit section by section)')}
                 onClick={() => {
-                  const title = useStore.getState().current?.title ?? t('From chat')
+                  const title = useStore.getState().current?.title ?? 'From chat'
                   useStore.getState().setMode('write')
                   void useWriting.getState().fromText(title, body)
                 }}

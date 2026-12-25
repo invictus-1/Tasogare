@@ -13,15 +13,15 @@ import { useCompacting } from './Compaction'
 import { DictateButton } from './Dictate'
 import { PromptPicker } from './PromptPicker'
 import { Hint, ToolsMenu } from './ToolsMenu'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 const MAX_LINES = 12
 const LINE = 22
 
 const TARGETS: { value: SendTarget; label: string; hint: string }[] = [
-  { value: 'a', label: 'A', hint: t('Alt+1') },
-  { value: 'b', label: 'B', hint: t('Alt+2') },
-  { value: 'both', label: t('Both'), hint: t('Alt+3') }
+  { value: 'a', label: 'A', hint: 'Alt+1' },
+  { value: 'b', label: 'B', hint: 'Alt+2' },
+  { value: 'both', label: t('Both'), hint: 'Alt+3' }
 ]
 
 const PLACEHOLDER: Record<SendTarget, string> = { a: t('Message A'), b: t('Message B'), both: t('Message both panes') }
@@ -45,7 +45,7 @@ function SendSize({ text, attachments }: { text: string; attachments: Attachment
   return (
     <div className="send-size" title={t("An estimate from the length of what's in the box and attached; the model counts exactly")}>
       {t('~{tokens} tokens to send', { tokens: formatTokens(tokens) })}
-      {cost !== null && <> · about {formatCost(cost)}{settings.caching ? ' the first time, then cached' : ''}</>}
+      {cost !== null && <> · {settings.caching ? t('about {cost} the first time, then cached', { cost: formatCost(cost) }) : t('about {cost}', { cost: formatCost(cost) })}</>}
     </div>
   )
 }
@@ -59,7 +59,7 @@ export function AttachChips({ files, onRemove }: { files: Attachment[]; onRemove
         <span
           key={`${a.name}-${i}`}
           className={`tw-badge attach-chip ${a.kind === 'image' ? 'attach-image' : ''}`}
-          title={a.kind === 'image' ? t('Sent as an image') : a.kind === 'pdf' ? t('Sent as a PDF: pages are read as text and images') : t('{length} characters, sent in full', { length: a.text.length })}
+          title={a.kind === 'image' ? t('Sent as an image') : a.kind === 'pdf' ? t('Sent as a PDF: pages are read as text and images') : tn('{n} characters, sent in full', a.text.length, { one: '{n} character, sent in full' })}
         >
           {a.kind === 'image' && a.data ? (
             <img className="attach-thumb" src={`data:${a.mediaType};base64,${a.data}`} alt="" />
@@ -84,8 +84,8 @@ export function NotKept({ attached, busy }: { attached: Attached; busy: boolean 
   if (!attached.failed.length) return null
   return (
     <div className="attachment-retry" role="status">
-      <div>{t('Not saved · {what}', { what: attached.failed.join(', ') })}</div>
-      <details><summary>{t('Last saved · {length}', { length: attached.lastSaved.length })}</summary>{attached.lastSaved.join(', ') || t('No attachments saved yet.')}</details>
+      <div>{t('Not saved · {names}', { names: attached.failed.join(', ') })}</div>
+      <details><summary>{t('Last saved · {count}', { count: attached.lastSaved.length })}</summary>{attached.lastSaved.join(', ') || t('No attachments saved yet.')}</details>
       <button className="tw-btn tw-btn-ghost tw-btn-sm" disabled={busy} onClick={attached.retry}>{t('Retry failed attachments')}</button>
     </div>
   )
@@ -209,7 +209,7 @@ export function Composer() {
         {pending && (
           <div className="pending-chip" title={pending}>
             <SlidersIcon size={13} />
-            <span>{t('Instruction change goes with this message: {pending}', { pending })}</span>
+            <span>{t('Instruction change goes with this message: {instruction}', { instruction: pending })}</span>
             <button
               className="attach-remove"
               aria-label={t('Drop the instruction change')}
@@ -285,7 +285,7 @@ export function Composer() {
                   key={one.value}
                   className={one.value === 'a' ? 'tw-seg-a' : one.value === 'b' ? 'tw-seg-b' : undefined}
                   aria-pressed={target === one.value}
-                  title={t('Send to {label} ({hint})', { label: one.label, hint: one.hint })}
+                  title={one.value === 'both' ? t('Send to Both ({keys})', { keys: one.hint }) : t('Send to {pane} ({keys})', { pane: one.label, keys: one.hint })}
                   onClick={() => useStore.getState().setTarget(one.value)}
                 >
                   {one.label}

@@ -155,7 +155,7 @@ export const COMMANDS: Command[] = [
   },
   { id: 'go-start', title: t('Start page'), group: 'Go to', hint: t('home welcome begin'), run: () => s().showStart() },
   { id: 'go-chat', title: t('Chats'), group: 'Go to', keys: 'Ctrl+1', run: openChats },
-  { id: 'go-write', title: t('Writing'), group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
+  { id: 'go-write', title: t('Writing||rail'), group: 'Go to', keys: 'Ctrl+2', run: () => go('write') },
   { id: 'go-judge', title: t('Judge'), group: 'Go to', keys: 'Ctrl+3', run: () => go('judge') },
   { id: 'go-insights', title: t('Writer insights'), group: 'Go to', keys: 'Ctrl+4', run: () => go('insights') },
   { id: 'go-code', title: t('Code'), group: 'Go to', keys: 'Ctrl+5', hint: t('agent project folder'), run: () => go('code') },
@@ -175,27 +175,37 @@ export const COMMANDS: Command[] = [
   { id: 'go-documents', title: t('Documents and document library'), group: 'Go to', hint: t('writing folder library embeddings search settings'), run: () => settings('writing') },
   { id: 'go-prices', title: t('Prices'), group: 'Go to', hint: t('cost price list settings'), run: () => settings('prices') },
   { id: 'go-usage', title: t('Usage'), group: 'Go to', hint: t('tokens spend cost stats settings'), run: () => settings('usage') },
-  { id: 'go-updates', title: t('Updates'), group: 'Go to', hint: 'version settings', run: () => settings('updates') },
+  { id: 'go-updates', title: t('Updates'), group: 'Go to', hint: t('version settings'), run: () => settings('updates') },
   { id: 'go-problems', title: t('Problems'), group: 'Go to', hint: t('errors crash log report went wrong settings'), run: () => settings('problems') },
   { id: 'go-roadmap', title: t('Roadmap'), group: 'Go to', run: () => settings('roadmap') },
   { id: 'go-tools', title: t('Tools and MCP servers'), group: 'Go to', hint: t('mcp server tools pictures image generation settings'), run: () => settings('tools') },
   { id: 'go-extras', title: t('Extras'), group: 'Go to', hint: t('fun particles scrolling settings'), run: () => settings('extras') },
-  { id: 'go-keys', title: t('Rebind keys'), group: 'Go to', hint: 'shortcuts settings', run: () => settings('shortcuts') },
-  ...THEMES.map((t): Command => ({ id: `theme-${t.id}`, title: t.name, group: 'Theme', hint: `theme colors ${t.note}`, run: () => setTheme(t.id) })),
+  { id: 'go-keys', title: t('Rebind keys'), group: 'Go to', hint: t('shortcuts settings'), run: () => settings('shortcuts') },
+  ...THEMES.map((theme): Command => ({ id: `theme-${theme.id}`, title: t(theme.name), group: 'Theme', hint: `${t('theme colors')} ${t(theme.note)}`, run: () => setTheme(theme.id) })),
   { id: 'theme-custom', title: t('Your own'), group: 'Theme', hint: t('theme colors custom builder'), run: () => (setTheme('custom'), settings('appearance')) },
-  { id: 'welcome', title: t('Replay the welcome'), group: 'App', hint: 'intro tour', run: () => s().setWelcomeOpen(true) },
+  { id: 'welcome', title: t('Replay the welcome'), group: 'App', hint: t('intro tour'), run: () => s().setWelcomeOpen(true) },
   { id: 'data-folder', title: t('Open the data folder'), group: 'App', run: () => void window.twilight.openDataFolder() }
 ]
 
+/** A group's name as it's shown; in the code it stays the English one. */
+export const GROUP_NAMES: Readonly<Record<Command['group'], string>> = {
+  'Go to': t('Go to'),
+  Chat: t('Chat'),
+  Writing: t('Writing||rail'),
+  Code: t('Code'),
+  App: t('App'),
+  Theme: t('Theme')
+}
+
 /** Keys that aren't rebindable, for the shortcut sheet. */
-export const FIXED_KEYS: [string, string, string][] = [
-  [t('Enter / Shift+Enter'), t('Send / new line'), 'Chat'],
+export const FIXED_KEYS: [string, string, Command['group']][] = [
+  ['Enter / Shift+Enter', t('Send / new line'), 'Chat'],
   ['Esc', t('Stop generating; close a menu or Settings'), 'Chat'],
   ['1–9', t('Pick a choice (Alt+1–9 while typing)'), 'Chat'],
   ['Ctrl+J', t('Ask about the selection'), 'Writing'],
-  [t('Ctrl+B / Ctrl+I / Ctrl+E'), t('Bold / italic / code'), 'Writing'],
-  [t('Alt+Enter / Alt+Backspace'), t('Accept / reject a suggestion'), 'Writing'],
-  [t('Alt+↑ / Alt+↓'), t('Move a paragraph'), 'Writing'],
+  ['Ctrl+B / Ctrl+I / Ctrl+E', t('Bold / italic / code'), 'Writing'],
+  ['Alt+Enter / Alt+Backspace', t('Accept / reject a suggestion'), 'Writing'],
+  ['Alt+↑ / Alt+↓', t('Move a paragraph'), 'Writing'],
   ['Ctrl+F', t('Find in document'), 'Writing']
 ]
 
@@ -250,6 +260,18 @@ export function useBindings(): Record<string, string> {
     () => overrides
   )
 }
+
+// What stands on the keyboard: Strg on a German one. Kept, compared and bound by the English names.
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  Ctrl: t('Ctrl||a key'),
+  Shift: t('Shift||a key'),
+  Enter: t('Enter||a key'),
+  Space: t('Space||a key'),
+  Backspace: t('Backspace||a key')
+}
+export const keyName = (key: string): string => (Object.hasOwn(KEY_NAMES, key) ? KEY_NAMES[key] : key)
+/** "Ctrl+Shift+S" as the keys are called in the chosen language. */
+export const keyText = (keys: string): string => keys.split(/\+(?!$)/).map(keyName).join('+')
 
 const CODE_KEYS: Record<string, string> = {
   Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']',

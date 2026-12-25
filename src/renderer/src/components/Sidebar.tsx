@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } fro
 import { storyOrder } from '@shared/order'
 import type { ChatFolder, ConversationSummary, DocEntry } from '@shared/types'
 import { modelName, useStore } from '../store'
-import { keysFor, openChats, openMode } from '../commands'
+import { keysFor, keyText, openChats, openMode } from '../commands'
 import { useBlind } from './Arena'
 import { useInsights, type InsightsPage } from '../insightsStore'
 import { battleState, judgmentState, useJudge } from '../judgeStore'
@@ -32,7 +32,7 @@ import {
   TrophyIcon
 } from './Icons'
 import { WorkspaceDialog } from './WorkspaceDialog'
-import { t, tn } from '@/words'
+import { date, t, tn } from '@/words'
 
 const CHAT_MIME = 'application/x-twilight-chat'
 const DOC_MIME = 'application/x-twilight-doc'
@@ -64,7 +64,7 @@ function InsightsNav() {
       {wrappedYear && (
         <button className="insights-wrapped" onClick={() => useInsights.getState().showWrapped(wrappedYear)}>
           <SparkIcon />
-          <span>{t('Your {wrappedYear} Wrapped', { wrappedYear })}</span>
+          <span>{t('Your {year} Wrapped', { year: wrappedYear })}</span>
         </button>
       )}
       <div className="sidebar-list insights-nav" role="tablist" aria-label={t('Insights pages')}>
@@ -83,9 +83,9 @@ function InsightsNav() {
       <div className="insights-rescan">
         <button className="tw-btn tw-btn-primary rescan-btn" disabled={scanning} onClick={() => void useInsights.getState().rescan()}>
           <RefreshIcon className={scanning ? 'spinning' : ''} />
-          {scanning ? (progress ? t('Reading {done} of {total}', { done: progress.done, total: progress.total }) : 'Reading…') : t('Rescan now')}
+          {scanning ? (progress ? t('Reading {done} of {total}', { done: progress.done, total: progress.total }) : t('Reading…')) : t('Rescan now')}
         </button>
-        {scannedAt && !scanning && <span className="field-note">{t('Last read {scannedAt}', { scannedAt: relativeTime(scannedAt) })}</span>}
+        {scannedAt && !scanning && <span className="field-note">{t('Last read {when}', { when: relativeTime(scannedAt) })}</span>}
       </div>
     </>
   )
@@ -94,14 +94,14 @@ function InsightsNav() {
 export function relativeTime(ts: number): string {
   const diff = Date.now() - ts
   const min = Math.round(diff / 60_000)
-  if (min < 1) return 'just now'
-  if (min < 60) return `${min}m ago`
+  if (min < 1) return t('just now')
+  if (min < 60) return t('{n}m ago', { n: min })
   const h = Math.round(min / 60)
-  if (h < 24) return `${h}h ago`
+  if (h < 24) return t('{n}h ago', { n: h })
   const d = Math.round(h / 24)
-  if (d === 1) return 'yesterday'
-  if (d < 7) return `${d}d ago`
-  return new Date(ts).toLocaleDateString()
+  if (d === 1) return t('yesterday')
+  if (d < 7) return t('{n}d ago', { n: d })
+  return date(ts, { dateStyle: 'short' })
 }
 
 /** Makes an element accept one kind of dragged item, highlighting while something hovers over it. */
@@ -390,7 +390,7 @@ function Trash() {
           {trash.map((c) => (
             <div key={c.id} className="tw-conv trash-row" style={{ paddingLeft: 28 }}>
               <span className="tw-conv-title">{c.title}</span>
-              <span className="tw-conv-meta">{t('Deleted {what}', { what: relativeTime(c.deletedAt ?? 0) })}</span>
+              <span className="tw-conv-meta">{t('Deleted {when}', { when: relativeTime(c.deletedAt ?? 0) })}</span>
               <span className="trash-actions">
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void store.restoreChat(c.id)}>
                   {t('Restore')}
@@ -651,7 +651,6 @@ function CodeTrash({ story }: { story: boolean }) {
   const [confirming, setConfirming] = useState(false)
   if (trash.length === 0) return null
   const code = useCode.getState()
-  const what = story ? 'stor' : 'session'
   return (
     <div className="trash code-trash">
       <div className="folder-head" onClick={() => setOpen((o) => !o)}>
@@ -665,7 +664,7 @@ function CodeTrash({ story }: { story: boolean }) {
           {trash.map((c) => (
             <div key={c.id} className="tw-conv trash-row" style={{ paddingLeft: 28 }}>
               <span className="tw-conv-title">{c.title}</span>
-              <span className="tw-conv-meta">{t('Deleted {what}', { what: relativeTime(c.deletedAt ?? 0) })}</span>
+              <span className="tw-conv-meta">{t('Deleted {when}', { when: relativeTime(c.deletedAt ?? 0) })}</span>
               <span className="trash-actions">
                 <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void code.restore(c.id)}>
                   {t('Restore')}
@@ -685,7 +684,11 @@ function CodeTrash({ story }: { story: boolean }) {
               void code.emptyTrash()
             }}
           >
-            {confirming ? `Delete ${trash.length} ${what}${trash.length === 1 ? (story ? 'y' : '') : story ? 'ies' : 's'} forever` : t('Empty trash')}
+            {!confirming
+              ? t('Empty trash')
+              : story
+                ? tn('Delete {n} stories forever', trash.length, { one: 'Delete {n} story forever' })
+                : tn('Delete {n} sessions forever', trash.length, { one: 'Delete {n} session forever' })}
           </button>
         </>
       )}
@@ -745,7 +748,7 @@ function CodeList() {
         >
           <span className="tw-conv-title">{c.title}</span>
           <span className="tw-conv-meta">
-            {c.waiting ? t('Waiting for you') : c.running ? 'Working…' : c.folder.split(/[\\/]/).pop()} · {relativeTime(c.updatedAt)}
+            {c.waiting ? t('Waiting for you') : c.running ? t('Working…') : c.folder.split(/[\\/]/).pop()} · {relativeTime(c.updatedAt)}
           </span>
           <CodeSessionActions id={c.id} title={c.title} />
         </div>
@@ -756,7 +759,7 @@ function CodeList() {
   )
 }
 
-const SECTION_NAMES = { chat: 'Chats', write: 'Writing', judge: 'Judge', insights: 'Insights', code: 'Code' } as const
+const SECTION_NAMES = { chat: t('Chats'), write: t('Writing'), judge: t('Judge'), insights: t('Insights'), code: t('Code') } as const
 
 /**
  * The top of the Chat tab's sidebar: a switch between your chats and Code. Nothing is lost going
@@ -772,10 +775,10 @@ function SideSwitch({ side }: { side: 'chat' | 'code' }) {
   }
   return (
     <div className="tw-seg side-switch no-drag" role="radiogroup" aria-label={t('Chat or Code')} data-on={side}>
-      <button role="radio" data-side="chat" aria-checked={side === 'chat'} aria-pressed={side === 'chat'} title={keysFor('go-chat') ? `Chat (${keysFor('go-chat')})` : t('Chat')} onClick={() => to('chat')}>
+      <button role="radio" data-side="chat" aria-checked={side === 'chat'} aria-pressed={side === 'chat'} title={keysFor('go-chat') ? `${t('Chat')} (${keyText(keysFor('go-chat'))})` : t('Chat')} onClick={() => to('chat')}>
         {t('Chat')}
       </button>
-      <button role="radio" data-side="code" aria-checked={side === 'code'} aria-pressed={side === 'code'} title={keysFor('go-code') ? `Code (${keysFor('go-code')})` : t('Code')} onClick={() => to('code')}>
+      <button role="radio" data-side="code" aria-checked={side === 'code'} aria-pressed={side === 'code'} title={keysFor('go-code') ? `${t('Code')} (${keyText(keysFor('go-code'))})` : t('Code')} onClick={() => to('code')}>
         {t('Code')}
       </button>
     </div>
@@ -838,7 +841,7 @@ export function Sidebar() {
         <div className="sidebar-foot">
           <button className="tw-btn tw-btn-ghost tw-btn-sm update-chip" title={t('Open Settings → Updates')} onClick={() => setSettingsOpen(true, 'updates')}>
             <span className="update-dot" />
-            Update {latestUpdate}
+            {t('Update {version}', { version: latestUpdate })}
           </button>
         </div>
       )}

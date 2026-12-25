@@ -25,7 +25,7 @@ export function DictateButton({ onText }: { onText: (text: string) => void }) {
   }, [phase])
 
   const click = async (): Promise<void> => {
-    const fail = (err: unknown, lead = ''): void => useStore.getState().setError(lead + clean(err))
+    const fail = (err: unknown): void => useStore.getState().setError(clean(err))
     if (phase === 'working') return
     if (phase === 'recording') {
       setPhase('working')
@@ -49,13 +49,13 @@ export function DictateButton({ onText }: { onText: (text: string) => void }) {
       rec.current = await record()
       setPhase('recording')
     } catch (err) {
-      fail(err, 'The microphone could not be opened: ')
+      useStore.getState().setError(t('The microphone could not be opened: {error}', { error: clean(err) }))
     } finally {
       opening.current = false
     }
   }
 
-  const label = phase === 'recording' ? t('Stop and transcribe') : phase === 'working' ? 'Transcribing…' : 'Dictate'
+  const label = phase === 'recording' ? t('Stop and transcribe') : phase === 'working' ? t('Transcribing…') : t('Dictate')
   return (
     <button
       className={`tw-btn tw-btn-ghost tw-btn-icon dictate is-${phase}`}

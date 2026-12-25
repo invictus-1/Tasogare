@@ -1,3 +1,5 @@
+import { t } from '@/words'
+
 /**
  * Clicks on rendered markdown, wherever it's shown (chats, Code, the Judge, release notes): links
  * open in the browser, and code blocks copy and collapse.
@@ -17,14 +19,14 @@ export function markdownClick(e: React.MouseEvent): void {
   if (collapse) {
     const block = collapse.closest('.tw-codeblock')
     const collapsed = block?.classList.toggle('collapsed')
-    collapse.textContent = collapsed ? 'Expand' : 'Collapse'
+    collapse.textContent = collapsed ? t('Expand||a folded part') : t('Collapse')
     return
   }
   const copy = target.closest<HTMLElement>('[data-copy]')
   if (copy) {
     const code = copy.closest('.tw-codeblock')?.querySelector(':scope > pre > code')?.textContent ?? ''
     void window.twilight.copyText(code)
-    copy.textContent = 'Copied'
-    setTimeout(() => (copy.textContent = 'Copy'), 1200)
+    copy.textContent = t('Copied')
+    setTimeout(() => (copy.textContent = t('Copy')), 1200)
   }
 }

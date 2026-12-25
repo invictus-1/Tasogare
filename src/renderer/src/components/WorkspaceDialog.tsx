@@ -68,7 +68,7 @@ export function WorkspaceDialog({ workspace, onClose }: { workspace: ChatFolder;
           >
             <option value="">{t("Tasogare's default")}</option>
             {draft.providerId && draft.modelId && !models.some((m) => m.providerId === draft.providerId && m.id === draft.modelId) && (
-              <option value={`${draft.providerId}::${draft.modelId}`}>{t('{models} (not available now)', { models: modelName(models, draft.modelId) })}</option>
+              <option value={`${draft.providerId}::${draft.modelId}`}>{t('{model} (not available now)', { model: modelName(models, draft.modelId) })}</option>
             )}
             {enabled.map((p) => (
               <optgroup key={p.id} label={p.name}>

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { keysFor, openChatTab, openMode, useBindings } from '../commands'
+import { keysFor, keyText, openChatTab, openMode, useBindings } from '../commands'
 import { useStore, type Mode } from '../store'
 import { AppIcon } from './AppIcon'
 import { FeatherIcon, ScaleIcon, SearchIcon, SettingsIcon, SparkIcon, SpeechIcon } from './Icons'
@@ -66,7 +66,7 @@ export function Rail() {
   const mode = useStore((s) => s.mode)
   const settingsOpen = useStore((s) => s.settingsOpen)
   const latestUpdate = useStore((s) => s.updates?.latest)
-  const tip = (label: string, command: string): string => (keysFor(command) ? `${label} (${keysFor(command)})` : label)
+  const tip = (label: string, command: string): string => (keysFor(command) ? `${label} (${keyText(keysFor(command))})` : label)
   const [order, setOrder] = useState(savedOrder)
   const [drag, setDrag] = useState<Drag | null>(null)
   // After a drop, the item eases from where it was let go into its slot.
@@ -177,7 +177,7 @@ export function Rail() {
               className={`rail-item ${held ? 'rail-held' : ''} ${settle?.mode === m ? 'rail-settling' : ''}`}
               style={offset ? { transform: `translateY(${offset}px)${held ? ' scale(1.06)' : ''}` } : undefined}
               aria-selected={current}
-              title={`${s.mode !== 'chat' ? tip(s.label, s.command) : keysFor('go-chat') ? t('Chat and Code ({chat}, {code})', { chat: keysFor('go-chat'), code: keysFor('go-code') }) : t('Chat and Code')} · ${t('drag to reorder')}`}
+              title={`${s.mode !== 'chat' ? tip(s.label, s.command) : keysFor('go-chat') ? t('Chat and Code ({chat}, {code})', { chat: keyText(keysFor('go-chat')), code: keyText(keysFor('go-code')) }) : t('Chat and Code')} · ${t('drag to reorder')}`}
               onPointerDown={(e) => start(e, m, i)}
               onKeyDown={(e) => nudge(e, i)}
               onClick={() => {

@@ -6,10 +6,12 @@ import { useStore } from '../store'
 import { CheckIcon, PenIcon, RefreshIcon, SendIcon } from './Icons'
 import { t } from '@/words'
 
-const groupName = (group: ChoiceGroup, k: number): string => group.title ?? t('Choice {what}', { what: k + 1 })
+// The name goes into the message a model reads, so it's the same in every language.
+const groupName = (group: ChoiceGroup, k: number): string => group.title ?? `Choice ${k + 1}`
+const shownName = (group: ChoiceGroup, k: number): string => group.title ?? t('Choice {number}', { number: k + 1 })
 
 /** Sent by "More options": a plain request, so it works with every way of offering choices. */
-export const MORE_OPTIONS = t('Give me a few different options.')
+export const MORE_OPTIONS = 'Give me a few different options.'
 
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]')
@@ -110,7 +112,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
         const pick = chosen[k]
         const pickedIndex = pick !== null ? group.options.findIndex((o) => o.label.trim() === pick) : -1
         return (
-          <section key={k} className="choice-group" aria-label={groupName(group, k)}>
+          <section key={k} className="choice-group" aria-label={shownName(group, k)}>
             {group.title && <div className="choice-question">{group.title}</div>}
             {group.intro && <div className="choice-intro md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(group.intro) }} />}
             <ol className="choice-list">
@@ -144,7 +146,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                         {active && !answered && (
                           <button
                             className="tw-btn tw-btn-ghost tw-btn-icon choice-edit-btn"
-                            aria-label={`Edit choice ${i + 1} before ${multi ? 'using' : 'sending'}`}
+                            aria-label={multi ? t('Edit choice {number} before using', { number: i + 1 }) : t('Edit choice {number} before sending', { number: i + 1 })}
                             title={multi ? t('Edit before using') : t('Edit before sending')}
                             onClick={() => (setEdited(null), setEditing(id))}
                           >
@@ -168,15 +170,15 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                 <input
                   value={own[k]}
                   placeholder={t('Something else…')}
-                  aria-label={t('Something else for {group}', { group: groupName(group, k) })}
+                  aria-label={t('Something else for {group}', { group: shownName(group, k) })}
                   onChange={(e) => setOwn((o) => o.map((x, j) => (j === k ? e.target.value : x)))}
                 />
                 <button className="tw-btn tw-btn-sm" type="submit" disabled={!own[k].trim() || streaming}>
-                  {multi ? 'Use' : 'Send'}
+                  {multi ? t('Use') : t('Send')}
                 </button>
               </form>
             )}
-            {pick !== null && pickedIndex === -1 && <div className="choice-yours">{answered ? (onSend ? t('You wrote') : t('You chose')) : t('Your pick')}: {pick}</div>}
+            {pick !== null && pickedIndex === -1 && <div className="choice-yours">{answered ? (onSend ? t('You wrote: {pick}', { pick }) : t('You chose: {pick}', { pick })) : t('Your pick: {pick}', { pick })}</div>}
           </section>
         )
       })}
@@ -187,7 +189,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
             {t('More options')}
           </button>
           <span className="choice-keys">{multi ? t('Keys 1–9 pick, Enter sends') : t('Press 1–9 to pick')}</span>
-          {multi && <span className="field-note">{`${picks.filter((p) => p !== null).length} of ${groups.length} chosen`}</span>}
+          {multi && <span className="field-note">{t('{chosen} of {total} chosen', { chosen: picks.filter((p) => p !== null).length, total: groups.length })}</span>}
           {multi && (
             <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={!ready || streaming} onClick={() => send(compose(groups, picks))}>
               <SendIcon size={14} />

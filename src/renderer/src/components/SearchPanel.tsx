@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { Keys } from './CommandMenu'
 import { CloseIcon, DocIcon, SearchIcon, SpeechIcon } from './Icons'
-import { t } from '@/words'
+import { date, number, t, tn } from '@/words'
 
 function Snip({ s }: { s: Snippet }) {
   return (
@@ -19,8 +19,8 @@ function Snip({ s }: { s: Snippet }) {
 const when = (at: number): string => {
   const d = new Date(at)
   return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+    ? date(d, { hour: 'numeric', minute: '2-digit' })
+    : date(d, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }
 
 /**
@@ -97,14 +97,14 @@ export function SearchPanel() {
         <div className="search-scopes" role="tablist" aria-label={t('Where to search')}>
           {(['all', 'chats', 'docs'] as const).map((s) => (
             <button key={s} role="tab" aria-selected={scope === s} className="search-scope" onClick={() => setScope(s)}>
-              {s === 'all' ? 'Everything' : s === 'chats' ? `Chats${results ? ` · ${results.chatTotal}` : ''}` : `Documents${results ? ` · ${results.docTotal}` : ''}`}
+              {s === 'all' ? t('Everything') : s === 'chats' ? `${t('Chats')}${results ? ` · ${number(results.chatTotal)}` : ''}` : `${t('Documents')}${results ? ` · ${number(results.docTotal)}` : ''}`}
             </button>
           ))}
           <span className="tw-spacer" />
           {results && <span className="field-note search-time">{t('{ms} ms', { ms: results.ms })}</span>}
         </div>
         <div className="palette-list search-list" role="listbox" ref={list}>
-          {!results && <div className="palette-empty">{query.trim().length < 2 ? t('Type at least two letters.') : 'Searching…'}</div>}
+          {!results && <div className="palette-empty">{query.trim().length < 2 ? t('Type at least two letters.') : t('Searching…')}</div>}
           {results && hits.length === 0 && <div className="palette-empty">{t('Nothing found for “{query}”.', { query: results.query })}</div>}
           {hits.map((hit, i) => {
             const title = hit.kind === 'chat' ? hit.title : hit.path.replace(/\.md$/i, '')
@@ -126,11 +126,11 @@ export function SearchPanel() {
                   {(head || hit.kind === 'doc') && (
                     <span className="search-title">
                       {title}
-                      {hit.kind === 'doc' && hit.count > 0 && <span className="field-note"> · {hit.count === 1 ? '1 match' : `${hit.count} matches`}</span>}
+                      {hit.kind === 'doc' && hit.count > 0 && <span className="field-note"> · {tn('{n} matches', hit.count, { one: '{n} match' })}</span>}
                     </span>
                   )}
                   <span className="search-line">
-                    {hit.kind === 'chat' && <span className="search-role">{hit.role === 'user' ? 'You' : 'Reply'}</span>}
+                    {hit.kind === 'chat' && <span className="search-role">{hit.role === 'user' ? t('You') : t('Reply')}</span>}
                     <Snip s={hit.snippet} />
                   </span>
                 </span>
@@ -140,7 +140,7 @@ export function SearchPanel() {
           })}
         </div>
         <div className="palette-foot">
-          <Keys keys="↑ / ↓" /> {t('move')} <Keys keys="Enter" /> {t('open')} <Keys keys="Esc" /> {t('close')}
+          <Keys keys="↑ / ↓" /> {t('move||beside its keys')} <Keys keys="Enter" /> {t('open||beside its key')} <Keys keys="Esc" /> {t('close||beside its key')}
         </div>
       </div>
     </div>

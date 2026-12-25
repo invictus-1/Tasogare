@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { bind, COMMANDS, comboOf, FIXED_KEYS, isCustom, keysFor, resetBindings, useBindings } from '../commands'
+import { bind, COMMANDS, comboOf, FIXED_KEYS, GROUP_NAMES, isCustom, keysFor, resetBindings, useBindings } from '../commands'
 import { Keys } from './CommandMenu'
 import { t } from '@/words'
 
@@ -87,7 +87,7 @@ export function ShortcutsSection() {
                   <Keys keys={keys} />
                 </td>
                 <td>
-                  {what} <span className="field-note">· {where}</span>
+                  {what} <span className="field-note">· {GROUP_NAMES[where]}</span>
                 </td>
               </tr>
             ))}

@@ -3251,7 +3251,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         document.querySelectorAll('.key-row input[type=radio]')[0].click()
         await until(() => rows() === 'Key 1*,Work')
         out.picked = rows()
-        document.querySelector('[aria-label="Rename Key 1"]').click()
+        document.querySelector('[aria-label^="Rename Key 1"]').click()
         await until(() => document.querySelector('.key-row .tw-conv-edit'))
         type(document.querySelector('.key-row .tw-conv-edit'), 'Home')
         // A window without the keyboard sends no focusout of its own.

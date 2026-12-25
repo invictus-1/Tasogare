@@ -4,28 +4,30 @@ import type { ChatSettings, ModelInfo, ModelOptions, NodeView, Usage } from '@sh
 import { optionsFor, paneOf, useStore } from '../store'
 import { readHidden } from './ChatSettingsPanel'
 import { CloseIcon } from './Icons'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 export type CacheTone = 'hit' | 'write' | 'miss' | 'off' | 'idle'
 
 /** Whether the last reply's prompt came from the cache, in a sentence. */
 export function cacheStatus(usage: Usage | undefined, settings: ChatSettings, options: ModelOptions): { tone: CacheTone; text: string } {
   if (!options.caching) {
-    if (usage?.cacheRead) return { tone: 'hit', text: t('Server reused {cacheRead} cached tokens', { cacheRead: formatTokens(usage.cacheRead) }) }
+    if (usage?.cacheRead) return { tone: 'hit', text: tn('Server reused {n} cached tokens', usage.cacheRead, { one: 'Server reused {n} cached token', n: formatTokens(usage.cacheRead) }) }
     return { tone: 'idle', text: t('This server keeps its own cache and doesn’t report it') }
   }
   if (!settings.caching) return { tone: 'off', text: t('Prompt caching is off: every message pays full price for the whole conversation') }
-  if (!usage) return { tone: 'idle', text: t('Prompt caching on ({what}); status shows after the first reply', { what: settings.cacheTtl === '1h' ? '1 hour' : '5 minutes' }) }
+  if (!usage) return { tone: 'idle', text: settings.cacheTtl === '1h' ? t('Prompt caching on (1 hour); status shows after the first reply') : t('Prompt caching on (5 minutes); status shows after the first reply') }
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite
   if (usage.cacheRead > 0) {
-    const pct = Math.round((usage.cacheRead / prompt) * 100)
+    const read = { read: formatTokens(usage.cacheRead), total: formatTokens(prompt), percent: Math.round((usage.cacheRead / prompt) * 100) }
     return {
       tone: 'hit',
-      text: t('Cache hit · {cacheRead} of {prompt} tokens read from cache ({pct}%){what}', { cacheRead: formatTokens(usage.cacheRead), prompt: formatTokens(prompt), pct, what: usage.cacheWrite ? ` · ${formatTokens(usage.cacheWrite)} new written` : '' })
+      text: usage.cacheWrite
+        ? t('Cache hit · {read} of {total} tokens read from cache ({percent}%) · {written} new written', { ...read, written: formatTokens(usage.cacheWrite) })
+        : t('Cache hit · {read} of {total} tokens read from cache ({percent}%)', read)
     }
   }
   if (usage.cacheWrite > 0)
-    return { tone: 'write', text: t('Cache written · {cacheWrite} tokens (first message, expired, or something earlier changed)', { cacheWrite: formatTokens(usage.cacheWrite) }) }
+    return { tone: 'write', text: t('Cache written · {tokens} tokens (first message, expired, or something earlier changed)', { tokens: formatTokens(usage.cacheWrite) }) }
   return { tone: 'miss', text: t('Not cached · the prompt is under this model’s minimum for caching') }
 }
 
@@ -49,7 +51,7 @@ export function ContextMeter({ path, settings }: { path: NodeView[]; settings: C
   const pct = use.window ? Math.min(100, (use.used / use.window) * 100) : null
   const level = pct === null ? '' : pct >= 90 ? 'ctx-full' : pct >= 70 ? 'ctx-high' : ''
   const title = use.window
-    ? t("{used} of {window} tokens in this model's context window ({what}%)", { used: use.used, window: use.window, what: pct!.toFixed(0) })
+    ? t("{used} of {window} tokens in this model's context window ({percent}%)", { used: use.used, window: use.window, percent: pct!.toFixed(0) })
     : t("{used} tokens in the conversation (this model doesn't report its window)", { used: use.used })
   return (
     <span className={`ctx-meter ${level}`} title={title}>
@@ -59,8 +61,7 @@ export function ContextMeter({ path, settings }: { path: NodeView[]; settings: C
         </span>
       )}
       <span className="ctx-text">
-        {formatTokens(use.used)}
-        {use.window ? ` / ${formatTokens(use.window)}` : ' tokens'}
+        {use.window ? `${formatTokens(use.used)} / ${formatTokens(use.window)}` : tn('{n} tokens', use.used, { one: '{n} token', n: formatTokens(use.used) })}
       </span>
     </span>
   )

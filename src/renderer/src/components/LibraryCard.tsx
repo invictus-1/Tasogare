@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult } from '@shared/docLibrary'
 import { useStore } from '../store'
 import { FolderPlusIcon, RefreshIcon, SearchIcon, TrashIcon } from './Icons'
-import { t } from '@/words'
+import { date, number, t, tn } from '@/words'
 
 // Settings → Writing → Document library: the folders searched, how the index is doing, the
 // embedding model for search by meaning, the scout that picks passages for each message, and a
 // search box to see what a message would bring.
 
 const api = window.twilight
-const when = (t: number): string => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (at: number): string => date(at, { dateStyle: 'medium', timeStyle: 'short' })
+const inSeconds = (ms: number): string => number(ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 export function LibraryCard() {
   const [settings, setSettings] = useState<LibrarySettings | null>(null)
@@ -59,7 +60,7 @@ export function LibraryCard() {
         {settings.folders.map((f) => (
           <div key={f} className="field-inline library-folder">
             <span className="folder-path log-path">{f}</span>
-            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Remove {f} from the library', { f })} title={t('Remove from the library (your files stay as they are)')} onClick={() => void api.removeDocLibraryFolder(f).then(setSettings)}>
+            <button className="tw-btn tw-btn-ghost tw-btn-icon" aria-label={t('Remove {folder} from the library', { folder: f })} title={t('Remove from the library (your files stay as they are)')} onClick={() => void api.removeDocLibraryFolder(f).then(setSettings)}>
               <TrashIcon size={14} />
             </button>
           </div>
@@ -79,9 +80,18 @@ export function LibraryCard() {
       <p className="field-note library-status" aria-live="polite">
         {status.indexing
           ? p
-            ? `${p.phase === 'reading' ? t('Reading files') : t('Working out meanings')}: ${p.done.toLocaleString()} of ${p.total.toLocaleString()}…`
-            : 'Indexing…'
-          : `${status.files.toLocaleString()} files · ${status.passages.toLocaleString()} passages${chosen ? ` · ${status.embedded.toLocaleString()} searchable by meaning` : ''}${status.lastIndexed ? ` · checked ${when(status.lastIndexed)}` : ''}`}
+            ? p.phase === 'reading'
+              ? t('Reading files: {done} of {total}…', { done: p.done, total: p.total })
+              : t('Working out meanings: {done} of {total}…', { done: p.done, total: p.total })
+            : t('Indexing…')
+          : [
+              tn('{n} files', status.files, { one: '{n} file' }),
+              tn('{n} passages', status.passages, { one: '{n} passage' }),
+              chosen && t('{count} searchable by meaning', { count: status.embedded }),
+              status.lastIndexed && t('checked {when}', { when: when(status.lastIndexed) })
+            ]
+              .filter(Boolean)
+              .join(' · ')}
       </p>
       {status.indexing && p && (
         <div className="library-progress" role="progressbar" aria-valuenow={Math.round((p.done / Math.max(1, p.total)) * 100)} aria-valuemin={0} aria-valuemax={100}>
@@ -170,7 +180,7 @@ export function LibraryCard() {
         </button>
         {scoutChosen && (
           <button className="tw-btn tw-btn-sm library-scout-try" type="submit" value="scout" disabled={!query.trim() || !status.passages || !!busy}>
-            {busy === 'scout' ? 'Scouting…' : 'Scout'}
+            {busy === 'scout' ? t('Scouting…') : t('Scout||the button')}
           </button>
         )}
       </form>
@@ -186,7 +196,13 @@ export function LibraryCard() {
       {tried && <ScoutReport file={tried.file} results={tried.results} />}
       {scouted && hits && (
         <p className="field-note library-scouted">
-          {t('Read {read} candidates{what}, in {what2}s.', { read: scouted.read, what: scouted.searches.length ? `, searched for ${scouted.searches.map((s) => `“${s}”`).join(', ')}` : '', what2: (scouted.ms / 1000).toFixed(1) })}
+          {scouted.searches.length
+            ? tn('Read {n} candidates, searched for {searches}, in {seconds}s.', scouted.read, {
+                one: 'Read {n} candidate, searched for {searches}, in {seconds}s.',
+                searches: scouted.searches.map((words) => t('“{words}”', { words })).join(', '),
+                seconds: inSeconds(scouted.ms)
+              })
+            : tn('Read {n} candidates, in {seconds}s.', scouted.read, { one: 'Read {n} candidate, in {seconds}s.', seconds: inSeconds(scouted.ms) })}
         </p>
       )}
       {hits && (
@@ -194,7 +210,7 @@ export function LibraryCard() {
           {hits.map((h, i) => (
             <li key={i}>
               <span className="library-hit-source">
-                {t('{source}{what}, line {line}', { source: h.source, what: h.section ? ` › ${h.section}` : '', line: h.line })}
+                {t('{source}, line {line}', { source: h.section ? `${h.source} › ${h.section}` : h.source, line: String(h.line) })}
               </span>
               <span className="library-hit-text">{h.text.length > 240 ? `${h.text.slice(0, 240)}…` : h.text}</span>
             </li>
@@ -212,14 +228,21 @@ function ScoutReport({ file, results }: { file: string; results: ScoutCaseResult
   const plain = results.reduce((n, r) => n + r.plain.found, 0)
   const ok = results.filter((r) => !('error' in r.scout))
   const scout = ok.reduce((n, r) => n + ('found' in r.scout ? r.scout.found : 0), 0)
-  const words = (chars: number): string => `${Math.round(chars / 6).toLocaleString()} words`
+  const words = (chars: number): string => number(Math.round(chars / 6))
   const avg = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
   const pct = (n: number): string => `${total ? Math.round((n / total) * 100) : 0}%`
   return (
     <div className="scout-report">
       <p className="field-note">
-        {file}: {results.length} questions. Plain search found {pct(plain)} of what they needed (about {words(avg(results.map((r) => r.plain.chars)))} each); the scout found {pct(scout)} (about{' '}
-        {words(avg(ok.map((r) => ('chars' in r.scout ? r.scout.chars : 0))))} each, {(avg(ok.map((r) => ('ms' in r.scout ? r.scout.ms : 0))) / 1000).toFixed(1)}s).
+        {tn('{file}: {n} questions. Plain search found {plain} of what they needed (about {plainWords} words each); the scout found {scout} (about {scoutWords} words each, {seconds}s).', results.length, {
+          one: '{file}: {n} question. Plain search found {plain} of what it needed (about {plainWords} words); the scout found {scout} (about {scoutWords} words, {seconds}s).',
+          file,
+          plain: pct(plain),
+          plainWords: words(avg(results.map((r) => r.plain.chars))),
+          scout: pct(scout),
+          scoutWords: words(avg(ok.map((r) => ('chars' in r.scout ? r.scout.chars : 0)))),
+          seconds: inSeconds(avg(ok.map((r) => ('ms' in r.scout ? r.scout.ms : 0))))
+        })}
       </p>
       <table className="scout-table">
         <thead>
@@ -236,7 +259,7 @@ function ScoutReport({ file, results }: { file: string; results: ScoutCaseResult
               <td>
                 {r.plain.found}/{r.expect}
               </td>
-              <td title={'error' in r.scout ? r.scout.error : r.scout.searches.join(', ')}>{'error' in r.scout ? 'Failed' : `${r.scout.found}/${r.expect}`}</td>
+              <td title={'error' in r.scout ? r.scout.error : r.scout.searches.join(', ')}>{'error' in r.scout ? t('Failed') : `${r.scout.found}/${r.expect}`}</td>
             </tr>
           ))}
         </tbody>

@@ -73,7 +73,7 @@ function reveal(range: Range | undefined): void {
   if (code) {
     code.classList.remove('collapsed')
     const toggle = code.querySelector('[data-collapse]')
-    if (toggle) toggle.textContent = 'Collapse'
+    if (toggle) toggle.textContent = t('Collapse')
   }
   // The rest of a long message, as Show all would: shown here at once so it can be measured, and
   // the button pressed so the message knows it's open.
@@ -192,7 +192,7 @@ export function FindBar() {
         }}
       />
       <span className="find-count" aria-live="polite">
-        {query ? (count ? `${index + 1} of ${count}` : t('No matches')) : ''}
+        {query ? (count ? t('{number} of {count}', { number: index + 1, count }) : t('No matches')) : ''}
       </span>
       <button className="tw-btn tw-btn-ghost tw-btn-icon find-prev" aria-label={t('Previous match (Shift+Enter)')} title={t('Previous (Shift+Enter)')} disabled={!count} onClick={() => step(-1)}>
         <ChevronDown size={14} />

@@ -21,7 +21,7 @@ import type {
 import { chatBegun, chatBox, chatGone, draftOf, NEW_CHAT } from './sessionDrafts'
 import { clearStream } from './stream'
 import { setCustomPrices, type CustomPrice } from '@shared/pricing'
-import { t } from '@/words'
+import { t, tn } from '@/words'
 
 export type Mode = 'chat' | 'write' | 'judge' | 'insights' | 'code'
 /** A floating panel over everything: the command menu, the shortcut sheet, search or the persona chooser. */
@@ -336,8 +336,8 @@ export const useStore = create<State>((set, get) => {
       if (before === folderId) return
       await api.moveConversation(id, folderId)
       await get().refreshList()
-      const where = folderId ? (get().folders.find((f) => f.id === folderId)?.name ?? 'workspace') : 'Recent'
-      get().offerUndo(t('Moved to {where}', { where }), async () => {
+      const where = folderId ? (get().folders.find((f) => f.id === folderId)?.name ?? t('workspace')) : t('Recent')
+      get().offerUndo(t('Moved to {place}', { place: where }), async () => {
         await api.moveConversation(id, before)
         await get().refreshList()
       })
@@ -377,7 +377,7 @@ export const useStore = create<State>((set, get) => {
       if (!(await ask((id) => api.deleteMessage(id, nodeId, kind, pane)))) return
       await get().refreshDeletions()
       const latest = get().deletions[0]
-      if (latest) get().offerUndo(kind === 'below' ? t('Deleted {count} messages', { count: latest.count }) : t('Message deleted'), () => get().restoreDeletion(latest.id, pane), 'chat')
+      if (latest) get().offerUndo(kind === 'below' ? tn('Deleted {n} messages', latest.count, { one: 'Deleted {n} message' }) : t('Message deleted'), () => get().restoreDeletion(latest.id, pane), 'chat')
     },
     async restoreDeletion(deletionId, pane = 'a') {
       set({ undo: null })
@@ -447,7 +447,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     async deleteChat(id) {
-      const title = get().conversations.find((c) => c.id === id)?.title ?? 'Chat'
+      const title = get().conversations.find((c) => c.id === id)?.title ?? t('Chat')
       await api.deleteConversation(id)
       const conversations = await api.listConversations()
       set({ conversations })
@@ -456,7 +456,7 @@ export const useStore = create<State>((set, get) => {
         set({ current: null, deletions: [], undo: null })
         if (conversations[0]) await get().open(conversations[0].id)
       }
-      get().offerUndo(t('“{what}” moved to the trash', { what: title.length > 40 ? `${title.slice(0, 39)}…` : title }), async () => {
+      get().offerUndo(t('“{title}” moved to the trash', { title: title.length > 40 ? `${title.slice(0, 39)}…` : title }), async () => {
         await get().restoreChat(id)
         await get().open(id)
       })
@@ -512,7 +512,7 @@ export const useStore = create<State>((set, get) => {
       set({ providers })
       const now = providers.find((p) => p.id === providerId)
       const name = now?.keys?.find((k) => k.active)?.name
-      if (before && before.id !== keyId) get().offerUndo(t('{what} now uses the key {name}', { what: now?.name ?? '', name: name ?? '' }), () => get().switchKey(providerId, before.id))
+      if (before && before.id !== keyId) get().offerUndo(t('{provider} now uses the key {name}', { provider: now?.name ?? '', name: name ?? '' }), () => get().switchKey(providerId, before.id))
       // The other account may list other models.
       await get().refreshModels(true)
       set({ providers: await api.listProviders() })
@@ -567,7 +567,7 @@ export function modelName(models: ModelInfo[], id: string | undefined): string {
   if (known) return known
   // Offline or before the model list loads: "claude-opus-5-5" reads as "Claude Opus 5.5".
   const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/.exec(id)
-  return m ? t('Claude {what}{what2} {what3}{what4}', { what: m[1][0].toUpperCase(), what2: m[1].slice(1), what3: m[2], what4: m[3] ? `.${m[3]}` : '' }) : id
+  return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
 }
 
 /** What the selected model accepts; falls back to the provider's conventions before the list loads. */

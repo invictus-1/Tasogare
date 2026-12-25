@@ -4,7 +4,7 @@ import { formatTokens } from '@shared/pricing'
 import { useWriting } from '../writingStore'
 import { renderMarkdownLive } from '../markdown'
 import { CloseIcon } from './Icons'
-import { t } from '@/words'
+import { t, tn, tx } from '@/words'
 
 // Writing → Continuity: check the selection (or the whole document) against documents you pick,
 // with the writing tools' model. Presets keep sets you check against often ("Characters",
@@ -69,7 +69,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
 
   const check = async (): Promise<void> => {
     const text = passage ?? open.text
-    setScope(passage ? 'the selection' : t('the whole document'))
+    setScope(passage ? 'selection' : 'document')
     setBusy(true)
     setError(null)
     setIssues(null)
@@ -102,7 +102,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
   const fix = (issue: ContinuityIssue): void => {
     window.dispatchEvent(
       new CustomEvent(FIX_EVENT, {
-        detail: { quote: issue.quote, instruction: t('Change this so it agrees with {reference}, which says: "{evidence}". Keep everything else as it is.', { reference: title(issue.reference), evidence: issue.evidence }) }
+        detail: { quote: issue.quote, instruction: `Change this so it agrees with ${title(issue.reference)}, which says: "${issue.evidence}". Keep everything else as it is.` }
       })
     )
     dismiss(issue)
@@ -118,7 +118,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
       </div>
       {passage ? (
         <div className="continuity-target" data-target="selection">
-          <span className="field-label">{t('The selection · {length} words', { length: passage.trim().split(/\s+/).length })}</span>
+          <span className="field-label">{tn('The selection · {n} words', passage.trim().split(/\s+/).length, { one: 'The selection · {n} word' })}</span>
           <p className="continuity-target-text" title={passage}>
             {passage}
           </p>
@@ -191,10 +191,10 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
 
       <div className="data-actions">
         <button className="tw-btn tw-btn-sm tw-btn-primary continuity-check" disabled={busy || !picked.length} onClick={() => void check()}>
-          {busy ? 'Checking…' : 'Check'}
+          {busy ? t('Checking…') : t('Check')}
         </button>
         <span className="field-note">
-          {picked.length ? `${picked.length} ${picked.length === 1 ? 'document' : 'documents'}, about ${formatTokens(Math.round(tokens))} tokens` : t('Pick documents to check against')}
+          {picked.length ? tn('{n} documents, about {tokens} tokens', picked.length, { one: '{n} document, about {tokens} tokens', tokens: formatTokens(Math.round(tokens)) }) : t('Pick documents to check against')}
         </span>
         {busy && <span className="tw-spin" />}
       </div>
@@ -213,7 +213,7 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
           onChange={(e) => setQuestion(e.target.value)}
         />
         <button className="tw-btn tw-btn-sm continuity-ask-btn" disabled={asking || !question.trim() || !picked.length}>
-          {asking ? 'Asking…' : 'Ask'}
+          {asking ? t('Asking…') : t('Ask')}
         </button>
       </form>
       {answer && (
@@ -224,7 +224,15 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
       )}
       {error && <p className="form-error">{error}</p>}
       {issues && (
-        <p className="field-note continuity-result">{issues.length === 0 ? t('Nothing in {scope} contradicts them.', { scope }) : `${issues.length} possible ${issues.length === 1 ? 'clash' : 'clashes'} in ${scope}:`}</p>
+        <p className="field-note continuity-result">
+          {scope === 'selection'
+            ? issues.length === 0
+              ? t('Nothing in the selection contradicts them.')
+              : tn('{n} possible clashes in the selection:', issues.length, { one: '{n} possible clash in the selection:' })
+            : issues.length === 0
+              ? t('Nothing in the whole document contradicts them.')
+              : tn('{n} possible clashes in the whole document:', issues.length, { one: '{n} possible clash in the whole document:' })}
+        </p>
       )}
       {summary && !busy && <p className="continuity-summary">{summary}</p>}
       {issues && issues.length > 0 && (
@@ -235,9 +243,14 @@ export function ContinuityPanel({ passage, onWhole, onClose }: { passage: string
                 “{issue.quote}”
               </button>
               <p className="continuity-fact">
-                <button className="link-btn" title={t('Open it there')} onClick={() => void useWriting.getState().revealIn(issue.reference, issue.evidence)}>
-                  {title(issue.reference)}
-                </button>{' '}{t('says “{evidence}”', { evidence: issue.evidence })}
+                {tx('{document} says “{evidence}”', {
+                  document: (
+                    <button className="link-btn" title={t('Open it there')} onClick={() => void useWriting.getState().revealIn(issue.reference, issue.evidence)}>
+                      {title(issue.reference)}
+                    </button>
+                  ),
+                  evidence: issue.evidence
+                })}
               </p>
               {issue.why && <p className="field-note">{issue.why}</p>}
               <div className="continuity-actions">
