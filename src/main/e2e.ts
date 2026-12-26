@@ -4184,7 +4184,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('story page shows the latest run: donut, themes and tags', aiUi.donut === 2 && aiUi.themes === 1 && aiUi.subtags > 0 && /parts already read/.test(aiUi.estimate), aiUi)
       check(
         'tags show the first 12, open onto their categories and kinds, and show all on request',
-        aiUi.tagsShown === 12 && aiUi.tagBadge === '3' && aiUi.categories === 'Light10,Heavy5,Other5' && aiUi.subtags === 8 && aiUi.subtagsAll === 10 &&
+        aiUi.tagsShown === 12 && aiUi.tagBadge === '3' && aiUi.categories === 'Light, 10,Heavy, 5,Other, 5' && aiUi.subtags === 8 && aiUi.subtagsAll === 10 &&
           aiUi.categoryTitle === 'In 300 chunks' && aiUi.tagsAll === 26 && aiUi.tagTitle === 'In 300 chunks' && aiUi.plainSubs === 1,
         aiUi
       )
@@ -4964,7 +4964,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await wait(100)
       })()`)
       await key('Y', ['control', 'shift'])
-      const rebound = await js<string>(`document.querySelector('tr[data-command="sidebar"] .keys-cell')?.textContent ?? ''`)
+      const rebound = await js<string>(`document.querySelector('tr[data-command="sidebar"] .keys-cell')?.textContent.replaceAll(', ', '') ?? ''`)
       const sidebarBefore = await js<boolean>(`!document.querySelector('.app.sidebar-closed')`)
       await key('Y', ['control', 'shift'])
       const sidebarAfter = await js<boolean>(`!document.querySelector('.app.sidebar-closed')`)
@@ -4972,7 +4972,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       check('a shortcut can be rebound', rebound === 'CtrlShiftY', rebound)
       check('the new shortcut works', sidebarBefore && !sidebarAfter, { sidebarBefore, sidebarAfter })
       await js(`[...document.querySelectorAll('.settings-card button')].find((b) => b.textContent === 'Reset all')?.click()`)
-      check('reset puts the shortcuts back', (await js<string>(`document.querySelector('tr[data-command="sidebar"] .keys-cell')?.textContent ?? ''`)) === 'CtrlB')
+      check('reset puts the shortcuts back', (await js<string>(`document.querySelector('tr[data-command="sidebar"] .keys-cell')?.textContent.replaceAll(', ', '') ?? ''`)) === 'CtrlB')
       await key('Escape')
 
       // Search everything, then open a result at its message.
@@ -6774,7 +6774,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
           bodies: document.querySelectorAll('.diff-body').length,
           aOnly: only('a').map((e) => e.textContent), bOnly: only('b').map((e) => e.textContent),
           paras: latest('a')?.querySelectorAll('.diff-para').length ?? 0,
-          bar: [...(document.querySelector('.split-diff-bar')?.children ?? [])].map((e) => e.textContent),
+          bar: [...(document.querySelector('.split-diff-bar')?.children ?? [])].filter((e) => !e.matches('.unseen')).map((e) => e.textContent),
           colours: [only('a')[0], only('b')[0]].filter(Boolean).map((e) => getComputedStyle(e).backgroundColor),
           latestMd: !!latest('a')?.querySelector('.tw-msg-body.md'),
           strong: latest('a')?.querySelector('.tw-msg-body.md strong')?.textContent ?? null

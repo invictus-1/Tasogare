@@ -13,7 +13,7 @@ import { useCompacting } from './Compaction'
 import { DictateButton } from './Dictate'
 import { PromptPicker } from './PromptPicker'
 import { Hint, ToolsMenu } from './ToolsMenu'
-import { t, tn } from '@/words'
+import { AND, t, tn } from '@/words'
 
 const MAX_LINES = 12
 const LINE = 22
@@ -69,6 +69,7 @@ export function AttachChips({ files, onRemove }: { files: Attachment[]; onRemove
             <PaperclipIcon size={13} />
           )}
           {a.name}
+          {AND}
           <span className="attach-size">{chipSize(a)}</span>
           <button className="attach-remove" aria-label={t('Remove {name}', { name: a.name })} onClick={() => onRemove(i)}>
             <CloseIcon size={11} />

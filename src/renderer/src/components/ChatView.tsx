@@ -16,7 +16,7 @@ import { StartPlaces } from './StartPage'
 import { SystemPromptCard } from './ChatTop'
 import { EmptySky } from './Sky'
 import { Thread } from './Thread'
-import { t } from '@/words'
+import { said, t } from '@/words'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -114,6 +114,7 @@ function ChatHeadTools({ panel, setPanel, openSettings }: { panel: Panel; setPan
         <button
           className="tw-btn tw-btn-ghost tw-btn-sm no-drag"
           aria-expanded={panel === 'deleted'}
+          aria-label={said(t('Recently deleted'), deleted)}
           title={t('Recently deleted messages: read or restore them')}
           onClick={() => setPanel((p) => (p === 'deleted' ? null : 'deleted'))}
         >

@@ -43,4 +43,20 @@ export function tnx(text: string, n: number, { one, ...parts }: Readonly<Record<
   return fillIn(tn(text, n, { one }), parts)
 }
 
+// Heard with a real screen reader: words that stand side by side in one line are read as one ("Later2"),
+// whatever room is between them, and a text that is only a space is dropped.
+
+/** The name of a button with more than one text in it: `aria-label={said(title, count)}`. */
+export const said = (...parts: (string | number | false | null | undefined)[]): string => parts.filter((p) => p || p === 0).join(', ')
+
+/**
+ * Between two plain texts side by side, for a screen reader alone. It takes no room, and stays at the
+ * top of its page, so that one far down in a long list doesn't make the page itself longer.
+ */
+export const AND = (
+  <i className="unseen" style={{ whiteSpace: 'pre', top: 0, left: 0 }}>
+    {', '}
+  </i>
+)
+
 export * from '@shared/words'

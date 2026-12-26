@@ -10,7 +10,7 @@ import { ArenaBoard } from './Arena'
 import { BattleForm, BattleScreen } from './Battle'
 import { ModelField } from './ModelPicker'
 import { RubricActions } from './Rubrics'
-import { date, number, sentences, t, tn } from '@/words'
+import { AND, date, number, sentences, t, tn } from '@/words'
 
 const words = (s: string): number => s.match(/\S+/g)?.length ?? 0
 const fmt = (n: number | null): string => (n === null ? '–' : score(n))
@@ -150,7 +150,7 @@ function JudgeForm() {
         <span className="field-label judge-row">
           {t('Writing system prompt')}
           {folders.some((f) => f.systemPrompt.trim()) && (
-            <select value="" onChange={(e) => {
+            <select value="" aria-label={t("Use a workspace's prompt…")} onChange={(e) => {
               const ws = folders.find((f) => f.id === e.target.value)
               if (ws) update({ systemPrompt: ws.systemPrompt })
             }}>
@@ -161,7 +161,7 @@ function JudgeForm() {
             </select>
           )}
         </span>
-        <textarea rows={4} value={draft.systemPrompt} placeholder={t('The system prompt both models had (the judge scores against it)')} onChange={(e) => update({ systemPrompt: e.target.value })} />
+        <textarea rows={4} aria-label={t('Writing system prompt')} value={draft.systemPrompt} placeholder={t('The system prompt both models had (the judge scores against it)')} onChange={(e) => update({ systemPrompt: e.target.value })} />
       </div>
       <div className="field">
         <span className="field-label">{t('Reference files for the judge (character profiles, series notes…)')}</span>
@@ -170,6 +170,7 @@ function JudgeForm() {
             <span key={`${d.name}-${i}`} className="tw-badge attach-chip">
               <PaperclipIcon size={13} />
               {d.name}
+              {AND}
               <span className="attach-size">~{formatTokens(Math.round(d.text.length / 4))}</span>
               <button className="attach-remove" aria-label={t('Remove {name}', { name: d.name })} onClick={() => update({ contextDocs: draft.contextDocs.filter((_, j) => j !== i) })}>
                 <CloseIcon size={11} />
@@ -218,7 +219,7 @@ function JudgeForm() {
             {t('Rubric')}
             <RubricActions rubric={rubric} locked={asJudged} onPick={(id) => update({ rubricId: id })} />
           </span>
-          <select value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
+          <select aria-label={t('Rubric')} value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
             {kept && !saved && <option value={kept.id}>{t('{name} (as judged before)', { name: shownText(kept, kept.name) })}</option>}
             {rubrics.map((r) => <option key={r.id} value={r.id}>{shownText(r, r.name)}</option>)}
           </select>
@@ -348,6 +349,7 @@ function LeaderboardView() {
           {board.judgments.map((j) => (
             <button key={j.id} className="tw-conv board-pair" data-status={j.status} onClick={() => void useJudge.getState().open(j.id)}>
               <span className="tw-conv-title">{titleOf(j.title)}</span>
+              {AND}
               <span className="tw-conv-meta">
                 {j.status === 'running'
                   ? t('Judging…')

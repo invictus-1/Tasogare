@@ -6,7 +6,7 @@ import { complain, type Attached } from '../attachedFiles'
 import { AttachChips, NotKept } from './Composer'
 import { tokens } from './EngineControls'
 import { CloseIcon, DocIcon, FolderIcon, FolderPlusIcon, ImageIcon, PaperclipIcon } from './Icons'
-import { t, tn } from '@/words'
+import { AND, t, tn } from '@/words'
 
 // What goes with a message in the Code tab and Story mode: files, for the next one, and the
 // folders a coding session can work in besides its own.
@@ -92,6 +92,7 @@ export function SentFiles({ files }: { files?: CodeFile[] }) {
         <span key={`${f.id}-${i}`} className="tw-badge attach-chip" title={f.kind === 'text' ? tn('{n} characters, sent in full', f.size, { one: '{n} character, sent in full' }) : f.kind === 'pdf' ? t('Sent as a PDF') : t('Sent as an image')}>
           {f.kind === 'image' ? <ImageIcon size={13} /> : f.kind === 'pdf' ? <DocIcon size={13} /> : <PaperclipIcon size={13} />}
           <span>{f.name}</span>
+          {AND}
           <span className="attach-size">{f.kind === 'text' ? `~${tokens(Math.round(f.size / 4))}` : formatBytes(f.size)}</span>
         </span>
       ))}

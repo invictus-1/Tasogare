@@ -9,7 +9,7 @@ import { modelName, optionsFor, useStore } from '../store'
 import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
 import { BulbIcon, ChevronDown, ChevronRight, CloseIcon, HistoryIcon, SlidersIcon, SparkIcon, StopIcon, TargetIcon } from './Icons'
 import { ReportsPage as Reports } from './InsightsReports'
-import { date, list, number, sentences, t, tn, tx } from '@/words'
+import { AND, date, list, number, sentences, t, tn, tx } from '@/words'
 
 // The AI pages of Writer insights: story analysis, focus and insights. Nothing runs until asked,
 // and the page says what will be sent where before it is.
@@ -380,6 +380,7 @@ function TagChips({ names }: { names: string[] }) {
       {(all ? names : names.slice(0, SUBTAGS_SHOWN)).map((s) => (
         <span key={s} className="word-chip">
           {s}
+          {AND}
         </span>
       ))}
       {names.length > SUBTAGS_SHOWN && (
@@ -401,6 +402,7 @@ function TagCategories({ groups }: { groups: NonNullable<StoryTag['groups']> }) 
           <button className="tag-head tag-category" aria-expanded={open === g.name} title={inChunks(g.chunks)} onClick={() => setOpen(open === g.name ? null : g.name)}>
             {open === g.name ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             {sectionName(g.name)}
+            {AND}
             <span className="tag-count">{g.types.length}</span>
           </button>
           {open === g.name && <TagChips names={g.types} />}
@@ -417,6 +419,7 @@ function TagRow({ t, open, onOpen }: { t: StoryTag; open: boolean; onOpen: (name
       <button className="tag-head" aria-expanded={open} title={inChunks(t.chunks)} onClick={() => onOpen(open ? null : t.name)}>
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         {t.name}
+        {AND}
         <span className="tag-count">{t.groups?.length ?? t.subtags.length}</span>
       </button>
       {open && (t.groups?.length ? <TagCategories groups={t.groups} /> : <TagChips names={t.subtags} />)}
@@ -436,6 +439,7 @@ function TagSectionCard({ name, tags, open, onOpen }: { name: string; tags: Stor
     <section className="tag-section">
       <h4 className="tag-section-title">
         {sectionName(name)}
+        {AND}
         <span className="tag-count">{tags.length}</span>
       </h4>
       <div className="tag-groups">
@@ -684,6 +688,7 @@ function StoryResult({ r, onChoose }: { r: StoryAnalysis; onChoose: (paths: stri
             {r.genres.map((g) => (
               <li key={g.name}>
                 <span className="word-bars-word">{g.name}</span>
+                {AND}
                 <span className="word-bars-track">
                   <span style={{ width: `${Math.min(100, g.percent)}%` }} />
                 </span>
@@ -938,12 +943,15 @@ function StoryPage({ ai, s }: { ai: AiState; s: InsightsSummary }) {
                         onChange={() => choose(skip.has(f.path) ? [...chosen, f.path] : chosen.filter((p) => p !== f.path))}
                       />
                       <span className="story-file-name">{docName(f.path)}</span>
+                      {AND}
                       {f.note && (
                         <span className="tw-badge" title={t('Your note: {note}', { note: f.note })}>
                           {t('Note')}
                         </span>
                       )}
+                      {f.note && AND}
                       <span className="story-file-words">{wordsOf(f.words)}</span>
+                      {AND}
                       <span className={`story-file-state story-${st.tone}`} title={st.title}>
                         {st.label}
                       </span>

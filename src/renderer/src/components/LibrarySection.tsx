@@ -5,7 +5,7 @@ import { useLibrary } from '../libraryStore'
 import { modelName, useStore } from '../store'
 import { usePanelDraft } from '../typed'
 import { ExportIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
-import { t } from '@/words'
+import { AND, t } from '@/words'
 
 // Settings → Library: your personas and prompts, made and changed here, and moved between
 // installs as a library file.
@@ -163,7 +163,7 @@ export function LibrarySection() {
       <section className="settings-card library-card" data-kind="personas" aria-label={t('Personas')}>
         <div className="panel-head">
           <h3 className="t-heading">
-            {t('Personas')} <span className="rm-heading-count">{personas.length}</span>
+            {t('Personas')}{AND} <span className="rm-heading-count">{personas.length}</span>
           </h3>
           <button className="tw-btn tw-btn-sm" disabled={is('persona', '')} onClick={() => setEditing({ kind: 'persona', id: '' })}>
             <PlusIcon size={14} />
@@ -207,7 +207,7 @@ export function LibrarySection() {
       <section className="settings-card library-card" data-kind="prompts" aria-label={t('Prompts')}>
         <div className="panel-head">
           <h3 className="t-heading">
-            {t('Prompts')} <span className="rm-heading-count">{prompts.length}</span>
+            {t('Prompts')}{AND} <span className="rm-heading-count">{prompts.length}</span>
           </h3>
           <button className="tw-btn tw-btn-sm" disabled={is('prompt', '')} onClick={() => setEditing({ kind: 'prompt', id: '' })}>
             <PlusIcon size={14} />

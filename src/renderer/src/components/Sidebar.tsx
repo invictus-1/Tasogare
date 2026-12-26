@@ -32,7 +32,7 @@ import {
   TrophyIcon
 } from './Icons'
 import { WorkspaceDialog } from './WorkspaceDialog'
-import { date, t, tn } from '@/words'
+import { AND, date, said, t, tn } from '@/words'
 
 const CHAT_MIME = 'application/x-twilight-chat'
 const DOC_MIME = 'application/x-twilight-doc'
@@ -72,6 +72,7 @@ function InsightsNav() {
           <button key={p.id} role="tab" aria-selected={page === p.id} className="insights-nav-item" onClick={() => setPage(p.id)}>
             {p.icon}
             <span>{p.label}</span>
+            {p.ai && AND}
             {p.ai && (
               <span className="ai-badge" title={t('Uses a model you choose; runs only when you ask')}>
                 {t('AI')}
@@ -617,7 +618,7 @@ function DocList({ creating, onCreated }: { creating: boolean; onCreated: () => 
           {error}
         </p>
       )}
-      <button className="folder-btn" title={t('{folder}\nClick to choose another folder (an Obsidian vault works)', { folder })} onClick={() => void w.chooseFolder()}>
+      <button className="folder-btn" aria-label={said(t('Writing folder'), folder)} title={t('{folder}\nClick to choose another folder (an Obsidian vault works)', { folder })} onClick={() => void w.chooseFolder()}>
         <span className="folder-label">{t('Writing folder')}</span>
         <span className="folder-path">{folder}</span>
       </button>

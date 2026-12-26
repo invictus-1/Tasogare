@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ProblemLog } from '@shared/problems'
-import { date, t, tn } from '@/words'
+import { AND, date, t, tn } from '@/words'
 
 // Settings → Problems: what went wrong, where and when (src/main/problems.ts). The page shows the
 // whole report before it is copied, and says so when emptying the list or switching it off failed.
@@ -35,6 +35,7 @@ export function ProblemsSection() {
               <li key={i} className="problem">
                 <div className="problem-head">
                   <span className="problem-place">{p.place}</span>
+                  {AND}
                   <span className="field-note">
                     {told(p.when)}
                     {p.times > 1 ? ` · ${tn('{n} times', p.times, { one: '{n} time' })}` : ''}
@@ -44,7 +45,7 @@ export function ProblemsSection() {
                 <p className="problem-fix">{p.fix}</p>
                 <span className="problem-code">
                   {t('code {code}', { code: p.code })}
-                  {p.detail && ` · ${p.detail}`} · {p.spot} · {log.app} {p.version}
+                  {p.detail && ` · ${p.detail}`} · {p.spot} · {`${log.app} ${p.version}`}
                 </span>
               </li>
             ))}

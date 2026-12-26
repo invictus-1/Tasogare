@@ -28,7 +28,7 @@ import { VoiceSection } from './VoiceSection'
 import { ChipIcon, CloseIcon, CloudIcon, PenIcon, PlusIcon, RefreshIcon, TrashIcon } from './Icons'
 import { WrappedSection } from './WrappedSettings'
 import { LanguagePicker } from './LanguagePicker'
-import { date, sentences, t, tx, tn } from '@/words'
+import { AND, date, said, sentences, t, tn, tx } from '@/words'
 
 // The Settings page: a section list on the left, one section on the right. Each section opens
 // with a line saying what it's for.
@@ -131,6 +131,7 @@ function ModelRow({ provider, model }: { provider: ProviderConfig; model: ModelI
           {(model.capabilities ?? ['Text']).map((c) => (
             <span key={c} className="tw-badge cap-badge">
               {t(c)}
+              {AND}
             </span>
           ))}
           {model.options && model.options.efforts.length > 0 && (
@@ -161,7 +162,7 @@ function ProviderListItem({ provider, selected, onSelect }: { provider: Provider
   const count = useStore((s) => s.models.filter((m) => m.providerId === provider.id).length)
   const status = provider.status
   return (
-    <div className={`provider-item ${selected ? 'selected' : ''} ${provider.enabled ? '' : 'off'}`} role="button" tabIndex={0} aria-current={selected || undefined} onClick={onSelect} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect())}>
+    <div className={`provider-item ${selected ? 'selected' : ''} ${provider.enabled ? '' : 'off'}`} role="button" tabIndex={0} aria-current={selected || undefined} aria-label={said(provider.name, provider.reviewAddress ? t('Check address') : provider.enabled ? tn('{n} models', count, { one: '{n} model' }) : t('Off'))} onClick={onSelect} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect())}>
       <span className="provider-item-icon">{providerIcon(provider)}</span>
       <span className="provider-item-text">
         <span className="provider-name">{provider.name}</span>
@@ -426,7 +427,8 @@ function ProviderDetail({ provider, filter }: { provider: ProviderConfig; filter
       <section className="settings-card">
         <div className="models-head">
           <h4 className="provider-section-title">
-            {t('Models')} <span className="rm-heading-count">{models.length}</span>
+            {t('Models')}{AND} <span className="rm-heading-count">{models.length}</span>
+            {AND}
             <span className="field-note">{t('{n} in the picker', { n: models.length - hiddenCount })}</span>
           </h4>
           {models.length > 0 && (
@@ -843,7 +845,7 @@ function LogItem({ entry }: { entry: LogEntry }) {
   return (
     <details className="log-entry" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>
-        <span className="log-time">{when}</span> {what}
+        <span className="log-time">{when}</span>{AND} {what}
       </summary>
       {open &&
         LONG_FIELDS.filter((k) => typeof entry[k] === 'string' && entry[k]).map((k) => (

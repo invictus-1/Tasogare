@@ -45,7 +45,7 @@ function Row({ label, tip, suggestion, o, onUse, children }: { label: string; ti
         <button className={`local-info ${open ? 'is-open' : ''}`} aria-label={t('What {label} does', { label })} aria-expanded={open} title={tip} onClick={() => setOpen(!open)}>
           <InfoIcon size={14} />
         </button>
-        <span className="local-setting-control">{children}</span>
+        <span className="local-setting-control" role="group" aria-label={label}>{children}</span>
       </div>
       {open && <p className="field-note local-setting-tip">{tip}</p>}
       {suggest && (

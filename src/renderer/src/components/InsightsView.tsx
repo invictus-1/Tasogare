@@ -29,7 +29,7 @@ import {
   TrophyIcon
 } from './Icons'
 import { AiPage, ReportsPage } from './InsightsAi'
-import { date as dated, lang, number, t, tn, tx } from '@/words'
+import { AND, date as dated, lang, number, t, tn, tx } from '@/words'
 
 // Writer insights: the writing folder seen as numbers. Every page reads the one summary the main
 // process keeps up to date; the AI pages live in InsightsAi.tsx.
@@ -91,9 +91,11 @@ export function Stat(props: { label: string; value: number | string; format?: (v
     <div className="ins-stat" style={{ '--tone': props.tone, '--i': props.index ?? 0 } as React.CSSProperties}>
       <div className="ins-stat-text">
         <span className="ins-stat-label">{props.label}</span>
+        {AND}
         <span className="ins-stat-value" title={typeof props.value === 'number' ? n(props.value) : props.value}>
           {shown}
         </span>
+        {props.sub && AND}
         {props.sub && <span className="ins-stat-sub">{props.sub}</span>}
       </div>
       <span className="ins-stat-icon">{props.icon}</span>
@@ -205,18 +207,22 @@ function TodayHero({ s }: { s: InsightsSummary }) {
         <span className="rm-eyebrow">{dated(now, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         <div className="ins-hero-count">
           <span className="ins-hero-n">{n(today)}</span>
+          {AND}
           <span className="ins-hero-unit">{tn('words today', s.today, { one: 'word today' })}</span>
         </div>
         <div className="ins-hero-chips">
           <span className={`ins-chip ${s.streak ? 'lit' : ''}`}>
             <FlameIcon size={14} />
             {s.streak ? tn('{n}-day streak', s.streak, { one: '{n}-day streak' }) : t('No streak yet')}
+            {s.longestStreak > s.streak && AND}
             {s.longestStreak > s.streak && <em>{t('best {days}', { days: s.longestStreak })}</em>}
           </span>
+          {AND}
           {s.bestDay && (
             <span className="ins-chip">
               <TrophyIcon size={14} />
               {t('Best day {words}', { words: n(s.bestDay.words) })}
+              {AND}
             </span>
           )}
           {s.trackingSince && (
@@ -252,6 +258,7 @@ function Additions({ list }: { list: WordAddition[] }) {
         <strong>
           {tn('{n} large additions counted', list.length, { one: '{n} large addition counted' })}
         </strong>
+        {AND}
         <span>
           {t('Latest: {words} in {file}, {when}', { words: wordsOf(latest.words), file: fileName(latest.path), when: when(latest.at) })}
         </span>
@@ -422,14 +429,15 @@ function Heatmap({ s }: { s: InsightsSummary }) {
             {months.map((m) => (
               <span key={m.label} style={{ gridColumn: m.col + 1 }}>
                 {m.label}
+                {AND}
               </span>
             ))}
           </div>
           <div className="heatmap-days">
-            <span>{weekdayName(0)}</span>
+            <span>{weekdayName(0)}{AND}</span>
             <span />
             <span />
-            <span>{weekdayName(3)}</span>
+            <span>{weekdayName(3)}{AND}</span>
             <span />
             <span />
             <span>{weekdayName(6)}</span>
@@ -450,6 +458,7 @@ function Heatmap({ s }: { s: InsightsSummary }) {
         </div>
         <div className="heatmap-legend">
           {t('Less')}
+          {AND}
           {[0, 1, 2, 3, 4].map((l) => (
             <span key={l} className={`heatmap-cell l${l}`} />
           ))}
@@ -484,6 +493,7 @@ function Words({ s }: { s: InsightsSummary }) {
             {st.topWords.slice(0, 20).map((w) => (
               <li key={w.word}>
                 <span className="word-bars-word">{w.word}</span>
+                {AND}
                 <span className="word-bars-track">
                   <span style={{ width: `${(w.count / maxWord) * 100}%` }} />
                 </span>
@@ -608,6 +618,7 @@ function Characters({ s }: { s: InsightsSummary }) {
                   <span className="char-name" style={{ color: c.color }}>
                     {c.name}
                   </span>
+                  {AND}
                   <span className="char-track">
                     <span style={{ width: `${(c.mentions / max) * 100}%`, '--c': c.color } as React.CSSProperties} />
                   </span>
@@ -628,6 +639,7 @@ function Characters({ s }: { s: InsightsSummary }) {
                     <span>
                       <b style={{ color: colorOf.get(p.a) }}>{p.a}</b> <span className="pair-x">×</span> <b style={{ color: colorOf.get(p.b) }}>{p.b}</b>
                     </span>
+                    {AND}
                     <span className="pair-n">{tn('{n} scenes', p.scenes, { one: '{n} scene' })}</span>
                   </li>
                 ))}
@@ -642,6 +654,7 @@ function Characters({ s }: { s: InsightsSummary }) {
                   .map((f) => (
                     <li key={f.path}>
                       <span className="ins-table-file">{f.path.replace(/\.md$/i, '')}</span>
+                      {AND}
                       <span className="pair-n" style={{ color: colorOf.get(f.topCharacter!) }}>
                         {f.topCharacter} · {n(f.topMentions)}
                       </span>
@@ -718,6 +731,7 @@ function AchievementCard({ def, value, unlockedAt }: { def: AchievementDef; valu
       </div>
       <div className="ach-foot">
         <span>{percent(Math.floor(pct))}</span>
+        {AND}
         {unlockedAt && <span>{dated(unlockedAt, { year: 'numeric', month: 'numeric', day: 'numeric' })}</span>}
       </div>
     </article>

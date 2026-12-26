@@ -3,7 +3,7 @@ import type { ChatSettings } from '@shared/types'
 import { webSupport, type WebSupport } from '@shared/webTools'
 import { useStore } from '../store'
 import { ToolIcon } from './Icons'
-import { sentences, t, tn } from '@/words'
+import { AND, said, sentences, t, tn } from '@/words'
 
 /**
  * A small description that appears after the pointer rests on a control for a moment (or when it
@@ -42,6 +42,7 @@ function Row(props: { label: string; note: string; checked: boolean; disabled?: 
       <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
       <span>
         <span className="tools-label">{props.label}</span>
+        {AND}
         <span className="tools-note">{props.note}</span>
       </span>
     </label>
@@ -104,7 +105,7 @@ export function ToolsMenu() {
   return (
     <div className="tools-menu" ref={box}>
       <Hint title={t('Tools')} text={t('Switch on what the model can use in this chat: choice cards, web search and fetch, the date and time, your document library, MCP servers and pictures.')}>
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-expanded={open} aria-haspopup="true" aria-label={said(t('Tools'), active > 0 && active)} onClick={() => setOpen((o) => !o)}>
           <ToolIcon size={15} />
           {t('Tools')}
           {active > 0 && <span className="tools-count">{active}</span>}

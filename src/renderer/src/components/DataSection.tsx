@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BACKUP_HOLDS, DATA_HOLDS, filesLeft, filesMissing, type BackupInfo, type BackupSettings, type DataInfo, type OldCopies } from '@shared/backups'
 import { useStore } from '../store'
 import { FolderIcon, RefreshIcon, TrashIcon } from './Icons'
-import { date, number, sentences, t, tn } from '@/words'
+import { AND, date, number, sentences, t, tn } from '@/words'
 
 // Settings → Data: where Tasogare keeps its data, moving it, and backups you can go back to.
 
@@ -178,6 +178,7 @@ export function DataSection() {
             <div key={x.path} className="backup-item" data-reason={x.reason}>
               <div className="backup-what">
                 <span className="backup-name">{when(x.createdAt)}</span>
+                {AND}
                 <span className="field-note">
                   {tn('{reason} · {n} chats · {size} · Tasogare {version}', x.chats, { one: '{reason} · {n} chat · {size} · Tasogare {version}', reason: REASONS[x.reason], size: size(x.bytes), version: x.version })}
                   {!!x.attached?.left && ` ${filesLeft(x.attached.left)}`}

@@ -4,7 +4,7 @@ import type { VoiceState } from '@shared/voice'
 import { readAloud, stopReading, useReading } from '../voice'
 import { useStore } from '../store'
 import { MicIcon, SpeakerIcon } from './Icons'
-import { t } from '@/words'
+import { AND, t } from '@/words'
 
 // Settings → Voice: the voice replies are read in, and whisper.cpp with a speech model for
 // dictation. Both run on this PC; only fetching whisper.cpp and a model touches the network.
@@ -104,6 +104,7 @@ export function VoiceSection() {
                 <span className="local-starter-name">
                   {t(m.label)} <span className="field-note">· {sizeLabel(m.size)}</span>
                 </span>
+                {AND}
                 <span className="field-note">{t(m.note)}</span>
                 {m.downloading && <Progress done={m.downloading.done} total={m.downloading.total} />}
               </div>

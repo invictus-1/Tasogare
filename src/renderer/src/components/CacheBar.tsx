@@ -4,7 +4,7 @@ import type { ChatSettings, ModelInfo, ModelOptions, NodeView, Usage } from '@sh
 import { optionsFor, paneOf, useStore } from '../store'
 import { readHidden } from './ChatSettingsPanel'
 import { CloseIcon } from './Icons'
-import { t, tn } from '@/words'
+import { AND, t, tn } from '@/words'
 
 export type CacheTone = 'hit' | 'write' | 'miss' | 'off' | 'idle'
 
@@ -111,9 +111,11 @@ export function CacheBar() {
     <div className={`cache-bar cache-${status.tone}`} role="status">
       <span className="cache-dot" aria-hidden="true" />
       <span className="cache-text">{status.text}</span>
+      {AND}
       {saved !== null && saved >= 0.005 && (
         <span className="cache-saved" title={t("What prompt caching has saved over this chat's replies, against sending every token at the full price")}>
           {t('{saved} saved', { saved: formatCost(saved) })}
+          {AND}
         </span>
       )}
       <ContextMeter path={path} settings={settings} />

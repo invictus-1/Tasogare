@@ -3,7 +3,7 @@ import type { ReleaseInfo } from '@shared/types'
 import { renderMarkdown } from '../markdown'
 import { useStore } from '../store'
 import { RefreshIcon } from './Icons'
-import { date, sentences, t } from '@/words'
+import { AND, date, sentences, t } from '@/words'
 
 /** How many versions below the current one are offered for rolling back. */
 const ROLLBACK_DEPTH = 3
@@ -44,9 +44,13 @@ function ReleaseRow({ release, current }: { release: ReleaseInfo; current: strin
     <li className="release-row" data-version={release.version}>
       <div className="release-head">
         <span className="release-version">{release.version}</span>
+        {AND}
         {isCurrent && <span className="tw-badge cap-badge">{t('Installed')}</span>}
+        {isCurrent && AND}
         {order > 0 && release.version === u.latest && <span className="tw-badge cap-badge">{t('Newest')}</span>}
+        {order > 0 && release.version === u.latest && AND}
         {u.cached.includes(release.version) && !isCurrent && <span className="tw-badge cap-badge">{t('Downloaded')}</span>}
+        {u.cached.includes(release.version) && !isCurrent && AND}
         <span className="release-date">
           {release.publishedAt ? day(release.publishedAt) : ''}
           {release.installer ? ` · ${mb(release.installer.size)}` : ''}

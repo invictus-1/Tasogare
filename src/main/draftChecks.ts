@@ -14,7 +14,7 @@ import { TO_CHAT, TO_CODE } from './testNav'
 // comes late, and nothing written in one box turns up in another.
 
 const MORE = `
-  const files = () => all('.composer-wrap .attach-chip').map((c) => c.textContent)
+  const files = () => all('.composer-wrap .attach-chip').map((c) => c.textContent.replace(', ', ''))
   const has = (name) => files().some((f) => f.includes(name))
   const drop = (name, words) => { const d = new DataTransfer(); d.items.add(new File([words], name, { type: 'text/plain' })); $('.composer-wrap .tw-composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })) }
   const go = async (title) => { row(title).click(); if (!(await shown(title))) throw new Error('not opened: ' + title); await until(chatBox) }

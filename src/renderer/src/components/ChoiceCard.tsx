@@ -4,7 +4,7 @@ import { renderMarkdownLive } from '../markdown'
 import { usePane } from '../pane'
 import { useStore } from '../store'
 import { CheckIcon, PenIcon, RefreshIcon, SendIcon } from './Icons'
-import { t } from '@/words'
+import { AND, t } from '@/words'
 
 // The name goes into the message a model reads, so it's the same in every language.
 const groupName = (group: ChoiceGroup, k: number): string => group.title ?? `Choice ${k + 1}`
@@ -129,7 +129,7 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                         }}
                       >
                         <span className="choice-num">{i + 1}</span>
-                        <input name="choice" autoFocus defaultValue={edited ?? option.label} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setEditing(null))} />
+                        <input name="choice" aria-label={multi ? t('Edit choice {number} before using', { number: i + 1 }) : t('Edit choice {number} before sending', { number: i + 1 })} autoFocus defaultValue={edited ?? option.label} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setEditing(null))} />
                         <button className="tw-btn tw-btn-ghost tw-btn-icon" type="submit" aria-label={multi ? t('Use edited choice') : t('Send edited choice')}>
                           {multi ? <CheckIcon size={14} /> : <SendIcon size={14} />}
                         </button>
@@ -138,8 +138,10 @@ export function ChoiceCard({ choices, answer, active, onSend }: { choices: Choic
                       <>
                         <button className="choice-pick" disabled={!active || answered || streaming} onClick={() => choose(k, option.label)}>
                           <span className="choice-num">{pickedIndex === i ? <CheckIcon size={12} /> : i + 1}</span>
+                          {pickedIndex !== i && AND}
                           <span className="choice-body">
                             <span className="choice-text">{option.label}</span>
+                            {option.details && AND}
                             {option.details && <span className="choice-details md" dangerouslySetInnerHTML={{ __html: renderMarkdownLive(option.details) }} />}
                           </span>
                         </button>

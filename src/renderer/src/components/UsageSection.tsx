@@ -4,7 +4,7 @@ import type { UsageRange, UsageStats, UsageTotals } from '@shared/types'
 import { useStore } from '../store'
 import { Bars, Stat } from './InsightsView'
 import { BoltIcon, PulseIcon, ScaleIcon, SendIcon } from './Icons'
-import { date, number, t, tn, tnx, tx } from '@/words'
+import { AND, date, number, t, tn, tnx, tx } from '@/words'
 
 // Settings → Usage: tokens and spend over a range, from every reply's stored usage and the
 // Judge's runs. The main process does the counting (and the pricing, with your own prices).
@@ -163,6 +163,7 @@ export function UsageSection() {
                       <tr key={`${m.providerId}:${m.modelId}`} data-model={m.modelId}>
                         <td className="ins-table-file" title={`${m.modelId} · ${providerName(m.providerId)}`}>
                           {modelName(m.providerId, m.modelId)}
+                          {AND}
                           <span className="usage-provider">{providerName(m.providerId)}</span>
                         </td>
                         <td>{number(m.requests)}</td>
@@ -193,6 +194,7 @@ export function UsageSection() {
                           {c.trashed ? (
                             <span className="usage-chat-trashed" title={t('Restore it from the trash to open it')}>
                               {c.title}
+                              {AND}
                               <span className="tw-badge">{t('In the trash')}</span>
                             </span>
                           ) : (
@@ -209,7 +211,7 @@ export function UsageSection() {
                       <tr data-chat="judge">
                         <td className="ins-table-file">
                           <span className="usage-chat-trashed">
-                            {t('The Judge')} <span className="usage-provider">{tn('{n} runs', stats.judge.requests, { one: '{n} run' })}</span>
+                            {t('The Judge')}{AND} <span className="usage-provider">{tn('{n} runs', stats.judge.requests, { one: '{n} run' })}</span>
                           </span>
                         </td>
                         <td>{tokens(stats.judge.input + stats.judge.output)}</td>

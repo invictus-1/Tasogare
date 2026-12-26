@@ -16,7 +16,7 @@ import { NumberSetting, SamplerSettings } from './ChatSettingsPanel'
 import { CloseIcon, PaperclipIcon, PlusIcon, SlidersIcon, StopIcon, TrophyIcon } from './Icons'
 import { ModelField } from './ModelPicker'
 import { RubricActions } from './Rubrics'
-import { number, sentences, t, tn } from '@/words'
+import { AND, number, sentences, t, tn } from '@/words'
 
 // A fresh battle (see @shared/battle): the form that sets one up, and the battle itself, where
 // both models write side by side, pass after pass, and the passes you choose are judged.
@@ -324,7 +324,7 @@ export function BattleForm() {
             <span className="field-note">{sameName ? t('A prompt is already saved under this name; this replaces it.') : t('Saved prompts are changed and removed in Settings, under Personas and prompts.')}</span>
           </div>
         )}
-        <textarea className="battle-prompt" rows={6} value={draft.authorPrompt} placeholder={t('The prompt both models answer')} onChange={(e) => update({ authorPrompt: e.target.value })} />
+        <textarea className="battle-prompt" aria-label={t('Prompt')} rows={6} value={draft.authorPrompt} placeholder={t('The prompt both models answer')} onChange={(e) => update({ authorPrompt: e.target.value })} />
       </div>
       <div className="field">
         <span className="field-label judge-row">
@@ -363,6 +363,7 @@ export function BattleForm() {
             <span key={`${d.name}-${i}`} className="tw-badge attach-chip">
               <PaperclipIcon size={13} />
               {d.name}
+              {AND}
               <span className="attach-size">~{formatTokens(Math.round(d.text.length / 4))}</span>
               <button className="attach-remove" aria-label={t('Remove {name}', { name: d.name })} onClick={() => update({ contextDocs: draft.contextDocs.filter((_, j) => j !== i) })}>
                 <CloseIcon size={11} />
@@ -407,7 +408,7 @@ export function BattleForm() {
             {t('Rubric')}
             <RubricActions rubric={rubric} onPick={(id) => update({ rubricId: id })} />
           </span>
-          <select className="battle-rubric" value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
+          <select className="battle-rubric" aria-label={t('Rubric')} value={draft.rubricId} onChange={(e) => update({ rubricId: e.target.value })}>
             {rubrics.map((r) => <option key={r.id} value={r.id}>{shownText(r, r.name)}</option>)}
           </select>
         </div>
@@ -466,7 +467,9 @@ function SidePanel({ id, pass, index, side, writer, judged }: { id: string; pass
     <section className={`battle-side battle-side-${letter.toLowerCase()} ${side.finished ? 'battle-locked' : ''}`} data-side={letter}>
       <header className="battle-side-head">
         <span className={`tw-pane-tag judge-tag-${letter.toLowerCase()}`}>{letter}</span>
+        {AND}
         <span className="battle-side-name">{writer.label}</span>
+        {AND}
         <span className="battle-side-meta">
           {writing ? `${t('Writing…')} · ` : ''}
           {tn('{n} words', countWords(written), { one: '{n} word' })}
@@ -660,6 +663,7 @@ export function BattleScreen() {
                 }}
               />
               {t('Pass {place}', { place: i + 1 })}
+              {AND}
               <span className="battle-pick-state">{passState(p, !!judgments[i], judging(i))}</span>
             </label>
           ))}

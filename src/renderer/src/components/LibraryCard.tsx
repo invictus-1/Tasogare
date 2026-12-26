@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult } from '@shared/docLibrary'
 import { useStore } from '../store'
 import { FolderPlusIcon, RefreshIcon, SearchIcon, TrashIcon } from './Icons'
-import { date, number, t, tn } from '@/words'
+import { AND, date, number, t, tn } from '@/words'
 
 // Settings → Writing → Document library: the folders searched, how the index is doing, the
 // embedding model for search by meaning, the scout that picks passages for each message, and a
@@ -212,6 +212,7 @@ export function LibraryCard() {
               <span className="library-hit-source">
                 {t('{source}, line {line}', { source: h.section ? `${h.source} › ${h.section}` : h.source, line: String(h.line) })}
               </span>
+              {AND}
               <span className="library-hit-text">{h.text.length > 240 ? `${h.text.slice(0, 240)}…` : h.text}</span>
             </li>
           ))}

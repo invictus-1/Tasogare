@@ -3,7 +3,7 @@ import { extractChoices } from '@shared/choices'
 import { compareTexts, plainProse, type Comparison } from '@shared/diff'
 import type { ChatSettings, NodeView, Pane } from '@shared/types'
 import { paneOf, useStore } from '../store'
-import { t, tn } from '@/words'
+import { AND, t, tn } from '@/words'
 
 // Split differences: each pane's latest reply drawn as a word diff against the other's, words
 // only in A in A's colour and words only in B in B's. Only the drawing changes; the stored
@@ -96,8 +96,11 @@ export function DiffSummary() {
           <span className="diff-count">
             {tn('{n} words differ', n, { one: '{n} word differs' })}
           </span>
+          {AND}
           <span className="diff-key diff-key-a">{t('{count} only in A', { count: onlyA })}</span>
+          {AND}
           <span className="diff-key diff-key-b">{t('{count} only in B', { count: onlyB })}</span>
+          {AND}
           <span className="diff-similar">{t('{percent}% similar', { percent: percent(similarity) })}</span>
         </>
       )}

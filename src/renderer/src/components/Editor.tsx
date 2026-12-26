@@ -542,6 +542,7 @@ export function Editor({ docPath }: { docPath: string }) {
           {bar.suggestion.status === 'ready' && (
             <button
               className="tw-btn tw-btn-sm tw-btn-accept"
+              aria-label={t('Accept (Alt+Enter)')}
               title={t('Accept (Alt+Enter)')}
               onClick={() => {
                 if (viewRef.current) acceptSuggestion(viewRef.current)

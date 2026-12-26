@@ -3,7 +3,7 @@ import { bestStarter, FIT_LABEL, fitFor, moeOf, paramsLabel, serverId, sizeLabel
 import { useStore } from '../store'
 import { LocalModelSettings } from './LocalModelSettings'
 import { ChevronDown, ChevronRight, ChipIcon, FolderIcon, SearchIcon, SlidersIcon, TrashIcon } from './Icons'
-import { date, number, sentences, t, tn } from '@/words'
+import { AND, date, number, sentences, t, tn } from '@/words'
 
 // Settings → Models on this PC: what this computer can run, llama.cpp fetched and started for
 // you, the models you've downloaded (each with settings of its own), a few good first models, and
@@ -147,6 +147,7 @@ export function LocalModelsSection() {
                 {engine.loaded.map((m) => (
                   <div key={m.id} className="field-inline local-loaded-model">
                     <span className="local-name">{m.id}</span>
+                    {AND}
                     <span className="field-note">
                       {m.state === 'loading'
                         ? t('Loading…')
@@ -257,11 +258,13 @@ export function LocalModelsSection() {
               <span className="local-name" title={m.repo ?? undefined}>
                 {m.name}
               </span>
+              {AND}
               <span className="field-note">
                 {sizeLabel(m.size)}
                 {m.options?.ctx ? ` · ${tn('{n} tokens', m.options.ctx, { one: '{n} token' })}` : ''}
                 {engine.loaded.some((l) => l.id === serverId(m.name) && l.state === 'loaded') ? ` · ${t('loaded')}` : ''}
               </span>
+              {AND}
               <Fit fit={m.fit} />
               <button
                 className={`tw-btn tw-btn-ghost tw-btn-icon local-tune ${m.options ? 'is-set' : ''}`}
@@ -290,11 +293,14 @@ export function LocalModelsSection() {
             <div className="local-starter-text">
               <span className="local-starter-name">
                 {s.label}
+                {best?.repo === s.repo && AND}
                 {best?.repo === s.repo && <span className="local-best">{t('Best for this PC')}</span>}
               </span>
+              {AND}
               <span className="field-note">{t(s.note)}</span>
             </div>
             <span className="field-note">{sizeLabel(s.size)}</span>
+            {AND}
             <Fit fit={fitFor(s.size, hw, moeOf(s.repo))} />
             <button className="tw-btn tw-btn-sm local-starter-get" disabled={have(s.repo, s.quant) || busy(s.repo, s.quant)} onClick={() => void getStarter(s)}>
               {have(s.repo, s.quant) ? t('Downloaded') : busy(s.repo, s.quant) ? t('Downloading…') : t('Download')}
@@ -330,6 +336,7 @@ export function LocalModelsSection() {
                   <button className="hub-model-head" aria-expanded={open === r.id} onClick={() => void toggle(r.id)}>
                     {open === r.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     <span className="local-name">{r.id}</span>
+                    {AND}
                     <span className="field-note">
                       {[paramsLabel(r.params), r.vision ? t('sees pictures') : '', tn('{count} downloads', r.downloads, { one: '{count} download', count: count(r.downloads) }), r.gated ? t('needs an account') : ''].filter(Boolean).join(' · ')}
                     </span>
@@ -343,9 +350,11 @@ export function LocalModelsSection() {
                         v.map((x) => (
                           <div key={x.name} className="field-inline hub-variant">
                             <span className="local-name">{x.name}</span>
+                            {AND}
                             <span className="field-note">
                               {x.files.length > 1 ? tn('{size} in {n} parts', x.files.length, { one: '{size} in {n} part', size: sizeLabel(x.size) }) : sizeLabel(x.size)}
                             </span>
+                            {AND}
                             <Fit fit={x.fit} />
                             <button className="tw-btn tw-btn-sm hub-download" disabled={busy(r.id, x.name) || r.gated || x.fit === 'no'} title={r.gated ? t('This model needs a Hugging Face account and accepted terms.') : undefined} onClick={() => void api.downloadLocalModel(r.id, x)}>
                               {busy(r.id, x.name) ? t('Downloading…') : t('Download')}

@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { useExtras } from '../extras'
 import { Stage } from '../pixel/stage'
 import { compose } from '../pixel/scenes'
-import { t } from '@/words'
+import { said, t } from '@/words'
 
 function CustomSwatch({ palette }: { palette: CustomTheme }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -27,7 +27,7 @@ export function ThemePicker({ value, onPick, className = '', custom = false }: {
   const mine = loadCustom()
   const { pixelArt } = useExtras()
   const card = (one: ThemeInfo & { id: Theme }): React.JSX.Element => (
-    <button key={one.id} className="theme-option" data-theme-id={one.id} aria-pressed={value === one.id} onClick={() => onPick(one.id)}>
+    <button key={one.id} className="theme-option" data-theme-id={one.id} aria-pressed={value === one.id} aria-label={said(t(one.name), t(one.note))} onClick={() => onPick(one.id)}>
       <span className="theme-swatch" style={scene(one.swatch, one.night, one.dots)}>
         {one.dots.map((d) => (
           <span key={d} style={{ background: d }} />
@@ -42,7 +42,7 @@ export function ThemePicker({ value, onPick, className = '', custom = false }: {
     <div className={`theme-picker ${className}`} role="group" aria-label={t('Theme')}>
       {all.filter((t) => !t.legacy).map(card)}
       {custom && (
-        <button className="theme-option" data-theme-id="custom" aria-pressed={value === 'custom'} onClick={() => onPick('custom')}>
+        <button className="theme-option" data-theme-id="custom" aria-pressed={value === 'custom'} aria-label={said(t('Your own'), t('Pick a ground and three accents.'))} onClick={() => onPick('custom')}>
           <span className="theme-swatch" style={scene(mine.ground, mine.ground, [mine.actions, mine.tools, mine.writing])}>
             {pixelArt && <CustomSwatch palette={mine} />}
             {[mine.actions, mine.tools, mine.writing].map((d, i) => (

@@ -5,7 +5,7 @@ import { useJudge } from '../judgeStore'
 import { useStore } from '../store'
 import { usePanelDraft } from '../typed'
 import { CloseIcon, ExportIcon, FolderPlusIcon, PenIcon, PlusIcon, TrashIcon } from './Icons'
-import { number, t, tn } from '@/words'
+import { AND, number, t, tn } from '@/words'
 
 // Rubrics, wherever they are chosen or kept: the editor, the actions beside a rubric picker (in a
 // new comparison and a new battle), and the list in Settings.
@@ -157,7 +157,7 @@ export function RubricSettings() {
     <section className="settings-card library-card" data-kind="rubrics" aria-label={t('Rubrics')}>
       <div className="panel-head">
         <h3 className="t-heading">
-          {t('Rubrics')} <span className="rm-heading-count">{number(rubrics.length)}</span>
+          {t('Rubrics')}{AND} <span className="rm-heading-count">{number(rubrics.length)}</span>
         </h3>
         <button className="tw-btn tw-btn-sm" title={t('Add a rubric from a file')} onClick={() => void importRubric()}>
           <FolderPlusIcon size={14} />

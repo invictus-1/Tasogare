@@ -7,7 +7,7 @@ import { savedTheme, setTheme, type Theme } from '../theme'
 import { useWriting } from '../writingStore'
 import { AppIcon } from './AppIcon'
 import { CheckIcon, ChipIcon, CloudIcon, FolderIcon, SparkIcon } from './Icons'
-import { list, t } from '@/words'
+import { AND, list, t } from '@/words'
 
 // The first-run welcome: an evening falling over the window, then four short steps (connect a
 // model, choose a writing folder, pick a look, done). Every step can be skipped; closing it marks
@@ -115,6 +115,7 @@ function ModelStep() {
           >
             <span className="wl-choice-icon">{icon}</span>
             <b>{name}</b>
+            {AND}
             <small>{note}</small>
           </button>
         ))}
