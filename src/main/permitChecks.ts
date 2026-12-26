@@ -122,6 +122,16 @@ export async function permitChecks({ check, js, shot, reload, widen, outDir, nod
     const took = await ui(`document.querySelector('.story-places select[aria-label="What it may do to world/"]')?.value === 'ask' && /Ask me/.test(document.querySelector('.story-places select[aria-label="What it may do to world/sea.md"]')?.selectedOptions[0].textContent ?? '')`)
     check('permit: what you choose for a folder goes for what is in it, and shows there', took && view().story!.settings.permissions['world/'] === 'ask', view().story!.settings.permissions)
     await shot('e2e-permit-places.png')
+    const twice = (): Promise<string[]> => js(`[...document.querySelectorAll('.story-place-list select')].filter((s) => { const names = [...s.options].map((o) => o.textContent.replace(' (set here)', '')); return new Set(names).size !== names.length }).map((s) => s.getAttribute('aria-label'))`)
+    const pick = (name: string): Promise<void> => js(`(() => { const s = document.querySelector('.story-places select[aria-label="What it may do to world/sea.md"]'); s.value = [...s.options].find((o) => o.textContent.trim() === '${name}').value; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    const picked = (name: string): Promise<boolean> => ui(`document.querySelector('.story-places select[aria-label="What it may do to world/sea.md"]')?.selectedOptions[0].textContent.trim() === '${name}'`)
+    const plain = await twice()
+    await pick('Small edits')
+    const own = (await picked('Small edits (set here)')) && view().story!.settings.permissions['world/sea.md'] === 'small'
+    const set = await twice()
+    await pick('Ask me')
+    const follows = (await picked('Ask me')) && !('world/sea.md' in view().story!.settings.permissions)
+    check('permit: each choice is there once, and the one its folder has goes by the folder', !plain.length && !set.length && own && follows, { plain, set, own, follows })
     await js(`[...document.querySelectorAll('.story-places button')].find((b) => b.textContent.trim() === 'Done')?.click()`)
 
     // ——— Ask ———

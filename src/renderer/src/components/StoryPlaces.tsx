@@ -88,9 +88,10 @@ export function StoryPlaces({ id, story, onClose }: { id: string; story: StoryVi
               )}
             </span>
             <select className="code-model" aria-label={t('What it may do to {path}', { path: x.path })} value={x.set ? x.level : ''} onChange={(e) => choose(x.path, e.target.value as StoryLevel | '')}>
-              <option value="">{LEVELS[otherwise(x)]}</option>
+              {/* What its folder says anyway is there once: chosen, it goes by the folder. */}
+              {!x.levels.includes(otherwise(x)) && <option value="">{LEVELS[otherwise(x)]}</option>}
               {x.levels.map((l) => (
-                <option key={l} value={l}>
+                <option key={l} value={l === otherwise(x) && !(x.set && x.level === l) ? '' : l}>
                   {x.level === l && x.set ? t('{level} (set here)', { level: LEVELS[l] }) : LEVELS[l]}
                 </option>
               ))}
