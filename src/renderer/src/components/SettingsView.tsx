@@ -13,6 +13,7 @@ import type { ModelInfo, ProviderConfig } from '@shared/types'
 import { readGameFormat, writeGameFormat } from '../gameFormatSettings'
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
+import { panel } from '../focus'
 import { savedTheme, setTheme, type Theme } from '../theme'
 import { readHidden, writeHidden } from './ChatSettingsPanel'
 import { readChatsOpenLast, writeChatsOpenLast } from '../commands'
@@ -1014,7 +1015,7 @@ export function SettingsView() {
   const current = SECTIONS.find((s) => s.id === section)!
   const groups = [...new Set(SECTIONS.map((s) => s.group))]
   return (
-    <main className="chat settings-view">
+    <main className="chat settings-view" aria-label={t('Settings')} {...panel}>
       <header className="chat-head drag">
         <h1 className="chat-title">{t('Settings')}</h1>
         <button className="tw-btn tw-btn-ghost tw-btn-sm no-drag" onClick={() => useStore.getState().setSettingsOpen(false)}>

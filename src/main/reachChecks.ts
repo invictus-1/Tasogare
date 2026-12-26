@@ -147,6 +147,7 @@ export async function reachChecks({ check, js, key, send }: Pick<StoryCheckTools
   // Every page of the settings, read as a screen reader reads it.
   await js(`document.querySelector('.rail-item[data-rail="settings"]').click()`)
   await until(`document.querySelectorAll('.settings-nav-item').length > 5`)
+  check('the settings have the keyboard once opened, and are called Settings', await until(`document.activeElement?.matches('main.settings-view[aria-label="Settings"]')`), await js(`document.activeElement?.outerHTML.slice(0, 120)`))
   const pages = await js<string[]>(`[...document.querySelectorAll('.settings-nav-item')].map((b) => b.textContent.trim())`)
   for (const [i, page] of pages.entries()) {
     await js(`document.querySelectorAll('.settings-nav-item')[${i}].click()`)

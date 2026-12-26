@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.6.1
+
+**By keyboard and with a screen reader**
+
+- The command menu, search and the lists of models, documents, prompts and personas say the entry you are on.
+- A model can be chosen with the arrow keys and Enter, and the menu for deleting a message works by keyboard.
+- The settings, the panels in Story and Code, a chat's settings and Recently deleted take the keyboard when they open and give it back when they close, unless you are typing.
+- Words that stand side by side are no longer read as one, and fields without a name have one.
+
 ## 3.6.0
 
 - **Tasogare in seven languages:** English, German, Spanish, Russian, Chinese, Japanese and Korean. It begins in the language of Windows, setup included, and Settings → General has the choice. What you write and what models answer stays as it is, and nothing a model is sent changes with the language, so no chat loses its cache by it.
