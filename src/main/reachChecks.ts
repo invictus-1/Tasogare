@@ -4,6 +4,43 @@ import { TO_CHAT } from './testNav'
 // Everything by keyboard, and what a screen reader is told: rows of the sidebar, windows over the page,
 // the edges that are dragged, footnotes, and that an answer is there.
 
+/**
+ * Texts side by side in one line that a screen reader reads as one word ("Later2"), as "place: one|two";
+ * for buttons and list entries by their name, for the rest by what is between the texts.
+ */
+const GLUED = `(() => {
+  const CTRL = 'button, a[href], summary, [role=button], [role=tab], [role=option], [role=menuitem]'
+  const found = []
+  const texts = (root) => {
+    const all = []
+    const go = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) c.data.trim() && all.push(c)
+        else if (c.nodeType === 1 && c.getAttribute('aria-hidden') !== 'true' && c.checkVisibility({ visibilityProperty: true }) && !c.matches('svg, style')) c !== root && c.getAttribute('aria-label') ? all.push(c) : go(c)
+      }
+    }
+    go(root)
+    return all
+  }
+  const inline = (e) => e.tagName === 'SPAN' || getComputedStyle(e).display.startsWith('inline')
+  const all = texts(document.body)
+  for (let i = 1; i < all.length; i++) {
+    const [a, b] = [all[i - 1], all[i]]
+    if (a.nodeType !== 3 || b.nodeType !== 3 || !/[\\p{L}\\p{N}%]$/u.test(a.data) || !/^[\\p{L}\\p{N}]/u.test(b.data)) continue
+    const range = document.createRange()
+    range.setStart(a, 0)
+    range.setEnd(b, 0)
+    let top = range.commonAncestorContainer
+    if (top.nodeType === 3) top = top.parentElement
+    const holder = top.closest(CTRL)
+    if (holder?.getAttribute('aria-label') || top.closest('[contenteditable=true], pre, .tw-msg-ai')) continue
+    const line = (n) => { for (let p = n.parentElement; p && p !== top; p = p.parentElement) if (!inline(p)) return false; return true }
+    if (!holder && (!line(a) || !line(b) || range.cloneContents().querySelector('button, input, select, textarea, img, br'))) continue
+    found.push((holder ?? top).className + ': ' + a.data.trim().slice(-30) + '|' + b.data.trim().slice(0, 30))
+  }
+  return [...new Set(found)]
+})()`
+
 type Key = (keyCode: string, modifiers?: ('control' | 'shift' | 'alt')[]) => Promise<void>
 
 export async function reachChecks({ check, js, key, send }: Pick<StoryCheckTools, 'check' | 'js'> & { key: Key; send(text: string): Promise<void>}): Promise<void> {
@@ -62,6 +99,68 @@ export async function reachChecks({ check, js, key, send }: Pick<StoryCheckTools
   await key('Escape')
   check('closing the command menu goes back to the message box', await until(`document.activeElement?.closest('.tw-composer')`))
 
+  // Lists moved through with the arrow keys: the entry is said while the keyboard stays in the box.
+  const LISTED = `(() => { const box = document.activeElement, on = document.getElementById(box?.getAttribute('aria-activedescendant') ?? ''); return { role: box?.getAttribute('role') ?? '', name: on?.getAttribute('aria-label') ?? '', selected: on?.getAttribute('aria-selected') ?? '', inside: !!on && on.parentElement.closest('[role="listbox"]')?.id === box.getAttribute('aria-controls') } })()`
+  type Listed = { role: string; name: string; selected: string; inside: boolean }
+  const glued: Record<string, string[]> = {}
+  await key('K', ['control'])
+  await until(`document.querySelector('.palette [role="option"]')`)
+  const one = await js<Listed>(LISTED)
+  await key('Down')
+  await until(`document.querySelectorAll('.palette [role="option"]')[1]?.getAttribute('aria-selected') === 'true'`)
+  const two = await js<Listed>(LISTED)
+  await fill('.palette input', 'settings')
+  await until(`/Settings/.test(document.querySelector('.palette [aria-selected="true"]')?.textContent ?? '')`)
+  const three = await js<Listed>(LISTED)
+  check('the command menu says the command you are on, with its group', one.role === 'combobox' && [one, two, three].every((x) => x.inside && x.selected === 'true' && /, /.test(x.name)) && new Set([one.name, two.name, three.name]).size === 3, { one, two, three })
+  glued.menu = await js(GLUED)
+  await key('Escape')
+  await key('/', ['control'])
+  await until(`document.querySelector('.shortcut-sheet')`)
+  glued.shortcuts = await js(GLUED)
+  await key('Escape')
+  await until(`!document.querySelector('[aria-modal="true"]')`)
+
+  // The models, which could only be clicked.
+  const chip = `document.querySelector('.tw-composer .picker .tw-chip')`
+  await js(`(${chip}.focus(), ${chip}.click())`)
+  await until(`document.querySelectorAll('.picker-menu [role="option"]').length > 1`)
+  const unmarked = await js<Listed>(LISTED)
+  await key('Down')
+  await until(`document.querySelector('.picker-menu .at')`)
+  await key('Down')
+  await key('Up')
+  const model = await js<Listed>(LISTED)
+  const wanted = await js<string>(`document.querySelector('.picker-menu .at .picker-name')?.textContent ?? ''`)
+  await key('Return')
+  check('a model is chosen with the arrow keys and Enter, and said', unmarked.role === 'combobox' && !unmarked.name && model.inside && wanted !== '' && model.name.startsWith(`${wanted}, `) && (await until(`!document.querySelector('.picker-menu') && document.activeElement === ${chip} && ${chip}.textContent.trim() === ${JSON.stringify(wanted)}`)), { unmarked, model, wanted })
+
+  // The chat's settings are a panel on the page: opened by its button, it has the keyboard.
+  const gear = `document.querySelectorAll('.chat-head [aria-expanded]')`
+  await js(`(() => { const b = [...${gear}].at(-1); b.focus(); b.click() })()`)
+  const held = await until(`document.activeElement?.matches('.settings-panel[aria-label="Model settings"]')`)
+  const nameless = await js<string[]>(`[...document.querySelectorAll('.settings-panel :is(input, select, textarea)')].filter((e) => !e.getAttribute('aria-label') && !e.labels?.length && !e.placeholder).map((e) => e.outerHTML.slice(0, 120))`)
+  check("a chat's settings have the keyboard once opened, and every field in them has a name", held && !nameless.length, { held, nameless, at: await js(`document.activeElement?.outerHTML.slice(0, 160)`) })
+  await js(`document.querySelector('.settings-panel [aria-label="Close"]')?.click()`)
+  await until(`!document.querySelector('.settings-panel')`)
+
+  // Every page of the settings, read as a screen reader reads it.
+  await js(`document.querySelector('.rail-item[data-rail="settings"]').click()`)
+  await until(`document.querySelectorAll('.settings-nav-item').length > 5`)
+  const pages = await js<string[]>(`[...document.querySelectorAll('.settings-nav-item')].map((b) => b.textContent.trim())`)
+  for (const [i, page] of pages.entries()) {
+    await js(`document.querySelectorAll('.settings-nav-item')[${i}].click()`)
+    await until(`document.querySelectorAll('.settings-nav-item')[${i}].getAttribute('aria-current') === 'true'`)
+    await new Promise((r) => setTimeout(r, 250))
+    glued[page] = await js(GLUED)
+  }
+  await js(`document.querySelector('.rail-item[data-rail="settings"]').click()`)
+  await until(`!document.querySelector('.settings-nav-item')`)
+  await js(TO_CHAT)
+  glued.chat = await js(GLUED)
+  const stuck = Object.fromEntries(Object.entries(glued).filter(([, x]) => x.length))
+  check('no two texts are read as one word: the command menu, the shortcuts, every page of the settings, a chat', pages.length > 5 && !Object.keys(stuck).length, stuck)
+
   // A workspace's colours have names, not the app's own words for them.
   await js(`[...document.querySelectorAll('.folder-head .row-actions button')].at(1)?.click()`)
   await until(`document.querySelector('.workspace-dialog .swatch')`)
@@ -103,6 +202,12 @@ export async function reachChecks({ check, js, key, send }: Pick<StoryCheckTools
   check('a footnote and the way back from it have names', notes.join() === 'Footnote 1,Back from footnote 1', notes)
   await send('And <b>a</b> second lamp.[^1] <a href="https://example.com" aria-label="Safe">x</a>\n\n[^1]: Another.')
   await until(`window.__said.length > 1`)
+  await js(`(() => { const b = [...document.querySelectorAll('.delete-btn')].at(-1); b.focus(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) })()`)
+  const first = await until(`document.activeElement?.matches('.delete-menu [role="menuitem"]') && document.activeElement.textContent.trim() === 'Delete this message'`)
+  await key('Down')
+  const second = await until(`document.activeElement?.textContent.trim() === 'Delete this and everything below'`)
+  await key('Escape')
+  check("a message's delete menu is moved through by keyboard, and Esc goes back to its button", first && second && (await until(`!document.querySelector('.delete-menu') && document.activeElement?.matches('.delete-btn')`)), { first, second })
   check('and again for the next one', (await js<string[]>(`window.__said`)).join() === 'Answer finished,Answer finished')
   const mixed = await js<{ notes: string[]; link: string | null }>(`(() => { const last = [...document.querySelectorAll('.tw-msg-ai')].at(-1); return { notes: [...last.querySelectorAll('a[href^="#fn"]')].map((a) => a.getAttribute('aria-label')), link: last.querySelector('a[href="https://example.com"]')?.getAttribute('aria-label') ?? null } })()`)
   check('they keep them beside raw HTML, and a message cannot name a link itself', mixed.notes.join() === 'Footnote 1,Back from footnote 1' && mixed.link === null, mixed)

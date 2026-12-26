@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AGENT_READS, AGENT_TIMES, claudeModelOf, timeName, timesWith, type AgentBook, type DesignedAgent, type StoryAgent, type StoryModel, type StoryView } from '@shared/story'
+import { panel } from '../focus'
 import { keptMap } from '../typed'
 import { t, tx } from '@/words'
 
@@ -110,7 +111,7 @@ export function StoryAgents({ id, story, models, busy, canWrite, start, onClose 
     } finally { setWorking(false) }
   }
   return (
-    <section className="story-accounts story-cast story-agents" aria-label={t('Custom agents')} onKeyDown={e => {
+    <section className="story-accounts story-cast story-agents" {...panel} aria-label={t('Custom agents')} onKeyDown={e => {
       if (e.key === 'Escape') { e.stopPropagation(); if (!working) onClose() }
     }}>
       <div className="story-accounts-head">

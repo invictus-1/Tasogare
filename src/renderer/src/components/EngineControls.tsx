@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { sizeLabel } from '@shared/localModels'
 import { claudeModelOf, needsPlan, NO_PLANS, SIGN_IN, signInAdvice, usesPlan, withNewer, type EngineView, type OpenChoice, type OpenCodeState, type OpenSignIn, type StoryEngineStatus, type StoryModel } from '@shared/story'
 import type { ModelInfo } from '@shared/types'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
 import { engineWords } from '@shared/codeWords'
@@ -148,6 +149,7 @@ export function OpenCodePanel({ about, state, inUse, onUse, onClose }: { about: 
   return (
     <section
       className="story-accounts story-opencode"
+      {...panel}
       aria-label="OpenCode"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
@@ -297,6 +299,7 @@ export function Accounts({ inUse, onChoose, onClose }: { inUse: string; onChoose
   return (
     <section
       className="story-accounts"
+      {...panel}
       aria-label={t('Claude accounts')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return

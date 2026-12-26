@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { modal } from '../focus'
+import { modal, optionId, searches } from '../focus'
 import { fuzzyScore, openMode } from '../commands'
 import { useLibrary } from '../libraryStore'
 import { modelName, useStore } from '../store'
 import { Keys } from './CommandMenu'
 import { PeopleIcon } from './Icons'
-import { t } from '@/words'
+import { said, t } from '@/words'
 
 /** "New chat from a persona…": pick one and a new chat starts with its prompt, model and choice setting. */
 export function PersonaChooser() {
@@ -48,6 +48,7 @@ export function PersonaChooser() {
             value={query}
             placeholder={t('New chat from a persona…')}
             aria-label={t('Find a persona')}
+            {...searches('persona-list', shown[active]?.id)}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -64,7 +65,7 @@ export function PersonaChooser() {
           />
           <Keys keys="Esc" />
         </div>
-        <div className="palette-list" role="listbox" ref={list}>
+        <div className="palette-list" role="listbox" id="persona-list" aria-label={t('Personas')} ref={list}>
           {shown.length === 0 && (
             <div className="palette-empty">
               {personas.length ? (
@@ -83,6 +84,8 @@ export function PersonaChooser() {
             <div
               key={p.id}
               role="option"
+              id={optionId('persona-list', p.id)}
+              aria-label={said(p.name, p.description, p.choiceCards && t('Choices'), p.modelId ? modelName(models, p.modelId) : t('Chat default'))}
               aria-selected={i === active}
               className="palette-item persona-item"
               data-persona={p.id}

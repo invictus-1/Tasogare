@@ -68,6 +68,54 @@ export const modal = {
 }
 
 /**
+ * For a panel that opens on the page, not over it: it takes the keyboard, so its name is said and Tab
+ * goes on inside, unless you're typing. Closed from inside, it gives the keyboard back to where it was.
+ */
+export const panel = {
+  tabIndex: -1,
+  ref: (el: HTMLElement | null): (() => void) | void => {
+    if (!el) return
+    const back = document.activeElement
+    focusUnlessTyping(el)
+    return () => {
+      requestAnimationFrame(() => {
+        const now = document.activeElement
+        if (back instanceof HTMLElement && back.isConnected && (!now || now === document.body)) back.focus({ preventScroll: true })
+      })
+    }
+  }
+}
+
+/**
+ * The same for a panel at the head of a chat. Kept open, it is there again for every chat you go to,
+ * and only its own button up there means you want to be in it.
+ */
+export const headPanel = {
+  tabIndex: -1,
+  ref: (el: HTMLElement | null): (() => void) | void => {
+    if (document.activeElement?.closest('.chat-head')) return panel.ref(el)
+  }
+}
+
+/** The id of one entry of a list, from what the entry is, not its place: a list filtered anew is said anew. */
+export const optionId = (list: string, entry: string): string => `${list}-${encodeURIComponent(entry)}`
+
+/**
+ * For the text box of a list that is moved through with the arrow keys while you type: the keyboard
+ * stays in the box, and a screen reader says the entry you are on. The entries have `optionId`s.
+ */
+export const searches = (list: string, entry: string | undefined) => ({
+  role: 'combobox' as const,
+  'aria-autocomplete': 'list' as const,
+  'aria-expanded': true,
+  'aria-controls': list,
+  'aria-activedescendant': entry === undefined ? undefined : optionId(list, entry)
+})
+
+/** For the button that comes back when a question it asked is answered with no: it has the keyboard again. */
+export const backTo = (asked: boolean) => (asked ? { ref: focusUnlessTyping } : {})
+
+/**
  * For a question whose yes could change something: the question itself takes the keyboard, never its
  * yes. A screen reader reads it, Tab goes on to its buttons, and Enter or Space meant for something
  * else answers nothing.

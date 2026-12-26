@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SearchHit, SearchResults, Snippet } from '@shared/types'
-import { modal } from '../focus'
+import { modal, optionId, searches } from '../focus'
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { Keys } from './CommandMenu'
 import { CloseIcon, DocIcon, SearchIcon, SpeechIcon } from './Icons'
-import { date, number, t, tn } from '@/words'
+import { date, number, said, t, tn } from '@/words'
 
 function Snip({ s }: { s: Snippet }) {
   return (
@@ -23,6 +23,8 @@ const when = (at: number): string => {
     ? date(d, { hour: 'numeric', minute: '2-digit' })
     : date(d, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }
+
+const keyOf = (hit: SearchHit | undefined): string | undefined => (hit?.kind === 'chat' ? hit.nodeId : hit?.path)
 
 /**
  * Ctrl+Shift+F: every chat message and document at once. Results come as you type; arrows move
@@ -77,6 +79,7 @@ export function SearchPanel() {
             value={query}
             placeholder={t('Search every chat and document…')}
             aria-label={t('Search')}
+            {...searches('search-list', keyOf(hits[active]))}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -104,7 +107,7 @@ export function SearchPanel() {
           <span className="tw-spacer" />
           {results && <span className="field-note search-time">{t('{ms} ms', { ms: results.ms })}</span>}
         </div>
-        <div className="palette-list search-list" role="listbox" ref={list}>
+        <div className="palette-list search-list" role="listbox" id="search-list" aria-label={t('Search everything')} ref={list}>
           {!results && <div className="palette-empty">{query.trim().length < 2 ? t('Type at least two letters.') : t('Searching…')}</div>}
           {results && hits.length === 0 && <div className="palette-empty">{t('Nothing found for “{query}”.', { query: results.query })}</div>}
           {hits.map((hit, i) => {
@@ -113,8 +116,10 @@ export function SearchPanel() {
             lastTitle = hit.kind === 'chat' ? title : ''
             return (
               <div
-                key={hit.kind === 'chat' ? hit.nodeId : hit.path}
+                key={keyOf(hit)}
                 role="option"
+                id={optionId('search-list', keyOf(hit)!)}
+                aria-label={said(title, hit.kind === 'doc' && hit.count > 0 && tn('{n} matches', hit.count, { one: '{n} match' }), hit.kind === 'chat' && (hit.role === 'user' ? t('You') : t('Reply')), hit.snippet.before + hit.snippet.match + hit.snippet.after, hit.kind === 'chat' && when(hit.at))}
                 aria-selected={i === active}
                 className={`search-hit ${head || hit.kind === 'doc' ? 'search-hit-first' : ''}`}
                 onMouseMove={() => i !== active && setActive(i)}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { COMPLETE_FILE, type StoryMemory, type StoryPlace, type StoryView } from '@shared/story'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { sentences, t, tn } from '@/words'
 
@@ -37,6 +38,7 @@ export function StoryComplete({ id, story, busy, onStart, onAsk, onClose }: { id
   return (
     <section
       className="story-accounts story-complete"
+      {...panel}
       aria-label={t('Complete session')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return

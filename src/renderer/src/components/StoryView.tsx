@@ -3,7 +3,7 @@ import { extractChoices } from '@shared/choices'
 import type { CodeEntry, CodeFile, CodeSessionView } from '@shared/code'
 import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE_COMMAND, reviewOf, SECRET_NOTE, SUMMARIZE_AT, usesPlan, type LeftOut, type StoryAgent, type StoryEngineStatus, type StoryView as Story } from '@shared/story'
 import { useCode } from '../codeStore'
-import { asks } from '../focus'
+import { asks, panel as intoPanel } from '../focus'
 import { useStore } from '../store'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles } from './CodeFiles'
@@ -782,7 +782,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         )}
       </SessionThread>
       {change && (
-        <div className="code-plan-bar story-change" role="group" aria-label={t('Change to {label}', { label: change.label })}>
+        <div className="code-plan-bar story-change" role="group" aria-label={t('Change to {label}', { label: change.label })} {...asks}>
           <span>
             {t('Change to {label}?', { label: change.label })} {change.why ?? t('The next reply sends the whole session again ({context} tokens) instead of reading it from the cache.', { context: tokens(story.context) })}
           </span>
@@ -851,7 +851,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {places && <StoryPlaces id={id} story={story} onClose={() => setPlaces(false)} />}
         {sheet === 'cast' && <StoryCast id={id} story={story} models={models} onArcs={() => show('arcs')} onClose={() => show(null)} />}
         {sheet === 'compare' && current.restoreReview && (
-          <section className="story-accounts story-cast restore-compare" aria-label={t('Compare after restore')} onKeyDown={e => {
+          <section className="story-accounts story-cast restore-compare" {...intoPanel} aria-label={t('Compare after restore')} onKeyDown={e => {
             if (e.key === 'Escape') { e.stopPropagation(); show(null) }
           }}>
             <div className="story-accounts-head">
@@ -901,7 +901,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           />
         )}
         {story.proposedAgent && !current.running && !sheet && !panel && !accounts && !places && (
-          <section className="story-arc-question story-agent-question" role="group" aria-label={t('Add this agent?')}>
+          <section className="story-arc-question story-agent-question" role="group" aria-label={t('Add this agent?')} {...asks}>
             <div aria-live="polite">
               <b>{t('Add the agent {name}?', { name: story.proposedAgent.name })}</b>
               <span> {sentences(RUNS[story.proposedAgent.when][story.proposedAgent.share ? 1 : 0], t('Each run is a request that can cost money.'))}</span>
@@ -920,7 +920,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           </section>
         )}
         {story.arc && story.suggestedEnd && !current.running && !sheet && !panel && !accounts && !places && (
-          <section className="story-arc-question" role="group" aria-label={t('End this arc?')}>
+          <section className="story-arc-question" role="group" aria-label={t('End this arc?')} {...asks}>
             <div aria-live="polite">
               <b>{t('Should I end this arc?')}</b>
               <span> {t('The model thinks “{name}” is complete. Ending it keeps the story and saves its progress.', { name: story.arc.name })}</span>

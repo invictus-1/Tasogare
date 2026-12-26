@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment } from '@shared/types'
 import { fuzzyScore } from '../commands'
+import { optionId, searches } from '../focus'
 import { useWriting } from '../writingStore'
 import { DocIcon } from './Icons'
 import { Hint } from './ToolsMenu'
-import { t } from '@/words'
+import { said, t } from '@/words'
+
+const sizeOf = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`)
 
 /** Attaches documents from the writing folder: type to find one, click to attach its text in full. */
 export function DocPicker({ onPick }: { onPick: (attachment: Attachment) => void }) {
@@ -63,6 +66,7 @@ export function DocPicker({ onPick }: { onPick: (attachment: Attachment) => void
             value={query}
             placeholder={t('Find a document…')}
             aria-label={t('Find a document')}
+            {...searches('doc-list', shown[active]?.d.path)}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
@@ -80,12 +84,12 @@ export function DocPicker({ onPick }: { onPick: (attachment: Attachment) => void
               }
             }}
           />
-          <div className="doc-pop-list" role="listbox">
+          <div className="doc-pop-list" role="listbox" id="doc-list" aria-label={t('Documents')}>
             {shown.length === 0 && <p className="tools-later">{docs.length ? t('Nothing matches.') : t('No documents in the writing folder yet.')}</p>}
             {shown.map(({ d, title }, i) => (
-              <div key={d.path} role="option" aria-selected={i === active} className="palette-item doc-pop-item" onMouseMove={() => i !== active && setActive(i)} onClick={() => void pick(d.path)}>
+              <div key={d.path} role="option" id={optionId('doc-list', d.path)} aria-label={said(title, sizeOf(d.size))} aria-selected={i === active} className="palette-item doc-pop-item" onMouseMove={() => i !== active && setActive(i)} onClick={() => void pick(d.path)}>
                 <span className="palette-title">{title}</span>
-                <span className="palette-group">{d.size < 1024 ? `${d.size} B` : `${Math.round(d.size / 1024)} KB`}</span>
+                <span className="palette-group">{sizeOf(d.size)}</span>
               </div>
             ))}
           </div>

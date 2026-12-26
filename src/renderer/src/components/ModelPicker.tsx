@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { optionId, searches } from '../focus'
 import { usePane } from '../pane'
 import { modelName, paneOf, useStore } from '../store'
 import { CheckIcon, ChevronDown, ChipIcon, CloudIcon, RefreshIcon, SearchIcon } from './Icons'
-import { t, tx } from '@/words'
+import { said, t, tx } from '@/words'
+
+const keyOf = (m: { providerId: string; id: string }): string => `${m.providerId}:${m.id}`
 
 /** Closes a menu on a press anywhere outside its root while it is open. */
 function useOutside(open: boolean, close: () => void) {
@@ -45,6 +48,16 @@ function ModelMenu(props: {
       }))
       .filter((g) => g.models.length)
   }, [providers, models, filter, props.all])
+  // Moved through with the arrow keys from the filter. Nothing is marked until you do.
+  const [at, setAt] = useState<string | null>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const all = groups.flatMap((g) => g.models)
+  const here = all.findIndex((m) => keyOf(m) === at)
+  useEffect(() => {
+    menu.current?.querySelector('.at')?.scrollIntoView({ block: 'nearest' })
+  }, [at])
+  /** The button that opened the menu has the keyboard again. */
+  const back = (): void => menu.current?.parentElement?.querySelector('button')?.focus()
   const settings = (): void => {
     props.onClose()
     // Model providers is the top of the Models settings, where an API is added; models to run on
@@ -58,14 +71,27 @@ function ModelMenu(props: {
   )
 
   return (
-    <div className={`tw-menu picker-menu picker-${props.placement}`} role="listbox">
+    <div className={`tw-menu picker-menu picker-${props.placement}`} ref={menu} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), back(), props.onClose())}>
       <div className="picker-search">
         <input
           autoFocus
           placeholder={t('Filter models')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), props.onClose())}
+          aria-label={t('Filter models')}
+          {...searches('model-list', here < 0 ? undefined : at!)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              const from = here < 0 ? all.findIndex((m) => selected?.modelId === m.id && selected?.providerId === m.providerId) - (e.key === 'ArrowDown' ? 1 : -1) : here
+              const next = all[Math.min(all.length - 1, Math.max(0, from + (e.key === 'ArrowDown' ? 1 : -1)))]
+              if (next) setAt(keyOf(next))
+            } else if (e.key === 'Enter' && here >= 0) {
+              e.preventDefault()
+              back()
+              props.onPick(all[here].providerId, all[here].id)
+            }
+          }}
         />
         <button
           type="button"
@@ -77,7 +103,7 @@ function ModelMenu(props: {
           <RefreshIcon size={14} />
         </button>
       </div>
-      <div className="picker-list">
+      <div className="picker-list" role="listbox" id="model-list" aria-label={t('Model')}>
         {groups.map(({ provider, models: list }) => (
           <div key={provider.id}>
             <div className="tw-menu-label">
@@ -86,7 +112,7 @@ function ModelMenu(props: {
             {list.map((m) => {
               const chosen = selected?.modelId === m.id && selected?.providerId === m.providerId
               return (
-                <div key={`${m.providerId}:${m.id}`} className="tw-menu-item" role="option" aria-selected={chosen} onClick={() => props.onPick(m.providerId, m.id)}>
+                <div key={keyOf(m)} id={optionId('model-list', keyOf(m))} className={`tw-menu-item ${at === keyOf(m) ? 'at' : ''}`} role="option" aria-label={said(m.name, provider.name, m.contextWindow && `${Math.round(m.contextWindow / 1000)}k`)} aria-selected={chosen} onClick={() => props.onPick(m.providerId, m.id)}>
                   {m.local ? <ChipIcon className="muted" /> : <CloudIcon className="muted" />}
                   <span className="picker-name">{m.name}</span>
                   <span className="tw-meta">{chosen ? <CheckIcon className="iris" /> : m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k` : null}</span>
@@ -157,7 +183,7 @@ export function ModelField(props: { providerId: string; modelId: string; label: 
   const models = useStore((s) => s.models)
   return (
     <div className="picker model-field" ref={root}>
-      <button type="button" className="model-field-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={props.label} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="model-field-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={said(props.label, modelName(models, props.modelId))} onClick={() => setOpen((o) => !o)}>
         <span className="picker-name">{modelName(models, props.modelId)}</span>
         <ChevronDown size={14} className="chip-chevron" />
       </button>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StoryConflicts, StoryReady } from '@shared/story'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { AlertIcon } from './Icons'
 import { t, tn } from '@/words'
@@ -49,6 +50,7 @@ export function StoryPrepare({ id, busy, engine, problem, onClose }: { id: strin
   return (
     <section
       className="story-accounts story-prepare"
+      {...panel}
       aria-label={t('Prepare writing session')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return

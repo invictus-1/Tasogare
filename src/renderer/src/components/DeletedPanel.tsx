@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { NodeView } from '@shared/types'
+import { headPanel } from '../focus'
 import { renderMarkdown } from '../markdown'
 import { useStore } from '../store'
 import { ChevronLeft, CloseIcon, UndoIcon } from './Icons'
@@ -39,7 +40,7 @@ export function DeletedPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <section className="panel deleted-panel" aria-label={t('Recently deleted')}>
+    <section className="panel deleted-panel" aria-label={t('Recently deleted')} {...headPanel}>
       <div className="panel-head">
         {viewing ? (
           <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setViewing(null)}>

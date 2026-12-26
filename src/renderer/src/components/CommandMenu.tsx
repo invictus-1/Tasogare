@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { modal } from '../focus'
+import { modal, optionId, searches } from '../focus'
 import { COMMANDS, FIXED_KEYS, fuzzyScore, GROUP_NAMES, keyName, keysFor, useBindings, type Command } from '../commands'
 import { useStore } from '../store'
 import { useWriting } from '../writingStore'
 import { CloseIcon, DocIcon, SearchIcon, SpeechIcon } from './Icons'
-import { t } from '@/words'
+import { AND, said, t } from '@/words'
+
+/** The same keys as words, for a name. */
+const keyWords = (keys: string): string => keys.split(/\+(?!$)/).map(keyName).join(' ')
 
 /** "Ctrl+Shift+S" as key caps. */
 export function Keys({ keys }: { keys: string }) {
@@ -17,6 +20,7 @@ export function Keys({ keys }: { keys: string }) {
           {combo.split(/\+(?!$)/).map((k) => (
             <kbd key={k} className="tw-kbd">
               {keyName(k)}
+              {AND}
             </kbd>
           ))}
         </span>
@@ -132,7 +136,7 @@ export function CommandMenu() {
             value={query}
             placeholder={t('Type a command, chat or document…')}
             aria-label={t('Command')}
-            aria-controls="palette-list"
+            {...searches('palette-list', shown[active]?.key)}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -149,12 +153,14 @@ export function CommandMenu() {
           />
           <Keys keys="Esc" />
         </div>
-        <div className="palette-list" id="palette-list" role="listbox" ref={list}>
+        <div className="palette-list" id="palette-list" role="listbox" aria-label={t('Command menu')} ref={list}>
           {shown.length === 0 && <div className="palette-empty">{t('Nothing matches.')}</div>}
           {shown.map((item, i) => (
             <div
               key={item.key}
               role="option"
+              id={optionId('palette-list', item.key)}
+              aria-label={said(item.title, item.group, item.keys && keyWords(item.keys))}
               aria-selected={i === active}
               className="palette-item"
               onMouseMove={() => i !== active && setActive(i)}
@@ -204,6 +210,7 @@ export function ShortcutSheet() {
               {rows.map(([keys, what]) => (
                 <div key={what} className="sheet-row">
                   <span>{what}</span>
+                  {AND}
                   <Keys keys={keys} />
                 </div>
               ))}

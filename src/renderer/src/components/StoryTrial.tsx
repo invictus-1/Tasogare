@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode, t
 import type { CodeEntry, CodeSessionView, StoryTrial } from '@shared/code'
 import { costOf, formatCost } from '@shared/pricing'
 import { claudeModelOf, SIGN_IN, type EngineView, type StoryEngineStatus, type StoryView } from '@shared/story'
+import { asks, panel } from '../focus'
 import { useCode } from '../codeStore'
 import { useStore } from '../store'
 import { CLAUDE_AGENT, EFFORTS, engineProblem, openModelOf, OpenModelSelect, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
@@ -50,7 +51,7 @@ export function TryModel({ entry, index, story, engine, onClose }: { entry: Extr
     if (begun) onClose()
   }
   return (
-    <section className="story-accounts story-try" aria-label={t('Try with another model')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <section className="story-accounts story-try" {...panel} aria-label={t('Try with another model')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="story-accounts-head">
         <h3>{t('Try with another model')}</h3>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={onClose}>
@@ -276,7 +277,7 @@ export function TrialBar({ current, trial, canSend }: { current: CodeSessionView
   const answered = current.entries.length > trial.at + 1
   if (asking)
     return (
-      <div className="code-plan-bar story-trial-bar" role="group" aria-label={t('Throw the test away')}>
+      <div className="code-plan-bar story-trial-bar" role="group" aria-label={t('Throw the test away')} {...asks}>
         <span>{t("Throw this test away? Its copy of the story goes to the Recycle Bin and this page is deleted. Your story isn't touched.")}</span>
         <button className="tw-btn tw-btn-primary tw-btn-sm" onClick={() => void dropTrial()}>
           {t('Throw it away')}

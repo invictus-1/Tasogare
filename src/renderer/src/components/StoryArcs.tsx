@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ARCS, type ArcKind, type StoryArcs as Arcs, type StoryView } from '@shared/story'
+import { asks, backTo, panel } from '../focus'
 import { useCode } from '../codeStore'
 import { arcDraftOf, setArcDraft, type ArcDraft } from '../sessionDrafts'
 import { again, key, t, tx } from '@/words'
@@ -22,24 +23,25 @@ const problemOf = (err: unknown): string => (err instanceof Error ? err.message.
 /** Takes back an arc you started and sent nothing in. One in a copy asks first, as the copy goes with it. */
 export function CancelArc({ how, busy }: { how: 'here' | 'copy'; busy: boolean }) {
   const [asking, setAsking] = useState(false)
+  const [kept, setKept] = useState(false)
   const cancel = (): void => {
     setAsking(false)
     void useCode.getState().cancelArc()
   }
   if (asking)
     return (
-      <span role="group" aria-label={t('Cancel the arc?')}>
+      <span role="group" aria-label={t('Cancel the arc?')} {...asks}>
         {t('The copy of the story made for it goes to the Recycle Bin, and you are back in the story itself.')}{' '}
         <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={busy} onClick={cancel}>
           {t('Cancel the arc')}
         </button>{' '}
-        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setAsking(false)}>
+        <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => (setAsking(false), setKept(true))}>
           {t('Keep it')}
         </button>
       </span>
     )
   return (
-    <button className="tw-btn tw-btn-sm" disabled={busy} title={t('As if it had not been started. The model never hears of it.')} onClick={() => (how === 'copy' ? setAsking(true) : cancel())}>
+    <button className="tw-btn tw-btn-sm" {...backTo(kept)} disabled={busy} title={t('As if it had not been started. The model never hears of it.')} onClick={() => (how === 'copy' ? setAsking(true) : cancel())}>
       {t('Cancel the arc')}
     </button>
   )
@@ -61,6 +63,8 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
   }
   const [removing, setRemoving] = useState(false)
   const [ending, setEnding] = useState(false)
+  /** The question last answered with no, whose button comes back. */
+  const [kept, setKept] = useState<'end' | 'remove' | null>(null)
   const [working, setWorking] = useState(false)
   const named = arcs?.arcs.find((a) => a.path === reading?.path)?.name ?? ''
   const run = async (work: () => Promise<void>): Promise<void> => {
@@ -107,6 +111,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
   return (
     <section
       className="story-accounts story-arcs"
+      {...panel}
       aria-label={t('Arcs')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
@@ -138,7 +143,7 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
               </button>
               {story.arcUnsent && <CancelArc how={story.arcUnsent} busy={stuck} />}
               {!ending && story.arcUnsent !== 'here' && (
-                <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setEnding(true)}>
+                <button className="tw-btn tw-btn-sm" {...backTo(kept === 'end')} disabled={stuck} onClick={() => setEnding(true)}>
                   {t('End the arc')}
                 </button>
               )}
@@ -146,12 +151,12 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
           </div>
           {on.changed && <p className="field-note">{t('Its document changed since you agreed to it. The model goes by the one you read until you take up the new one.')}</p>}
           {ending && (
-            <div className="story-account-row" role="group" aria-label={t('End the arc?')}>
+            <div className="story-account-row" role="group" aria-label={t('End the arc?')} {...asks}>
               <span>{t('Its rules stop counting with your next message. What was written stays.')}</span>
               <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck} onClick={() => void end()}>
                 {t('End it')}
               </button>
-              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEnding(false)}>
+              <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => (setEnding(false), setKept('end'))}>
                 {t('Keep going')}
               </button>
             </div>
@@ -224,16 +229,16 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
                   {t('Keep as a template')}
                 </button>
                 {!removing && (
-                  <button type="button" className="tw-btn tw-btn-ghost tw-btn-sm" disabled={stuck} onClick={() => setRemoving(true)}>
+                  <button type="button" className="tw-btn tw-btn-ghost tw-btn-sm" {...backTo(kept === 'remove')} disabled={stuck} onClick={() => setRemoving(true)}>
                     {t('Remove arc…')}
                   </button>
                 )}
               </div>
               {removing && (
-                <div role="group" aria-label={t('Remove arc?')}>
+                <div role="group" aria-label={t('Remove arc?')} {...asks}>
                   <p className="field-note">{t('Move “{name}” to Removed arcs? You can restore it here. Chapters and progress stay where they are.', { name: named })}</p>
                   <div className="story-account-row">
-                    <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => setRemoving(false)}>{t('Keep it')}</button>
+                    <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => (setRemoving(false), setKept('remove'))}>{t('Keep it')}</button>
                     <button className="tw-btn tw-btn-sm" disabled={stuck} onClick={() => void run(async () => {
                       setArcs(await window.twilight.archiveStoryArc(id, reading.path, reading.text))
                       setReading(null)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { levelOf, levelsFor, type StoryLevel, type StoryPlace, type StoryView } from '@shared/story'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { AlertIcon, FolderIcon } from './Icons'
 import { t } from '@/words'
@@ -40,6 +41,7 @@ export function StoryPlaces({ id, story, onClose }: { id: string; story: StoryVi
   return (
     <section
       className="story-accounts story-places"
+      {...panel}
       aria-label={t('What it may change')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return

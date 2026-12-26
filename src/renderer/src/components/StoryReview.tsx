@@ -1,4 +1,5 @@
 import { claudeModelOf, HELPER_TIMES, reviewOf, timeName, timesWith, type ReviewWhen, type StoryModel, type StoryReview as Review, type StoryView } from '@shared/story'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { t } from '@/words'
 
@@ -17,6 +18,7 @@ export function StoryReview({ story, models, onClose }: { story: StoryView; mode
   return (
     <section
       className="story-accounts story-cast story-review"
+      {...panel}
       aria-label={t('Editorial reviewer')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return

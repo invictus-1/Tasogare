@@ -1,6 +1,6 @@
-import { leaveField } from '../focus'
+import { headPanel, leaveField } from '../focus'
 import type { Samplers } from '@shared/confidence'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CacheTtl, ChatSettings, Pane, SettingsPreset } from '@shared/types'
 import type { Persona } from '@shared/library'
 import { useLibrary } from '../libraryStore'
@@ -85,6 +85,7 @@ export function NumberSetting(props: {
         </label>
         <input
           className="num-input"
+          aria-label={props.label}
           type="number"
           min={props.min}
           max={props.max}
@@ -99,6 +100,7 @@ export function NumberSetting(props: {
       <input
         type="range"
         className="num-range"
+        aria-label={props.label}
         min={props.min}
         max={props.max}
         step={props.step}
@@ -223,6 +225,10 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
   // A click anywhere outside closes the panel, unless it's pinned open (remembered). The header's
   // own Model settings button is left to toggle it.
   const panelRef = useRef<HTMLElement>(null)
+  const hold = useCallback((el: HTMLElement | null) => {
+    panelRef.current = el
+    return headPanel.ref(el)
+  }, [])
   const [pinned, setPinned] = useState(() => {
     try {
       return localStorage.getItem('twilight.settingsPinned') === '1'
@@ -254,7 +260,7 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
   const defaultEffortLabel = options.defaultEffort ? t('Model default ({defaultEffort})', { defaultEffort: options.defaultEffort }) : t('Model default')
 
   return (
-    <section className="panel settings-panel" aria-label={t('Model settings')} key={shown} ref={panelRef}>
+    <section className="panel settings-panel" aria-label={t('Model settings')} key={shown} tabIndex={-1} ref={hold}>
       <div className="panel-head">
         <h2 className="t-heading">{t('Model settings')}</h2>
         {current.split && (
@@ -287,6 +293,7 @@ export function ChatSettingsPanel({ onClose }: { onClose: () => void }) {
       <div className="preset-row">
         <select
           value=""
+          aria-label={t('Apply a preset…')}
           onChange={(e) => {
             const preset = presets.find((p) => p.name === e.target.value)
             if (preset) void update(preset.settings)

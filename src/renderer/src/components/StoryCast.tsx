@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CAST_ACTING, castOf, claudeModelOf, HELPER_TIMES, timeName, timesWith, MOST_AT_ONCE, MOST_HOUSE, SCENES, storyArea, type CastMember, type CastMode, type SceneSize, type StoryCast as Cast, type StoryModel, type StoryPlace, type StoryView } from '@shared/story'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { panelDrafts, usePanelDraft } from '../typed'
 import { t, tn } from '@/words'
@@ -144,6 +145,7 @@ export function StoryCast({ id, story, models, onArcs, onClose }: { id: string; 
   return (
     <section
       className="story-accounts story-cast"
+      {...panel}
       aria-label={t('Characters')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return

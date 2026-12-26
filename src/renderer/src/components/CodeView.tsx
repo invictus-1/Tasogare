@@ -19,7 +19,7 @@ import { CopyIconButton } from './Message'
 import { AlertIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, SendIcon, SidebarIcon, StopIcon, UndoIcon } from './Icons'
 import { answerWords, gapWords, noteWords, outputWords, pendingNote, riskWords } from '@shared/codeWords'
 import { step } from '@shared/stepWords'
-import { date, list, number, sentences, t, tn, tx } from '@/words'
+import { date, list, number, said, sentences, t, tn, tx } from '@/words'
 
 // The Code tab: one session's transcript, the agent's approvals and questions, and your messages.
 
@@ -71,7 +71,7 @@ export function ToolEntry({ e }: { e: Extract<CodeEntry, { kind: 'tool' }> }) {
   const mark = { running: '…', done: '✓', declined: '✕', error: '!', undone: '↶' }[e.status]
   return (
     <div className={`code-tool code-tool-${e.status}`} data-tool={e.tool} data-node={e.id}>
-      <button className="code-tool-head" disabled={!has} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button className="code-tool-head" disabled={!has} aria-expanded={open} aria-label={said(step(e.title, e.tool), replies && (open ? t('Hide replies') : t('Show replies · spoilers')), e.status === 'declined' && t('declined'), e.status === 'undone' && t('undone'), e.status === 'error' && t('failed'))} onClick={() => setOpen((o) => !o)}>
         <span className="code-tool-mark" aria-hidden="true">
           {mark}
         </span>
@@ -672,7 +672,7 @@ function CodingView() {
       )}
       {current.tasks.length > 0 && <Tasks tasks={current.tasks} />}
       {asking && engine && !current.running && (
-        <div className="code-plan-bar story-change" role="group" aria-label={t('Change to {label}', { label: asking.label })}>
+        <div className="code-plan-bar story-change" role="group" aria-label={t('Change to {label}', { label: asking.label })} {...asks}>
           <span>
             {t('Change to {label}?', { label: asking.label })} {asking.why ?? t('The next reply sends the whole session again ({context} tokens) instead of reading it from the cache.', { context: tokens(engine.context) })}
           </span>

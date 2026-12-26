@@ -26,7 +26,7 @@ import { SentAt } from './SentAt'
 import { DiffBody, useDiffed } from './SplitDiff'
 import { AlertIcon, BookIcon, BranchIcon, CalendarIcon, ChevronLeft, CloseIcon, ImageIcon, UndoIcon, SlidersIcon, ChevronRight, CheckIcon, CopyIcon, DocIcon, GridIcon, PaperclipIcon, PenIcon, PulseIcon, RefreshIcon, SearchIcon, SplitIcon, StarIcon, ToolIcon, TrashIcon } from './Icons'
 import { step } from '@shared/stepWords'
-import { number, t, tn, tx } from '@/words'
+import { AND, number, t, tn, tx } from '@/words'
 import { lasted, took } from '../durations'
 
 const COLLAPSE_AT = 3000
@@ -70,6 +70,7 @@ function EditBox({ node, onDone, onBack }: { node: NodeView; onDone: () => void;
     <div className="edit-box">
       <textarea
         autoFocus
+        aria-label={t('Edit (saves as a new version)')}
         value={text}
         rows={Math.min(16, Math.max(3, text.split('\n').length + 1))}
         onChange={(e) => setText(e.target.value)}
@@ -122,6 +123,7 @@ function DeleteButton({ node }: { node: NodeView }) {
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault()
+        wrap.current?.querySelector('button')?.focus()
         setMenu(false)
       }
     }
@@ -147,11 +149,22 @@ function DeleteButton({ node }: { node: NodeView }) {
         <TrashIcon />
       </button>
       {menu && (
-        <div className="tw-menu delete-menu" role="menu">
-          <div className="tw-menu-item" role="menuitem" onClick={() => run('single')}>
+        <div
+          className="tw-menu delete-menu"
+          role="menu"
+          aria-label={t('Delete this message')}
+          onKeyDown={(e) => {
+            const [first, second] = e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') (document.activeElement === first ? second : first).focus()
+            else if (e.key === 'Enter' || e.key === ' ') (document.activeElement as HTMLElement).click()
+            else return
+            e.preventDefault()
+          }}
+        >
+          <div className="tw-menu-item" role="menuitem" tabIndex={-1} ref={focusUnlessTyping} onClick={() => run('single')}>
             {t('Delete this message')}
           </div>
-          <div className="tw-menu-item danger-text" role="menuitem" onClick={() => run('below')}>
+          <div className="tw-menu-item danger-text" role="menuitem" tabIndex={-1} onClick={() => run('below')}>
             {t('Delete this and everything below')}
           </div>
           <div className="delete-menu-note">{t('Both can be restored from “Recently deleted”.')}</div>
@@ -391,6 +404,7 @@ function WebSteps({ steps }: { steps: WebStep[] }) {
             <summary>
               <SearchIcon size={13} />
               <span className="web-what">{step.query ? t('Searched: {query}', { query: step.query }) : t('Searched the web')}</span>
+              {AND}
               <span className="web-count">{step.error ? t('failed ({error})', { error: step.error }) : tn('{n} results', step.sources.length, { one: '{n} result' })}</span>
             </summary>
             {step.sources.length > 0 && (
@@ -482,6 +496,7 @@ function ToolSteps({ steps }: { steps: ToolStep[] }) {
               {step.server ? `${step.server}: ` : ''}
               {step.tool}
             </span>
+            {step.status !== 'done' && AND}
             {step.status !== 'done' && <span className="web-count">{step.status === 'declined' ? t('declined') : t('failed')}</span>}
           </summary>
           <div className="tool-io">

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fillInput, hasInput, INPUT_PLACEHOLDER, type SavedPrompt } from '@shared/library'
 import { fuzzyScore } from '../commands'
+import { optionId, searches } from '../focus'
 import { useLibrary } from '../libraryStore'
 import { useStore } from '../store'
 import { BookIcon } from './Icons'
 import { Hint } from './ToolsMenu'
-import { t, tx } from '@/words'
+import { said, t, tx } from '@/words'
 
 const preview = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim()
@@ -125,6 +126,7 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                 value={query}
                 placeholder={t('Find a prompt…')}
                 aria-label={t('Find a prompt')}
+                {...searches('prompt-list', shown[active]?.id)}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
@@ -142,12 +144,14 @@ export function PromptPicker({ onInsert }: { onInsert: (text: string) => void })
                   }
                 }}
               />
-              <div className="doc-pop-list" role="listbox">
+              <div className="doc-pop-list" role="listbox" id="prompt-list" aria-label={t('Prompts')}>
                 {shown.length === 0 && <p className="tools-later">{prompts.length ? t('Nothing matches.') : t('No prompts yet. Save the messages you send often in Settings → Personas and prompts.')}</p>}
                 {shown.map((p, i) => (
                   <div
                     key={p.id}
                     role="option"
+                    id={optionId('prompt-list', p.id)}
+                    aria-label={said(p.name, preview(p.text), hasInput(p.text) && t('fill in'))}
                     aria-selected={i === active}
                     className="palette-item doc-pop-item prompt-item"
                     data-prompt={p.id}

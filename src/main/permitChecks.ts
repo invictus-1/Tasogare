@@ -113,7 +113,8 @@ export async function permitChecks({ check, js, shot, reload, widen, outDir, nod
     check('permit: the model can look up what it may change', /Everything else: locked/.test(locked.said[2]) && /^arc\.md: locked/.test(locked.said[3]), locked.said[2])
 
     // ——— Choosing it ———
-    await js(`document.querySelector('.chat-head button[aria-label="What it may change"]')?.click()`)
+    await js(`(() => { const b = document.querySelector('.chat-head button[aria-label="What it may change"]'); b.focus(); b.click() })()`)
+    check('permit: opened, the panel has the keyboard, and its name is said', await ui(`document.activeElement?.matches('.story-places[aria-label="What it may change"]')`), await js(`document.activeElement?.outerHTML.slice(0, 200)`))
     const rows = await ui(`document.querySelectorAll('.story-place-list .story-place').length >= 8`)
     const names = storyPlaces(folder).map((x) => x.path)
     const rest = names.filter((n) => !['scenes/'].includes(n)).sort().join()
@@ -132,7 +133,9 @@ export async function permitChecks({ check, js, shot, reload, widen, outDir, nod
     await pick('Ask me')
     const follows = (await picked('Ask me')) && !('world/sea.md' in view().story!.settings.permissions)
     check('permit: each choice is there once, and the one its folder has goes by the folder', !plain.length && !set.length && own && follows, { plain, set, own, follows })
-    await js(`[...document.querySelectorAll('.story-places button')].find((b) => b.textContent.trim() === 'Done')?.click()`)
+    await js(`[...document.querySelectorAll('.story-places button')].find((b) => b.textContent.trim() === 'Done')?.focus()`)
+    await js(`document.activeElement.click()`)
+    check('permit: closed from inside, the keyboard is back on the button that opened it', await ui(`document.activeElement?.matches('.chat-head button[aria-label="What it may change"]')`), await js(`document.activeElement?.outerHTML.slice(0, 200)`))
 
     // ——— Ask ———
     const yes = await say(edit('world/sea.md', 'grey', 'green'), async (p) => {

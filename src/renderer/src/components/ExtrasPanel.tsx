@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ExtraDetail, ExtraKind, ExtraView } from '@shared/extras'
 import type { EngineView } from '@shared/story'
+import { panel } from '../focus'
 import { useCode } from '../codeStore'
 import { t } from '@/words'
 
@@ -28,6 +29,7 @@ export function ExtrasPanel({ session, engine, onClose }: { session: string; eng
   return (
     <section
       className="story-accounts code-extras"
+      {...panel}
       aria-label={t('Extras')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
