@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.6.2
+
+**Story mode: an arc keeps up with the changes you agree to**
+
+- When you say yes to a change of the document of the arc that is on, that is your yes to the new version too. The model goes by it from the next message, after a summary and in a new conversation. Before, it went on with the version from the arc's start until you read the document again under Arcs.
+- A change you weren't asked about, such as one made in another program, still waits for you. Tasogare now says so above the message box, with a button to read it.
+- Undo a change, and the version before it holds again.
+- Custom agents that belong to an arc stay with it when its document changes.
+
 ## 3.6.1
 
 **By keyboard and with a screen reader**

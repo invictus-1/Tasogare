@@ -191,16 +191,70 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     check('arcs: what changes in it is kept apart', (await at(ARC_STATE))?.includes('AIR-MARK') === true)
 
     // ——— Its document changes ———
-    await put({ [REEF]: `${RULES}\nEverybody can fly. LATER-MARK\n` })
-    await mode({ compact: true })
-    await say('Long now.')
-    await mode({})
-    await say('Where were we?')
-    const after = await sent()
-    check('arcs: after a summary it is told again, as you agreed to it', after.includes('REEF-MARK') && !after.includes('LATER-MARK') && after.includes('AIR-MARK') && view().story!.arc?.changed === true, after)
-    await code.beginArc(id, REEF, arcText(folder, REEF)!, 'alternate')
+    const change = (content: string): Calls => [['propose_changes', { summary: 'As you asked.', changes: [{ kind: 'write', path: REEF, content }] }]]
+    const refusedEdit = await say('Make it harder.', change(`${RULES}\nNobody sleeps. NO-MARK\n`), false)
+    await say('And now?')
+    check('arcs: a change to the one that is on is asked for, and a no keeps it as it was', refusedEdit.asked.length === 1 && /With your yes the model goes by the new version/.test(JSON.stringify(refusedEdit.asked)) && !(await at(REEF))!.includes('NO-MARK') && !/NO-MARK|REEF-MARK/.test(await sent()) && view().story!.arc?.changed === false, refusedEdit)
+    const scope = view().story!.agentBook?.scope
+    const EDITED = `${RULES}\nA rope holds for three dives. EDIT-MARK\n`
+    const edited = await say('Give them ropes.', change(EDITED))
+    check('arcs: your yes to a change is a yes to the new version, and the model is told so', edited.asked.length === 1 && view().story!.arc?.changed === false && /The author agreed to the new version/.test(edited.said[0]) && !/only counts once the author/.test(edited.said[0]), edited.said)
+    check('arcs: agents that belong to the arc stay with it when its document changes', !!scope && view().story!.agentBook?.scope === scope, [scope, view().story!.agentBook?.scope])
+    await say('Down again.')
+    const nextNote = await sent()
+    await say('Deeper.')
+    check('arcs: the change you approved goes with the next message, once', nextNote.includes('EDIT-MARK') && nextNote.includes('REEF-MARK') && !(await sent()).includes('EDIT-MARK') && view().story!.arc?.kind === 'canon', nextNote)
+    const summary = async (): Promise<string> => {
+      await mode({ compact: true })
+      await say('Long now.')
+      await mode({})
+      await say('Where were we?')
+      return sent()
+    }
+    const after = await summary()
+    check('arcs: after a summary it is told again, with the change you approved', after.includes('REEF-MARK') && after.includes('EDIT-MARK') && after.includes('AIR-MARK'), after)
+    const here = id
+    await begin()
+    await say('A new day.')
+    const elsewhere = await sent()
+    id = here
+    check('arcs: and so it is in a new conversation', elsewhere.includes('REEF-MARK') && elsewhere.includes('EDIT-MARK') && elsewhere.includes('It is canon'), elsewhere)
+    const oneLine = await say('Two dives only.', [['edit_file', { path: REEF, old_text: 'three dives', new_text: 'two dives' }], ['suggest_arc_end', {}]])
+    const asksEnd = view().story!.suggestedEnd
+    if (asksEnd) await code.finishArc(id, asksEnd, true)
+    await say('Down.')
+    check('arcs: a yes to a single edit counts too, and it is still the same arc, whose end can be suggested', oneLine.asked.length === 1 && /The author agreed to the new version/.test(oneLine.said[0]) && !!asksEnd && (await sent()).includes('two dives'), oneLine)
+
+    // A change nobody was asked about waits for you, where you see it.
+    const LATER = `${RULES}\nEverybody can fly. LATER-MARK\n`
+    const waits = `!!document.querySelector('.story-arc-changed')`
+    const noneYet = !(await js<boolean>(waits))
+    await put({ [REEF]: LATER })
+    await js(`window.dispatchEvent(new Event('focus'))`)
+    const seenAtOnce = await ui(waits)
+    await new Promise((r) => setTimeout(r, 600))
+    await shot('e2e-arc-waits.png')
+    const unread = await summary()
+    check('arcs: a change made outside waits for your yes, and says so above the message box', noneYet && seenAtOnce && (await js<boolean>(waits)) && view().story!.arc?.changed === true && unread.includes('two dives') && !unread.includes('LATER-MARK'), { noneYet, seenAtOnce, unread })
+    const onTop = await say('Add a bell.', [['edit_file', { path: REEF, old_text: 'LATER-MARK', new_text: 'LATER-MARK BELL-MARK' }]])
+    await say('Listen.')
+    check('arcs: a yes to a change on top of it says nothing about what you have not read', onTop.asked.length === 1 && !/With your yes|with your yes/.test(JSON.stringify(onTop.asked)) && /until they read the new one/.test(onTop.said[0]) && view().story!.arc?.changed === true && !(await sent()).includes('BELL-MARK'), onTop)
+    await ui(waits)
+    await button('Read the changes')
+    const readIt = await ui(`document.querySelector('.story-arc-read')?.textContent.includes('BELL-MARK')`)
+    await button('Use it as it is now', '.story-arcs')
+    await ui(`!document.querySelector('.story-arc-read')`)
+    await button('Done', '.story-arcs')
+    const goneAfter = await ui(`!document.querySelector('.story-arc-changed')`)
     await say('On.')
-    check('arcs: the changed one counts once you have read it, and stays canon', (await sent()).includes('LATER-MARK') && view().story!.arc?.changed === false && view().story!.arc?.kind === 'canon')
+    const taken = await sent()
+    check('arcs: the changed one counts once you have read it there, and stays canon', readIt && goneAfter && taken.includes('LATER-MARK') && taken.includes('BELL-MARK') && view().story!.arc?.changed === false && view().story!.arc?.kind === 'canon' && view().story!.agentBook?.scope === scope, { readIt, goneAfter, taken })
+    await put({ [REEF]: EDITED })
+    await say('Back up.')
+    const oldAgain = await sent()
+    check('arcs: put back to a version you agreed to in it, that one holds again', oldAgain.includes('EDIT-MARK') && !oldAgain.includes('LATER-MARK') && view().story!.arc?.changed === false, oldAgain)
+    await put({ [REEF]: LATER })
+    await code.beginArc(id, REEF, arcText(folder, REEF)!, 'canon')
     await makeArc(folder, 'Second', 'Empty')
     check('arcs: one at a time', /still on/.test(await refused(() => code.beginArc(id, 'scenarios/Second.md', arcText(folder, 'scenarios/Second.md')!, 'canon'))))
 

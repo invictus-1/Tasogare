@@ -411,9 +411,12 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const [panel, setPanel] = useState(false)
   const [places, setPlaces] = useState(false)
   const [completing, setCompleting] = useState(false)
+  /** The arc's document to show at once when its window opens, as something in it waits for you. */
+  const [readArc, setReadArc] = useState<string>()
   const [sheet, setSheet] = useState<'compare' | 'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null>(null)
   // One of these windows at a time, as they share the room above the message box.
   const show = (which: 'places' | 'complete' | 'compare' | 'agents' | 'cast' | 'arcs' | 'review' | 'prepare' | null): void => {
+    setReadArc(undefined)
     setPlaces(which === 'places')
     setCompleting(which === 'complete')
     setSheet(which === 'places' || which === 'complete' ? null : which)
@@ -446,6 +449,18 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const id = current.id
   const [answeringArc, setAnsweringArc] = useState(false)
   const [arcProblem, setArcProblem] = useState('')
+  // Back from another program, where the arc's document may have been written in.
+  const arcOn = !!story.arc
+  useEffect(() => {
+    if (!arcOn) return
+    const look = (): void =>
+      void window.twilight.openCodeSession(id).then((now) => {
+        const { current: here } = useCode.getState()
+        if (here?.id === now.id && !here.running && !now.running && here.story?.arc && here.story.arc.changed !== now.story?.arc?.changed) useCode.setState({ current: now })
+      }, () => undefined)
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [id, arcOn])
   const answerArc = async (key: string, end: boolean): Promise<void> => {
     if (answeringArc) return
     setAnsweringArc(true)
@@ -878,6 +893,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             story={story}
             busy={current.running}
             canWrite={ready && !problem}
+            open={readArc}
             onClose={() => show(null)}
           />
         )}
@@ -916,6 +932,17 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('no')}>{t('Not now')}</button>
               <button className="tw-btn tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('edit')}>{t('Edit first')}</button>
               <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={answeringAgent} onClick={() => void answerAgent('add')}>{t('Add agent')}</button>
+            </div>
+          </section>
+        )}
+        {story.arc?.changed && !current.running && !sheet && !panel && !accounts && !places && (
+          <section className="story-arc-question story-arc-changed" role="group" aria-label={t('The arc waits for you')}>
+            <div aria-live="polite">
+              <b>{t('The arc waits for you')}</b>
+              <span> {t("The document of “{name}” has changes you haven't agreed to yet. Until you do, the model goes by the version before them.", { name: story.arc.name })}</span>
+            </div>
+            <div className="story-account-row">
+              <button className="tw-btn tw-btn-sm" onClick={() => (show('arcs'), setReadArc(story.arc!.path))}>{t('Read the changes')}</button>
             </div>
           </section>
         )}

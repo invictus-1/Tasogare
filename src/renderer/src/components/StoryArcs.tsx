@@ -47,7 +47,7 @@ export function CancelArc({ how, busy }: { how: 'here' | 'copy'; busy: boolean }
   )
 }
 
-export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; story: StoryView; busy: boolean; canWrite: boolean; onClose: () => void }) {
+export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: string; story: StoryView; busy: boolean; canWrite: boolean; /** The document to begin with, such as one that changed. */ open?: string; onClose: () => void }) {
   const on = story.arc
   const [arcs, setArcs] = useState<Arcs | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -89,6 +89,10 @@ export function StoryArcs({ id, story, busy, canWrite, onClose }: { id: string; 
     if (text === null) throw new Error(t('This arc could not be read. Its file was left alone.'))
     setReading({ path, text })
   })
+  useEffect(() => {
+    if (open) void read(open)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
   const shown = useCode.getState
   const start = (as: ArcKind): Promise<void> =>
     run(async () => {

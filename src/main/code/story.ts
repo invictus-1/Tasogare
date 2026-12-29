@@ -110,8 +110,9 @@ export function forgetStory(s: Stored): void {
   forgetEngine(s.story)
 }
 
-/** What a session says when an arc starts in it. */
+/** What a session says when an arc starts in it, and whether a line is that. */
 export const arcStarted = (name: string): string => `You started the arc "${name}". Its rules go with your next message and hold until you end it.`
+export const saysArcStarted = (e: CodeEntry): boolean => e.kind === 'note' && /^You started the arc "/.test(e.text)
 
 /** Whether the arc that is on was started here and nothing was sent since, so that it can be taken back. */
 export function arcUnsent(s: Stored): 'here' | 'copy' | undefined {
@@ -119,7 +120,7 @@ export function arcUnsent(s: Stored): 'here' | 'copy' | undefined {
   if (!arc || (s.story!.arcBegan && s.story!.arcBegan !== arc.started)) return undefined
   const only = (entries: CodeEntry[]): boolean => entries.every((e) => e.kind === 'note' && !e.text.startsWith('You ended the arc'))
   if (arc.kind !== 'canon') return s.story!.arcOf && only(s.entries) ? 'copy' : undefined
-  const at = s.entries.findLastIndex((e) => e.kind === 'note' && e.text === arcStarted(arc.name))
+  const at = s.entries.findLastIndex(saysArcStarted)
   return at >= 0 && only(s.entries.slice(at)) ? 'here' : undefined
 }
 

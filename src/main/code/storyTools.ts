@@ -5,6 +5,7 @@ import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, s
 import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { chaptersOf, permissionsText, storySettings, storyWords } from './storyFolder'
+import { agreeToChange, arcView, yesAgrees } from './storyArcs'
 import { archiveTexts, chapterDone, chapterNote, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
 import { act } from './storyCast'
@@ -677,12 +678,13 @@ ${got.content}`)
         // What an arc changes for a while doesn't slip into a document that stays.
         const lasting = area === 'locked' && !!storySettings(host.folder).arc
         const must = memory || lasting || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
+        const agrees = must && yesAgrees(host.folder, rel, before)
         const no = unseen ? null : await approve(must, {
           kind: before === null ? 'write' : 'edit',
           title: `Change ${name}`,
           path: name,
           diff,
-          ...(area === 'chapters' ? { risk: t('it changes a chapter that is already finished') } : ruleFile(rel) ? { risk: t('the model works by this file as if you had said it yourself, and you will be asked to agree to it again') } : must ? { once: true, note: lasting ? t(IN_ARC) : level === 'small' ? t('Small changes to this file go through by themselves. This one is larger.') : t(ASKED) } : {}),
+          ...(area === 'chapters' ? { risk: t('it changes a chapter that is already finished') } : agrees ? { risk: t('this arc is on, and with your yes the model goes by the new version') } : ruleFile(rel) ? { risk: t('the model works by this file as if you had said it yourself, and you will be asked to agree to it again') } : must ? { once: true, note: lasting ? t(IN_ARC) : level === 'small' ? t('Small changes to this file go through by themselves. This one is larger.') : t(ASKED) } : {}),
           ...(sealed ? { note: t('What it says is kept from you, so the story can still surprise you.') } : {})
         })
         if (no) return end(no, 'declined')
@@ -693,6 +695,7 @@ ${got.content}`)
           // The day's secret notes are kept when new ones take their place.
           if (sealed && whole && before && before.trim().length > 200 && !rel.toLowerCase().startsWith('state/archive/')) await copyTo(host.folder, full, 'state/archive')
           await write(rel, likeBefore(before, after), sealed ? 'the secret notes' : rel)
+          if (agrees) agreeToChange(host.folder, rel)
           if (area === 'draft') drafts.set(key, { session: host.id, hash: hash(likeBefore(before, after)) })
         })
         if (area === 'draft') {
@@ -701,7 +704,7 @@ ${got.content}`)
           if (scene) scene.text = stripHidden(after.trim())
         }
         entry.title = `${before === null ? 'Started' : whole ? 'Updated' : 'Edited'} ${name}`
-        return end(`${before === null ? 'Started' : 'Changed'} ${rel}.`)
+        return end([`${before === null ? 'Started' : 'Changed'} ${rel}.`, ...arcNow(host.folder, [rel])].join(' '))
       }
 
       case 'permissions': {
@@ -784,7 +787,8 @@ ${got.content}`)
             ...(out.length ? [`Left out by the author, and not changed:\n${out.map((x) => `- ${x.from}${yes.has(x.id) ? ' (it needs one that was left out)' : ''}`).join('\n')}`] : []),
             ...(i.checkpoint === undefined ? [] : [reached > from ? `The story's memory is now up to date through section ${reached}.${reached < newest ? ` Sections after it were not counted as done: ${out.length || open.length ? 'an update was left out' : 'they were not in this'}.` : ''}` : `The checkpoint stays at section ${from}${out.length || open.length ? ', since an update was left out' : ''}.`]),
             ...(chosen.some((x) => ruleFile(x.to) && x.to.toLowerCase() !== COMPLETE_FILE && !arcFile(x.to)) ? ['The rules changed. This conversation goes by the ones it began with until the author takes up the new ones.'] : []),
-            ...(chosen.some((x) => arcFile(x.to)) ? ['An arc\'s document only counts once the author has read and started it, under "Arcs". Until then, don\'t write by it.'] : [])
+            ...arcNow(host.folder, chosen.map((x) => x.to)),
+            ...(chosen.some((x) => arcFile(x.to) && !isActiveArc(host.folder, x.to)) ? ['An arc\'s document only counts once the author has read and started it, under "Arcs". Until then, don\'t write by it.'] : [])
           ].join('\n\n')
         )
       }
@@ -1086,7 +1090,7 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
     if (item.folder) continue
     if (item.before !== null && item.before === item.after && item.from === item.to) throw new Error(`${item.from} would stay as it is. Leave it out. Nothing was put to the author.`)
     if (item.before !== null && levelOf(item.from, permissions) === 'add' && !onlyAdds(lf(item.before), lf(item.after))) throw new Error(`${item.from} ${ONLY_ADD} Nothing was put to the author.`)
-    if (ruleFile(item.to)) item.note = arcFile(item.to) ? t('An arc changes nothing by itself. You start it under "Arcs", after reading it.') : t(RULES)
+    if (ruleFile(item.to)) item.note = yesAgrees(host.folder, item.from, item.before) && arcFile(item.to) ? t('This arc is on. With your yes the model goes by the new version.') : isActiveArc(host.folder, item.from) ? t(RULES) : arcFile(item.to) ? t('An arc changes nothing by itself. You start it under "Arcs", after reading it.') : t(RULES)
     else if (storyArea(item.to) === 'chapters') item.note = t('This changes a chapter that is already finished.')
     else if (storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = t(IN_ARC)
   }
@@ -1146,6 +1150,16 @@ async function putBack(host: StoryHost, n: number, err: unknown): Promise<Error 
   }
 }
 
+const isActiveArc = (folder: string, rel: string): boolean => arcView(folder)?.path.toLowerCase() === rel.toLowerCase()
+
+/** What the model hears after a change to the document of the arc that is on. */
+const arcNow = (folder: string, changed: string[]): string[] =>
+  !changed.some((x) => isActiveArc(folder, x))
+    ? []
+    : arcView(folder)!.changed
+      ? ['This is the document of the arc that is on. The arc goes by the version the author agreed to before, until they read the new one under "Arcs".']
+      : ['The author agreed to the new version of the arc that is on, so its rules hold as they are in it now.']
+
 /** Makes the changes you said yes to: all of them, or none. The number of their snapshot. */
 async function apply(host: StoryHost, items: Proposed[], label: string, checkpoint: number | null): Promise<number> {
   const changed = (rel: string): Error => new Error(`${rel} changed while the author was looking at this, so nothing was changed. Read it again and make a new proposal.`)
@@ -1167,6 +1181,7 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
   }
   const paths = files.flatMap((x) => (x.from === x.to ? [x.to] : [x.to, x.from]))
   for (const x of files) if (x.before !== null && ['chapters', 'locked'].includes(storyArea(x.from))) await copyTo(host.folder, at(host.folder, x.from).full, 'backups')
+  const arc = files.find((x) => yesAgrees(host.folder, x.from, x.before))
   const n = host.nextSnapshot()
   await ws.snapshot(host.id, n, host, checkpoint === null ? paths : [...paths, LEDGER])
   const made: string[] = []
@@ -1187,6 +1202,7 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
     for (const dir of made.reverse()) await fs.rmdir(dir).catch(() => undefined)
     throw unsure ?? failedStep([], err)
   }
+  if (arc) agreeToChange(host.folder, arc.to)
   host.snapshots.push({ n, label, undone: false, after: Object.fromEntries(files.map((x) => [x.to, hash(x.after)])) })
   return n
 }

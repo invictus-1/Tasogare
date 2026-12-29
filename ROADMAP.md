@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.6.2 · December 2026
+- [x] **Arcs keep up with your changes** · Story — a change to a running arc's document counts from your yes on, and one you weren't asked about says that it waits for you
+
 ### 3.5.0 · December 2026
 - [x] **What you type stays** · Core — refused messages come back in front of newer words, and half-written text is there again after a restart
 - [x] **Nothing is lost quietly** · Data — a full disk, a damaged file or a backup that fails is said, with a way out, and nothing is written over

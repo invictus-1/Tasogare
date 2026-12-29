@@ -102,7 +102,7 @@ Code sits beside your chats, a switch away at the top of the Chat tab. Open a pr
 
 In Chat, switch to Code and open Story. Drag the edge of the reading column to set its width. Code and Story each remember their own width.
 
-- **Arcs** keeps your idea while **Make it** asks your selected model to draft an arc. Review the draft before saving. Use **Pre-made** to paste your own without a model call. You decide whether to accept a suggested ending. You can archive an inactive arc and restore it from **Removed arcs**.
+- **Arcs** keeps your idea while **Make it** asks your selected model to draft an arc. Review the draft before saving. Use **Pre-made** to paste your own without a model call. Say yes to a change of the arc that is on, and the model goes by it from the next message. You decide whether to accept a suggested ending. You can archive an inactive arc and restore it from **Removed arcs**.
 - **Characters** lets you turn on **Save character replies for review**. Open a new “acted for themselves” row to see the actions and dialogue each sent to the writer. Replies can spoil surprises. They remain in that conversation when you turn the option off.
 - **Custom agents** can follow a detail across scenes. Give an agent a job or ask the model for a draft. Check the job, then choose when it runs and whether it follows only the current arc. You can edit its tracker or undo its last update. Automatic runs and model drafts can cost tokens.
 

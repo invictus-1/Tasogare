@@ -33,7 +33,7 @@ import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './story
 import { openOf, setOpen } from './storyOpen'
 import { contextParts, panelDoc, storyPanel, watchFolder } from './storyPanel'
 import { inTurn, STORY_TOOLS } from './storyTools'
-import { arcStarted, arcUnsent, beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
+import { arcStarted, arcUnsent, saysArcStarted, beginStory, forgetStory, renewStory, restartStory, runStory, setStory, storyPrompt, storyView, trustStory, type StoryState } from './story'
 import { findTimes } from './sentTimes'
 import { agentsKey } from './storyAgents'
 import { forgetCopy } from './storyArcs'
@@ -709,6 +709,8 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
     const mine = !on || !!arcUnsent(s)
     startArc(s.folder, path, shown, 'canon')
     if (mine) s.story.arcBegan = storyView(s)!.arc!.started
+    // Asked about the rules as they were.
+    s.story.suggestedEnd = undefined
     s.entries.push({ kind: 'note', text: on ? ARC_TAKEN_UP : arcStarted(storyView(s)!.arc!.name) })
     push(s)
     return view(s)
@@ -766,13 +768,12 @@ export async function cancelArc(id: string): Promise<CodeSessionView | null> {
     await deleteSessionForever(id)
     return listSessions().some((x) => x.id === from) ? openSession(from) : null
   }
-  const name = storyView(s)!.arc!.name
   await moved(s, () => inTurn(s.folder, async () => {
     if (arcUnsent(s) !== 'here') throw new Error(t('The active arc changed. Read it again before deciding.'))
     await endArc(s.folder)
   }))
-  const at = s.entries.findLastIndex((e) => e.kind === 'note' && e.text === arcStarted(name))
-  s.entries = s.entries.filter((e, i) => i < at || !(e.kind === 'note' && [arcStarted(name), ARC_TAKEN_UP].includes(e.text)))
+  const at = s.entries.findLastIndex(saysArcStarted)
+  s.entries = s.entries.filter((e, i) => i < at || !(saysArcStarted(e) || (e.kind === 'note' && e.text === ARC_TAKEN_UP)))
   s.story!.arcBegan = s.story!.suggestedEnd = undefined
   push(s)
   return view(s)

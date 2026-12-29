@@ -427,6 +427,10 @@ export interface StoryArc {
   kind: ArcKind
   /** Its text as you agreed to it, shortened. */
   mark: string
+  /** What it goes by from its start to its end, whatever versions of its document you agree to meanwhile. */
+  id?: string
+  /** Every version of its document you agreed to since it began, shortened. */
+  agreed?: string[]
 }
 
 export interface ArcTemplate {

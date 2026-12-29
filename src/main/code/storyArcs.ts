@@ -10,8 +10,9 @@ import { key, t } from '@shared/words'
 
 // An arc with rules of its own for a while: a text adventure, a time without powers, a place where
 // other things hold. Its document lies in the story's scenarios folder. You read it and start it, as
-// you agree to the writing guide, and the model goes by the text you read, wherever the file goes
-// from there. The rules go with a message, never into the system prompt and never into a profile, so
+// you agree to the writing guide, and the model goes by the text you agreed to, wherever the file goes
+// from there. A change you say yes to while it is on is agreed to with that yes; any other waits for
+// you under "Arcs". The rules go with a message, never into the system prompt and never into a profile, so
 // ending the arc ends them.
 //
 // Only a canon arc is written in the story itself. Any other gets a copy of the story's folder, with
@@ -32,9 +33,24 @@ function nameOf(path: string, text: string): string {
   return basename(path).replace(/\.md$/i, '')
 }
 
+const agreedOf = (arc: StoryArc): string[] => arc.agreed ?? [arc.mark]
+const MOST_AGREED = 200
+
+/** Has the arc that is on go by this text from now on. */
+function agree(folder: string, arc: StoryArc, path: string, text: string): StoryArc {
+  const mark = markOf(text)
+  const next = { ...arc, path, name: nameOf(path, text), mark, id: arcIdentity(arc), agreed: [...agreedOf(arc).filter((m) => m !== mark), mark].slice(-MOST_AGREED) }
+  kvSet(textKey(folder), text)
+  setArc(folder, next)
+  return next
+}
+
 /** The arc that is on, with the text you agreed to. */
 function active(folder: string): { arc: StoryArc; text: string } | null {
   const { arc } = storySettings(folder)
+  // Back to a version you agreed to in this arc, as when a change is undone: that one holds again.
+  const now = arc && textAt(folder, arc.path)
+  if (arc && now?.trim() && markOf(now) !== arc.mark && agreedOf(arc).includes(markOf(now))) return { arc: agree(folder, arc, arc.path, now), text: now }
   const text = arc && kvGet<string>(textKey(folder))
   return arc && text && markOf(text) === arc.mark ? { arc, text } : null
 }
@@ -59,8 +75,9 @@ export function forgetCopy(folder: string): () => void {
   }
 }
 
+/** What tells one start of an arc from another. Agreeing to a change doesn't alter it, as custom agents and an open question belong to the arc. */
 export function arcIdentity(on: StoryArc | null): string {
-  return on ? markOf(JSON.stringify([on.path, on.mark, on.started ?? ''])) : ''
+  return on ? on.id ?? markOf(JSON.stringify([on.path, on.mark, on.started ?? ''])) : ''
 }
 
 export function arcView(folder: string): (StoryArc & { changed: boolean }) | null {
@@ -69,6 +86,21 @@ export function arcView(folder: string): (StoryArc & { changed: boolean }) | nul
   const now = textAt(folder, on.arc.path)
   // Taken away, it still holds as you agreed to it.
   return { ...on.arc, changed: !!now?.trim() && markOf(now) !== on.arc.mark }
+}
+
+const plain = (text: string): string => stripHidden(text).replace(/\r\n/g, '\n')
+
+/** Whether a yes to a change of this file is a yes to the arc that is on as well: you have read all that is in it but the change. */
+export function yesAgrees(folder: string, rel: string, before: string | null): boolean {
+  const on = active(folder)
+  return !!on && on.arc.path.toLowerCase() === rel.toLowerCase() && (before === null || markOf(plain(before)) === on.arc.mark)
+}
+
+/** You said yes to a change of the document of the arc that is on, so the model goes by it from its next message. */
+export function agreeToChange(folder: string, rel: string): void {
+  const on = active(folder)
+  const text = arcText(folder, rel)
+  if (on && text?.trim() && text.length <= MAX_ARC) agree(folder, on.arc, rel, text)
 }
 
 /** The rules of the arc that is on, for whoever has to keep to them. */
@@ -342,8 +374,9 @@ export function startArc(folder: string, path: string, shown: string, kind: ArcK
   const name = checkArc(folder, path, shown)
   const on = active(folder)
   if (on && on.arc.path !== path) throw new Error(t('"{name}" is still on. End it first.', { name: on.arc.name }))
+  if (on) return void agree(folder, { ...on.arc, id: arcIdentity(on.arc), started: randomUUID() }, path, shown)
   kvSet(textKey(folder), shown)
-  setArc(folder, { path, name, started: randomUUID(), kind: on ? on.arc.kind : kind, mark: markOf(shown) })
+  setArc(folder, { path, name, started: randomUUID(), kind, mark: markOf(shown) })
 }
 
 /** Ends the arc that is on. What was kept of its progress leaves the notes the model always gets. */
