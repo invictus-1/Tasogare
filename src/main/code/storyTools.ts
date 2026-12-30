@@ -5,7 +5,7 @@ import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, s
 import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { chaptersOf, permissionsText, storySettings, storyWords } from './storyFolder'
-import { agreeToChange, arcView, yesAgrees } from './storyArcs'
+import { agreeToChange, arcFits, arcView, yesAgrees } from './storyArcs'
 import { archiveTexts, chapterDone, chapterNote, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
 import { act } from './storyCast'
@@ -679,6 +679,7 @@ ${got.content}`)
         const lasting = area === 'locked' && !!storySettings(host.folder).arc
         const must = memory || lasting || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
         const agrees = must && yesAgrees(host.folder, rel, before)
+        if (agrees) arcFits(rel, after)
         const no = unseen ? null : await approve(must, {
           kind: before === null ? 'write' : 'edit',
           title: `Change ${name}`,
@@ -1090,6 +1091,7 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
     if (item.folder) continue
     if (item.before !== null && item.before === item.after && item.from === item.to) throw new Error(`${item.from} would stay as it is. Leave it out. Nothing was put to the author.`)
     if (item.before !== null && levelOf(item.from, permissions) === 'add' && !onlyAdds(lf(item.before), lf(item.after))) throw new Error(`${item.from} ${ONLY_ADD} Nothing was put to the author.`)
+    if (arcFile(item.to) && yesAgrees(host.folder, item.from, item.before)) arcFits(item.to, item.after)
     if (ruleFile(item.to)) item.note = yesAgrees(host.folder, item.from, item.before) && arcFile(item.to) ? t('This arc is on. With your yes the model goes by the new version.') : isActiveArc(host.folder, item.from) ? t(RULES) : arcFile(item.to) ? t('An arc changes nothing by itself. You start it under "Arcs", after reading it.') : t(RULES)
     else if (storyArea(item.to) === 'chapters') item.note = t('This changes a chapter that is already finished.')
     else if (storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = t(IN_ARC)

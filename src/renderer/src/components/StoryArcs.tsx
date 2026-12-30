@@ -266,12 +266,12 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
           {premade ? (
             <>
               <label htmlFor="story-arc-paste">{t('Paste the complete arc. No model is used.')}</label>
-              <textarea id="story-arc-paste" className="tw-input" rows={9} maxLength={60000} disabled={working} value={pasted} onChange={(e) => change({ pasted: e.target.value })} />
+              <textarea id="story-arc-paste" className="tw-input" rows={9} disabled={working} value={pasted} onChange={(e) => change({ pasted: e.target.value })} />
             </>
           ) : (
             <>
               <label htmlFor="story-arc-about">{t('Say what you have in mind')}</label>
-              <textarea id="story-arc-about" className="tw-input" rows={4} maxLength={60000} disabled={working} placeholder={t('Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave.')} value={about} onChange={(e) => change({ about: e.target.value })} />
+              <textarea id="story-arc-about" className="tw-input" rows={4} disabled={working} placeholder={t('Three days in the drowned city. Nobody has powers there, and the tide decides when they can leave.')} value={about} onChange={(e) => change({ about: e.target.value })} />
               <div className="story-account-row">
                 <select className="code-model" aria-label={t('Template')} title={own?.about} disabled={working} value={template || (arcs?.templates[0]?.name ?? '')} onChange={(e) => change({ template: e.target.value })}>
                   {arcs?.templates.map((x) => <option key={x.name} value={x.name} title={x.about}>{x.own ? t('{name} (yours)', { name: x.name }) : again(x.name, TEMPLATES)}</option>)}
@@ -302,7 +302,7 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
               {result !== '' && (
                 <>
                   <label htmlFor="story-arc-result">{t('Review your arc')}</label>
-                  <textarea id="story-arc-result" className="tw-input" rows={10} maxLength={60000} disabled={working} value={result} onChange={(e) => change({ result: e.target.value })} />
+                  <textarea id="story-arc-result" className="tw-input" rows={10} disabled={working} value={result} onChange={(e) => change({ result: e.target.value })} />
                 </>
               )}
             </>

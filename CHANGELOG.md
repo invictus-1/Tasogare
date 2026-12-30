@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.6.3
+
+**Story mode: longer arcs**
+
+- The document of an arc can have 200,000 characters, as many as the writing guide. It was 60,000.
+- Text pasted for a new arc is never cut short. If it is too long, Tasogare says so when you save it.
+- If a change would make a running arc's document too long, the model is told so before you are asked. Before, you could say yes to it and the new version still didn't count.
+
 ## 3.6.2
 
 **Story mode: an arc keeps up with the changes you agree to**

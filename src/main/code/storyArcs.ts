@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, existsSync, promises as fs, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { secretFile, stripHidden } from '@shared/code'
-import { ARC_STATE, arcFile, ARCS, castName, headingOf, type ArcKind, type ArcTemplate, type StoryArc, type StoryArcs } from '@shared/story'
+import { ARC_STATE, arcFile, ARCS, castName, headingOf, MOST_ARC, type ArcKind, type ArcTemplate, type StoryArc, type StoryArcs } from '@shared/story'
 import { kvDelete, kvGet, kvSet } from '../db'
 import { copySettings, framed, place, setArc, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
@@ -18,7 +18,6 @@ import { key, t } from '@shared/words'
 // Only a canon arc is written in the story itself. Any other gets a copy of the story's folder, with
 // chapters, notes and documents of its own, so nothing that happens in it can reach the story.
 
-const MAX_ARC = 60_000
 const PROGRESS = `${ARCS}/progress`
 
 const markOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
@@ -96,11 +95,17 @@ export function yesAgrees(folder: string, rel: string, before: string | null): b
   return !!on && on.arc.path.toLowerCase() === rel.toLowerCase() && (before === null || markOf(plain(before)) === on.arc.mark)
 }
 
+/** Refuses a change that would make the document of the arc that is on longer than an arc's can be, before anyone is asked: your yes couldn't count. */
+export function arcFits(rel: string, after: string): void {
+  const { length } = plain(after)
+  if (length > MOST_ARC) throw new Error(`${rel} would have ${length.toLocaleString('en-US')} characters, and the document of an arc can have at most ${MOST_ARC.toLocaleString('en-US')}. Shorten it, or put what is only sometimes needed in a document of its own. Nothing was put to the author.`)
+}
+
 /** You said yes to a change of the document of the arc that is on, so the model goes by it from its next message. */
 export function agreeToChange(folder: string, rel: string): void {
   const on = active(folder)
   const text = arcText(folder, rel)
-  if (on && text?.trim() && text.length <= MAX_ARC) agree(folder, on.arc, rel, text)
+  if (on && text?.trim() && text.length <= MOST_ARC) agree(folder, on.arc, rel, text)
 }
 
 /** The rules of the arc that is on, for whoever has to keep to them. */
@@ -297,7 +302,7 @@ export const templates = (): ArcTemplate[] => [...BUILT_IN.map(({ name, about })
 export function keepTemplate(folder: string, path: string): void {
   const text = arcText(folder, path)
   if (!text?.trim()) throw new Error(t('That document can no longer be read.'))
-  if (text.length > MAX_ARC) throw new Error(t('That document is too long to be kept as a template.'))
+  if (text.length > MOST_ARC) throw new Error(t('That document is too long to be kept as a template.'))
   const name = nameOf(path, text)
   if (BUILT_IN.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error(t('There is a template called "{name}" already. Give the arc another name in its first heading.', { name }))
   const others = ownTemplates().filter((t) => t.name.toLowerCase() !== name.toLowerCase())
@@ -325,11 +330,11 @@ export async function makeArc(folder: string, name: string, template: string): P
 export async function draftArc(name: string, template: string, idea: string, ask: (job: { system: string; text: string }) => Promise<string>): Promise<string> {
   const own = castName(name)
   if (!own || !idea.trim()) throw new Error(t('Give the arc a name and describe what you have in mind.'))
-  if (idea.length > MAX_ARC) throw new Error(t('Keep the idea within {most} characters.', { most: MAX_ARC }))
+  if (idea.length > MOST_ARC) throw new Error(t('Keep the idea within {most} characters.', { most: MOST_ARC }))
   const from = [...BUILT_IN, ...ownTemplates()].find((x) => x.name === template)
   if (!from) throw new Error(t('Choose a template that is still available.'))
   const result = (await ask(draftJob(own, idea, from.text))).trim()
-  if (!result || result.length > MAX_ARC || result.includes('\0') || result === from.text.trim()) {
+  if (!result || result.length > MOST_ARC || result.includes('\0') || result === from.text.trim()) {
     throw new Error(t('The model did not return a usable arc. Your idea is still here.'))
   }
   return result
@@ -350,7 +355,7 @@ function draftJob(name: string, idea: string, template: string): { system: strin
 export async function saveArcDocument(folder: string, name: string, text: string): Promise<string> {
   const own = castName(name)
   if (!own) throw new Error(t('Give the arc a name.'))
-  if (!text.trim() || text.includes('\0') || text.length > MAX_ARC) throw new Error(t('Use a document of 1 to {most} characters.', { most: MAX_ARC }))
+  if (!text.trim() || text.includes('\0') || text.length > MOST_ARC) throw new Error(t('Use a document of 1 to {most} characters.', { most: MOST_ARC }))
   const path = ARCS + '/' + own + '.md'
   const to = join(arcDirectory(folder, ARCS, true), own + '.md')
   if (existsSync(to) || ws.inside(folder, path).toLowerCase() !== to.toLowerCase()) throw new Error(t('That arc name is taken. Choose another name.'))
@@ -365,7 +370,7 @@ export function checkArc(folder: string, path: string, shown: string): string {
   const text = arcText(folder, path)
   if (!text?.trim()) throw new Error(t('That document is empty, or can no longer be read.'))
   if (text !== shown) throw new Error(t('The document changed while you were reading it. Look at it again.'))
-  if (text.length > MAX_ARC) throw new Error(t("An arc's document can have at most {most} characters. Put what is only sometimes needed in a document of its own.", { most: MAX_ARC }))
+  if (text.length > MOST_ARC) throw new Error(t("An arc's document can have at most {most} characters. Put what is only sometimes needed in a document of its own.", { most: MOST_ARC }))
   return nameOf(path, text)
 }
 

@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { CodePending, CodeSessionView } from '@shared/code'
-import { ARC_STATE, NOW, sealedFile, type StoryAgent } from '@shared/story'
+import { ARC_STATE, MOST_ARC, NOW, sealedFile, type StoryAgent } from '@shared/story'
 import * as code from './code/agent'
 import { useTestClaudeCode } from './code/claudeCode'
 import { storyStatus } from './code/engine'
@@ -253,6 +253,15 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     await say('Back up.')
     const oldAgain = await sent()
     check('arcs: put back to a version you agreed to in it, that one holds again', oldAgain.includes('EDIT-MARK') && !oldAgain.includes('LATER-MARK') && view().story!.arc?.changed === false, oldAgain)
+    // A long one is kept whole. One that is too long is refused before you are asked, as your yes couldn't count.
+    const long = (length: number): string => `${EDITED}${'The tide turns again. '.repeat(10_000)}`.slice(0, length - 10) + ' LONG-MARK'
+    const longer = await say('Write it all down.', change(long(MOST_ARC)))
+    await say('Swim.')
+    const longNote = await sent()
+    check('arcs: a document as long as it can be counts with your yes, and goes whole', longer.asked.length === 1 && view().story!.arc?.changed === false && longNote.includes('EDIT-MARK') && longNote.includes('LONG-MARK'), [longer.said, longNote.length])
+    const pastMost = await say('More.', change(long(MOST_ARC + 1)))
+    const pastLine = await say('One more.', [['edit_file', { path: REEF, old_text: 'LONG-MARK', new_text: 'LONG-MARKS' }]])
+    check('arcs: one that would be too long is refused before you are asked', !pastMost.asked.length && !pastLine.asked.length && /at most 200,000/.test(pastMost.said[0]) && /at most 200,000/.test(pastLine.said[0]) && (await at(REEF)) === long(MOST_ARC) && view().story!.arc?.changed === false, [pastMost, pastLine])
     await put({ [REEF]: LATER })
     await code.beginArc(id, REEF, arcText(folder, REEF)!, 'canon')
     await makeArc(folder, 'Second', 'Empty')
@@ -353,6 +362,7 @@ export async function arcChecks({ check, js, shot, reload, widen, outDir, node }
     const savedArc = await code.saveWrittenArc(id, 'The tide gate', drafted)
     check('arcs: the draft is saved as you read it, under its name', savedArc.path === TIDE && (await at(TIDE)) === drafted && savedArc.arcs.arcs.some((x) => x.path === TIDE), savedArc.path)
     check('arcs: a saved arc is never written over', /taken/.test(await refused(() => code.saveWrittenArc(id, 'The tide gate', 'Other words.'))) && (await at(TIDE)) === drafted)
+    check('arcs: a pasted one that is too long is refused whole, never cut short', /200,?000/.test(await refused(() => code.saveWrittenArc(id, 'Too long', '# Too long\n'.padEnd(MOST_ARC + 1, 'x')))) && (await at('scenarios/Too long.md')) === null)
     const pasted = await code.saveWrittenArc(id, 'Pasted shoals', '# Pasted shoals\n\nSHOAL-MARK\n')
     check('arcs: one you paste in is saved the same way, with no model asked', (await at(pasted.path)) === '# Pasted shoals\n\nSHOAL-MARK\n', pasted.path)
 
