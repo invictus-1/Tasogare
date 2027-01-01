@@ -80,6 +80,9 @@ export function withoutUnrun(messages: Msg[]): Msg[] {
   })
 }
 
+/** Whether a step asked for a search or page read that is still to run. */
+export const stillToRun = (content: Block[]): boolean => content.some((b) => b.type === 'server_tool_use' && !content.some((x) => x !== b && x.tool_use_id === b.id))
+
 const callsOf = (content: Block[]): ToolCall[] =>
   content.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), input: (b.input as Record<string, unknown>) ?? {} }))
 const textOf = (content: Block[]): string =>

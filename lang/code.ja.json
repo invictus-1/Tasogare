@@ -322,7 +322,6 @@
   "The agent can read this and work the way it says. What it does still goes through the usual checks.": "エージェントはこれを読み、書かれているとおりに作業できます。その作業は、これまでどおり通常の確認を通ります。",
   "The agent can work in {folder} too, with the same approvals": "エージェントは{folder}でも作業できます。許可のしかたは同じです",
   "The agent is still working. Stop it first, or wait.": "エージェントはまだ作業中です。先に止めるか、待ってください。",
-  "The agent is working…": "エージェントが作業中…",
   "The agent looks around and writes a plan; nothing changes until you run it.": "エージェントが中を見て計画を書きます。あなたが実行するまで、何も変わりません。",
   "The agent reads {instructions} for how this project is written. It can't change what the agent asks you first.": "エージェントは{instructions}を読み、このプロジェクトの書き方を確かめます。エージェントが先に確認する内容を、それが変えることはできません。",
   "The agent's tasks": "エージェントのタスク",

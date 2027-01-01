@@ -122,7 +122,9 @@ function exchange(entries: CodeEntry[]): { request: string; reply: string } {
   const user = entries[start]
   const reply = start < 0 ? '' : entries.slice(start + 1).flatMap(e =>
     e.kind === 'assistant' || (e.kind === 'scene' && e.status === 'saved' && !e.held) ? [e.text] : []).join('\n')
-  return { request: user?.kind === 'user' ? user.text.slice(-6000) : '', reply: reply.slice(-16000) }
+  // What the author wrote while it was worked on was asked for as well.
+  const said = start < 0 ? [] : entries.slice(start + 1).flatMap(e => e.kind === 'said' ? [e.text] : [])
+  return { request: user?.kind === 'user' ? [user.text, ...said].join('\n\n').slice(-6000) : '', reply: reply.slice(-16000) }
 }
 /**
  * What an agent answers (3.1.5): short notes for the writer this time, never saved, and its tracker,

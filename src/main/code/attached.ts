@@ -206,7 +206,7 @@ export function fileText(session: string, files: CodeFile[]): string {
       if (!existsSync(at)) return `(The attached file ${f.name} is gone.)`
       const raw = readFileSync(at, 'utf8').replace(/^\ufeff/, '')
       // Nothing invisible, and nothing that could end the tag it is put in or pass for a note.
-      const text = stripHidden(raw).replace(/<(\/?)(attached_file|note)\b/gi, '&lt;$1$2')
+      const text = stripHidden(raw).replace(/<(\/?)(attached_file|note|author_message)\b/gi, '&lt;$1$2')
       return `<attached_file name="${f.name}">\n${hiddenCharacters(raw) ? `${HIDDEN_NOTE}\n` : ''}${text}\n</attached_file>`
     })
     .join('\n\n')

@@ -135,6 +135,8 @@ export function holding(list: Remark[], draft: string, author: string[], guide: 
 export interface ReviewHost extends CastHost {
   /** The author's message, and the ones before it, the newest last. */
   said: string
+  /** What they wrote while the reply was being worked on. */
+  readonly since?: string[]
   earlier: string[]
   /** What was still to be written when the message was sent. */
   open: string[]
@@ -180,7 +182,7 @@ function asking(folder: string, host: ReviewHost, draft: string, named: unknown)
   const open = host.open
   const later = openOf(folder).filter((x) => !open.includes(x))
   return {
-    author: [host.said, ...open, ...host.earlier],
+    author: [host.said, ...(host.since ?? []), ...open, ...host.earlier],
     system: [
       HOUSE,
       ...(host.guide ? [`The author's writing guide:\n${framed('writing_guide', 'the guide', host.guide)}`] : []),
@@ -197,6 +199,7 @@ function asking(folder: string, host: ReviewHost, draft: string, named: unknown)
       ...(open.length ? [`${isContinue(host.said) ? 'They said to go on with what was still open, so this is what they ask for, in this order' : 'Still open from earlier, when they sent their message'}. It can be more than one section holds, so what wasn't begun isn't missing; what the section takes up has to be as they asked:\n${framed('story_document', 'open instructions', numberedList(open))}`] : []),
       ...(later.length ? [`The writer keeps this of their request for a later section, so it isn't missing here:\n${framed('story_document', 'kept for later', numberedList(later))}`] : []),
       `What the author asked for now:\n${framed('story_document', "the author's message", clip(host.said))}`,
+      ...(host.since?.length ? [`And since then, while the writer worked. It counts over what they wrote before:\n${framed('story_document', 'later messages', host.since.map(clip).join('\n\n'))}`] : []),
       `The section:\n${framed('story_document', 'the section', draft)}`,
       'What is wrong with it?'
     ].join('\n\n')

@@ -55,7 +55,11 @@ interface CodeState {
   open(id: string): Promise<void>
   create(): Promise<void>
   /** Says whether the message was taken. */
+  /** While it works, your words wait for its next step. */
   send(text: string, files?: Attachment[]): Promise<boolean>
+  /** Takes back something that waits; null when it was given to it meanwhile. */
+  unsay(waiting: string): Promise<{ text: string; files: CodeFile[] } | null>
+  sendWaiting(): Promise<void>
   /** Lets a coding session work in another folder too: one you choose, or one you dropped. */
   addFolder(dropped?: File): Promise<void>
   removeFolder(folder: string): Promise<void>
@@ -295,6 +299,25 @@ export const useCode = create<CodeState>((set, get) => ({
       const id = get().current?.id
       const view = id ? await api.removeCodeFolder(id, folder) : null
       if (view && get().current?.id === id) set({ current: view })
+    }),
+
+  async unsay(waiting) {
+    let back: { text: string; files: CodeFile[] } | null = null
+    await guard(async () => {
+      const id = get().current?.id
+      const out = id ? await api.unsayCode(id, waiting) : null
+      if (!out) return
+      if (get().current?.id === out.view.id) set({ current: out.view })
+      back = { text: out.text, files: out.files }
+    })
+    return back
+  },
+
+  sendWaiting: () =>
+    guard(async () => {
+      const id = get().current?.id
+      const view = id ? await api.sendWaitingCode(id) : null
+      if (view && get().current?.id === view.id) set({ current: view })
     }),
 
   async send(text, files) {

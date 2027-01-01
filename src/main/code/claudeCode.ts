@@ -488,6 +488,8 @@ export interface StoryTurn {
     input(id: string, piece: string): void
     /** Where the conversation stands now, to come back to. */
     at(session: string, message: string): void
+    /** The model is asked again, with all that the steps before gave. */
+    step?(): void
     request(usage: { input: number; cacheRead: number; cacheWrite: number }): void
     output(tokens: number): void
     additional?(extra: Counts, total: Counts): void
@@ -565,6 +567,7 @@ export async function runTurn(turn: StoryTurn): Promise<{ cost: number; total?: 
         const e = m.event
         if (e.type === 'message_start') {
           calls.clear()
+          turn.on.step?.()
           const u = e.message.usage
           addCounts(seenUsage, { ...counts(u), output: 0 })
           turn.on.request({ input: u.input_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 })

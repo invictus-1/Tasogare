@@ -322,7 +322,6 @@
   "The agent can read this and work the way it says. What it does still goes through the usual checks.": "智能体可以阅读它并按其中的说明工作。它所做的事仍要经过通常的检查。",
   "The agent can work in {folder} too, with the same approvals": "智能体也可以在 {folder} 中工作，批准方式相同",
   "The agent is still working. Stop it first, or wait.": "智能体仍在工作。请先停止它，或等待。",
-  "The agent is working…": "智能体正在工作…",
   "The agent looks around and writes a plan; nothing changes until you run it.": "智能体查看情况并写出计划；在你执行之前不会有任何更改。",
   "The agent reads {instructions} for how this project is written. It can't change what the agent asks you first.": "智能体会读取 {instructions}，了解此项目的写法。它不能改变智能体需要先问你的事项。",
   "The agent's tasks": "智能体的任务",

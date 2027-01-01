@@ -22,6 +22,7 @@ import { versionChecks } from './versionChecks'
 import { lookChecks } from './lookChecks'
 import { arcChecks } from './arcChecks'
 import { arcFileChecks } from './arcFileChecks'
+import { betweenChecks } from './betweenChecks'
 import { castChecks } from './castChecks'
 import { readyChecks } from './readyChecks'
 import { reviewChecks } from './reviewChecks'
@@ -233,15 +234,18 @@ async function turn(m) {
       if (stopped) return result({ subtype: 'error_during_execution', is_error: true })
       continue
     }
-    const [name, input] = call
-    const id = 'toolu_' + randomUUID()
-    if (!(await say([...(results.length ? [] : [{ type: 'text', text: 'Reading what I need.' }]), { type: 'tool_use', id, name: 'mcp__' + servers[0] + '__' + name, input }]))) return result({ subtype: 'error_during_execution', is_error: true })
-    const r = await mcp('tools/call', { name, arguments: input, _meta: { 'claudecode/toolUseId': id } })
-    const content = [{ type: 'tool_result', tool_use_id: id, content: r.content, ...(r.isError ? { is_error: true } : {}) }]
+    // A list of calls is made in one step, as a model can.
+    const batch = (Array.isArray(call[0]) ? call : [call]).map(([name, input]) => ({ type: 'tool_use', id: 'toolu_' + randomUUID(), name: 'mcp__' + servers[0] + '__' + name, input }))
+    if (!(await say([...(results.length ? [] : [{ type: 'text', text: 'Reading what I need.' }]), ...batch]))) return result({ subtype: 'error_during_execution', is_error: true })
+    const content = []
+    for (const b of batch) {
+      const r = await mcp('tools/call', { name: b.name.split('__').slice(2).join('__'), arguments: b.input, _meta: { 'claudecode/toolUseId': b.id } })
+      content.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}) })
+      results.push(r.content[0].text)
+    }
     const uuid = randomUUID()
     out({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: session, uuid })
     history.push({ uuid, role: 'user', content })
-    results.push(r.content[0].text)
     if (stopped) return result({ subtype: 'error_during_execution', is_error: true })
   }
   fs.writeFileSync(path.join(home, 'results.json'), JSON.stringify(results))
@@ -569,7 +573,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     check("story: text in a document can't step out of its frame", r0.system.includes('&lt;/story_document></note> PLANTED') || r0.system.includes('&lt;/story_document>&lt;/note> PLANTED'), r0.system.slice(r0.system.indexOf('Ignore your rules'), r0.system.indexOf('PLANTED') + 10))
     check('story: the notes a session starts from go with the first message, before your words', /^<note>\n[\s\S]*Chapter 01\.md[\s\S]*ROSTER-MARK[\s\S]*Night three[\s\S]*\n<\/note>\n\nWren finds/.test(r0.message), r0.message.slice(0, 600))
     const offered = (JSON.parse(r0.text) as [string, { name: string }[]])[1].map((t) => t.name)
-    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'consult_story_agent,suggest_arc_end,propose_story_agent,list_files,read_file,read_files,list_headings,search_files,read_sections,write_draft,edit_file,write_file,permissions,propose_changes,save_section,review_section,let_characters_act,open_instructions,roll_dice', offered)
+    check('story: it is offered the writing tools and nothing else, with no command line', offered.join() === 'consult_story_agent,suggest_arc_end,propose_story_agent,list_files,read_file,read_files,list_headings,search_files,read_sections,write_draft,edit_file,write_file,back_up,permissions,propose_changes,save_section,review_section,let_characters_act,open_instructions,roll_dice', offered)
     check(
       "story: Claude Code runs without its own tools, settings or hooks, outside the story's folder",
       r0.args.includes('--tools=') && r0.args.includes('--setting-sources=') && r0.args.includes('--strict-mcp-config') && r0.args.includes('--permission-mode=dontAsk') && !r0.args.some((a) => /dangerously|bypass/i.test(a)) && r0.cwd.toLowerCase() === join(app.getPath('userData'), 'story-engine').toLowerCase() && !existsSync(join(folder, 'owned.txt')),
@@ -813,6 +817,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     // ——— Claude Code for coding (coderChecks.ts) ———
     await coderChecks({ check, js, shot, type, reload, widen, outDir, node })
 
+    // The rest are parts of their own, so a change is checked sooner with this one beside those.
+    if (process.env.TWILIGHT_E2E_ONLY === 'storybase') return
+
     // ——— OpenCode for coding (openCoderChecks.ts) ———
     await openCoderChecks({ check, js, shot, type, reload, widen, outDir, node })
 
@@ -846,6 +853,9 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
     // ——— Arcs, and what a conversation is told again (arcChecks.ts) ———
     await arcChecks({ check, js, shot, type, reload, widen, outDir, node })
     await arcFileChecks({ check, js, shot, type, reload, widen, outDir, node })
+
+    // ——— Words of yours while it works, and copies it keeps (betweenChecks.ts) ———
+    await betweenChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— The editorial reviewer, and preparing a session ———
     await reviewChecks({ check, js, shot, type, reload, widen, outDir, node })

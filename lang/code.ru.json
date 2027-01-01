@@ -322,7 +322,6 @@
   "The agent can read this and work the way it says. What it does still goes through the usual checks.": "Агент может прочитать это и работать так, как там сказано. Его действия по-прежнему проходят обычные проверки.",
   "The agent can work in {folder} too, with the same approvals": "Агент может работать и в {folder}, с теми же подтверждениями",
   "The agent is still working. Stop it first, or wait.": "Агент ещё работает. Сначала остановите его или подождите.",
-  "The agent is working…": "Агент работает…",
   "The agent looks around and writes a plan; nothing changes until you run it.": "Агент осматривается и пишет план; ничего не меняется, пока вы его не запустите.",
   "The agent reads {instructions} for how this project is written. It can't change what the agent asks you first.": "Агент читает в {instructions}, как написан этот проект. Это не может изменить то, о чём агент сначала спрашивает вас.",
   "The agent's tasks": "Задачи агента",

@@ -322,7 +322,6 @@
   "The agent can read this and work the way it says. What it does still goes through the usual checks.": "Der Agent kann das lesen und so arbeiten, wie es darin steht. Was er tut, geht weiterhin durch die üblichen Prüfungen.",
   "The agent can work in {folder} too, with the same approvals": "Der Agent kann auch in {folder} arbeiten, mit denselben Freigaben",
   "The agent is still working. Stop it first, or wait.": "Der Agent arbeitet noch. Halte ihn zuerst an oder warte.",
-  "The agent is working…": "Der Agent arbeitet …",
   "The agent looks around and writes a plan; nothing changes until you run it.": "Der Agent sieht sich um und schreibt einen Plan; nichts ändert sich, bis du ihn ausführst.",
   "The agent reads {instructions} for how this project is written. It can't change what the agent asks you first.": "Der Agent liest in {instructions}, wie dieses Projekt geschrieben ist. An dem, was der Agent dich vorher fragt, kann es nichts ändern.",
   "The agent's tasks": "Die Aufgaben des Agenten",

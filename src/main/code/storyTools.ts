@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto'
-import { existsSync, promises as fs } from 'node:fs'
+import { constants, existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
 import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, inArcs, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
@@ -129,6 +129,11 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
     name: 'write_file',
     description: 'Write a whole tracking note (state/), the roster, the index, or another document the author has opened (see permissions). For a small change use edit_file. The draft has its own tool, write_draft.',
     input_schema: { type: 'object', properties: { path: text('The file.'), content: text('Its whole new text.') }, required: ['path', 'content'] }
+  },
+  {
+    name: 'back_up',
+    description: "Keep a copy of one document in backups/, with the date and time in its name. It only ever adds a copy: nothing in backups/ is changed, replaced or taken away. Works for locked documents and chapters too.",
+    input_schema: { type: 'object', properties: { path: text('The document to copy, relative to the story folder.') }, required: ['path'] }
   },
   {
     name: 'permissions',
@@ -269,6 +274,8 @@ export interface StoryHost {
   keptOpen(items: string[]): void
   /** While you complete a session: what you left out of it so far. */
   readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
+  /** The author wrote something the model hasn't read yet, which it gets with this step or only after the reply (between.ts). */
+  unseen?(): 'step' | 'reply' | null
   /** What characters need to act for themselves, and the reviewer to read a section. */
   cast: ReviewHost
   /** The section that isn't saved yet: whether it was reviewed, and whether characters acted for it. */
@@ -533,6 +540,22 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const body = hits.map((s) => (s.under.length ? `[${s.under.join(' › ')}]\n${s.text}` : s.text)).join('\n\n')
         const { text, more } = paged(body.split(/\n{2,}/), '\n\n', MAX_WHOLE, i.page)
         return end(about + clean(text) + more)
+      }
+
+      case 'back_up': {
+        const { full, rel } = at(host.folder, path)
+        const name = basename(rel, extname(rel))
+        // A copy in backups/ would lie open to the author.
+        if (sealedFile(rel) || sealedFile(path)) throw new Error("The secret notes aren't copied there, as the author would see them. What they held is kept in state/archive when they change.")
+        show(`Back up ${name}`)
+        const info = await fs.stat(full).catch(() => null)
+        if (!info) throw new Error(`There is no ${rel}. Use list_files to see what there is.`)
+        if (!info.isFile()) throw new Error(`${rel} is a folder. Name one document at a time.`)
+        const parts = rel.toLowerCase().split('/')
+        if (!/\.(md|txt)$/.test(rel.toLowerCase()) || parts[0] === 'backups' || parts.some((x) => x.startsWith('.'))) throw new Error(`${rel} isn't copied: only .md and .txt documents of the story, outside backups/ and hidden folders.`)
+        const to = await inTurn(host.folder, () => copyTo(host.folder, full, 'backups'))
+        entry.title = `Backed up ${name}`
+        return end(`${rel} is copied to ${to}.`)
       }
 
       case 'list_headings': {
@@ -824,6 +847,13 @@ ${got.content}`)
         if (last && last.session !== host.id && last.hash === hash(held)) throw new Error('The draft was written by another session on this story since, so it is not yours to save. Send your section again with write_draft, then save it.')
         let number = 0
         let unnumbered = ''
+        // What the author just wrote may be about this very draft, so it is read before anything is kept.
+        const first = (): Result => {
+          entry.title = 'Not saved yet: the writer reads what you wrote first'
+          if (host.unseen?.() === 'reply') return end("Not saved yet: the author has sent you a message that can only reach you once this reply is over, as it has a file with it or is long. End your reply now, in a line, and save nothing before you have read it. The draft stays as it is.")
+          return end('Not saved yet: the author has written to you since you wrote this. Their words are with this answer or with another of this step. Do what they ask first, with edit_file where the draft needs it, then call save_section again.')
+        }
+        if (host.unseen?.()) return first()
         const stood = await now(full, rel)
         const before = (stood ?? '').replace(/\r\n/g, '\n').trimEnd()
         if (before === draft || before.endsWith(BREAK + draft)) return end(`Already saved: this section is the end of ${name}.`)
@@ -845,6 +875,7 @@ ${got.content}`)
             return end(`Not saved yet, since the author wants it reviewed first.\n\n${said}`)
           }
           if (remarks === null) unread = ' It couldn\'t be reviewed, so it was saved as it is.'
+          if (host.unseen?.()) return first()
         }
         const shown = lastScene()
         if (shown?.held) {
@@ -856,9 +887,13 @@ ${got.content}`)
         const keeps = standing && standing.length <= MOST_NOW && levelOf(NOW, permissionsOf(storySettings(host.folder))) === 'open'
         const no = await approve(false, { kind: before ? 'edit' : 'write', title: `Add to ${name}`, path: rel, note: sentences(tn('The draft above ({n} words) goes at the end.', storyWords(draft), { one: 'The draft above ({n} word) goes at the end.' }), keeps && t('Where the story stands is kept with it: {text}', { text: standing })) })
         if (no) return end(no, 'declined')
+        let late = false
         await inTurn(host.folder, async () => {
           await same(full, rel, stood)
           await same(at(host.folder, DRAFT).full, DRAFT, held)
+          // It waits for your yes, and for other changes, so this is asked once more at the last moment.
+          late = !!host.unseen?.()
+          if (late) return
           if (before) await copyTo(host.folder, full, 'backups')
           const content = `${before ? before + BREAK : ''}${draft}\n`
           // Its number is kept in the same step. A list of numbers that can't be read never keeps a section from being saved.
@@ -884,6 +919,7 @@ ${got.content}`)
           entry.snapshot = n
           number = numbers?.n ?? 0
         })
+        if (late) return first()
         const scene = lastScene()
         if (scene) {
           scene.status = 'saved'
@@ -1248,12 +1284,18 @@ async function inChapters(folder: string, section: string): Promise<boolean> {
 }
 
 /** Keeps a copy of a file in another folder of the story, named with the time. */
-export async function copyTo(folder: string, full: string, where: string): Promise<void> {
+export async function copyTo(folder: string, full: string, where: string): Promise<string> {
   const ext = extname(full)
   const name = `${where}/${basename(full, ext)} ${stamp()}`
-  let target = ws.inside(folder, name + ext)
-  // Two in the same second are both kept.
-  for (let n = 2; existsSync(target); n++) target = ws.inside(folder, `${name} ${n}${ext}`)
-  await fs.mkdir(join(target, '..'), { recursive: true })
-  await fs.copyFile(full, target)
+  await fs.mkdir(ws.inside(folder, where), { recursive: true })
+  // Two in the same second are both kept, and never one over the other.
+  for (let n = 1; ; n++) {
+    const target = ws.inside(folder, `${name}${n > 1 ? ` ${n}` : ''}${ext}`)
+    try {
+      await fs.copyFile(full, target, constants.COPYFILE_EXCL)
+      return ws.shown(folder, target)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    }
+  }
 }

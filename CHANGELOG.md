@@ -2,6 +2,20 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.8.0
+
+**Write to the model while it works**
+
+- In Story mode you can send a message while a reply is being worked on. The model gets it with its next step, as your words, and can still change the draft.
+- A section is never saved over a message of yours that the model hasn't read.
+- The page shows whether a message is waiting or was delivered, and where. One that waits can be taken back.
+- What comes after the last step goes out by itself as your next message. If you press Stop or something fails, nothing goes out by itself: your words stay, with "Send now".
+- It works in Code mode with Tasogare's own agent too. With Claude Code or OpenCode there, your message goes out when the reply is done.
+
+**Story mode: copies in backups**
+
+- The model can keep a copy of a document in `backups/`, with the date in its name, when you or your workflow want one. It can only add copies, never change or replace one.
+
 ## 3.7.0
 
 **Story mode: an arc can have more files**

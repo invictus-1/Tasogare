@@ -6,6 +6,7 @@ import { useCode } from '../codeStore'
 import { asks, focusUnlessTyping } from '../focus'
 import { modelName, useStore } from '../store'
 import { Accounts, EFFORTS, engineProblem, limitUsed, OpenCodePanel, openModelOf, OpenModelSelect, signInOf, tokens, useClaudeModels, useOpenCode, usePlans } from './EngineControls'
+import { Between, Said, SendOrStop } from './Between'
 import { AddFolderButton, AttachButton, CodeBox, SentFiles } from './CodeFiles'
 import { useAttached } from '../attachedFiles'
 import { ExtrasPanel } from './ExtrasPanel'
@@ -449,15 +450,20 @@ function CodingView() {
   useEffect(() => {
     if (engine && !current?.running) void useCode.getState().loadExtras()
   }, [id, !engine, current?.running])
-  // A message stopped before it was sent comes back to the box, unless you've begun another.
+  // A message stopped before it was sent comes back to the box, in front of what you've begun since.
+  // On a page opened later, only to an empty one: it may be in there already.
   const unsent = current?.running ? null : engine?.unsent
+  const worked = useRef('')
+  if (current?.running) worked.current = id
   useEffect(() => {
-    if (unsent !== null && unsent !== undefined && !draftOf(id) && !attached.files.length) takeBack({ text: unsent, files: engine!.unsentFiles })
+    if (unsent === null || unsent === undefined) return
+    if ((worked.current === id && !draftOf(id).startsWith(unsent || '\n')) || (!draftOf(id) && !attached.files.length)) takeBack({ text: unsent, files: engine!.unsentFiles })
+    worked.current = ''
   }, [unsent])
   const count = current?.entries.length ?? 0
   const lastText = current?.entries.at(-1)?.kind === 'assistant' ? (current.entries.at(-1) as { text: string }).text.length : 0
   // Your own message brings the page back to its end, as does a question for you.
-  const asked = current?.entries.filter((e) => e.kind === 'user').length ?? 0
+  const asked = (current?.entries.filter((e) => e.kind === 'user' || e.kind === 'said').length ?? 0) + (current?.between.length ?? 0)
 
   if (!current) {
     return (
@@ -510,8 +516,10 @@ function CodingView() {
     else if (byOpenCode !== (to === 'opencode')) choose(to === 'opencode' ? 'OpenCode' : 'Claude Agent', patch, t('{engine} keeps its own copy of the conversation, so the session goes on there from the recent part.', { engine: to === 'opencode' ? 'OpenCode' : 'Claude Code' }))
     else choose(to === 'plan' ? t('your Claude plan') : t('your API key'), patch)
   }
+  // While it works, your words wait for it.
+  const canWrite = !!(text.trim() || attached.files.length) && (current.running || !problem)
   const send = (): void => {
-    if (!(text.trim() || attached.files.length) || current.running || problem) return
+    if (!canWrite) return
     const { files } = attached
     setText('')
     attached.set([])
@@ -622,6 +630,8 @@ function CodingView() {
                 {e.text}
               </div>
             )
+          ) : e.kind === 'said' ? (
+            <Said key={e.id} text={e.text} />
           ) : e.kind === 'assistant' ? (
             e.text && (
               <div key={i} className="code-reply" data-node={e.id ?? i}>
@@ -655,6 +665,7 @@ function CodingView() {
             <div>{current.error}</div>
           </div>
         )}
+        <Between current={current} canSend={!problem} onBack={takeBack} />
       </SessionThread>
       {current.planReady && (
         <div className="code-plan-bar" role="group" aria-label={t('Run the plan')}>
@@ -723,7 +734,7 @@ function CodingView() {
           <textarea
             rows={2}
             value={text}
-            placeholder={current.running ? t('The agent is working…') : t('Ask the agent')}
+            placeholder={current.running ? t('Write to it while it works…') : t('Ask the agent')}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -798,15 +809,7 @@ function CodingView() {
                   ))}
                 </select>
               )}
-              {current.running ? (
-                <button className="tw-send" aria-label={t('Stop')} title={t('Stop')} onClick={() => void useCode.getState().stop()}>
-                  <StopIcon />
-                </button>
-              ) : (
-                <button className="tw-send" aria-label={t('Send (Enter)')} disabled={!(text.trim() || attached.files.length) || !!problem} onClick={send}>
-                  <SendIcon />
-                </button>
-              )}
+              <SendOrStop running={current.running} can={canWrite} onSend={send} />
             </span>
           </div>
         </CodeBox>

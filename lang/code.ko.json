@@ -322,7 +322,6 @@
   "The agent can read this and work the way it says. What it does still goes through the usual checks.": "에이전트가 이것을 읽고 적힌 대로 작업할 수 있어요. 하는 일은 여전히 평소의 확인을 거쳐요.",
   "The agent can work in {folder} too, with the same approvals": "에이전트가 {folder}에서도 같은 승인을 거쳐 작업할 수 있어요",
   "The agent is still working. Stop it first, or wait.": "에이전트가 아직 작업 중이에요. 먼저 멈추거나 기다리세요.",
-  "The agent is working…": "에이전트가 작업 중…",
   "The agent looks around and writes a plan; nothing changes until you run it.": "에이전트가 둘러보고 계획을 써요. 실행하기 전까지는 아무것도 바뀌지 않아요.",
   "The agent reads {instructions} for how this project is written. It can't change what the agent asks you first.": "에이전트는 {instructions}을(를) 읽고 이 프로젝트의 작성 방식을 파악해요. 이 파일이 에이전트가 먼저 물어보는 것을 바꿀 수는 없어요.",
   "The agent's tasks": "에이전트의 할 일",

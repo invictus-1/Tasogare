@@ -319,7 +319,7 @@ export function coderGate(s: Stored, signal: AbortSignal, host: SessionHost, ext
         if (stripHidden(url) !== url || !/^https?:\/\/[^\s]+$/i.test(url) || !URL.canParse(url)) throw new Error("That isn't a web address that can be opened.")
         if (localAddress(new URL(url)) || (await leadsHome(new URL(url).hostname))) throw new Error('That address is on this PC or its own network, and only pages on the web can be opened.')
         // An address can carry words out of the folder with it, so one you didn't write yourself is shown first.
-        if (!s.entries.some((e) => e.kind === 'user' && e.text.split(/[\s<>"')\]]+/).includes(url))) {
+        if (!s.entries.some((e) => (e.kind === 'user' || e.kind === 'said') && e.text.split(/[\s<>"')\]]+/).includes(url))) {
           const r = await host.ask({ kind: 'page', title: 'Open a web page', command: url })
           if (!r.approve) return { content: `The user didn't let you open that page.${r.text ? ` They said: ${r.text}` : ''}` }
         }

@@ -682,7 +682,7 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
         check(
           `${what}: it is given the story's rules and tools, and nothing of this PC`,
           ['GUIDE-MARK', 'WORLD-MARK'].every((m) => system.includes(m)) &&
-            namesOf(first).sort().join() === 'story_consult_story_agent,story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_propose_story_agent,story_read_file,story_read_files,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_suggest_arc_end,story_write_draft,story_write_file' &&
+            namesOf(first).sort().join() === 'story_back_up,story_consult_story_agent,story_edit_file,story_let_characters_act,story_list_files,story_list_headings,story_open_instructions,story_permissions,story_propose_changes,story_propose_story_agent,story_read_file,story_read_files,story_read_sections,story_review_section,story_roll_dice,story_save_section,story_search_files,story_suggest_arc_end,story_write_draft,story_write_file' &&
             !/PC-MARK|<env>|Your Model|Today's date/.test(system) &&
             !JSON.stringify(first.body.tools).concat(system.replace(planted, '')).toLowerCase().includes(`\\${userInfo().username.toLowerCase()}\\`),
           { names: namesOf(first), system: system.slice(-700) }
@@ -749,6 +749,26 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
     // ——— What only the stand-in can show ———
     useTestOpenCode(fake)
     useTestReleases(`${site}/releases`)
+    // What you write while it works (betweenChecks.ts has the rest).
+    const shore = await begin('Lamp while it works')
+    code.setStoryOptions(id, { runner: 'opencode', open: { provider: 'lamp', model: 'lamp-1', effort: '' }, askSaves: true })
+    model.asked.length = 0
+    code.send(id, calls('Light it.', [['write_draft', { text: SCENE }], ['save_section', { chapter: 'Chapter 01' }], ['save_section', { chapter: 'Chapter 01' }]]))
+    for (const [n, words] of ['Dimmer. DIM-MARK', 'No, out. OUT-MARK'].entries()) {
+      await until(() => !!view().pending, `card ${n + 1}`)
+      const p = view().pending!
+      code.say(id, words)
+      code.respond(id, p.id, { approve: true })
+      await until(() => view().pending?.id !== p.id, 'the answer')
+    }
+    await until(() => !!view().pending, 'the save')
+    const kept = (): Promise<string> => readFile(join(shore, 'chapters', 'Chapter 01.md'), 'utf8')
+    const unsaved = !(await kept()).includes(SCENE)
+    code.respond(id, view().pending!.id, { approve: true })
+    await until(() => !view().running, 'the reply')
+    const heard = model.asked.map((a) => a.text)
+    check('opencode: what you write while it works goes with the next step, and nothing is saved over it', !heard[0].includes('DIM-MARK') && heard[1].includes('<author_message>\\nDimmer. DIM-MARK') && heard[2].includes('OUT-MARK') && heard[2].includes('Not saved yet') && unsaved && (await kept()).includes(SCENE) && view().between.length === 0, { heard: heard.map((x) => x.slice(-500)), unsaved })
+    code.setStoryOptions(id, { askSaves: false })
     await begin('Lamp behind the door')
     code.setStoryOptions(id, { runner: 'opencode', open: { provider: 'lamp', model: 'lamp-1', effort: '' } })
     model.asked.length = 0

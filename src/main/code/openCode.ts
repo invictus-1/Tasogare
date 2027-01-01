@@ -974,7 +974,10 @@ export async function runOpenCode(program: string, asked: OpenTurn): Promise<{ c
         if (!aide && e.data?.sessionID !== session) return
         const d = e.data as Record<string, never>
         if (aide && ofAide(aide, e)) return
-        if (e.type === 'session.step.started') on.at(session, d.assistantMessageID)
+        if (e.type === 'session.step.started') {
+          on.at(session, d.assistantMessageID)
+          if (!aide) on.step?.()
+        }
         else if (e.type === 'permission.asked') {
           const yes = !!turn.coding && MAY_ASK.includes(d.action) && door.passed((d.source as { id?: string } | undefined)?.id ?? '')
           // With a reason the turn goes on; without one OpenCode ends it.

@@ -12,7 +12,7 @@ import { NO_SAMPLERS } from '@shared/confidence'
 import * as code from './code/agent'
 import * as mcp from './mcp'
 import { contextMenuItems, setSpellcheck, showContextMenus } from './contextMenu'
-import { codeWebTools, step as codeStep } from './code/llm'
+import { codeWebTools, step as codeStep, stillToRun } from './code/llm'
 import { chunk, gather, libraryStatus, reindex as reindexLibrary, searchLibrary, setLibrarySettings } from './docLibrary'
 import { parseScoutCases, scout, testScout } from './scout'
 import * as local from './localModels'
@@ -103,6 +103,7 @@ import { extrasChecks } from './extrasChecks'
 import { lookChecks } from './lookChecks'
 import { arcChecks } from './arcChecks'
 import { arcFileChecks } from './arcFileChecks'
+import { betweenChecks } from './betweenChecks'
 import { castChecks } from './castChecks'
 import { readyChecks } from './readyChecks'
 import { reviewChecks } from './reviewChecks'
@@ -1006,7 +1007,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       // =llama runs the updates of llama.cpp from section 49. =main is everything but Story mode, Trends
       // and the start page. An unknown one ends the run, so a typing mistake never passes for a full one.
       const only = process.env.TWILIGHT_E2E_ONLY
-      const PARTS = ['main', 'main1', 'main2', 'main3', 'main4', 'main5', 'main6', 'main7', 'main8', 'llama', 'start', 'trends', 'problems', 'story', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'arcfiles', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder', 'words']
+      const PARTS = ['main', 'main1', 'main2', 'main3', 'main4', 'main5', 'main6', 'main7', 'main8', 'llama', 'start', 'trends', 'problems', 'story', 'storybase', 'editions', 'extras', 'added', 'signin', 'look', 'thread', 'permit', 'memory', 'continue', 'cast', 'arcs', 'arcfiles', 'between', 'review', 'ready', 'panel', 'versions', 'trial', 'opencoder', 'words']
       if (only && !PARTS.includes(only)) throw new Error(`There is no part called ${only}.`)
       const group = /^main(\d)$/.exec(only ?? '')?.[1]
       const part = (n: number): boolean => !group || Number(group) === n
@@ -1073,7 +1074,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         await story(problemChecks)
         return
       }
-      if (only === 'trial' || only === 'opencoder' || only === 'story' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'continue' || only === 'cast' || only === 'arcs' || only === 'arcfiles' || only === 'review' || only === 'ready' || only === 'panel' || only === 'versions') {
+      if (only === 'trial' || only === 'opencoder' || only === 'story' || only === 'storybase' || only === 'editions' || only === 'extras' || only === 'added' || only === 'signin' || only === 'look' || only === 'thread' || only === 'permit' || only === 'memory' || only === 'continue' || only === 'cast' || only === 'arcs' || only === 'arcfiles' || only === 'between' || only === 'review' || only === 'ready' || only === 'panel' || only === 'versions') {
         // Past the opening fade, so its screenshots show the page.
         await new Promise((r) => setTimeout(r, 2500))
         if (only === 'editions') await story(safeChecks)
@@ -1081,7 +1082,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         // The rest use plans, which only your own copy has.
         useTestPlans(true)
         if (only !== 'editions' && !LOCAL) check("these checks use a plan, so they run in your own copy's build (TASOGARE_LOCAL=1)", false)
-        else if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'cast' ? castChecks : only === 'arcs' ? arcChecks : only === 'arcfiles' ? arcFileChecks : only === 'review' ? reviewChecks : only === 'ready' ? readyChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : only === 'trial' ? trialChecks : only === 'opencoder' ? openCoderChecks : storyChecks)
+        else if (only !== 'editions') await story(only === 'extras' ? extrasChecks : only === 'added' ? addedChecks : only === 'signin' ? signInChecks : only === 'look' ? lookChecks : only === 'thread' ? threadChecks : only === 'permit' ? permitChecks : only === 'memory' ? memoryChecks : only === 'continue' ? continueChecks : only === 'cast' ? castChecks : only === 'arcs' ? arcChecks : only === 'arcfiles' ? arcFileChecks : only === 'between' ? betweenChecks : only === 'review' ? reviewChecks : only === 'ready' ? readyChecks : only === 'panel' ? panelChecks : only === 'versions' ? versionChecks : only === 'trial' ? trialChecks : only === 'opencoder' ? openCoderChecks : storyChecks)
         check('the page logged no errors', consoleErrors.length === 0, consoleErrors.slice(0, 5))
         return
       }
@@ -3397,10 +3398,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.7.0,3.6.2,3.5.0,3.4.2,3.4.1,3.4.0,3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.8.0,3.7.0,3.6.2,3.5.0,3.4.2,3.4.1,3.4.0,3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.7,3.6.2,3.5,3.4.2,3.4.1,3.4,3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.8,3.7,3.6.2,3.5,3.4.2,3.4.1,3.4,3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -5700,6 +5701,7 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         { role: 'user', content: [{ type: 'text', text: 'Look.' }] }, both, { role: 'user', content: [answer] },
         { role: 'assistant', content: [{ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_b', content: [] }, { type: 'text', text: 'Found.' }] }, { role: 'user', content: [{ type: 'text', text: 'Thanks.' }] }
       ])
+      check('words of yours never go along with a step whose search is still to run, which they would cancel', stillToRun(both.content) && !stillToRun([...both.content, { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_b', content: [] }]) && !stillToRun([{ type: 'text', text: 'x' }]))
       const sentBoth = log.slice(beforeBoth).map((r) => JSON.stringify(r.body.messages).includes('srvtoolu_b'))
       check(
         "a search Claude asks for beside one of the agent's tools runs, and one left hanging by a stop doesn't block the session",
@@ -7645,6 +7647,25 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         (await fileText('notes.txt')) === notes0 && (await fileText('src/new.txt')) === null && (await recycled42()).some((f) => f.endsWith('-new.txt')),
         await recycled42()
       )
+
+      // What you write while it works goes along with its next step, as words of yours.
+      await click42('Ask first', '.code-modes')
+      const between42 = code.openSession(cs.id).entries.length
+      code.send(cs.id, 'CODECREATE')
+      await codeWait('pending')
+      code.say(cs.id, 'And keep the margins. MARGIN-MARK')
+      const held42 = code.openSession(cs.id).between
+      for (let n = 0; n < 9 && code.openSession(cs.id).running; n++) {
+        const p = code.openSession(cs.id).pending
+        if (p) code.respond(cs.id, p.id, { approve: false })
+        await new Promise((r) => setTimeout(r, 60))
+      }
+      w42 = await codeWait('done')
+      const went42 = (log as unknown as { messages?: { role: string; content: unknown }[] }[]).flatMap((l) => l.messages ?? []).find((m) => JSON.stringify(m.content ?? '').includes('MARGIN-MARK'))
+      check("the Code agent gets what you write while it works, with its next step and as your own words", held42.length === 1 && !held42[0].later && went42?.role === 'user' && w42.v.between.length === 0 && w42.v.entries.slice(between42).filter((e) => e.kind === 'said').length === 1 && w42.v.entries.slice(between42).filter((e) => e.kind === 'user').length === 1, { held42, went42, entries: w42.v.entries.slice(between42) })
+
+      await click42('Accept edits', '.code-modes')
+      await untilUi(`document.querySelector('.code-modes [aria-checked="true"]')?.textContent === 'Accept edits'`)
 
       // The folder is a fence: nothing outside it, nothing inside .git, no edit that doesn't match.
       code.send(cs.id, `CODEESCAPE ${join(outDir, 'outside.txt')}`)

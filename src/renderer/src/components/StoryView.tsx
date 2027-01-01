@@ -5,6 +5,7 @@ import { castOf, claudeModelOf, COMPLETE_COMMAND, isComplete, isPrepare, PREPARE
 import { useCode } from '../codeStore'
 import { asks, panel as intoPanel } from '../focus'
 import { useStore } from '../store'
+import { Between, Said, SendOrStop } from './Between'
 import { ChoiceCard } from './ChoiceCard'
 import { AttachButton, CodeBox, SentFiles } from './CodeFiles'
 import { useAttached } from '../attachedFiles'
@@ -522,10 +523,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     setText(together(back.text, draftOf(id)))
     void attached.restore(back.files)
   }
-  // A message stopped before it was sent comes back to the box, unless you've begun another.
+  // A message stopped before it was sent comes back to the box, in front of what you've begun since.
+  // On a page opened later, only to an empty one: it may be in there already.
   const unsent = current.running ? null : story.unsent
+  const worked = useRef('')
+  if (current.running) worked.current = id
   useEffect(() => {
-    if (unsent !== null && !draftOf(id) && !attached.files.length) takeBack({ text: unsent, files: story.unsentFiles })
+    if (unsent !== null && ((worked.current === id && !draftOf(id).startsWith(unsent || '\n')) || (!draftOf(id) && !attached.files.length))) takeBack({ text: unsent, files: story.unsentFiles })
+    if (unsent !== null) worked.current = ''
   }, [unsent])
   const last = current.entries.at(-1)
   const length = last?.kind === 'scene' || last?.kind === 'assistant' ? last.text.length : 0
@@ -535,7 +540,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   const deciding = useMemo(() => !!replied && !!extractChoices(replied, story.choices).choices, [replied, story.choices])
   const toWrite = current.running || deciding ? null : story.toWrite
   // Your own message brings the page back to its end, as do a question and a choice you pick.
-  const asked = current.entries.filter((e) => e.kind === 'user').length
+  const asked = current.entries.filter((e) => e.kind === 'user' || e.kind === 'said').length + current.between.length
 
   const plans = usePlans()
   const begun = story.context > 0
@@ -563,6 +568,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
   }
   const ready = story.trusted || begun
   const canSend = ready && !problem && !current.running
+  // While it works, your words wait for its next step. Completing the session has a card of its own, so that waits for the end.
+  const canWrite = current.running ? !!(text.trim() || attached.files.length) && !isPrepare(text) && !isComplete(text) : isPrepare(text) || (!!(text.trim() || attached.files.length) && ready && !problem)
   // Sending again puts a message where another was, so its count alone wouldn't tell.
   const [sends, setSends] = useState(0)
   const toEnd = (): void => setSends((n) => n + 1)
@@ -593,6 +600,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           {e.text}
         </div>
       </div>
+    ) : e.kind === 'said' ? (
+      <Said key={e.id} text={e.text} />
     ) : e.kind === 'assistant' ? (
       e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={session} ends={endsTurn(entries, i, running)} used={usedAfter(entries, i)} plain={story.choices} last={!theirs && !running && entries.slice(i + 1).every((x) => x.kind === 'note')} writing={running && e === last} answer={answerTo(entries, i)} onSend={onPick} />
     ) : e.kind === 'scene' ? (
@@ -619,7 +628,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     attached.set([])
   }
   const send = (): void => {
-    if (current.running || (!isPrepare(text) && (!(text.trim() || attached.files.length) || !ready || problem))) return
+    if (!canWrite) return
     // Preparing is no message: nothing is sent for it.
     if (isPrepare(text)) {
       setText('')
@@ -753,6 +762,8 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
         {!current.trial && current.entries.map((e, i) =>
           e.kind === 'user' ? (
             <Message key={`${id}:${i}:${e.at ?? ''}`} e={e} index={i} version={story.versions.find((v) => v.at === i)} busy={current.running} canSend={canSend} onTry={tryAt} onRewound={takeBack} onSend={toEnd} />
+          ) : e.kind === 'said' ? (
+            <Said key={e.id} text={e.text} />
           ) : e.kind === 'assistant' ? (
             e.text && <Reply key={i} text={e.text} node={e.id ?? i} session={id} ends={endsTurn(current.entries, i, current.running)} used={usedAfter(current.entries, i)} plain={story.choices} last={!current.running && current.entries.slice(i + 1).every((x) => x.kind === 'note')} writing={e === last && current.running} answer={answerTo(current.entries, i)} onSend={onPick} />
           ) : e.kind === 'scene' ? (
@@ -795,6 +806,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             <div>{current.error}</div>
           </div>
         )}
+        <Between current={current} canSend={canSend} onBack={takeBack} />
       </SessionThread>
       {change && (
         <div className="code-plan-bar story-change" role="group" aria-label={t('Change to {label}', { label: change.label })} {...asks}>
@@ -969,7 +981,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <textarea
             rows={3}
             value={text}
-            placeholder={current.running ? t('Writing…') : t('What happens next?')}
+            placeholder={current.running ? t('Write to it while it works…') : t('What happens next?')}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -1028,15 +1040,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               >
                 {t('Choices')}
               </button>
-              {current.running ? (
-                <button className="tw-send" aria-label={t('Stop')} title={t('Stop')} onClick={() => void useCode.getState().stop()}>
-                  <StopIcon />
-                </button>
-              ) : (
-                <button className="tw-send" aria-label={t('Send (Enter)')} disabled={!isPrepare(text) && (!(text.trim() || attached.files.length) || !ready || !!problem)} onClick={send}>
-                  <SendIcon />
-                </button>
-              )}
+              <SendOrStop running={current.running} can={canWrite} onSend={send} />
             </span>
           </div>
         </CodeBox>

@@ -171,6 +171,8 @@ const methods: Exclude<keyof TwilightApi, 'words' | 'onStream' | 'onUpdate' | 'o
   'newCodeSession',
   'openCodeSession',
   'sendCode',
+  'unsayCode',
+  'sendWaitingCode',
   'addCodeFolder',
   'removeCodeFolder',
   'codeFiles',

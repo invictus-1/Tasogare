@@ -542,7 +542,9 @@ function registerIpc(): void {
       await code.catchUp(id)
       return code.openSession(id)
     },
-    sendCode: (_e, id: string, text: string, files?: Attachment[]) => code.send(id, text, files),
+    sendCode: (_e, id: string, text: string, files?: Attachment[]) => code.say(id, text, files),
+    unsayCode: (_e, id: string, waiting: string) => code.unsay(id, waiting),
+    sendWaitingCode: (_e, id: string) => code.sendWaiting(id),
     addCodeFolder: (e, id: string) => code.addFolder(BrowserWindow.fromWebContents(e.sender), id),
     dropCodeFolder: (e, id: string, path: string) => {
       if (!path) throw new Error(t("That folder couldn't be read. Use the folder button instead."))

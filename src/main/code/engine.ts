@@ -11,6 +11,7 @@ import { isLocal } from '../providers/openai'
 import { contextOf } from '../localModels'
 import type { Stored } from './agent'
 import { fileMedia, fileNote, fileText } from './attached'
+import { without } from './between'
 import { accountFolder, listAccounts, MAIN } from './claudeAccounts'
 import { KEEPS_FREE, engineStatus, limitOf, LostConversation, noteLimit, planNow, runTurn, type StoryTurn } from './claudeCode'
 import { CLAUDE_AGENT, roomOf, forgetConversations, runOpenCode, SignedOut, type OpenSource } from './openCode'
@@ -198,11 +199,11 @@ export function recap(entries: CodeEntry[], who: 'author' | 'user' = 'author', l
   const lines: string[] = []
   let room = 24_000
   for (const e of [...entries].reverse()) {
-    const line = e.kind === 'user' ? `The ${who}: ${e.text}${e.files?.length ? ` (with files attached that you can't see here: ${e.files.map((f) => f.name).join(', ')})` : ''}` : e.kind === 'assistant' && e.text ? `You: ${e.text}` : e.kind === 'scene' && e.text ? `You wrote this section${e.chapter ? `, now at the end of ${e.chapter}` : ''}:\n${e.text}` : who === 'user' && e.kind === 'tool' && e.status === 'done' && /^(Helper · )?(Created|Edited|Moved|Ran) /.test(e.title) ? `You: [${e.title.slice(0, 300)}]` : ''
+    const line = e.kind === 'said' ? `The ${who}, while you worked: ${e.text}` : e.kind === 'user' ? `The ${who}: ${e.text}${e.files?.length ? ` (with files attached that you can't see here: ${e.files.map((f) => f.name).join(', ')})` : ''}` : e.kind === 'assistant' && e.text ? `You: ${e.text}` : e.kind === 'scene' && e.text ? `You wrote this section${e.chapter ? `, now at the end of ${e.chapter}` : ''}:\n${e.text}` : who === 'user' && e.kind === 'tool' && e.status === 'done' && /^(Helper · )?(Created|Edited|Moved|Ran) /.test(e.title) ? `You: [${e.title.slice(0, 300)}]` : ''
     if (!line) continue
     if (line.length > room) break
     room -= line.length
-    lines.unshift(line)
+    lines.unshift(without(line))
   }
   if (!lost) return lines.join('\n\n')
   return lines.length ? `This conversation goes on from an earlier one, which you no longer have. The end of it:\n\n${lines.join('\n\n')}` : ''
@@ -258,6 +259,8 @@ export interface EngineJob {
   coding?: StoryTurn['coding']
   /** The size, in tokens, at which a long conversation is summarized. */
   summarizeAt?: number
+  /** The model is asked again, with all that the steps before gave. */
+  step?(): void
   /** A tool call being written, then its arguments in pieces. */
   tool?(id: string, name: string): void
   input?(id: string, piece: string): void
@@ -401,6 +404,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           if (runner === 'opencode' && !st.copies?.includes(session)) st.copies = [...(st.copies ?? []), session]
           st.fork = false
         },
+        step: () => job.step?.(),
         request: (u) => {
           const total = u.input + u.cacheRead + u.cacheWrite
           // The first request of a message says whether what came before was still in the cache.

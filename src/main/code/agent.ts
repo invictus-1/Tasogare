@@ -12,13 +12,14 @@ import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
 import { isLocal } from '../providers/openai'
+import { caughtUp as readAll, GIVEN_BACK, giveBack, handOver, ready, takeNext, type Waiting } from './between'
 import { costOf } from '@shared/pricing'
 import { confirmDraft, fileNote, filesBack, fileText, forgetFiles, keepDraftFiles, keepFiles, keptBlocks, withFiles } from './attached'
 import { stopEngines } from './claudeCode'
 import { beginCoder, coderView, missed, runCoder, setCoder, type CoderChoices, type CoderState } from './coder'
 import { askAside, forgetEngine, onThisPc, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } from './gate'
-import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
+import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef, stillToRun } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
 import { isComplete, isContinue, reviewOf, type ArcFile, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
@@ -72,6 +73,9 @@ export interface Stored {
   messages: Msg[]
   entries: CodeEntry[]
   snapshots: { n: number; label: string; undone: boolean; /** What each file held right after it (a hash), in a story. */ after?: Record<string, string>; /** Tasogare's own bookkeeping: it goes back with the change before it, not by a step of its own. */ quiet?: boolean; /** The same, but it led to the change after it, and goes back with that one. */ led?: boolean }[]
+  /** What you wrote while it worked and it hasn't been given yet (between.ts). */
+  between?: Waiting[]
+  handed?: Waiting[]
   /** Things to tell the model with your next message (an undo, say). */
   notes: string[]
   tokens: { input: number; output: number; cacheRead: number }
@@ -241,6 +245,8 @@ function load(id: string): Stored {
   if (cached) return cached
   const s = kvGet<Stored>(key(id))
   if (!s) throw new Error(t('That code session no longer exists.'))
+  // Tasogare was closed in the middle of a reply.
+  handBack(s)
   sessions.set(id, s)
   return s
 }
@@ -303,6 +309,7 @@ export function view(s: Stored): CodeSessionView {
     pending: l?.pending?.request ?? null,
     restoreReview: s.story ? restoreReview(s.id) : undefined,
     running: !!l,
+    between: (s.between ?? []).map((w) => ({ ...w, later: !!l && (!!s.coder?.on || !ready(s).includes(w)) })),
     undoable: s.snapshots.filter((x) => !x.undone && !x.quiet).map(({ n, label }) => ({ n, label: changeWords(label) })),
     allowed: s.allowed,
     error: s.error,
@@ -1192,11 +1199,85 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   void loop(s, controller.signal).finally(() => {
     live.delete(id)
     if (s.ownSeen !== undefined) s.ownSeen = s.entries.length
+    if (goesOn(s, controller.signal.aborted)) return
     // Deleted while it ran: saving it now would bring it back.
     if (sessions.get(id) === s) push(s)
     emit({ kind: 'list' })
   })
   return view(s)
+}
+
+/** What you write in the box: a message, or while it works words for it to take up at its next step. */
+export function say(id: string, text: string, attached: Attachment[] = []): CodeSessionView {
+  const s = load(id)
+  if (!live.has(id)) return send(id, text, attached)
+  const words = text.trim()
+  if (!words && !attached.length) return view(s)
+  // It has a card of its own, which can't come up while something is being written.
+  if (s.story && isComplete(words)) throw new Error(t('The agent is still working. Stop it first, or wait.'))
+  const files = keepFiles(id, attached)
+  s.between = [...(s.between ?? []), { id: randomUUID(), text: words, at: Date.now(), ...(files.length ? { files } : {}) }]
+  push(s)
+  return view(s)
+}
+
+/** Takes back something you wrote that hasn't been given to it, for the message box. */
+export function unsay(id: string, waiting: string): { view: CodeSessionView; text: string; files: CodeFile[] } | null {
+  const s = load(id)
+  const one = s.between?.find((w) => w.id === waiting)
+  if (!one) return null
+  s.between = s.between!.filter((w) => w !== one)
+  if (!s.between.length) delete s.between
+  push(s)
+  return { view: view(s), text: one.text, files: one.files ?? [] }
+}
+
+/** Sends what waits as your next message. One that can't be sent goes on waiting, for you. */
+export function sendWaiting(id: string): CodeSessionView {
+  const s = load(id)
+  if (live.has(id) || moving.has(id) || !s.between) return view(s)
+  const before = s.between.map((w) => ({ ...w, held: true }))
+  s.between = s.between.map(({ held: _, ...w }) => w)
+  return sendNext(s, before)
+}
+
+/** The sessions whose message is one that waited, while it is being sent. */
+const waited = new Set<string>()
+
+function sendNext(s: Stored, before: Waiting[]): CodeSessionView {
+  const next = takeNext(s)
+  if (!next) return view(s)
+  waited.add(s.id)
+  try {
+    const files = filesBack(s.id, next.files)
+    if (files.length !== next.files.length) throw new Error(t('Tasogare no longer has the files that went with that message.'))
+    return send(s.id, next.text, files)
+  } catch (err) {
+    s.between = before
+    push(s)
+    throw err
+  } finally {
+    waited.delete(s.id)
+  }
+}
+
+/** Nothing of yours goes out by itself from here. In a story the model is told of words it may have been given and not read. */
+function handBack(s: Stored): void {
+  if (giveBack(s) && s.story) s.notes.push(GIVEN_BACK)
+}
+
+/** After a reply: what came too late for it goes on as your next message. After a stop or a fault it waits for you. */
+function goesOn(s: Stored, stopped: boolean): boolean {
+  if (stopped || s.error) handBack(s)
+  readAll(s)
+  if (!s.between?.some((w) => !w.held) || sessions.get(s.id) !== s || binned().some((b) => b.id === s.id)) return false
+  try {
+    sendNext(s, s.between.map((w) => ({ ...w, held: true })))
+    return true
+  } catch (err) {
+    s.error = err instanceof Error ? err.message : String(err)
+    return false
+  }
 }
 
 const titleOf = (text: string, files: CodeFile[]): string => (text.trim().split('\n')[0] || files[0]?.name || '').slice(0, 60)
@@ -1246,6 +1327,7 @@ function noteUse(s: Stored, yours: Yours, before: Stored['tokens'], cost: number
 function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[], notes: string[], run: (before: CodeEntry[], notes: string[], signal: AbortSignal) => Promise<boolean>): CodeSessionView {
   const untold = s.notes
   const before = [...s.entries]
+  const queued = waited.has(s.id)
   s.notes = []
   st.unsent = null
   st.unsentFiles = []
@@ -1283,11 +1365,16 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
       s.entries.splice(before.length)
       leaveFork(s)
       s.notes = [...untold, ...s.notes]
-      st.unsent = text
-      st.unsentFiles = files
+      // Where others wait it waits with them, before them, or it would be sent after what you wrote later.
+      if (queued || s.between?.length) s.between = [{ id: randomUUID(), text, at: yours.at ?? Date.now(), ...(files.length ? { files } : {}), held: true }, ...(s.between ?? [])]
+      else {
+        st.unsent = text
+        st.unsentFiles = files
+      }
     })
     .finally(() => {
       live.delete(s.id)
+      if (goesOn(s, controller.signal.aborted)) return
       if (sessions.get(s.id) === s) push(s)
       emit({ kind: 'list' })
     })
@@ -1374,6 +1461,11 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
             : await runTool(s, call, signal)
         results.push({ type: 'tool_result', tool_use_id: call.id, content: out.content, ...(out.error ? { is_error: true } : {}) })
       }
+      // Words of yours in a block of their own, as in any message. They are in the transcript with that,
+      // so they count as read. Not beside a search that is still to run, which they would cancel (llm.ts),
+      // and not when nothing is asked after this step: then they are your next message.
+      if (!signal.aborted && !stillToRun(result.content) && n < MAX_STEPS - 1) results.push(...handOver(s).map((text) => ({ type: 'text', text })))
+      readAll(s)
       s.messages.push({ role: 'user', content: results })
       push(s)
       if (signal.aborted) return

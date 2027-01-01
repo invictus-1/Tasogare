@@ -3,6 +3,7 @@ import { isComplete, isContinue, permissionsOf, reviewOf, SceneStream, SUMMARIZE
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
+import { caughtUp, handOver, unseen, withWords } from './between'
 import { askAside, atOnce, beginEngine, choicesOf, codeContext, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { ARC_OVER, arcFilesNote, arcIdentity, arcNote, arcOn, arcView, recordMarks, type ToldFiles } from './storyArcs'
 import { agentBook, agentTurn, proposal } from './storyAgents'
@@ -304,6 +305,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     },
     push: host.push,
     ask: host.ask,
+    unseen: () => unseen(s),
     scene,
     keptOpen: (items) => {
       known = markOf(items)
@@ -324,7 +326,11 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       atOnce: atOnce(st),
       aside: (job) => askAside(s, st, job),
       said: `${text}${files.length ? `\n(With files you can't see here: ${files.map((f) => f.name).join(', ')})` : ''}`,
-      earlier: before.flatMap((e) => (e.kind === 'user' && e.text.trim() ? [e.text] : [])).slice(-3),
+      // What you have written since changes what was asked for.
+      get since() {
+        return s.entries.slice(before.length).flatMap((e) => (e.kind === 'said' ? [e.text] : []))
+      },
+      earlier: before.flatMap((e) => ((e.kind === 'user' || e.kind === 'said') && e.text.trim() ? [e.text] : [])).slice(-3),
       open: openOf(s.folder),
       guide: /<writing_guide file="[^"]*">\n([\s\S]*?)\n<\/writing_guide>/.exec(system)?.[1] ?? ''
     }
@@ -348,7 +354,14 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       again: () => (st.stale ? `The conversation was summarized since you were last told where the story stands, so here it is again.\n\n${[startingNotes(s.folder).text, standing()].filter(Boolean).join('\n\n')}` : ''),
       // Always the same list, with or without agents, so the prompt cache holds (CLAUDE.md).
       tools: STORY_TOOLS,
-      call: (name, input, id) => (signal.aborted ? Promise.resolve({ content: 'Stopped by the author before this ran.', error: true }) : runStoryTool(tools, { id, name, input })),
+      step: () => caughtUp(s),
+      call: async (name, input, id) => {
+        if (signal.aborted) return { content: 'Stopped by the author before this ran.', error: true }
+        const out = await runStoryTool(tools, { id, name, input })
+        const words = signal.aborted ? [] : handOver(s)
+        if (words.length) host.push()
+        return { ...out, content: withWords(words, out.content) }
+      },
       tool: (id, name) => {
         if (name !== 'write_draft') return
         scenes.set(id, new SceneStream())

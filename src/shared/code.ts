@@ -84,6 +84,7 @@ export type CodeEntry =
         story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** The same for what was still to be written. */ open?: string; /** And for Tasogare's instructions, the characters and the arc. */ news?: { house?: string; review?: string; cast?: string; arc?: string; files?: Record<string, string>; agents?: string }; /** It was to be told again where the story stands. */ stale?: boolean }
       }
     }
+  | { /** What you wrote while it worked, where it was given to the model. */ kind: 'said'; id: string; text: string; at: number }
   | { kind: 'assistant'; text: string; /** What a bookmark remembers (replies from before 2.2 get theirs when the session is opened). */ id?: string }
   | {
       kind: 'tool'
@@ -213,6 +214,8 @@ export interface CodeSessionView {
   entries: CodeEntry[]
   pending: CodePending | null
   running: boolean
+  /** What you wrote while it worked and it hasn't been given yet. `later`: it goes only once the reply is done. */
+  between: { id: string; text: string; files?: CodeFile[]; at: number; later: boolean; held?: boolean }[]
   /** Snapshots that can still be undone, newest last. */
   undoable: { n: number; label: string }[]
   /** Commands you allowed for the rest of this session. */
