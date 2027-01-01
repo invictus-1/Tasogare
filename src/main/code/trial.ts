@@ -8,7 +8,7 @@ import { kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { filesBack, keepFiles } from './attached'
 import { copyAgents } from './storyAgents'
-import { besideOf, copyArc, copyStory } from './storyArcs'
+import { agreeGone, besideOf, copyArc, copyStory } from './storyArcs'
 import { OPEN } from './storyOpen'
 import { nextSnapshot, promptKey } from './story'
 import { addTake, stateBefore, type Take } from './takes'
@@ -67,6 +67,8 @@ export async function copyBefore(s: Stored, index: number, name: string): Promis
         await fs.copyFile(f.backup, full)
       } else await fs.rm(full, { force: true })
     }
+    // What came with a later yes wasn't a rule yet.
+    agreeGone(to, [...first.values()].filter((f) => !f.backup).map((f) => f.path))
   } catch (err) {
     // Only the copy just made here.
     await fs.rm(to, { recursive: true, force: true }).catch(() => undefined)

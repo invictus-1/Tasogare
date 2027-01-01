@@ -2,9 +2,9 @@
 
 import type { AttachmentKind } from './attachments'
 import type { Theme } from './themes'
-import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView } from './code'
+import type { CodeEvent, CodeFile, CodeMode, CodeResponse, CodeSessionSummary, CodeSessionView, DiffLine } from './code'
 import type { ExtraDetail, ExtraView } from './extras'
-import type { ArcKind, EngineView, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryConflicts, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryReady, StoryRunner, StorySettings } from './story'
+import type { ArcFile, ArcKind, ArcWaiting, EngineView, OpenChoice, OpenCodeState, StoryArcs, StoryBilling, StoryConflicts, StoryEngineStatus, StoryContext, StoryDoc, StoryLogin, StoryMemory, StoryPanel, StoryPlace, StoryReady, StoryRunner, StorySettings } from './story'
 import type { BackupInfo, BackupSettings, DataInfo, OldCopies } from './backups'
 import type { LibraryHit, LibrarySettings, LibraryStatus, ScoutCaseResult, ScoutResult } from './docLibrary'
 import type { HubModel, HubVariant, LocalModelOptions, LocalState } from './localModels'
@@ -952,6 +952,12 @@ export interface TwilightApi {
   /** A story's arcs and the templates for one; `beside` is where a copy for the arc called `name` would go. */
   storyArcs(id: string, name?: string): Promise<StoryArcs>
   storyArcText(id: string, path: string): Promise<string | null>
+  /** An arc's other files, without their text; one of them, to read. */
+  storyArcFiles(id: string, path: string): Promise<ArcFile[]>
+  storyArcFileText(id: string, path: string, file: string): Promise<string | null>
+  /** What of the arc that is on waits for your yes, and your yes to all of it as it was shown (each file's mark). */
+  storyArcChanges(id: string): Promise<(ArcWaiting & { mark: string; diff: DiffLine[] })[]>
+  acceptStoryArc(id: string, seen: Record<string, string>): Promise<CodeSessionView>
   archiveStoryArc(id: string, path: string, shown: string): Promise<StoryArcs>
   restoreStoryArc(id: string, entry: string): Promise<StoryArcs>
   designStoryAgent(id: string, brief: string): Promise<import('./story').DesignedAgent>
@@ -964,7 +970,7 @@ export interface TwilightApi {
   keepArcTemplate(id: string, path: string): Promise<StoryArcs>
   dropArcTemplate(id: string, name: string): Promise<StoryArcs>
   /** Starts an arc as it was shown. One that isn't canon gets a copy of the story, and its session comes back. */
-  startStoryArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView>
+  startStoryArc(id: string, path: string, shown: string, kind: ArcKind, seen: Record<string, string>): Promise<CodeSessionView>
   answerArcEnd(id: string, key: string, end: boolean): Promise<CodeSessionView>
   endStoryArc(id: string): Promise<CodeSessionView>
   /** Takes back an arc nothing was sent in yet, with the copy made for it. The session to go on with comes back, if it is still there. */

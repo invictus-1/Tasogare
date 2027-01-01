@@ -18,7 +18,7 @@ import { together } from '../typed'
 import { SessionBookmarks, SessionText, SessionThread, SessionTools, usedAfter, UsedLine, useNew } from './SessionThread'
 import { EmptySky } from './Sky'
 import { StoryAgents } from './StoryAgents'
-import { CancelArc, StoryArcs } from './StoryArcs'
+import { CancelArc, HOW, StoryArcs } from './StoryArcs'
 import { modeName, StoryCast } from './StoryCast'
 import { StoryComplete } from './StoryComplete'
 import { StoryContinue } from './StoryContinue'
@@ -456,7 +456,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     const look = (): void =>
       void window.twilight.openCodeSession(id).then((now) => {
         const { current: here } = useCode.getState()
-        if (here?.id === now.id && !here.running && !now.running && here.story?.arc && here.story.arc.changed !== now.story?.arc?.changed) useCode.setState({ current: now })
+        if (here?.id === now.id && !here.running && !now.running && here.story?.arc && JSON.stringify(here.story.arc.waiting) !== JSON.stringify(now.story?.arc?.waiting)) useCode.setState({ current: now })
       }, () => undefined)
     window.addEventListener('focus', look)
     return () => window.removeEventListener('focus', look)
@@ -939,7 +939,13 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
           <section className="story-arc-question story-arc-changed" role="group" aria-label={t('The arc waits for you')}>
             <div aria-live="polite">
               <b>{t('The arc waits for you')}</b>
-              <span> {t("The document of “{name}” has changes you haven't agreed to yet. Until you do, the model goes by the version before them.", { name: story.arc.name })}</span>
+              <span> {t("Files of “{name}” changed. They count once you agree to them; until then the model goes by what you agreed to before.", { name: story.arc.name })}</span>
+              <ul className="story-arc-files">
+                {story.arc.waiting.slice(0, 8).map((w) => (
+                  <li key={w.path}>{t('{file}: {how}', { file: w.path, how: HOW[w.how] })}</li>
+                ))}
+                {story.arc.waiting.length > 8 && <li>{t('{n} more', { n: story.arc.waiting.length - 8 })}</li>}
+              </ul>
             </div>
             <div className="story-account-row">
               <button className="tw-btn tw-btn-sm" onClick={() => (show('arcs'), setReadArc(story.arc!.path))}>{t('Read the changes')}</button>

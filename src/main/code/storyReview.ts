@@ -1,6 +1,6 @@
 import { stripHidden } from '@shared/code'
 import { castOf, isContinue, NOW, reviewOf, type StoryReview } from '@shared/story'
-import { arcRules, arcView } from './storyArcs'
+import { arcRules, arcSpread, arcOn, arcVersion } from './storyArcs'
 import { asked, documentsOf, reading, type CastHost } from './storyCast'
 import { engineWords } from '@shared/codeWords'
 import { t, tn } from '@shared/words'
@@ -145,7 +145,7 @@ export interface ReviewHost extends CastHost {
 /** Whether a section has to be reviewed before it is saved. An arc is only meant where you started one with rules of its own; the summary of the story's current arc never counts. */
 export function mustReview(folder: string, acted: boolean): boolean {
   const { when } = reviewOf(storySettings(folder))
-  return when === 'every' || (when === 'needed' && (acted || !!arcView(folder)))
+  return when === 'every' || (when === 'needed' && (acted || !!arcOn(folder)))
 }
 
 const numberedList = (items: string[]): string => items.map((x, n) => `${n + 1}. ${x}`).join('\n')
@@ -169,6 +169,7 @@ function asking(folder: string, host: ReviewHost, draft: string, named: unknown)
     }
   }
   const rules = arcRules(folder)
+  const ofArc = [...new Set(documents.flatMap((d) => (arcVersion(folder, d.path)?.text ? [d.path] : [])))]
   const note = (rel: string, about: string): string[] => {
     const text = textAt(folder, rel)?.trim()
     return text && text.length <= MOST_NOTE ? [`${about}\n${framed('story_document', rel, text)}`] : []
@@ -184,7 +185,7 @@ function asking(folder: string, host: ReviewHost, draft: string, named: unknown)
       HOUSE,
       ...(host.guide ? [`The author's writing guide:\n${framed('writing_guide', 'the guide', host.guide)}`] : []),
       ...(rules ? [`An arc is on. While it lasts its rules hold, also where the documents say otherwise:\n${rules}`] : []),
-      ...(shown ? [`Documents that matter here:\n\n${shown}`] : [])
+      ...(shown ? [`Documents that matter here:\n\n${shown}${ofArc.length ? `\n\nThese of them belong to the arc, so they count as its rules do:\n${framed('story_document', 'files of the arc', ofArc.join('\n'))}` : ''}`] : [])
     ].join('\n\n'),
     text: [
       ...(last.length ? [`How the story stood before this section, its last words:\n${last.map((x) => framed('story_document', `${x.file}, its end`, x.text)).join('\n\n')}`] : ['This is the first section of the story.']),
@@ -251,7 +252,7 @@ export function reviewNote(folder: string): string {
       : 'The author wants that where it is worth it. Always when characters acted for themselves or an arc with rules of its own is on; otherwise you decide: for a scene with many people in it, difficult positions or timing, many wishes of the author at once, or where you are unsure. Not for an ordinary quiet scene. The everyday arc of the story, as the documents tell it, is no reason.'
   }
 
-- It is given the author's words, the guide, how the story stood, the roster and what characters decided. In "documents", add the profiles of those in the scene and whatever else it has to be held to, by section where a document is long.
+- It is given the author's words, the guide, how the story stood, the roster and what characters decided. In "documents", add the profiles of those in the scene and whatever else it has to be held to, by section where a document is long.${arcSpread(folder) ? " It has the arc's main document already; of the arc's other files, add what the scene touches." : ''}
 - It only makes remarks. You decide which of them are right, and correct with edit_file.
 - A section is reviewed once. If it can't be, read it over yourself and save it.
 ${hold ? '- The author sees a section only when it is saved, so finish it before you say anything about it.' : '- The author reads along while you write, so keep corrections small.'}`

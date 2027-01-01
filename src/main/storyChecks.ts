@@ -21,6 +21,7 @@ import { trialChecks } from './trialChecks'
 import { versionChecks } from './versionChecks'
 import { lookChecks } from './lookChecks'
 import { arcChecks } from './arcChecks'
+import { arcFileChecks } from './arcFileChecks'
 import { castChecks } from './castChecks'
 import { readyChecks } from './readyChecks'
 import { reviewChecks } from './reviewChecks'
@@ -844,6 +845,7 @@ export async function storyChecks({ check, js, shot, type, reload, widen, outDir
 
     // ——— Arcs, and what a conversation is told again (arcChecks.ts) ———
     await arcChecks({ check, js, shot, type, reload, widen, outDir, node })
+    await arcFileChecks({ check, js, shot, type, reload, widen, outDir, node })
 
     // ——— The editorial reviewer, and preparing a session ———
     await reviewChecks({ check, js, shot, type, reload, widen, outDir, node })

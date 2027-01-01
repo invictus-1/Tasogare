@@ -269,7 +269,7 @@ export interface StoryView extends EngineView {
   /** What you asked for and isn't in the story yet. */
   toWrite: string[]
   /** The arc that is on, and whether its file changed since you agreed to it. */
-  arc: (StoryArc & { changed: boolean }) | null
+  arc: (StoryArc & { /** Something of it waits for your yes. */ changed: boolean; waiting: ArcWaiting[] }) | null
   /** Nothing was sent since that arc was started here, so it can be taken back: in the story itself, or with the copy made for it. */
   arcUnsent?: 'here' | 'copy'
   suggestedEnd?: string
@@ -413,6 +413,56 @@ export const ARC_STATE = 'state/scenario.md'
 export const arcFile = (rel: string): boolean => {
   const p = parts(rel)
   return p.length === 2 && p[0] === ARCS && p[1].endsWith('.md')
+}
+
+/** Rules several arcs can use. One counts for an arc whose main document names it by its path. */
+export const ARC_SHARED = `${ARCS}/shared`
+/** What was kept of arcs that are over. Never rules. */
+export const ARC_PROGRESS = `${ARCS}/progress`
+/** These folders are Tasogare's, whatever an arc is called. */
+export const arcReserved = (name: string): boolean => /^(shared|progress)$/i.test(name.trim())
+
+/** Any document in the scenarios folder, however deep: an arc, a file of one, a shared one, or old progress. */
+export const inArcs = (rel: string): boolean => {
+  const p = parts(rel)
+  return p.length >= 2 && p[0] === ARCS && p[p.length - 1].endsWith('.md')
+}
+
+const arcBase = (path: string): string | null => {
+  const name = arcFile(path) ? path.split(/[\\/]/).pop()!.replace(/\.md$/i, '') : ''
+  return name && !arcReserved(name) ? name : null
+}
+/** The folder an arc can have for its other files, beside its main document and named like it. */
+export const arcHome = (path: string): string | null => {
+  const name = arcBase(path)
+  return name && `${ARCS}/${name}`
+}
+/** Where its running records are. None for one named like the folder of the secret notes. */
+export const arcRecords = (path: string): string | null => {
+  const name = arcBase(path)
+  return name && !sealedFile(`state/${name}/a.md`) ? `state/${name}` : null
+}
+
+/** The section of an arc's main document that every character is given, when the arc has more files than that one. */
+export const FOR_EVERYONE = 'For everyone playing'
+
+/** A file of an arc besides its main document, as a list says it: without its text. */
+export interface ArcFile {
+  path: string
+  /** Its own, one several arcs use, or a running record, which is no rule. */
+  role: 'own' | 'shared' | 'record'
+  words: number
+  headings: { level: number; heading: string }[]
+  /** Its "Open when:" line. */
+  openWhen?: string
+  /** Its text, shortened to tell versions apart. */
+  mark: string
+}
+
+/** A file of the arc that is on whose text isn't the one you agreed to. */
+export interface ArcWaiting {
+  path: string
+  how: 'changed' | 'new' | 'removed'
 }
 
 /**
@@ -605,7 +655,7 @@ export function levelOf(rel: string, permissions: Record<string, StoryLevel>): S
   if (!can) return storyArea(rel) === 'locked' ? 'locked' : 'open'
   const free = storyArea(rel) === 'free'
   // Notes that were always open stay so until you set them by name; "everything else" is the rest.
-  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : parts(rel).join('/') === COMPLETE_FILE || arcFile(rel) ? 'ask' : (permissions['/'] ?? 'locked'))
+  const level = setFor(parts(rel), permissions, false) ?? (free ? 'open' : parts(rel).join('/') === COMPLETE_FILE || inArcs(rel) ? 'ask' : (permissions['/'] ?? 'locked'))
   if (can.includes(level)) return level
   // Set for its folder, and more than a file of its kind may have.
   return 'ask'

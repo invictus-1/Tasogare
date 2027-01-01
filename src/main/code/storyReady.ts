@@ -102,7 +102,7 @@ export function readiness(folder: string, story: StoryView, system: string, begu
   }
   const arc = arcView(folder)
   rows.push(arc ? { name: t('Arc with its own rules'), value: arc.name, state: 'ok' } : { name: t('Arc with its own rules'), value: t('None is on'), state: 'none' })
-  if (arc?.changed) look.push(t('The document of the arc "{name}" changed since you read it. The version you agreed to still holds until you read the new one, under "Arcs".', { name: arc.name }))
+  if (arc?.waiting.length) look.push(t('Files of the arc "{name}" changed since you read them: {files}. The versions you agreed to still hold until you read the new ones, under "Arcs".', { name: arc.name, files: list(arc.waiting.map((w) => w.path)) }))
 
   // What the conversation has in front of it, and what the folder holds now.
   const fresh = buildPrompt(folder)

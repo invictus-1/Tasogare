@@ -7,6 +7,7 @@ import { sealedFile } from '@shared/story'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { nextSnapshot, renewStory, storyPrompt, useEra, type StoryState } from './story'
+import { agreeGone } from './storyArcs'
 import { buildPrompt } from './storyFolder'
 import { failedRestore, restoreStep } from './restoreReview'
 import { copyTo } from './storyTools'
@@ -78,6 +79,7 @@ async function change(id: string, list: Change[]): Promise<void> {
       done.push(c)
       await ws.place(c.root, c.path, c.from)
     }
+    for (const c of list) if (!c.from) agreeGone(c.root, [c.path])
   } catch (err) {
     const missed = await restoreStep(id, done.reverse().map(c => ({
       path: c.path,

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ARCS, type ArcKind, type StoryArcs as Arcs, type StoryView } from '@shared/story'
+import type { DiffLine } from '@shared/code'
+import { ARCS, type ArcFile, type ArcKind, type ArcWaiting, type StoryArcs as Arcs, type StoryView } from '@shared/story'
 import { asks, backTo, panel } from '../focus'
 import { useCode } from '../codeStore'
 import { arcDraftOf, setArcDraft, type ArcDraft } from '../sessionDrafts'
-import { again, key, t, tx } from '@/words'
+import { Diff } from './CodeView'
+import { again, key, t, tn, tx } from '@/words'
 
 // Arcs with rules of their own for a while. You read an arc's document and start it; a canon one is
 // written in the story itself, any other in a copy of it, which opens as a session of its own.
@@ -14,6 +16,50 @@ const KINDS: [ArcKind, string, string][] = [
   ['aside', t('Not canon'), t('An episode that never counts, in a copy of the story.')],
   ['standalone', t('By itself'), t('The same people and world without anything that has happened, in a copy without chapters, notes and memory.')]
 ]
+
+/** What happened to a file of an arc that waits for you. */
+export const HOW: Record<ArcWaiting['how'], string> = { changed: t('changed'), new: t('new||a file'), removed: t('removed') }
+
+/** What a file is to its arc. */
+const ROLES: Record<ArcFile['role'], string> = { own: t('of this arc'), shared: t('shared by arcs'), record: t('kept while it is on, no rule') }
+
+interface Reading {
+  path: string
+  text: string
+  files: ArcFile[]
+  /** What waits for you, of the arc that is on. */
+  changes: (ArcWaiting & { mark: string; diff: DiffLine[] })[]
+}
+
+/** An arc's files besides its main document, each to open. */
+function Files({ id, path, files }: { id: string; path: string; files: ArcFile[] }) {
+  const [open, setOpen] = useState<Record<string, string | null>>({})
+  const toggle = (file: string): void => {
+    if (file in open) return setOpen(({ [file]: _, ...rest }) => rest)
+    void window.twilight.storyArcFileText(id, path, file).then((text) => setOpen((now) => ({ ...now, [file]: text })), () => setOpen((now) => ({ ...now, [file]: null })))
+  }
+  return (
+    <div className="story-arc-others" role="group" aria-label={t('Other files of this arc')}>
+      <b>{t('Other files of this arc')}</b>
+      <p className="field-note">{t('The model gets this list with the document above, and opens a file when the story needs it.')}</p>
+      {files.map((f) => (
+        <div key={f.path}>
+          <div className="story-place">
+            <span className="story-place-name">
+              <span>
+                {f.path} <span className="field-note">{ROLES[f.role]} · {tn('{n} words', f.words, { one: '{n} word' })}</span>
+              </span>
+            </span>
+            <button className="tw-btn tw-btn-ghost tw-btn-sm" aria-expanded={f.path in open} aria-label={f.path in open ? t('Close {name}', { name: f.path }) : t('Read {name}', { name: f.path })} onClick={() => toggle(f.path)}>
+              {f.path in open ? t('Close') : t('Read it')}
+            </button>
+          </div>
+          {f.path in open && <pre className="code-output story-rule-text">{open[f.path] || t('This document is empty, or can no longer be read.')}</pre>}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** Tasogare's own templates are chosen by their English names (storyArcs.ts). */
 const TEMPLATES = [key('Text adventure'), key('Without their powers'), key('A place with its own rules'), key('Empty')]
@@ -51,7 +97,7 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
   const on = story.arc
   const [arcs, setArcs] = useState<Arcs | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [reading, setReading] = useState<{ path: string; text: string } | null>(null)
+  const [reading, setReading] = useState<Reading | null>(null)
   const [kind, setKind] = useState<ArcKind>('canon')
   const [form, setForm] = useState<ArcDraft>(() => arcDraftOf(id) ?? { name: '', about: '', template: '', pasted: '', result: '', premade: false })
   const [writing, setWriting] = useState(false)
@@ -85,9 +131,10 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
   }, [id, named, busy, on?.path])
   const read = (path: string): Promise<void> => run(async () => {
     setRemoving(false)
-    const text = await window.twilight.storyArcText(id, path)
-    if (text === null) throw new Error(t('This arc could not be read. Its file was left alone.'))
-    setReading({ path, text })
+    const mine = on?.path === path
+    const [text, files, changes] = await Promise.all([window.twilight.storyArcText(id, path), window.twilight.storyArcFiles(id, path), mine ? window.twilight.storyArcChanges(id) : []])
+    if (text === null && !changes.length) throw new Error(t('This arc could not be read. Its file was left alone.'))
+    setReading({ path, text: text ?? '', files, changes })
   })
   useEffect(() => {
     if (open) void read(open)
@@ -97,12 +144,19 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
   const start = (as: ArcKind): Promise<void> =>
     run(async () => {
       if (!reading) return
-      const view = await window.twilight.startStoryArc(id, reading.path, reading.text, as)
+      const view = await window.twilight.startStoryArc(id, reading.path, reading.text, as, Object.fromEntries(reading.files.filter((f) => f.role !== 'record').map((f) => [f.path, f.mark])))
       // Yours to leave meanwhile: another session you opened stays open.
       if (shown().current?.id === id) useCode.setState({ current: view })
       await shown().refresh()
       setReading(null)
       if (view.id !== id || !on) onClose()
+    })
+  const accept = (): Promise<void> =>
+    run(async () => {
+      if (!reading) return
+      const view = await window.twilight.acceptStoryArc(id, Object.fromEntries(reading.changes.map((c) => [c.path, c.mark])))
+      if (shown().current?.id === id) useCode.setState({ current: view })
+      setReading(null)
     })
   const end = (): Promise<void> =>
     run(async () => {
@@ -153,7 +207,7 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
               )}
             </span>
           </div>
-          {on.changed && <p className="field-note">{t('Its document changed since you agreed to it. The model goes by the one you read until you take up the new one.')}</p>}
+          {on.changed && <p className="field-note">{t('Files of it changed since you agreed to them. The model goes by the versions you agreed to until you take up the new ones.')}</p>}
           {ending && (
             <div className="story-account-row" role="group" aria-label={t('End the arc?')} {...asks}>
               <span>{t('Its rules stop counting with your next message. What was written stays.')}</span>
@@ -199,14 +253,22 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
       )}
       {reading && (
         <div className="story-arc-read">
-          <pre className="code-output story-rule-text">{reading.text || t('This document is empty, or can no longer be read.')}</pre>
-          {on?.path === reading.path ? (
-            on.changed && (
-              <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck} onClick={() => void start(on.kind)}>
+          {on?.path === reading.path && reading.changes.length > 0 && (
+            <div className="story-arc-changes" role="group" aria-label={t('What changed')}>
+              {reading.changes.map((c) => (
+                <div key={c.path}>
+                  <b>{t('{file}: {how}', { file: c.path, how: HOW[c.how] })}</b>
+                  <Diff lines={c.diff} />
+                </div>
+              ))}
+              <button className="tw-btn tw-btn-primary tw-btn-sm" disabled={stuck} onClick={() => void accept()}>
                 {t('Use it as it is now')}
               </button>
-            )
-          ) : (
+            </div>
+          )}
+          <pre className="code-output story-rule-text">{reading.text || t('This document is empty, or can no longer be read.')}</pre>
+          {reading.files.length > 0 && <Files key={reading.path} id={id} path={reading.path} files={reading.files} />}
+          {on?.path === reading.path ? null : (
             <>
               {!on && (
                 <div className="story-modes" role="radiogroup" aria-label={t('What it is to the story')}>
@@ -316,7 +378,7 @@ export function StoryArcs({ id, story, busy, canWrite, open, onClose }: { id: st
                 if (!saved) throw new Error(t('The arc was saved but could not be read back. Check its file before trying again.'))
                 setArcs(made.arcs)
                 setRemoving(false)
-                setReading({ path: made.path, text: saved })
+                setReading({ path: made.path, text: saved, files: await window.twilight.storyArcFiles(id, made.path), changes: [] })
                 if (arcDraftOf(id) === draft) change(premade ? { pasted: '', name: '' } : { result: '', about: '', name: '' })
               })}>{t('Save arc')}</button>
               <span className="field-note">{t('Saving puts it in {folder}. You decide when to start it.', { folder: ARCS })}</span>

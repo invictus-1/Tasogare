@@ -2,15 +2,15 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
-import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
+import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, inArcs, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
 import type { ToolDef } from './llm'
 import { chaptersOf, permissionsText, storySettings, storyWords } from './storyFolder'
-import { agreeToChange, arcFits, arcView, yesAgrees } from './storyArcs'
+import { agreeToChanges, alsoCounts, arcFits, arcMissing, arcOn, arcVersion, arcVersions, arcView, yesAgrees } from './storyArcs'
 import { archiveTexts, chapterDone, chapterNote, goneLines, inArchive, isMemory, LEDGER, ledgerAt, ledgerWith, numbered, runs, twice, unarchived } from './storyMemory'
 import { OPEN, openOf, openWith } from './storyOpen'
 import { act } from './storyCast'
 import { mustReview, review, type ReviewHost } from './storyReview'
-import { inEnglish, key, sentences, t, tn } from '@shared/words'
+import { inEnglish, key, list as listed, sentences, t, tn } from '@shared/words'
 import * as ws from './workspace'
 
 // The only things a model can do in Story mode, whichever engine runs it. There is no command
@@ -359,6 +359,16 @@ async function read(full: string, rel: string): Promise<string> {
   return raw
 }
 
+/**
+ * A document as the model reads it. A file of the arc that is on comes as the author agreed to it,
+ * also when they have changed it since.
+ */
+async function readFor(folder: string, full: string, rel: string, versions = arcVersions(folder)): Promise<{ raw: string; about: string }> {
+  const arc = versions(rel)
+  if (!arc || arc.text === null) return { raw: await read(full, rel), about: arc ? `[The author hasn't agreed to ${rel} yet, so nothing in it is a rule.]\n\n` : '' }
+  return { raw: arc.text, about: arc.waits ? `[${rel} was changed since, and the author hasn't agreed to that yet. This is the version that counts.]\n\n` : '' }
+}
+
 const clean = (s: string): string => (hiddenCharacters(s) ? `${HIDDEN_NOTE}\n${stripHidden(s)}` : s)
 
 /** The documents under a path: no links, nothing hidden, no copies of older chapters. */
@@ -503,17 +513,17 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const section = str(i.section).trim()
         const name = basename(rel, extname(rel))
         show(sealedFile(rel) ? 'Read the secret notes' : section ? `Read ${name}: ${section}` : `Read ${name}`)
-        const raw = await read(full, rel)
-        if (!section && raw.length <= MAX_WHOLE) return end(clean(raw.trim()) || '(empty)')
+        const { raw, about } = await readFor(host.folder, full, rel)
+        if (!section && raw.length <= MAX_WHOLE) return end(about + (clean(raw.trim()) || '(empty)'))
         const all = docSections(raw)
         const lines = all.map((s) => `${'  '.repeat(s.level - 1)}${s.heading}`).join('\n')
         const headings = lines.length > 12_000 ? `${lines.slice(0, 12_000)}\n[More than fit here. Use list_headings for all of them.]` : lines
         if (!section) {
           if (!all.length || i.page !== undefined) {
             const { text, more } = paged(raw.trim().split(/\n{2,}/), '\n\n', MAX_WHOLE, i.page)
-            return end(clean(text) + more)
+            return end(about + clean(text) + more)
           }
-          return end(`${rel} is long (${count(raw.length, 'character')}). Read the parts you need with "section". Its headings:\n\n${clean(headings)}`)
+          return end(`${about}${rel} is long (${count(raw.length, 'character')}). Read the parts you need with "section". Its headings:\n\n${clean(headings)}`)
         }
         const hits = findSections(all, section)
         if (!hits.length) {
@@ -522,14 +532,15 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         }
         const body = hits.map((s) => (s.under.length ? `[${s.under.join(' › ')}]\n${s.text}` : s.text)).join('\n\n')
         const { text, more } = paged(body.split(/\n{2,}/), '\n\n', MAX_WHOLE, i.page)
-        return end(clean(text) + more)
+        return end(about + clean(text) + more)
       }
 
       case 'list_headings': {
         const { full, rel } = at(host.folder, path)
         const section = str(i.section).trim()
         show(sealedFile(rel) ? 'Read the secret notes' : `Read the headings of ${basename(rel, extname(rel))}`)
-        const all = docSections(await read(full, rel))
+        const { raw, about } = await readFor(host.folder, full, rel)
+        const all = docSections(raw)
         if (!all.length) return end(`${rel} has no headings.`)
         const under = section ? findSections(all, section).map(pathOf) : null
         if (under && !under.length) return end(`${rel} has no heading "${section}".`, 'error')
@@ -540,7 +551,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
           MAX_FOUND,
           i.page
         )
-        return end(clean(text) + more)
+        return end(about + clean(text) + more)
       }
 
       case 'search_files': {
@@ -550,9 +561,12 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
         const needle = want.toLowerCase()
         const found: string[] = []
         let more = 0
-        for (const doc of await documents(host.folder, path)) {
+        const versions = arcVersions(host.folder)
+        const start = at(host.folder, path || '.').rel.toLowerCase()
+        const missing = arcMissing(host.folder).filter((rel) => start === '.' || rel.toLowerCase() === start || rel.toLowerCase().startsWith(`${start}/`)).map((rel) => ({ full: join(host.folder, rel), rel }))
+        for (const doc of [...(await documents(host.folder, path).catch((err: unknown) => { if (missing.length) return []; throw err })), ...missing]) {
           if (secretFile(doc.rel) || doc.rel.toLowerCase() === 'state/rolls.log') continue
-          const raw = await read(doc.full, doc.rel).catch(() => '')
+          const { raw, about } = await readFor(host.folder, doc.full, doc.rel, versions).catch(() => ({ raw: '', about: '' }))
           if (!raw.toLowerCase().includes(needle)) continue
           const trail: string[] = []
           for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
@@ -566,7 +580,7 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
             // Long paragraphs keep the part around the words.
             const from = line.length <= MAX_PASSAGE ? 0 : Math.max(0, Math.min(where - MAX_PASSAGE / 2, line.length - MAX_PASSAGE))
             const passage = `${from ? '…' : ''}${line.slice(from, from + MAX_PASSAGE).trim()}${from + MAX_PASSAGE < line.length ? '…' : ''}`
-            const item = `${doc.rel}${trail.filter(Boolean).length ? ` › ${trail.filter(Boolean).join(' › ')}` : ''}\n${passage}`
+            const item = `${doc.rel}${trail.filter(Boolean).length ? ` › ${trail.filter(Boolean).join(' › ')}` : ''}\n${about.trimEnd()}${about && '\n'}${passage}`
             if (found.length < MOST_FOUND) found.push(item)
             else more++
           }
@@ -677,15 +691,18 @@ ${got.content}`)
         if (!unseen) entry.diff = diff
         // What an arc changes for a while doesn't slip into a document that stays.
         const lasting = area === 'locked' && !!storySettings(host.folder).arc
+        const agrees = yesAgrees(host.folder, rel, before)
+        const waits = whole && writtenBlind(host.folder, rel)
+        if (waits) return end(waits, 'error')
         const must = memory || lasting || area === 'chapters' || level === 'ask' || (level === 'small' && !smallChange(lf(before ?? ''), lf(after)))
-        const agrees = must && yesAgrees(host.folder, rel, before)
         if (agrees) arcFits(rel, after)
+        const also = agrees ? alsoCounts(host.folder, rel, after) : []
         const no = unseen ? null : await approve(must, {
           kind: before === null ? 'write' : 'edit',
           title: `Change ${name}`,
           path: name,
           diff,
-          ...(area === 'chapters' ? { risk: t('it changes a chapter that is already finished') } : agrees ? { risk: t('this arc is on, and with your yes the model goes by the new version') } : ruleFile(rel) ? { risk: t('the model works by this file as if you had said it yourself, and you will be asked to agree to it again') } : must ? { once: true, note: lasting ? t(IN_ARC) : level === 'small' ? t('Small changes to this file go through by themselves. This one is larger.') : t(ASKED) } : {}),
+          ...(area === 'chapters' ? { risk: t('it changes a chapter that is already finished') } : agrees ? { risk: also.length ? t('this arc is on, and with your yes the model goes by the new version and by the files it names, as they are now: {files}', { files: listed(also) }) : t('this arc is on, and with your yes the model goes by the new version') } : ruleFile(rel) ? { risk: t('the model works by this file as if you had said it yourself, and you will be asked to agree to it again') } : must ? { once: true, note: lasting && !inArcs(rel) ? t(IN_ARC) : level === 'small' ? t('Small changes to this file go through by themselves. This one is larger.') : t(ASKED) } : {}),
           ...(sealed ? { note: t('What it says is kept from you, so the story can still surprise you.') } : {})
         })
         if (no) return end(no, 'declined')
@@ -696,7 +713,7 @@ ${got.content}`)
           // The day's secret notes are kept when new ones take their place.
           if (sealed && whole && before && before.trim().length > 200 && !rel.toLowerCase().startsWith('state/archive/')) await copyTo(host.folder, full, 'state/archive')
           await write(rel, likeBefore(before, after), sealed ? 'the secret notes' : rel)
-          if (agrees) agreeToChange(host.folder, rel)
+          if (must && agrees) agreeToChanges(host.folder, [{ from: rel, to: rel, before }])
           if (area === 'draft') drafts.set(key, { session: host.id, hash: hash(likeBefore(before, after)) })
         })
         if (area === 'draft') {
@@ -1065,6 +1082,8 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
         if (c.kind === 'edit') item.after = likeBefore(item.before, ws.applyEdit(lf(item.after), lf(str(c.old_text)), lf(str(c.new_text)), false))
         else if (c.kind === 'write') {
           if (area === 'chapters') throw new Error('a chapter is never written over or started here. Add to it with save_section; correct a line in it with "edit".')
+          const waits = writtenBlind(host.folder, item.from)
+          if (waits) throw new Error(waits)
           item.after = likeBefore(item.before, str(c.content))
         } else if (c.kind === 'rename') {
           if (!to) throw new Error('give the new name in "to".')
@@ -1087,14 +1106,19 @@ async function proposed(host: StoryHost, list: unknown[], mayBeNone: boolean): P
       throw new Error(`${where}${whatFailed(err)} Nothing was put to the author.`)
     }
   }
+  // Its main document as this would leave it can name shared files that come along.
+  const main = items.find((x) => arcFile(x.to) && isActiveArc(host.folder, x.to))?.after ?? ''
   for (const item of items) {
     if (item.folder) continue
     if (item.before !== null && item.before === item.after && item.from === item.to) throw new Error(`${item.from} would stay as it is. Leave it out. Nothing was put to the author.`)
     if (item.before !== null && levelOf(item.from, permissions) === 'add' && !onlyAdds(lf(item.before), lf(item.after))) throw new Error(`${item.from} ${ONLY_ADD} Nothing was put to the author.`)
-    if (arcFile(item.to) && yesAgrees(host.folder, item.from, item.before)) arcFits(item.to, item.after)
-    if (ruleFile(item.to)) item.note = yesAgrees(host.folder, item.from, item.before) && arcFile(item.to) ? t('This arc is on. With your yes the model goes by the new version.') : isActiveArc(host.folder, item.from) ? t(RULES) : arcFile(item.to) ? t('An arc changes nothing by itself. You start it under "Arcs", after reading it.') : t(RULES)
+    const agrees = yesAgrees(host.folder, item.from, item.before, main) && yesAgrees(host.folder, item.to, null, main)
+    if (agrees) arcFits(item.to, item.after)
+    const also = agrees ? alsoCounts(host.folder, item.from, item.after) : []
+    if (agrees) item.note = also.length ? t('This arc is on. With your yes the model goes by the new version, and these files it names count as they are now: {files}.', { files: listed(also) }) : t('This arc is on. With your yes the model goes by the new version.')
+    else if (ruleFile(item.to)) item.note = isActiveArc(host.folder, item.from) ? t(RULES) : arcFile(item.to) ? t('An arc changes nothing by itself. You start it under "Arcs", after reading it.') : t(RULES)
     else if (storyArea(item.to) === 'chapters') item.note = t('This changes a chapter that is already finished.')
-    else if (storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = t(IN_ARC)
+    else if (!inArcs(item.to) && storyArea(item.to) === 'locked' && storySettings(host.folder).arc) item.note = t(IN_ARC)
   }
   for (const [item, needs] of wants)
     for (const name of needs) {
@@ -1152,15 +1176,23 @@ async function putBack(host: StoryHost, n: number, err: unknown): Promise<Error 
   }
 }
 
-const isActiveArc = (folder: string, rel: string): boolean => arcView(folder)?.path.toLowerCase() === rel.toLowerCase()
+const isActiveArc = (folder: string, rel: string): boolean => arcOn(folder)?.path.toLowerCase() === rel.toLowerCase()
 
 /** What the model hears after a change to the document of the arc that is on. */
-const arcNow = (folder: string, changed: string[]): string[] =>
-  !changed.some((x) => isActiveArc(folder, x))
-    ? []
-    : arcView(folder)!.changed
-      ? ['This is the document of the arc that is on. The arc goes by the version the author agreed to before, until they read the new one under "Arcs".']
-      : ['The author agreed to the new version of the arc that is on, so its rules hold as they are in it now.']
+const arcNow = (folder: string, changed: string[]): string[] => {
+  const arc = arcView(folder)
+  const mine = changed.filter((x) => arcVersion(folder, x))
+  if (!arc || !mine.length) return []
+  return mine.some((x) => arc.waiting.some((w) => w.path.toLowerCase() === x.toLowerCase()))
+    ? [`${mine.length === 1 && isActiveArc(folder, mine[0]) ? 'This is the document of the arc that is on' : 'This belongs to the arc that is on'}. The arc goes by the version the author agreed to before, until they read the new one under "Arcs".`]
+    : ['The author agreed to the new version of the arc that is on, so its rules hold as they are in it now.']
+}
+
+/** Why a file of the arc may not be written over whole: the author changed it, and the model has only the version before. */
+const writtenBlind = (folder: string, rel: string): string | null => {
+  const arc = arcVersion(folder, rel)
+  return arc?.waits && arc.text !== null ? `The author changed ${rel} and hasn't agreed to that version yet, so it isn't written over. Change single passages with "edit", or ask them to read the changes above the message box first.` : null
+}
 
 /** Makes the changes you said yes to: all of them, or none. The number of their snapshot. */
 async function apply(host: StoryHost, items: Proposed[], label: string, checkpoint: number | null): Promise<number> {
@@ -1183,7 +1215,6 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
   }
   const paths = files.flatMap((x) => (x.from === x.to ? [x.to] : [x.to, x.from]))
   for (const x of files) if (x.before !== null && ['chapters', 'locked'].includes(storyArea(x.from))) await copyTo(host.folder, at(host.folder, x.from).full, 'backups')
-  const arc = files.find((x) => yesAgrees(host.folder, x.from, x.before))
   const n = host.nextSnapshot()
   await ws.snapshot(host.id, n, host, checkpoint === null ? paths : [...paths, LEDGER])
   const made: string[] = []
@@ -1204,7 +1235,7 @@ async function apply(host: StoryHost, items: Proposed[], label: string, checkpoi
     for (const dir of made.reverse()) await fs.rmdir(dir).catch(() => undefined)
     throw unsure ?? failedStep([], err)
   }
-  if (arc) agreeToChange(host.folder, arc.to)
+  agreeToChanges(host.folder, files)
   host.snapshots.push({ n, label, undone: false, after: Object.fromEntries(files.map((x) => [x.to, hash(x.after)])) })
   return n
 }

@@ -1,5 +1,7 @@
 # Start here
 
+> **3.7.0, built Local only, not pushed (2027-01-01):** arcs with more files than their main document (`storyArcFiles.ts`, `storyPointers.ts`, the accepted versions in `storyArcs.ts`, `arcFileChecks.ts`, part `arcfiles`). An arc without such files must stay as it was: same note, same hash. Undo tells the arc what it took away (`agreeGone`); a file that is merely missing waits for the author, as another program may be writing it.
+
 > **3.1.11, built Local only, not pushed (`522f6ab`, 2026-12-19):** `chapterPerSession` in the story settings (off unless set). `chapterDone` in storyMemory.ts reads from the numbers alone whether the newest chapter is done (the checkpoint covers its last section), so Undo and versions take it along; the page note after a completed session and a note with the next message (`toldChapter`) name the next chapter, and save_section refuses an existing chapter while one is due. memoryChecks has six checks for it.
 
 > **3.1.10, released 2026-12-18; built Local only before that, not pushed (`7b53820`, 2026-12-18):** `.story-arc-question` (the end-of-arc and add-agent questions) is a card as wide as the box, like `.code-plan-bar`; its words grew to fill a wide window and pushed the buttons to the far edge. arcChecks measures it and shoots `e2e-arc-question.png`.

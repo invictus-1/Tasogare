@@ -2,6 +2,19 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.7.0
+
+**Story mode: an arc can have more files**
+
+- An arc that grows long can keep its places, people and events in files of their own, in a folder named like its document: `scenarios/<arc>/`. The model always has the main document, and a list of the other files with their headings. It opens one when the story needs it. An arc without such a folder works as before.
+- Rules several arcs use go in `scenarios/shared/`. One counts for an arc whose main document names it by its path. What changes while an arc is on, such as clues, can go in `state/<arc>/`.
+- A line "Keys: harbour, scales" under a heading has the model pointed to that section when one of the words comes up in your message or in where the story stands.
+- Arcs lists an arc's files, and each can be read there before you start it.
+- A file of the arc that is on counts as you agreed to it. If one changes without a card you said yes to, Tasogare names it above the message box, and one button shows the changes and takes them up. Until then the model is given the version before, also when it opens the file.
+- The model can propose a folder, several files and a change to the main document on one card.
+- Characters that act for themselves get the section "For everyone playing" of such an arc, and the parts the model names for them, never all of it.
+- When the arc ends, its records move to `scenarios/progress/` with its progress. Its other files stay where they are.
+
 ## 3.6.3
 
 **Story mode: longer arcs**

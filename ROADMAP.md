@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.7.0 · January 2027
+- [x] **An arc in several files** · Story — places, people and events in files of their own, listed for the model and opened when the story needs them
+
 ### 3.6.2 · December 2026
 - [x] **Arcs keep up with your changes** · Story — a change to a running arc's document counts from your yes on, and one you weren't asked about says that it waits for you
 

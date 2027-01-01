@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { constants, copyFileSync, existsSync, promises as fs, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import { secretFile, stripHidden } from '@shared/code'
-import { ARC_STATE, arcFile, ARCS, castName, headingOf, MOST_ARC, type ArcKind, type ArcTemplate, type StoryArc, type StoryArcs } from '@shared/story'
+import { basename, dirname, join, posix } from 'node:path'
+import { lineDiff, secretFile, stripHidden, type DiffLine } from '@shared/code'
+import { ARC_PROGRESS, ARC_SHARED, ARC_STATE, arcFile, arcReserved, ARCS, castName, docSections, FOR_EVERYONE, headingOf, MOST_ARC, type ArcFile, type ArcKind, type ArcTemplate, type ArcWaiting, type StoryArc, type StoryArcs, type StoryView } from '@shared/story'
 import { kvDelete, kvGet, kvSet } from '../db'
+import { describe, docAt, listed, markOf, MOST_ARC_FILES, names, partOf, recordsAt, recordsOf, ruleFilesOf } from './storyArcFiles'
 import { copySettings, framed, place, setArc, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
 import { key, t } from '@shared/words'
@@ -17,10 +18,12 @@ import { key, t } from '@shared/words'
 //
 // Only a canon arc is written in the story itself. Any other gets a copy of the story's folder, with
 // chapters, notes and documents of its own, so nothing that happens in it can reach the story.
+//
+// An arc can have more files than its main document (storyArcFiles.ts). Those that are rules are kept
+// as you agreed to them too, each by its path, and the model is given that version also when it opens
+// one. Starting the arc agrees to those there are; a file that changes or comes later waits for you
+// unless you said yes to it on a card. Until there is such a file the arc is its main document alone.
 
-const PROGRESS = `${ARCS}/progress`
-
-const markOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
 const textKey = (folder: string): string => `story.arc.${place(folder)}`
 
 /** The name an arc goes by: its first heading, or its file's name. */
@@ -54,19 +57,239 @@ function active(folder: string): { arc: StoryArc; text: string } | null {
   return arc && text && markOf(text) === arc.mark ? { arc, text } : null
 }
 
+// ——— Its other files ———
+
+/** A file as you agreed to it, and the versions you did; null where you agreed that there is none. */
+type Agreed = Record<string, { text: string | null; agreed: string[] }>
+const filesKey = (folder: string): string => `story.arc.files.${place(folder)}`
+const fileMark = (text: string | null): string => (text === null ? '' : markOf(text))
+const entryOf = (all: Agreed, rel: string): string | undefined => Object.keys(all).find((p) => p.toLowerCase() === rel.toLowerCase())
+
+/** What you agreed to of the arc's other files. One put back to an earlier version you agreed to, as by Undo, holds as it is. */
+function agreedFiles(folder: string): Agreed {
+  const all = kvGet<Agreed>(filesKey(folder)) ?? {}
+  let back = false
+  for (const [path, e] of Object.entries(all)) {
+    const now = docAt(folder, path)
+    // One that is missing may only be on its way from another program. Undo says so itself (agreeGone).
+    if (!now || !e.agreed.includes(now.mark) || now.mark === fileMark(e.text)) continue
+    e.text = now.text
+    back = true
+  }
+  if (back) kvSet(filesKey(folder), all)
+  return all
+}
+
+function agreeFile(all: Agreed, path: string, text: string | null, was?: string | null): void {
+  const at = entryOf(all, path)
+  const before = [...(at ? all[at].agreed : []), ...(was === undefined ? [] : [fileMark(was)])]
+  if (at && at !== path) delete all[at]
+  all[path] = { text, agreed: [...before.filter((m) => m !== fileMark(text)), fileMark(text)].slice(-MOST_AGREED) }
+}
+
+/** Tasogare took these files away again, by Undo or for another version of the story: what came with your yes goes with it. */
+export function agreeGone(folder: string, paths: string[]): void {
+  const all = kvGet<Agreed>(filesKey(folder))
+  if (!all) return
+  let some = false
+  for (const path of paths) {
+    const at = entryOf(all, path)
+    if (!at || all[at].text === null || !all[at].agreed.includes('') || textAt(folder, at) !== null) continue
+    all[at].text = null
+    some = true
+  }
+  if (some) kvSet(filesKey(folder), all)
+}
+
+interface Held {
+  arc: StoryArc
+  text: string
+  all: Agreed
+  /** The rules it has besides its main document, as you agreed to them. */
+  files: { path: string; text: string }[]
+}
+
+/** The arc that is on, with all that counts of it. */
+function held(folder: string): Held | null {
+  const on = active(folder)
+  if (!on) return null
+  const all = agreedFiles(folder)
+  const files = Object.entries(all).flatMap(([path, { text }]) => (text !== null && partOf(on.arc.path, on.text, path) ? [{ path, text }] : []))
+  return { ...on, all, files: files.sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true })) }
+}
+
+/** What of the arc that is on isn't as you agreed to it. */
+function waitingIn(folder: string, on: Held): ArcWaiting[] {
+  const out: ArcWaiting[] = []
+  const main = textAt(folder, on.arc.path)
+  // Taken away, or emptied, it still holds as you agreed to it.
+  const other = !!main?.trim() && markOf(main) !== on.arc.mark
+  if (other) out.push({ path: on.arc.path, how: 'changed' })
+  const there = ruleFilesOf(folder, on.arc.path, other ? `${on.text}\n${main}` : on.text)
+  for (const path of there) {
+    const at = entryOf(on.all, path)
+    const text = at ? on.all[at].text : null
+    if (text === null) out.push({ path, how: 'new' })
+    else if (docAt(folder, path)?.mark !== markOf(text)) out.push({ path, how: 'changed' })
+  }
+  for (const { path } of on.files) if (!there.some((x) => x.toLowerCase() === path.toLowerCase()) && !docAt(folder, path)) out.push({ path, how: 'removed' })
+  return out
+}
+
+/** Which text of a file counts for the arc that is on, and whether the one on the disk is another; null for a file that is none of its rules. */
+export const arcVersion = (folder: string, rel: string): ArcVersion | null => arcVersions(folder)(rel)
+
+export interface ArcVersion {
+  text: string | null
+  waits: boolean
+}
+
+/** The same for many files at once: what you agreed to is looked up a single time. */
+export function arcVersions(folder: string): (rel: string) => ArcVersion | null {
+  const on = held(folder)
+  if (!on) return () => null
+  return (given) => {
+    // As a custom agent or the writer may have spelled it.
+    const rel = posix.normalize(given.trim().replace(/\\/g, '/'))
+    if (on.arc.path.toLowerCase() === rel.toLowerCase()) {
+      const now = textAt(folder, rel)
+      return { text: on.text, waits: !!now?.trim() && markOf(now) !== on.arc.mark }
+    }
+    if (!partOf(on.arc.path, on.text, rel)) return null
+    const at = entryOf(on.all, rel)
+    const text = at ? on.all[at].text : null
+    return { text, waits: (docAt(folder, rel)?.mark ?? '') !== fileMark(text) }
+  }
+}
+
+/** The files that count and are no longer where they were, so a look through the folder doesn't find them. */
+export const arcMissing = (folder: string): string[] => (held(folder)?.files ?? []).flatMap(({ path }) => (docAt(folder, path) ? [] : [path]))
+
+/** A document for whoever is given it: of the arc that is on, the version you agreed to. */
+export const agreedText = (folder: string, rel: string): string | null => arcVersion(folder, rel)?.text ?? textAt(folder, rel)
+
+/** Whether the arc that is on has more than its main document. */
+export const arcSpread = (folder: string): boolean => !!held(folder)?.files.length
+
+/** What every character is given of an arc with several files: one section of its main document; null when it has none. */
+export function forEveryone(folder: string): string | null {
+  const on = held(folder)
+  const own = on && docSections(on.text).find((s) => s.heading.toLowerCase() === FOR_EVERYONE.toLowerCase())
+  return own ? framed('scenario', `${on.arc.path}, only: ${own.heading}`, own.text) : null
+}
+
+const roleOf = (path: string): ArcFile['role'] => (path.toLowerCase().startsWith(`${ARC_SHARED}/`) ? 'shared' : 'own')
+
+/** The files of an arc besides its main document, for the page: of the one that is on as you agreed to them, of any other as they are. */
+export function arcFilesOf(folder: string, path: string): ArcFile[] {
+  const main = arcText(folder, path)
+  if (main === null) return []
+  const on = held(folder)
+  const mine = on?.arc.path.toLowerCase() === path.toLowerCase()
+  const rules = mine ? on!.files : ruleFilesOf(folder, path, main).map((p) => ({ path: p, text: docAt(folder, p)?.text ?? '' }))
+  return [
+    ...rules.map((f) => describe(f.path, f.text, roleOf(f.path), markOf(f.text))),
+    ...recordsOf(folder, path).map((p) => {
+      const text = docAt(folder, p)?.text ?? ''
+      return describe(p, text, 'record', markOf(text))
+    })
+  ]
+}
+
+/** One of them, to read. */
+export const arcFileText = (folder: string, path: string, file: string): string | null => (arcFilesOf(folder, path).some((f) => f.path === file) ? agreedText(folder, file) : null)
+
+/** The files pointers can lead to: all that count or are kept for the arc but its main document, which the model has whole. */
+export function arcKeyed(folder: string): { path: string; text: string }[] {
+  const on = held(folder)
+  return on ? [...on.files, ...recordsOf(folder, on.arc.path).map((path) => ({ path, text: docAt(folder, path)?.text ?? '' }))] : []
+}
+
+/** The changes that wait for you: what you agreed to against what is there. */
+export function arcWaiting(folder: string): (ArcWaiting & { mark: string; diff: DiffLine[] })[] {
+  const on = held(folder)
+  if (!on) return []
+  return waitingIn(folder, on).map((w) => {
+    const at = entryOf(on.all, w.path)
+    const had = w.path === on.arc.path ? on.text : ((at && on.all[at].text) ?? '')
+    const now = textAt(folder, w.path)
+    return { ...w, mark: fileMark(now), diff: lineDiff(had, now ?? '') }
+  })
+}
+
+const tooLong = (rel: string): Error => new Error(t("{file}: a file of an arc can have at most {most} characters.", { file: rel, most: MOST_ARC }))
+
+/** Refuses what can't be agreed to: too many files, one that is too long, and one that is there and isn't text. Agreed to as empty, it would take its rules along. */
+function canCount(folder: string, files: string[]): void {
+  if (files.length > MOST_ARC_FILES) throw new Error(t('An arc can have at most {most} files of its own.', { most: MOST_ARC_FILES }))
+  for (const file of files) {
+    const now = textAt(folder, file)
+    if (now === null && existsSync(join(folder, file))) throw new Error(t("{file} can't be read as text, so it can't count for the arc. Save it again as UTF-8, or take it out of the folder.", { file }))
+    if (now && now.length > MOST_ARC) throw tooLong(file)
+  }
+}
+
+/** Takes up every change that waits, if each is still as it was shown to you. */
+export function acceptWaiting(folder: string, seen: Record<string, string>): void {
+  const on = held(folder)
+  const waits = arcWaiting(folder)
+  if (!on || !waits.length || waits.length !== Object.keys(seen).length || waits.some((w) => seen[w.path] !== w.mark)) throw new Error(t('The document changed while you were reading it. Look at it again.'))
+  const main = waits.find((w) => w.path === on.arc.path)
+  const text = main && textAt(folder, main.path)
+  if (main) checkArc(folder, main.path, text ?? '')
+  canCount(folder, [...new Set([...ruleFilesOf(folder, on.arc.path, text ?? on.text), ...waits.flatMap((w) => (w === main ? [] : [w.path]))])])
+  const all = agreedFiles(folder)
+  for (const w of waits) if (w !== main) agreeFile(all, w.path, textAt(folder, w.path))
+  kvSet(filesKey(folder), all)
+  if (main) agree(folder, { ...on.arc, id: arcIdentity(on.arc), started: randomUUID() }, main.path, text!)
+}
+
+/** What a conversation was last told of the arc's files, by their marks. */
+export type ToldFiles = Record<string, string>
+
+/** The running records as they are now. The model keeps them itself, so what it wrote is no news to it. */
+export const recordMarks = (folder: string): ToldFiles => {
+  const on = held(folder)
+  return on ? Object.fromEntries(recordsOf(folder, on.arc.path).map((p) => [p, docAt(folder, p)?.mark ?? ''])) : {}
+}
+
+/** The list of the arc's other files for the model, without their text; empty when it is its main document alone. */
+export function arcFilesNote(folder: string, before?: ToldFiles): { text: string; told?: ToldFiles } {
+  const on = held(folder)
+  // What it was told of another arc is no news about this one.
+  const was = on && before?.[on.arc.path] !== undefined ? before : undefined
+  const records = on ? recordsOf(folder, on.arc.path).map((p) => describe(p, docAt(folder, p)?.text ?? '', 'record', docAt(folder, p)?.mark ?? '')) : []
+  if (!on || !(on.files.length || records.length)) return { text: was ? 'The arc that is on has no other files any more: its main document is all there is of it.' : '' }
+  const rules = on.files.map((f) => describe(f.path, f.text, roleOf(f.path), markOf(f.text)))
+  const told: ToldFiles = { [on.arc.path]: on.arc.mark, ...Object.fromEntries([...rules, ...records].map((f) => [f.path, f.mark])) }
+  const news = was
+    ? [...Object.keys(told).flatMap((p) => (was[p] === undefined ? [`${p} (new)`] : was[p] !== told[p] ? [`${p} (changed)`] : [])), ...Object.keys(was).flatMap((p) => (told[p] === undefined ? [`${p} (gone)`] : []))]
+    : []
+  const list = (files: ArcFile[]): string => framed('story_document', 'a list of files', listed(files))
+  const text = [
+    ...(news.length ? [`Files of the arc changed since the author's last message. What you read of them before no longer counts, so open them again when you need them:\n${framed('story_document', 'changed files', news.join('\n'))}`] : []),
+    ...(rules.length ? [`The arc has more files than its main document, ${on.arc.path}. Only what is in them is listed here, not their text. The author has agreed to these as well, so what they say holds like the main document while the arc is on:\n${list(rules)}`] : []),
+    'Before you write, open what the scene touches with read_file or read_files, by "section" where a file is long, and never guess what one says. Whatever you opened before this conversation began or was summed up is no longer in front of you.',
+    ...(records.length ? [`The running records of the arc, listed without their text. They are notes and no rules. Keep them up to date with edit_file:\n${list(records)}`] : [])
+  ].join('\n\n')
+  return { text, told }
+}
+
 /** Has the arc that is on in a story be on in a copy of it too, with the same text. */
 export function copyArc(from: string, to: string): void {
   const on = active(from)
   if (!on) return
   kvSet(textKey(to), on.text)
+  kvSet(filesKey(to), agreedFiles(from))
   setArc(to, on.arc)
 }
 
 /** Forgets what was set for a copy that is thrown away. It goes by the folder itself, so it is asked before that is gone, and done after. */
 export function forgetCopy(folder: string): () => void {
-  const [text, at] = [textKey(folder), place(folder)]
+  const [text, files, at] = [textKey(folder), filesKey(folder), place(folder)]
   return () => {
     kvDelete(text)
+    kvDelete(files)
     for (const key of ['story.settings', 'story.trusted', 'story.complete']) {
       const { [at]: gone, ...rest } = kvGet<Record<string, unknown>>(key) ?? {}
       if (gone !== undefined) kvSet(key, rest)
@@ -79,33 +302,92 @@ export function arcIdentity(on: StoryArc | null): string {
   return on ? on.id ?? markOf(JSON.stringify([on.path, on.mark, on.started ?? ''])) : ''
 }
 
-export function arcView(folder: string): (StoryArc & { changed: boolean }) | null {
-  const on = active(folder)
+/** The arc that is on, where what waits of it doesn't matter. */
+export const arcOn = (folder: string): StoryArc | null => active(folder)?.arc ?? null
+
+export function arcView(folder: string): StoryView['arc'] {
+  const on = held(folder)
   if (!on) return null
-  const now = textAt(folder, on.arc.path)
-  // Taken away, it still holds as you agreed to it.
-  return { ...on.arc, changed: !!now?.trim() && markOf(now) !== on.arc.mark }
+  const waiting = waitingIn(folder, on)
+  return { ...on.arc, changed: waiting.length > 0, waiting }
 }
 
 const plain = (text: string): string => stripHidden(text).replace(/\r\n/g, '\n')
 
-/** Whether a yes to a change of this file is a yes to the arc that is on as well: you have read all that is in it but the change. */
-export function yesAgrees(folder: string, rel: string, before: string | null): boolean {
-  const on = active(folder)
-  return !!on && on.arc.path.toLowerCase() === rel.toLowerCase() && (before === null || markOf(plain(before)) === on.arc.mark)
+/**
+ * Whether a yes to a change of this file is a yes to the arc that is on as well: you have read all
+ * that is in it but the change. `main` is its main document as the same yes would leave it.
+ */
+export function yesAgrees(folder: string, rel: string, before: string | null, main = ''): boolean {
+  const on = held(folder)
+  if (!on) return false
+  if (on.arc.path.toLowerCase() === rel.toLowerCase()) return before === null || markOf(plain(before)) === on.arc.mark
+  if (!partOf(on.arc.path, `${on.text}\n${main}`, rel)) return false
+  const at = entryOf(on.all, rel)
+  return before === null || (!!at && fileMark(on.all[at].text) === markOf(plain(before)))
 }
 
 /** Refuses a change that would make the document of the arc that is on longer than an arc's can be, before anyone is asked: your yes couldn't count. */
 export function arcFits(rel: string, after: string): void {
   const { length } = plain(after)
-  if (length > MOST_ARC) throw new Error(`${rel} would have ${length.toLocaleString('en-US')} characters, and the document of an arc can have at most ${MOST_ARC.toLocaleString('en-US')}. Shorten it, or put what is only sometimes needed in a document of its own. Nothing was put to the author.`)
+  if (length > MOST_ARC) throw new Error(`${rel} would have ${length.toLocaleString('en-US')} characters, and a document of an arc can have at most ${MOST_ARC.toLocaleString('en-US')}. Shorten it, or put what is only sometimes needed in a document of its own. Nothing was put to the author.`)
 }
 
-/** You said yes to a change of the document of the arc that is on, so the model goes by it from its next message. */
-export function agreeToChange(folder: string, rel: string): void {
-  const on = active(folder)
-  const text = arcText(folder, rel)
-  if (on && text?.trim() && text.length <= MOST_ARC) agree(folder, on.arc, rel, text)
+/** A file you said yes to a change of: its name before and after, and the text it had. */
+export interface AgreedChange {
+  from: string
+  to: string
+  before: string | null
+}
+
+/** Shared files that are there already and that a new version of the main document names for the first time. */
+const newlyNamed = (folder: string, on: Held, path: string, had: string, text: string): string[] =>
+  ruleFilesOf(folder, path, text).filter((p) => {
+    const shared = roleOf(p) === 'shared' && !names(had, p) && !entryOf(on.all, p) ? textAt(folder, p) : null
+    return shared !== null && shared.length <= MOST_ARC
+  })
+
+/** The same, to be said on the card before you answer it. */
+export function alsoCounts(folder: string, rel: string, after: string): string[] {
+  const on = held(folder)
+  return on && on.arc.path.toLowerCase() === rel.toLowerCase() ? newlyNamed(folder, on, rel, on.text, plain(after)) : []
+}
+
+/** You said yes to changes of files of the arc that is on, so the model goes by them from its next message. Called once they are made. */
+export function agreeToChanges(folder: string, changes: AgreedChange[]): void {
+  let on = held(folder)
+  if (!on) return
+  const main = changes.find((c) => c.from.toLowerCase() === on!.arc.path.toLowerCase())
+  const text = main && arcText(folder, main.to)
+  let some = false
+  // A yes on top of changes you haven't read says nothing about them.
+  if (main && text?.trim() && text.length <= MOST_ARC && (main.before === null || markOf(plain(main.before)) === on.arc.mark)) {
+    const had = on.text
+    agree(folder, on.arc, main.to, text)
+    on = held(folder)!
+    // You said yes to its naming a shared file, so that one counts as it is.
+    for (const path of newlyNamed(folder, on, main.to, had, text)) {
+      if (changes.some((c) => c.to.toLowerCase() === path.toLowerCase())) continue
+      agreeFile(on.all, path, textAt(folder, path))
+      some = true
+    }
+  }
+  for (const c of changes) {
+    if (c === main) continue
+    const was = entryOf(on.all, c.from)
+    // Only what you saw whole: a new file, or a change to the version you agreed to.
+    if (c.before !== null && !(was && fileMark(on.all[was].text) === markOf(plain(c.before)))) continue
+    const now = textAt(folder, c.to)
+    if (now !== null && now.length <= MOST_ARC && partOf(on.arc.path, on.text, c.to)) {
+      agreeFile(on.all, c.to, now, c.from === c.to ? c.before && plain(c.before) : null)
+      some = true
+    }
+    if (c.from !== c.to && was) {
+      agreeFile(on.all, was, null)
+      some = true
+    }
+  }
+  if (some) kvSet(filesKey(folder), on.all)
 }
 
 /** The rules of the arc that is on, for whoever has to keep to them. */
@@ -316,6 +598,7 @@ export const dropTemplate = (name: string): void => kvSet('story.arcTemplates', 
 export async function makeArc(folder: string, name: string, template: string): Promise<string> {
   const own = castName(name)
   if (!own) throw new Error(t('Give the arc a name.'))
+  if (arcReserved(own)) throw new Error(t('"{name}" is the name of a folder Tasogare keeps among the arcs. Choose another name.', { name: own }))
   const from = [...BUILT_IN, ...ownTemplates()].find((t) => t.name === template)
   if (!from) throw new Error(t('That template is gone.'))
   const path = `${ARCS}/${own}.md`
@@ -356,6 +639,7 @@ export async function saveArcDocument(folder: string, name: string, text: string
   const own = castName(name)
   if (!own) throw new Error(t('Give the arc a name.'))
   if (!text.trim() || text.includes('\0') || text.length > MOST_ARC) throw new Error(t('Use a document of 1 to {most} characters.', { most: MOST_ARC }))
+  if (arcReserved(own)) throw new Error(t('"{name}" is the name of a folder Tasogare keeps among the arcs. Choose another name.', { name: own }))
   const path = ARCS + '/' + own + '.md'
   const to = join(arcDirectory(folder, ARCS, true), own + '.md')
   if (existsSync(to) || ws.inside(folder, path).toLowerCase() !== to.toLowerCase()) throw new Error(t('That arc name is taken. Choose another name.'))
@@ -365,39 +649,69 @@ export async function saveArcDocument(folder: string, name: string, text: string
 
 // ——— Starting and ending one ———
 
-/** Whether an arc can be started from this document as it was shown to you; its name. */
-export function checkArc(folder: string, path: string, shown: string): string {
+/** Whether an arc can be started from this document as it was shown to you, with its other files as they were listed; its name. */
+export function checkArc(folder: string, path: string, shown: string, seen?: Record<string, string>): string {
   const text = arcText(folder, path)
   if (!text?.trim()) throw new Error(t('That document is empty, or can no longer be read.'))
   if (text !== shown) throw new Error(t('The document changed while you were reading it. Look at it again.'))
   if (text.length > MOST_ARC) throw new Error(t("An arc's document can have at most {most} characters. Put what is only sometimes needed in a document of its own.", { most: MOST_ARC }))
+  const files = seen ? ruleFilesOf(folder, path, text) : []
+  canCount(folder, files)
+  if (files.some((file) => seen![file] !== markOf(textAt(folder, file) ?? ''))) throw new Error(t('The document changed while you were reading it. Look at it again.'))
   return nameOf(path, text)
 }
 
 /** You read an arc's document and start it, or take up what changed in the one that is on. */
-export function startArc(folder: string, path: string, shown: string, kind: ArcKind): void {
-  const name = checkArc(folder, path, shown)
+export function startArc(folder: string, path: string, shown: string, kind: ArcKind, seen?: Record<string, string>): void {
+  const name = checkArc(folder, path, shown, seen)
   const on = active(folder)
   if (on && on.arc.path !== path) throw new Error(t('"{name}" is still on. End it first.', { name: on.arc.name }))
   if (on) return void agree(folder, { ...on.arc, id: arcIdentity(on.arc), started: randomUUID() }, path, shown)
   kvSet(textKey(folder), shown)
+  // Those you were shown in the list. Any other waits for you.
+  const files: Agreed = {}
+  for (const file of Object.keys(seen ?? {})) if (ruleFilesOf(folder, path, shown).includes(file)) agreeFile(files, file, textAt(folder, file))
+  kvSet(filesKey(folder), files)
   setArc(folder, { path, name, started: randomUUID(), kind, mark: markOf(shown) })
 }
 
-/** Ends the arc that is on. What was kept of its progress leaves the notes the model always gets. */
-export async function endArc(folder: string): Promise<void> {
+/**
+ * Ends the arc that is on. What was kept of its progress leaves the notes the model always gets, and
+ * its records go with it. One that is taken back before anything was sent
+ * in it leaves its records where they are, as they were there before it.
+ */
+export async function endArc(folder: string, { unsent = false } = {}): Promise<void> {
   const { arc } = storySettings(folder)
   if (!arc) return
   const progress = textAt(folder, ARC_STATE)
-  if (progress?.trim()) {
+  const from = !unsent && recordsOf(folder, arc.path).length ? recordsAt(folder, arc.path) : null
+  if (progress?.trim() || from) {
     const name = castName(arc.name) || 'Arc'
-    let to = `${PROGRESS}/${name}.md`
-    for (let n = 2; existsSync(ws.inside(folder, to)); n++) to = `${PROGRESS}/${name} ${n}.md`
-    await ws.writeWhole(folder, to, progress)
-    await ws.place(folder, ARC_STATE, null)
+    const free = (to: string): boolean => !existsSync(ws.inside(folder, to)) && !existsSync(ws.inside(folder, `${to}.md`))
+    let to = `${ARC_PROGRESS}/${name}`
+    for (let n = 2; from ? !free(to) : existsSync(ws.inside(folder, `${to}.md`)); n++) to = `${ARC_PROGRESS}/${name} ${n}`
+    const moved = from && { from: arcDirectory(folder, from, false), to: join(arcDirectory(folder, ARC_PROGRESS, true), basename(to)) }
+    // First, as it is the one that can fail: another program may have a file in it open.
+    if (moved)
+      try {
+        renameSync(moved.from, moved.to)
+      } catch (err) {
+        throw new Error(t("The arc's records in {folder} couldn't be moved, so the arc is still on. Close them in other programs and try again. ({why})", { folder: from, why: err instanceof Error ? err.message : String(err) }))
+      }
+    if (progress?.trim())
+      try {
+        await ws.writeWhole(folder, `${to}.md`, progress)
+        await ws.place(folder, ARC_STATE, null)
+      } catch (err) {
+        // The name was free, so what is there is ours. Left, the next try would put a second one beside it.
+        await fs.rm(ws.inside(folder, `${to}.md`), { force: true }).catch(() => undefined)
+        if (moved) renameSync(moved.to, moved.from)
+        throw err
+      }
   }
   setArc(folder, null)
   kvDelete(textKey(folder))
+  kvDelete(filesKey(folder))
 }
 
 // ——— A copy, for one that isn't canon ———
@@ -418,13 +732,16 @@ const ALSO = /^\.claude\/(settings\.json|output-styles\/[^/]+\.md)$/i
 /**
  * Copies a story's documents into a folder of their own for an arc, with what you set for it and the
  * rules you agreed to. One that stands by itself leaves behind what has happened: the chapters, the
- * notes and the memory. The story itself is only read.
+ * notes and the memory. What was written up for the arc itself (`arc` is its document) goes along. The
+ * story itself is only read.
  */
-export async function copyStory(folder: string, to: string, kind: ArcKind): Promise<void> {
+export async function copyStory(folder: string, to: string, kind: ArcKind, arc?: string): Promise<void> {
   const root = ws.real(folder)
   const { memory, archive } = storySettings(folder)
   const past = [...(kind === 'standalone' ? ['chapters/', 'scenes/', 'state/', memory, archive] : []), 'state/open.json', ARC_STATE, 'backups/'].flatMap((x) => (x ? [x.toLowerCase()] : []))
-  const stays = (rel: string): boolean => past.some((p) => (p.endsWith('/') ? `${rel.toLowerCase()}/`.startsWith(p) : rel.toLowerCase() === p))
+  const records = (arc && recordsAt(folder, arc)?.toLowerCase()) || null
+  const mine = (rel: string): boolean => !!records && `${rel.toLowerCase()}/`.startsWith(`${records}/`)
+  const stays = (rel: string): boolean => !mine(rel) && !(rel.toLowerCase() === 'state' && !!records) && past.some((p) => (p.endsWith('/') ? `${rel.toLowerCase()}/`.startsWith(p) : rel.toLowerCase() === p))
   const files: string[] = []
   const walk = async (rel: string): Promise<void> => {
     for (const e of await fs.readdir(join(root, rel), { withFileTypes: true })) {

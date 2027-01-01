@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { stripHidden, type CodeEntry } from '@shared/code'
-import { ARC_STATE, CAST, CAST_ACTING, castName, castOf, docSections, findSections, MOST_AT_ONCE, MOST_HOUSE, SCENES, ruleFile, sealedFile, storyArea, type CastMember, type SceneSize, type StoryCast } from '@shared/story'
+import { arcFile, ARC_STATE, CAST, CAST_ACTING, castName, castOf, docSections, findSections, FOR_EVERYONE, inArcs, MOST_AT_ONCE, MOST_HOUSE, SCENES, ruleFile, sealedFile, storyArea, type CastMember, type SceneSize, type StoryCast } from '@shared/story'
 import { inEnglish, t } from '@shared/words'
-import { arcRules } from './storyArcs'
+import { agreedText, arcRules, arcSpread, arcVersion, forEveryone } from './storyArcs'
 import { framed, storySettings, textAt } from './storyFolder'
 import * as ws from './workspace'
 
@@ -150,11 +150,18 @@ export function reading(folder: string, documents: Documents, who: string, { rea
       if (!/\.(md|txt)$/.test(p[p.length - 1]) || p.some((x) => x.startsWith('.'))) throw new Error(`${who}: ${rel} isn't one of the story's documents, so it isn't given to ${reader}.`)
       // Nor copies of the story, or the rules the writer works under.
       if (!chapters && (['chapters', 'draft'].includes(storyArea(rel)) || p[0] === 'backups')) throw new Error(`${who}: ${rel} is the story itself, which tells more than they can know. Say in "situation" what they know of it.`)
-      if (!chapters && ruleFile(rel)) throw new Error(`${who}: ${rel} holds the rules you write under, which aren't theirs. Say in "situation" what they know of it.`)
-      const whole = textAt(folder, rel)
+      // In an arc with several files no one is given its main document, so a part of it can be named.
+      const arc = arcVersion(folder, rel)
+      const main = arcFile(rel) && !!arc && arcSpread(folder)
+      if (!chapters && ruleFile(rel) && !(main && d.section)) throw new Error(`${who}: ${rel} holds the rules you write under, which aren't theirs. Say in "situation" what they know of it.`)
+      if (arc && arc.text === null) throw new Error(`${who}: the author hasn't agreed to ${rel} yet, so it isn't given to ${reader}.`)
+      const whole = agreedText(folder, rel)
       if (!whole?.trim()) throw new Error(`${who}: there is nothing to read in ${rel}. Use list_files to see what there is.`)
-      const parts = d.section ? findSections(docSections(whole), d.section) : null
+      const all = docSections(whole)
+      const parts = d.section ? findSections(all, d.section) : null
       if (parts && !parts.length) throw new Error(`${who}: ${rel} has no heading "${d.section}". list_headings gives them all.`)
+      // The title of an arc's file holds everything under it, which is the whole file again.
+      if (!chapters && arc && parts?.some((s) => !s.under.length && all.length > 1 && all.every((x) => x === s || (x.under.length && s.text.includes(x.text))))) throw new Error(`${who}: "${d.section}" is the whole of ${rel}, which belongs to the arc. Name a heading below it that is about them.`)
       const text = parts ? parts.map((s) => (s.under.length ? `[${s.under.join(' › ')}]\n${s.text}` : s.text)).join('\n\n') : whole.trim()
       room -= text.length
       if (room < 0) throw new Error(`${who}: ${chapters ? 'the' : 'their'} documents are too long together. Name the parts that ${chapters ? 'matter' : 'are about them'}, with "section".`)
@@ -162,6 +169,23 @@ export function reading(folder: string, documents: Documents, who: string, { rea
     })
     .join('\n\n')
 }
+
+/** What is kept of someone, without the files of an arc that isn't on any more. */
+function ownOf(folder: string, kept: Kept | null): Kept | null {
+  const still = (d: Documents[number]): boolean => {
+    if (!inArcs(d.path)) return true
+    const text = arcVersion(folder, d.path)?.text
+    // Given whole before the arc began, or before it had parts to choose from, it is to be asked for anew.
+    return !!text && (arcFile(d.path) ? arcSpread(folder) : !!d.section || !docSections(text).length)
+  }
+  return kept && { ...kept, documents: kept.documents.filter(still) }
+}
+
+/** What the writer is told of characters in an arc with several files. */
+const spreadNote = (folder: string): string =>
+  `\n\nThe arc that is on has several files, and nobody is given them or its main document whole. Name for each, in "documents", only the sections that are about them or that they have to go by. ${
+    forEveryone(folder) ? `The section "${FOR_EVERYONE}" of the main document goes to everyone by itself.` : `Its main document has no section "${FOR_EVERYONE}", so they know none of its rules unless you name them. Where rules hold for everybody, propose that section to the author.`
+  }`
 
 const WORDS: Record<SceneSize, string> = { ordinary: 'an ordinary', involved: 'an involved', major: 'a major' }
 
@@ -183,12 +207,18 @@ function partsOf(folder: string, acted: number, cast: StoryCast, input: Record<s
     const member = cast.members.find((m) => m.name.toLowerCase() === asked.toLowerCase())
     if (cast.mode === 'ensemble' && !member) throw new Error(`${asked} isn't one of those the author chose: ${cast.members.map((m) => m.name).join(', ') || 'none yet'}. Decide for ${asked} yourself.`)
     const name = member?.name ?? knownAs(folder, asked)
-    const kept = keptOf(folder, name)
+    const kept = ownOf(folder, keptOf(folder, name))
     const situation = said(c.situation)
     if (!situation) throw new Error(`${name}: say what is in front of them now, in "situation".`)
     if (situation.length > MOST_SITUATION) throw new Error(`${name}: the situation is too long. Give what they see, hear and know now, in under ${MOST_SITUATION.toLocaleString('en-US')} characters.`)
     // What the author chose for them stands, whatever is asked for.
     const given = documentsOf(c.documents)
+    // What an arc's file keeps from its people would come along with the whole of it.
+    for (const d of given) {
+      const rel = ws.shown(folder, ws.inside(folder, d.path))
+      const arc = d.section || arcFile(rel) ? null : arcVersion(folder, rel)
+      if (arc?.text && docSections(arc.text).length) throw new Error(`${name}: ${rel} belongs to the arc, so name only the parts of it that are about them, with "section".`)
+    }
     const documents = member?.documents.length ? member.documents : given.length ? given : (kept?.documents ?? [])
     if (!documents.length && !Array.isArray(c.documents) && !kept) throw new Error(`${name}: name their documents, the whole profile first. For someone who has none, such as a passer-by, give an empty list.`)
     const plays = (Array.isArray(c.plays) ? c.plays : []).map((x) => line(x, 80)).filter(Boolean).slice(0, 20)
@@ -200,7 +230,9 @@ function partsOf(folder: string, acted: number, cast: StoryCast, input: Record<s
       if (seen.has(who)) throw new Error(`"${who}" is asked for twice. Each can act once at a time.`)
       seen.add(who)
     }
-  const rules = arcRules(folder)
+  // Of an arc with several files, everyone is given one section, and for the rest what the writer names.
+  const spread = arcSpread(folder)
+  const rules = spread ? (forEveryone(folder) ?? '') : arcRules(folder)
   const systems = parts.map((p) =>
     [
       `${cast.house?.trim() || CAST_ACTING}\n${HOUSE_FIXED}`,
@@ -286,7 +318,7 @@ export async function act(folder: string, host: CastHost, input: Record<string, 
     files,
     ...(replies && storySettings(folder).cast?.saveReplies === true ? { replies } : {}),
     title: did.length ? `${named(cast, did)} acted for themselves${missing ? `, ${missing} couldn't` : ''}` : 'No character could act, so the story goes on without',
-    text: `${texts.join('\n\n')}\n\n[This is what they decided. It isn't prose, and not canon yet. Keep what fits the documents and what the author asked for, settle what contradicts, and write it as one scene in the story's own voice. What the protagonist can't know stays out of the text, and out of your reply, until the story gets there. Where you settle something otherwise than they did, correct their notes in ${CAST_FOLDER}/ with edit_file.]`
+    text: `${texts.join('\n\n')}${arcSpread(folder) && !forEveryone(folder) ? `\n\n[The arc's main document has no section "${FOR_EVERYONE}", so they were given only what you named of it.]` : ''}\n\n[This is what they decided. It isn't prose, and not canon yet. Keep what fits the documents and what the author asked for, settle what contradicts, and write it as one scene in the story's own voice. What the protagonist can't know stays out of the text, and out of your reply, until the story gets there. Where you settle something otherwise than they did, correct their notes in ${CAST_FOLDER}/ with edit_file.]`
   }
 }
 
@@ -308,7 +340,7 @@ export function castNote(folder: string): string {
 - In "elapsed", give the time that has passed in the story since they last acted, not real time.
 - At most ${ordinary} act at once in an ordinary scene, ${involved} in an involved one and ${major} in a major one. None is often right.
 - They only decide. You keep canon, settle what contradicts, write the prose, and change the files.
-- Never assume the author knows their decisions. What happens out of the protagonist's sight stays out of the text and out of your replies until the story gets there.`
+- Never assume the author knows their decisions. What happens out of the protagonist's sight stays out of the text and out of your replies until the story gets there.${arcSpread(folder) ? spreadNote(folder) : ''}`
 }
 
 export const CAST_OFF = 'The author has turned off characters that act for themselves. Decide for everyone yourself again.'

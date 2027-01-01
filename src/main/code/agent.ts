@@ -21,12 +21,12 @@ import { commandGate, deleteGate, editGate, keyInView, secretGate, type Ask } fr
 import { step, withoutThinking, type Block, type Msg, type ToolCall, type ToolDef } from './llm'
 import { onOpenCode } from './openCodeSetup'
 import { foldersNote, PROMPT_VERSION, projectNotes, readInstructions, systemPrompt } from './prompt'
-import { isComplete, isContinue, reviewOf, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
+import { isComplete, isContinue, reviewOf, type ArcFile, type ArcKind, type StoryConflicts, type StoryReady, type StoryArcs, type StoryContext, type StoryDoc, type StoryMemory, type StoryPanel, type StoryPlace, type StorySettings } from '@shared/story'
 import { usageStart } from './turnUse'
 import { restoreReview } from './restoreReview'
 import { design, editAgent, proposedAgent } from './storyAgents'
 import type { AgentAction, AgentBook } from '@shared/story'
-import { arcIdentity, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
+import { acceptWaiting, agreeGone, arcFilesOf, arcFileText, arcIdentity, arcWaiting, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
 import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
 import { contradictions, readiness } from './storyReady'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
@@ -611,6 +611,25 @@ export async function changeArcArchive(id: string, entry: string, shown?: string
 
 export const arcTextOf = (id: string, path: string): string | null => arcText(load(id).folder, path)
 
+/** An arc's other files, as a list; one of them, to read; and the changes of the one that is on that wait for you. */
+export const arcFiles = (id: string, path: string): ArcFile[] => arcFilesOf(load(id).folder, path)
+export const arcFileTextOf = (id: string, path: string, file: string): string | null => arcFileText(load(id).folder, path, file)
+export const arcChanges = (id: string): ReturnType<typeof arcWaiting> => arcWaiting(load(id).folder)
+
+/** You read the changes that wait and take them up: all of them, as they were shown. */
+export function acceptArcChanges(id: string, seen: Record<string, string>): CodeSessionView {
+  const s = idle(id)
+  if (!s.story) return view(s)
+  const mine = !!arcUnsent(s)
+  acceptWaiting(s.folder, seen)
+  if (mine) s.story.arcBegan = storyView(s)!.arc!.started
+  // Asked about the rules as they were.
+  s.story.suggestedEnd = undefined
+  s.entries.push({ kind: 'note', text: ARC_TAKEN_UP })
+  push(s)
+  return view(s)
+}
+
 async function agentWork<T>(id: string, model: boolean, work: (s: Stored, st: StoryState, signal: AbortSignal) => Promise<T>): Promise<T> {
   const s = idle(id)
   const st = s.story
@@ -701,13 +720,13 @@ const ARC_TAKEN_UP = 'You took up the changed rules of the arc. They go with you
  * Starts an arc you have read. A canon one begins in the story, from its next message on. Any other
  * begins in a copy of the story with a session of its own, which is what comes back.
  */
-export async function beginArc(id: string, path: string, shown: string, kind: ArcKind): Promise<CodeSessionView> {
+export async function beginArc(id: string, path: string, shown: string, kind: ArcKind, seen?: Record<string, string>): Promise<CodeSessionView> {
   const s = idle(id)
   if (!s.story) return view(s)
   if (kind === 'canon' || storyView(s)?.arc?.path === path) {
     const on = storyView(s)?.arc
     const mine = !on || !!arcUnsent(s)
-    startArc(s.folder, path, shown, 'canon')
+    startArc(s.folder, path, shown, 'canon', seen)
     if (mine) s.story.arcBegan = storyView(s)!.arc!.started
     // Asked about the rules as they were.
     s.story.suggestedEnd = undefined
@@ -715,9 +734,9 @@ export async function beginArc(id: string, path: string, shown: string, kind: Ar
     push(s)
     return view(s)
   }
-  const to = besideOf(s.folder, checkArc(s.folder, path, shown))
-  await inTurn(s.folder, () => copyStory(s.folder, to, kind))
-  startArc(to, path, shown, kind)
+  const to = besideOf(s.folder, checkArc(s.folder, path, shown, seen))
+  await inTurn(s.folder, () => copyStory(s.folder, to, kind, path))
+  startArc(to, path, shown, kind, seen)
   const { runner, open, billing, account, model, effort } = s.story
   const made = await newSession(null, to, true)
   const own = load(made!.id)
@@ -770,7 +789,7 @@ export async function cancelArc(id: string): Promise<CodeSessionView | null> {
   }
   await moved(s, () => inTurn(s.folder, async () => {
     if (arcUnsent(s) !== 'here') throw new Error(t('The active arc changed. Read it again before deciding.'))
-    await endArc(s.folder)
+    await endArc(s.folder, { unsent: true })
   }))
   const at = s.entries.findLastIndex(saysArcStarted)
   s.entries = s.entries.filter((e, i) => i < at || !(saysArcStarted(e) || (e.kind === 'note' && e.text === ARC_TAKEN_UP)))
@@ -903,6 +922,7 @@ export async function undo(id: string, all: boolean): Promise<CodeSessionView> {
     // A story can be open twice, and you can write in its files yourself: what came since is kept.
     const yours = s.story ? await keepNewer(s, snap) : []
     const files = await ws.restore(id, snap.n, s.folder)
+    if (s.story) agreeGone(s.folder, files)
     snap.undone = true
     for (const e of s.entries) if ((e.kind === 'tool' || e.kind === 'scene') && e.snapshot === snap.n) e.status = 'undone'
     if (snap.quiet) continue

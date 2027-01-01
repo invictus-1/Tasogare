@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { stripHidden, type CodeEntry } from '@shared/code'
 import { AGENT_READ_CHARS, AGENT_READS, AGENT_TIMES, sealedFile, timeName, type AgentAction, type AgentBook, type DesignedAgent, type ProposedAgent, type StoryAgent } from '@shared/story'
 import { kvGet, kvSet } from '../db'
-import { arcIdentity, arcView } from './storyArcs'
+import { agreedText, arcIdentity, arcOn } from './storyArcs'
 import { place, textAt } from './storyFolder'
 import { engineWords } from '@shared/codeWords'
 import { inEnglish, key, t } from '@shared/words'
@@ -42,7 +42,7 @@ export function agentBook(folder: string): AgentBook | undefined {
     const storyKey = keyOf(folder)
     const agents = kvGet<StoryAgent[]>(prefix + storyKey) ?? []
     if (!Array.isArray(agents) || agents.length > 24 || !agents.every(valid) || new Set(agents.map(a => a.id)).size !== agents.length) return
-    return { storyKey, agents, scope: arcIdentity(arcView(folder)) }
+    return { storyKey, agents, scope: arcIdentity(arcOn(folder)) }
   } catch { return }
 }
 /**
@@ -151,7 +151,7 @@ async function consult(a: StoryAgent, folder: string, entries: CodeEntry[], ask:
   // The draft as it stands, and the files the author chose for it: it can judge what isn't saved yet.
   const draft = (textAt(folder, 'scenes/current.md') ?? '').slice(-16000)
   const seen = exchange(entries)
-  const documents = (a.reads ?? []).filter(readable).map((path) => ({ path, text: (textAt(folder, path) ?? '(not found)').slice(0, AGENT_READ_CHARS) }))
+  const documents = (a.reads ?? []).filter(readable).map((path) => ({ path, text: (agreedText(folder, path) ?? '(not found)').slice(0, AGENT_READ_CHARS) }))
   // Over its own time limit, it says so, rather than failing without a reason (3.1.7).
   const late = (): Error | undefined => (!signal.aborted && limit.aborted ? tookTooLong(a.seconds) : undefined)
   const answer = await ask({
@@ -173,7 +173,7 @@ export async function editAgent(folder: string, action: AgentAction, entries: Co
     if (reads !== undefined && (!Array.isArray(reads) || reads.length > AGENT_READS || !reads.every(readable))) throw new Error(t("Choose up to {most} text files of the story for it to read. Secret notes and copies can't be read.", { most: AGENT_READS }))
     const old = book.agents.find(a => a.id === id)
     if ((id !== '' && !old) || version !== (old?.version ?? '') || (scope && scope !== book.scope && scope !== old?.scope)) throw new Error(t(conflict))
-    const arcName = scope ? scope === old?.scope ? old.arcName : arcView(folder)?.name : undefined
+    const arcName = scope ? scope === old?.scope ? old.arcName : arcOn(folder)?.name : undefined
     const history = old && old.tracker !== tracker ? replace(old, tracker) : old
     return write(book, {
       id: old?.id ?? randomUUID(), version: randomUUID(), name: name.trim(), job: job.trim(),

@@ -4,13 +4,14 @@ import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
 import { askAside, atOnce, beginEngine, choicesOf, codeContext, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
-import { ARC_OVER, arcIdentity, arcNote, arcView } from './storyArcs'
+import { ARC_OVER, arcFilesNote, arcIdentity, arcNote, arcOn, arcView, recordMarks, type ToldFiles } from './storyArcs'
 import { agentBook, agentTurn, proposal } from './storyAgents'
 import { CAST_OFF, castNote } from './storyCast'
 import { buildPrompt, HOUSE, prepareFolder, ruleHashes, startingNotes, storyRules, storySettings, permissionsText, trustRules } from './storyFolder'
 import { cannotComplete, chapterDone, chapterNote, completeNote } from './storyMemory'
 import { continueNote, openChanged, openNote, openOf } from './storyOpen'
 import { REVIEW_OFF, reviewNote } from './storyReview'
+import { pointerNote } from './storyPointers'
 import { runStoryTool, STORY_TOOLS, type StoryHost, type StorySection } from './storyTools'
 import { key, sentences, t } from '@shared/words'
 
@@ -65,6 +66,8 @@ export interface Told {
   review?: string
   cast?: string
   arc?: string
+  /** The arc's other files, each shortened. */
+  files?: ToldFiles
   agents?: string
 }
 
@@ -116,7 +119,7 @@ export const saysArcStarted = (e: CodeEntry): boolean => e.kind === 'note' && /^
 
 /** Whether the arc that is on was started here and nothing was sent since, so that it can be taken back. */
 export function arcUnsent(s: Stored): 'here' | 'copy' | undefined {
-  const arc = s.story && !s.trial ? arcView(s.folder) : null
+  const arc = s.story && !s.trial ? arcOn(s.folder) : null
   if (!arc || (s.story!.arcBegan && s.story!.arcBegan !== arc.started)) return undefined
   const only = (entries: CodeEntry[]): boolean => entries.every((e) => e.kind === 'note' && !e.text.startsWith('You ended the arc'))
   if (arc.kind !== 'canon') return s.story!.arcOf && only(s.entries) ? 'copy' : undefined
@@ -242,7 +245,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const house = system.includes(HOUSE) ? undefined : short(HOUSE)
   const cast = castNote(s.folder)
   const arc = arcNote(s.folder)
-  const started = arcIdentity(arcView(s.folder))
+  const started = arcIdentity(arcOn(s.folder))
   let suggest = false
   // A proposal is shown only once the reply that made it is done.
   let proposed: ProposedAgent | undefined
@@ -252,10 +255,14 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const agents = agentTurn(s.folder, s.entries, job => askAside(s, st, job), signal)
   const helpers = agents?.notes.join('\n\n') ?? ''
   const knows: Told = { ...(house ? { house } : {}), ...(review ? { review: short(review) } : {}), ...(cast ? { cast: short(cast) } : {}), ...(arc ? { arc: short(arc) } : {}), ...(helpers ? { agents: short(helpers) } : {}) }
-  const was = fresh ? {} : (st.told ?? {})
+  const was: Told = fresh ? {} : (st.told ?? {})
+  const others = arcFilesNote(s.folder, was.files)
+  if (others.told) knows.files = others.told
+  const same = (a: ToldFiles = {}, b: ToldFiles = {}): boolean => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k])
   const news = [
     ...(knows.house && knows.house !== was.house ? [`Tasogare was updated since this conversation began, and you have tools now that you were not told of. These are its instructions as they are today. They take the place of the ones about working here that you began with; the author's guide, workflow and documents stay as they are.\n\n${HOUSE}`] : []),
     ...(knows.arc !== was.arc ? [arc || ARC_OVER] : []),
+    ...(arc && others.text && !same(knows.files, was.files) ? [others.text] : []),
     ...(knows.cast !== was.cast ? [cast || CAST_OFF] : []),
     ...(knows.review !== was.review ? [review || REVIEW_OFF] : []),
     ...(knows.agents !== was.agents ? [helpers || AGENTS_OFF] : [])
@@ -280,7 +287,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       return proposed.name
     },
     suggestEnd: () => {
-      if (!started || signal.aborted || started !== arcIdentity(arcView(s.folder))) return false
+      if (!started || signal.aborted || started !== arcIdentity(arcOn(s.folder))) return false
       suggest = true
       return true
     },
@@ -327,7 +334,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     sent = await runEngine(s, st, {
       text,
       files,
-      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : []), ...(chapter ? [chapter] : [])],
+      notes: [...notes, ...news, ...(choices === toldChoices ? [] : [choices ? OFFER : NO_OFFER]), ...(!st.engine || st.stale || (st.toldLevels ? st.toldLevels === mark : unset) ? [] : [`The author has changed what you may do. This takes the place of what you were told before.\n\n${levels}`]), ...(complete ? [complete.text] : []), ...(open ? [open] : []), ...(chapter ? [chapter] : []), ...[pointerNote(s.folder, text)].filter(Boolean)],
       signal,
       host,
       system: () => system,
@@ -365,13 +372,15 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     })
     if (sent) {
       if (!s.error && !signal.aborted) await agents?.finish()
-      if (suggest && !s.error && !signal.aborted && started === arcIdentity(arcView(s.folder))) st.suggestedEnd = started
+      if (suggest && !s.error && !signal.aborted && started === arcIdentity(arcOn(s.folder))) st.suggestedEnd = started
       if (proposed && !s.error && !signal.aborted) st.proposedAgent = proposed
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known
       st.toldChapter = due?.next ?? st.toldChapter
-      st.told = knows
+      // The records the model kept on the way are no news to it.
+      const rules = Object.fromEntries(Object.entries(knows.files ?? {}).filter(([path]) => !path.toLowerCase().startsWith('state/')))
+      st.told = knows.files ? { ...knows, files: { ...rules, ...recordMarks(s.folder) } } : knows
       st.stale = stale
     }
     if (sent && st.completing?.done) {
