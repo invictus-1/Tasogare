@@ -276,6 +276,8 @@ export interface StoryHost {
   readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
   /** The author wrote something the model hasn't read yet, which it gets with this step or only after the reply (between.ts). */
   unseen?(): 'step' | 'reply' | null
+  /** You pressed Stop. */
+  stopped?(): boolean
   /** What characters need to act for themselves, and the reviewer to read a section. */
   cast: ReviewHost
   /** The section that isn't saved yet: whether it was reviewed, and whether characters acted for it. */
@@ -420,7 +422,8 @@ const changes = new Map<string, Promise<unknown>>()
 
 /** One call at a time for a session: two edits to a file can't cross, and only one thing asks you at once. */
 export function runStoryTool(host: StoryHost, call: { id: string; name: string; input: Record<string, unknown> }): Promise<Result> {
-  const next = (changes.get(host.id) ?? Promise.resolve()).then(() => run(host, call))
+  // One that waited its turn while you pressed Stop isn't begun any more.
+  const next = (changes.get(host.id) ?? Promise.resolve()).then(() => (host.stopped?.() ? { content: 'Stopped by the author before this ran.', error: true } : run(host, call)))
   changes.set(host.id, next)
   void next.finally(() => {
     if (changes.get(host.id) === next) changes.delete(host.id)

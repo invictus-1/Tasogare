@@ -306,6 +306,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     push: host.push,
     ask: host.ask,
     unseen: () => unseen(s),
+    stopped: () => signal.aborted,
     scene,
     keptOpen: (items) => {
       known = markOf(items)

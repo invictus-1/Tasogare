@@ -16,6 +16,10 @@ Each version's section becomes its release notes on the releases page (`npm run 
 
 - The model can keep a copy of a document in `backups/`, with the date in its name, when you or your workflow want one. It can only add copies, never change or replace one.
 
+**Repaired**
+
+- Stop, pressed in the moment before a question came up, could leave that step waiting for good, and the next reply hung behind it.
+
 ## 3.7.0
 
 **Story mode: an arc can have more files**

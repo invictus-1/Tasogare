@@ -193,6 +193,24 @@ export async function betweenChecks({ check, js, shot, reload, widen, outDir, no
     check('between: after Stop they go with no later message of yours either, and it is told that they were given back', staying && view().between.length === 1 && !(await results()).some((x) => x.includes('HAIL-MARK')) && /were given back/.test((await sent()).at(-1)!), (await sent()).at(-1)?.slice(0, 900))
     code.unsay(id, view().between[0].id)
 
+    // Stop in the very moment before a card comes up: the call isn't left waiting, and the next reply isn't behind it.
+    const first = view().entries.length
+    code.send(id, call('Quick.', [[['edit_file', { path: 'scenes/current.md', old_text: 'Sun', new_text: 'Moon' }], ['edit_file', { path: 'scenes/current.md', old_text: 'Sun', new_text: 'Star' }]]]))
+    await new Promise<void>((resolve, reject) => {
+      const end = Date.now() + 20_000
+      const look = (): void => {
+        if (view().entries.slice(first).some((e) => e.kind === 'tool' && e.status === 'running') && !view().pending) return resolve()
+        if (Date.now() > end || view().pending) return view().pending ? (code.stop(id), resolve()) : reject(new Error('Between: no call to stop'))
+        setImmediate(look)
+      }
+      look()
+    })
+    code.stop(id)
+    await done()
+    code.send(id, call('After that.', [['read_file', { path: 'state/notes.md' }]]))
+    await done()
+    check('a call stopped just before it asks is never left waiting, and the next reply goes on', !view().error && (await results())[0]?.includes('FAKE-MARK') && !view().entries.some((e) => e.kind === 'tool' && e.status === 'running') && !view().pending, { error: view().error, entries: view().entries.slice(first).map((e) => [e.kind, 'title' in e ? e.title : '', 'status' in e ? e.status : '']) })
+
     // Stopped before it was sent, with new words in the box: it comes back in front of them.
     const stood = view().entries.length
     code.send(id, 'Not this. EARLY-MARK')

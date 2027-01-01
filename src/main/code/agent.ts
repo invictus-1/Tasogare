@@ -1287,7 +1287,7 @@ function mayWrite(s: Stored): void {
 }
 
 const sendStory = (s: Stored, text: string, files: CodeFile[]): CodeSessionView =>
-  sendEngine(s, s.story!, text, files, s.notes, (before, notes, signal) => runStory(s, text, files, notes, before, signal, hostOf(s)))
+  sendEngine(s, s.story!, text, files, s.notes, (before, notes, signal) => runStory(s, text, files, notes, before, signal, hostOf(s, signal)))
 
 /** Tasogare's tools that an engine has beside its own: it has none that ask you, or that delete to the Recycle Bin. */
 const BESIDE = TOOLS.filter((t) => ['ask_user', 'update_tasks', 'delete_file'].includes(t.name))
@@ -1303,7 +1303,7 @@ function sendCoder(s: Stored, text: string, files: CodeFile[]): CodeSessionView 
   const notes = [...s.notes, ...changesOf(s, st)]
   s.planFinished = false
   return sendEngine(s, st, text, files, notes, (before, told, signal) =>
-    runCoder(s, text, files, told, before, signal, { ...hostOf(s), tools: BESIDE, call: (name, input, id) => runTool(s, { id, name, input }, signal) }).then((sent) => {
+    runCoder(s, text, files, told, before, signal, { ...hostOf(s, signal), tools: BESIDE, call: (name, input, id) => runTool(s, { id, name, input }, signal) }).then((sent) => {
       // Never sent, so it hasn't been told of the mode or the folders either.
       if (!sent) Object.assign(st, was)
       return sent
@@ -1311,7 +1311,7 @@ function sendCoder(s: Stored, text: string, files: CodeFile[]): CodeSessionView 
   )
 }
 
-const hostOf = (s: Stored): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request, withdraw) => ask(s, request, withdraw) })
+const hostOf = (s: Stored, signal: AbortSignal): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request, withdraw) => ask(s, request, signal, withdraw) })
 
 type Yours = Extract<CodeEntry, { kind: 'user' }>
 
@@ -1488,8 +1488,13 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
 }
 
 /** Waits for your decision on an approval or a question. */
-function ask(s: Stored, request: Omit<CodePending, 'id'>, withdraw?: AbortSignal): Promise<CodeResponse> {
-  const l = live.get(s.id)!
+function ask(s: Stored, request: Omit<CodePending, 'id'>, signal: AbortSignal, withdraw?: AbortSignal): Promise<CodeResponse> {
+  const reply = live.get(s.id)
+  // Stopped just before it came to ask: nobody would answer, and what waits for this call would wait
+  // for good. By now another reply may be on, and it is no card of that one.
+  if (!reply || signal.aborted || reply.controller.signal !== signal) return Promise.resolve({ approve: false, text: 'Stopped by the user.' })
+  if (withdraw?.aborted) return Promise.resolve({ approve: false })
+  const l = reply
   return new Promise((resolve) => {
     const pending: NonNullable<typeof l.pending> = {
       request: { ...request, id: randomUUID() },
@@ -1527,7 +1532,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
   const path = str(i.path) || '.'
   // The folder the path is in: the project's, or one you added.
   const root = (): string => ws.placeOf(s, path).root
-  const asks: Ask = (request, withdraw) => ask(s, request, withdraw)
+  const asks: Ask = (request, withdraw) => ask(s, request, signal, withdraw)
   const entry: Extract<CodeEntry, { kind: 'tool' }> = { kind: 'tool', id: call.id, tool: call.name, title: call.name, status: 'running' }
   const finish = (status: typeof entry.status, content: string, error = false): { content: string; error?: boolean } => {
     entry.status = status
@@ -1637,7 +1642,7 @@ async function runTool(s: Stored, call: ToolCall, signal: AbortSignal): Promise<
         const options = Array.isArray(i.options) ? i.options.map((o) => stripHidden(String(o))).slice(0, 5) : []
         const q: CodeEntry = { kind: 'question', question, answer: null }
         s.entries.push(q)
-        const r = await ask(s, { kind: 'question', title: 'A question', question, options })
+        const r = await ask(s, { kind: 'question', title: 'A question', question, options }, signal)
         if (signal.aborted) {
           q.answer = 'Stopped before answering'
           return { content: 'Stopped by the user before answering.', error: true }
