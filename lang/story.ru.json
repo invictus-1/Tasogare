@@ -283,6 +283,7 @@
   "Part": "Раздел",
   "Partial restore · read only": "Частичное восстановление · только чтение",
   "Paste the complete arc. No model is used.": "Вставьте арку целиком. Модель не используется.",
+  "Paused for your message": "Прервано ради вашего сообщения",
   "Paused. This agent was only for {arc}. Choose another scope to use it again.": "Приостановлен. Этот агент был только для арки «{arc}». Выберите другую область, чтобы снова им пользоваться.",
   "Paused||an agent": "Приостановлен",
   "Place": "Место",

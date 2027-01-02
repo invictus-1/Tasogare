@@ -12,7 +12,7 @@ import { getDefaults } from '../chat'
 import { getApiKey, getProvider, modelOptions } from '../providers'
 import { describeAnthropicError } from '../providers/anthropic'
 import { isLocal } from '../providers/openai'
-import { caughtUp as readAll, GIVEN_BACK, giveBack, handOver, ready, takeNext, type Waiting } from './between'
+import { caughtUp as readAll, CUT, cutNote, GIVEN_BACK, giveBack, handOver, pressing, ready, takeNext, takePressing, type Waiting } from './between'
 import { costOf } from '@shared/pricing'
 import { confirmDraft, fileNote, filesBack, fileText, forgetFiles, keepDraftFiles, keepFiles, keptBlocks, withFiles } from './attached'
 import { stopEngines } from './claudeCode'
@@ -28,7 +28,7 @@ import { restoreReview } from './restoreReview'
 import { design, editAgent, proposedAgent } from './storyAgents'
 import type { AgentAction, AgentBook } from '@shared/story'
 import { acceptWaiting, agreeGone, arcFilesOf, arcFileText, arcIdentity, arcWaiting, archiveArc, archivedArcs, restoreArc, draftArc, saveArcDocument, arcsOf, arcText, besideOf, checkArc, copyStory, dropTemplate, endArc, keepTemplate, makeArc, startArc, templates } from './storyArcs'
-import { setStorySettings, storyPlaces, storySettings } from './storyFolder'
+import { framed, setStorySettings, storyPlaces, storySettings } from './storyFolder'
 import { contradictions, readiness } from './storyReady'
 import { agreeToWorkflow, cannotComplete, markMemory, memoryView } from './storyMemory'
 import { openOf, setOpen } from './storyOpen'
@@ -58,6 +58,8 @@ import { list, t } from '@shared/words'
 // run by themselves, files that hold keys, and commands, which are shown exactly as they will run.
 
 const MAX_STEPS = 40
+/** Before words of yours that come with a step and can't wait. */
+const AT_ONCE = "<note>\nThe user wrote this while you were working, and it can't wait: answer it in a line or two before your next call, then go on with what you were doing unless it changes that.\n</note>"
 
 export interface Stored {
   id: string
@@ -120,6 +122,10 @@ export interface Stored {
 interface Live {
   controller: AbortController
   pending: { request: CodePending; resolve: (r: CodeResponse, answered?: boolean) => void } | null
+  /** The model thinks or writes, and no tool runs: a message you want read at once can cut in here. */
+  thinks?: boolean
+  /** You pressed Stop. */
+  stopped?: boolean
 }
 
 const live = new Map<string, Live>()
@@ -897,6 +903,7 @@ export function stop(id: string): void {
   checks.get(id)?.abort()
   const l = live.get(id)
   if (!l) return
+  l.stopped = true
   l.controller.abort()
   ws.stopCommand(id)
   l.pending?.resolve({ approve: false, text: 'Stopped by the user.' })
@@ -963,6 +970,8 @@ export async function rewind(id: string, entryIndex: number): Promise<{ view: Co
   for (const snap of later) await fs.rm(join(app.getPath('userData'), 'code-snapshots', id, String(snap.n)), { recursive: true, force: true })
   s.snapshots = s.snapshots.slice(0, cp.snapshots)
   s.messages = s.messages.slice(0, cp.messages)
+  const joined = s.messages.at(-1)
+  if (joined && cp.joined !== undefined) joined.content = joined.content.slice(0, cp.joined)
   s.entries = s.entries.slice(0, cp.entries)
   s.notes = []
   s.error = null
@@ -1182,9 +1191,10 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   const notes = told.length ? [{ type: 'text', text: `<note>\n${told.join('\n\n').replace(/<\/note>/gi, '&lt;/note>')}\n</note>` }] : []
   s.notes = []
   s.planFinished = false
-  const checkpoint = { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, ...(s.coder ? { engine: s.coder.engine } : {}) }
+  const checkpoint: NonNullable<Yours['checkpoint']> = { messages: s.messages.length, snapshots: s.snapshots.length, entries: s.entries.length, ...(s.coder ? { engine: s.coder.engine } : {}) }
   // After a stop, the transcript can end on tool results that were never sent; this message joins them.
   const last = s.messages.at(-1)
+  if (last?.role === 'user') checkpoint.joined = last.content.length
   const textFiles = fileText(id, files)
   const content = [...keptBlocks(files), ...(textFiles ? [{ type: 'text', text: textFiles }] : []), ...notes, ...(text ? [{ type: 'text', text }] : [])]
   if (last?.role === 'user') last.content.push(...content)
@@ -1193,13 +1203,14 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
   if (s.entries.filter((e) => e.kind === 'user').length === 1) s.title = titleOf(text, files) || s.title
   s.error = null
   const controller = new AbortController()
-  live.set(id, { controller, pending: null })
+  const l: Live = { controller, pending: null }
+  live.set(id, l)
   push(s)
   emit({ kind: 'list' })
   void loop(s, controller.signal).finally(() => {
     live.delete(id)
     if (s.ownSeen !== undefined) s.ownSeen = s.entries.length
-    if (goesOn(s, controller.signal.aborted)) return
+    if (goesOn(s, l)) return
     // Deleted while it ran: saving it now would bring it back.
     if (sessions.get(id) === s) push(s)
     emit({ kind: 'list' })
@@ -1208,7 +1219,7 @@ export function send(id: string, text: string, attached: Attachment[] = []): Cod
 }
 
 /** What you write in the box: a message, or while it works words for it to take up at its next step. */
-export function say(id: string, text: string, attached: Attachment[] = []): CodeSessionView {
+export function say(id: string, text: string, attached: Attachment[] = [], now = false): CodeSessionView {
   const s = load(id)
   if (!live.has(id)) return send(id, text, attached)
   const words = text.trim()
@@ -1216,16 +1227,34 @@ export function say(id: string, text: string, attached: Attachment[] = []): Code
   // It has a card of its own, which can't come up while something is being written.
   if (s.story && isComplete(words)) throw new Error(t('The agent is still working. Stop it first, or wait.'))
   const files = keepFiles(id, attached)
-  s.between = [...(s.between ?? []), { id: randomUUID(), text: words, at: Date.now(), ...(files.length ? { files } : {}) }]
+  s.between = [...(s.between ?? []), { id: randomUUID(), text: words, at: Date.now(), ...(files.length ? { files } : {}), ...(now ? { now } : {}) }]
   push(s)
+  cutIn(s)
   return view(s)
+}
+
+/** One that waits is to be read at once. With nothing at work, it is sent. */
+export function sendAtOnce(id: string, waiting: string): CodeSessionView {
+  const s = load(id)
+  if (!live.has(id)) return sendWaiting(id)
+  s.between = s.between?.map(({ held, ...w }) => (w.id === waiting ? { ...w, now: true } : { ...w, ...(held ? { held } : {}) }))
+  push(s)
+  cutIn(s)
+  return view(s)
+}
+
+/** Cuts the step off for a message that can't wait, if no tool is at work. Otherwise it is looked at again when the model is next asked. */
+function cutIn(s: Stored): void {
+  const l = live.get(s.id)
+  if (l?.thinks && !l.controller.signal.aborted && pressing(s)) l.controller.abort(CUT)
 }
 
 /** Takes back something you wrote that hasn't been given to it, for the message box. */
 export function unsay(id: string, waiting: string): { view: CodeSessionView; text: string; files: CodeFile[] } | null {
   const s = load(id)
   const one = s.between?.find((w) => w.id === waiting)
-  if (!one) return null
+  // One the work was just cut off for is on its way.
+  if (!one || (one.now && live.get(id)?.controller.signal.reason === CUT)) return null
   s.between = s.between!.filter((w) => w !== one)
   if (!s.between.length) delete s.between
   push(s)
@@ -1244,8 +1273,7 @@ export function sendWaiting(id: string): CodeSessionView {
 /** The sessions whose message is one that waited, while it is being sent. */
 const waited = new Set<string>()
 
-function sendNext(s: Stored, before: Waiting[]): CodeSessionView {
-  const next = takeNext(s)
+function sendNext(s: Stored, before: Waiting[], next = takeNext(s)): CodeSessionView {
   if (!next) return view(s)
   waited.add(s.id)
   try {
@@ -1267,14 +1295,27 @@ function handBack(s: Stored): void {
 }
 
 /** After a reply: what came too late for it goes on as your next message. After a stop or a fault it waits for you. */
-function goesOn(s: Stored, stopped: boolean): boolean {
-  if (stopped || s.error) handBack(s)
+function goesOn(s: Stored, l: Live): boolean {
+  // In its own transcript an earlier step may have left a fault that the work went on from.
+  const cut = l.controller.signal.reason === CUT && !l.stopped && (!s.error || (!s.story && !s.coder)) && pressing(s)
+  if (!cut && (l.controller.signal.aborted || s.error)) handBack(s)
   readAll(s)
   if (!s.between?.some((w) => !w.held) || sessions.get(s.id) !== s || binned().some((b) => b.id === s.id)) return false
+  const note = cut && cutNote(s.story?.cut && framed('story_document', 'the section so far', s.story.cut))
   try {
-    sendNext(s, s.between.map((w) => ({ ...w, held: true })))
+    const before = s.between.map(({ now: _, ...w }) => ({ ...w, held: true }))
+    if (!note) sendNext(s, before)
+    else {
+      s.notes.push(note)
+      sendNext(s, before, takePressing(s))
+      const now = s.entries.findLast((e) => e.kind === 'user')
+      if (now?.kind === 'user') now.cut = true
+    }
     return true
   } catch (err) {
+    // It wasn't sent, so what was to go with it goes with nothing else.
+    s.notes = s.notes.filter((n) => n !== note)
+    if (s.story) s.story.going = undefined
     s.error = err instanceof Error ? err.message : String(err)
     return false
   }
@@ -1311,7 +1352,18 @@ function sendCoder(s: Stored, text: string, files: CodeFile[]): CodeSessionView 
   )
 }
 
-const hostOf = (s: Stored, signal: AbortSignal): SessionHost => ({ push: () => sessions.get(s.id) === s && push(s), emit, ask: (request, withdraw) => ask(s, request, signal, withdraw) })
+const hostOf = (s: Stored, signal: AbortSignal): SessionHost => ({
+  push: () => sessions.get(s.id) === s && push(s),
+  thinks: (on) => {
+    const l = live.get(s.id)
+    if (l?.controller.signal !== signal) return
+    l.thinks = on
+    cutIn(s)
+  },
+  cut: () => signal.reason === CUT && !live.get(s.id)?.stopped,
+  emit,
+  ask: (request, withdraw) => ask(s, request, signal, withdraw)
+})
 
 type Yours = Extract<CodeEntry, { kind: 'user' }>
 
@@ -1331,7 +1383,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   s.notes = []
   st.unsent = null
   st.unsentFiles = []
-  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.told ? { news: s.story.told } : {}), ...(s.story.stale ? { stale: true } : {}) }
+  const story = s.story && { prompt: s.story.prompt ?? 0, context: s.story.context, told: !!s.story.toldChoices, ...(s.story.toldLevels ? { levels: s.story.toldLevels } : {}), ...(s.story.toldOpen ? { open: s.story.toldOpen } : {}), ...(s.story.told ? { news: s.story.told } : {}), ...(s.story.stale ? { stale: true } : {}), ...(s.story.cut ? { cut: s.story.cut } : {}) }
   joinFork(s)
   const replyUse = usageStart(s, st)
   const pc = onThisPc(st)
@@ -1347,7 +1399,8 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
   if (before.every((e) => e.kind !== 'user')) s.title = titleOf((s.story && isContinue(text) && openOf(s.folder)[0]) || text, files) || s.title
   s.error = null
   const controller = new AbortController()
-  live.set(s.id, { controller, pending: null })
+  const l: Live = { controller, pending: null }
+  live.set(s.id, l)
   push(s)
   emit({ kind: 'list' })
   void run(before, notes, controller.signal)
@@ -1374,7 +1427,7 @@ function sendEngine(s: Stored, st: EngineState, text: string, files: CodeFile[],
     })
     .finally(() => {
       live.delete(s.id)
-      if (goesOn(s, controller.signal.aborted)) return
+      if (goesOn(s, l)) return
       if (sessions.get(s.id) === s) push(s)
       emit({ kind: 'list' })
     })
@@ -1386,6 +1439,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
   const used = { ...s.tokens }
   let cost: number | null = 0
   let pc = false
+  const { thinks } = hostOf(s, signal)
   try {
     for (let n = 0; n < MAX_STEPS; n++) {
       if (signal.aborted) return
@@ -1394,6 +1448,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       s.entries.push(entry)
       push(s)
       pc = isLocal(config.baseUrl ?? '')
+      thinks(true)
       const result = await step({
         config,
         apiKey: getApiKey(config.id),
@@ -1417,6 +1472,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
           emit({ kind: 'text', sessionId: s.id, delta })
         }
       })
+      thinks(false)
       entry.text = result.text
       if (!entry.text) s.entries.splice(s.entries.indexOf(entry), 1)
       // What Claude refused once it would refuse every time; the transcript keeps no thinking from before.
@@ -1464,7 +1520,7 @@ async function loop(s: Stored, signal: AbortSignal): Promise<void> {
       // Words of yours in a block of their own, as in any message. They are in the transcript with that,
       // so they count as read. Not beside a search that is still to run, which they would cancel (llm.ts),
       // and not when nothing is asked after this step: then they are your next message.
-      if (!signal.aborted && !stillToRun(result.content) && n < MAX_STEPS - 1) results.push(...handOver(s).map((text) => ({ type: 'text', text })))
+      if (!signal.aborted && !stillToRun(result.content) && n < MAX_STEPS - 1) results.push(...handOver(s).flatMap(({ text, now }) => [...(now ? [{ type: 'text', text: AT_ONCE }] : []), { type: 'text', text }]))
       readAll(s)
       s.messages.push({ role: 'user', content: results })
       push(s)

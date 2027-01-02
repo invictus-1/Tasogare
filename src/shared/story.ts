@@ -818,14 +818,17 @@ export class SceneStream {
   private open = false
   private done = false
   private escape = ''
+  /** It is only the rest of a section that was cut off. */
+  more = false
 
   /** The words this piece added. */
   push(piece: string): string {
     if (this.done) return ''
     if (!this.open) {
       this.head += piece
-      const start = /^\s*\{\s*"text"\s*:\s*"/.exec(this.head)
+      const start = /^\s*\{\s*(?:"more"\s*:\s*(true|false)\s*,\s*)?"text"\s*:\s*"/.exec(this.head)
       if (!start) return ''
+      this.more = start[1] === 'true'
       this.open = true
       piece = this.head.slice(start[0].length)
       this.head = ''

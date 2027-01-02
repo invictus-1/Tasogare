@@ -188,6 +188,16 @@ export async function memoryChecks({ check, js, shot, reload, widen, outDir, nod
     check('memory: the page says that it is under way', await ui(`!!document.querySelector('.story-completing')`))
     check('memory: with a folder for an archive, the writer is told to use the file there for the story date, and to make one named like the others when there is none', /That is a folder: put each paragraph in the file there for its story date/.test(note) && /make one, named and laid out like the others/.test(note), note.slice(-1500))
 
+    // A message that can't wait doesn't end it.
+    code.send(id, 'Go on. CALLS ' + JSON.stringify(propose([{ kind: 'edit', path: 'cast.md', old_text: 'Wren.', new_text: 'Wren?', sections: [3] }], 3)))
+    await until(() => !!view().pending || !view().running, 'the question')
+    if (view().pending) {
+      code.say(id, 'Which one is this about?', [], true)
+      code.respond(id, view().pending!.id, { approve: false })
+    }
+    await until(() => !view().running, 'the reply')
+    check("memory: a message that can't wait doesn't end the completing", !!view().story!.completing && view().between.length === 0 && !view().error, view().entries.slice(-4))
+
     // ——— The archive ———
     const direct = await say([['edit_file', { path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.' }], ...propose([{ kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] }], 3), ...propose([{ kind: 'edit', path: 'bank.md', old_text: ONE, new_text: 'Wren has the lamp.', sections: [3] }, { kind: 'write', path: 'full/lamp.md', content: `${ONE} More or less.\n` }], 3)])
     check('memory: nothing is made shorter there without the old words in the archive', direct.asked.length === 0 && /propose_changes/.test(direct.said[0]) && /aren't in the archive word for word/.test(direct.said[1]) && /aren't in the archive word for word/.test(direct.said[2]) && /line \d+: /.test(direct.said[1]) && (await at('bank.md')) === bank, direct.said)

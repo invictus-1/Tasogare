@@ -61,6 +61,8 @@ export interface TurnUse {
 export type CodeEntry =
   | {
       kind: 'user'
+      /** It cut into the reply before it, whose work goes on in this one. */
+      cut?: boolean
       text: string
       files?: CodeFile[]
       /** When it was sent. Messages from before 2.2 get theirs when the session is opened (sentTimes.ts), where it can still be found out. */
@@ -73,6 +75,8 @@ export type CodeEntry =
       used?: TurnUse
       /** Where the session stood before this message, so it can be rewound to here. */
       checkpoint?: {
+        /** How much there was of the last message in the transcript, when this one was joined to it. */
+        joined?: number
         messages: number
         snapshots: number
         entries: number
@@ -81,7 +85,7 @@ export type CodeEntry =
         /** What the model was still to be told, and went with this message. */
         notes?: string[]
         /** A story's: the prompt it went by, how much was in view, and whether it knew of choices. */
-        story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** The same for what was still to be written. */ open?: string; /** And for Tasogare's instructions, the characters and the arc. */ news?: { house?: string; review?: string; cast?: string; arc?: string; files?: Record<string, string>; agents?: string }; /** It was to be told again where the story stands. */ stale?: boolean }
+        story?: { prompt: number; context: number; told: boolean; /** What it was last told it may change, shortened to tell two apart. */ levels?: string; /** The same for what was still to be written. */ open?: string; /** And for Tasogare's instructions, the characters and the arc. */ news?: { house?: string; review?: string; cast?: string; arc?: string; files?: Record<string, string>; agents?: string }; /** It was to be told again where the story stands. */ stale?: boolean; /** What was kept of a section that was cut off. */ cut?: string }
       }
     }
   | { /** What you wrote while it worked, where it was given to the model. */ kind: 'said'; id: string; text: string; at: number }
@@ -113,6 +117,8 @@ export type CodeEntry =
       chapter?: string
       /** You see it only once it is finished, unless you ask to see it before. */
       held?: boolean
+      /** A message of yours cut it off; the writer goes on from there. */
+      cut?: boolean
       /** Whether the editorial reviewer read it before it was saved. */
       reviewed?: 'yes' | 'failed'
       snapshot?: number
@@ -215,7 +221,7 @@ export interface CodeSessionView {
   pending: CodePending | null
   running: boolean
   /** What you wrote while it worked and it hasn't been given yet. `later`: it goes only once the reply is done. */
-  between: { id: string; text: string; files?: CodeFile[]; at: number; later: boolean; held?: boolean }[]
+  between: { id: string; text: string; files?: CodeFile[]; at: number; later: boolean; held?: boolean; now?: boolean }[]
   /** Snapshots that can still be undone, newest last. */
   undoable: { n: number; label: string }[]
   /** Commands you allowed for the rest of this session. */

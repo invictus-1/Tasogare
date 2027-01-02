@@ -3,6 +3,7 @@ import { constants, existsSync, promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { changesLeft, checkpointLeft, HIDDEN_NOTE, hiddenCharacters, lineDiff, secretFile, stripHidden, type CodeChange, type CodeEntry, type CodePending, type CodeResponse } from '@shared/code'
 import { arcFile, COMPLETE_FILE, docSections, findSections, headingOf, inArcs, levelOf, levelsFor, NOW, onlyAdds, pathOf, permissionsOf, READ_MANY, reviewOf, ruleFile, sealedFile, smallChange, storyArea, type StoryLevel } from '@shared/story'
+import { goOnFrom, NOT_RUN } from './between'
 import type { ToolDef } from './llm'
 import { chaptersOf, permissionsText, storySettings, storyWords } from './storyFolder'
 import { agreeToChanges, alsoCounts, arcFits, arcMissing, arcOn, arcVersion, arcVersions, arcView, yesAgrees } from './storyArcs'
@@ -118,7 +119,7 @@ export const STORY_TOOLS: (ToolDef & { readOnly?: boolean })[] = [
   {
     name: 'write_draft',
     description: 'Write the current section of the story. The author reads it in the conversation as you write. It replaces the draft in scenes/current.md. To correct a draft you have already written, use edit_file on scenes/current.md instead of sending it again.',
-    input_schema: { type: 'object', properties: { text: text('The whole section, in Markdown.') }, required: ['text'] }
+    input_schema: { type: 'object', properties: { more: { type: 'boolean', description: 'Give it first, and only when a note says that you were cut off in the middle of this section: true when "text" is only the rest of it. Tasogare puts it after what is kept.' }, text: text('The whole section, in Markdown.') }, required: ['text'] }
   },
   {
     name: 'edit_file',
@@ -276,6 +277,10 @@ export interface StoryHost {
   readonly completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
   /** The author wrote something the model hasn't read yet, which it gets with this step or only after the reply (between.ts). */
   unseen?(): 'step' | 'reply' | null
+  /** What is kept of a section that was cut off in the middle, until the rest is there. */
+  cut?: string
+  /** It was told that this isn't in the draft yet. */
+  cutTold?: boolean
   /** You pressed Stop. */
   stopped?(): boolean
   /** What characters need to act for themselves, and the reviewer to read a section. */
@@ -304,6 +309,8 @@ export { storyWords }
 // What stands on the cards you answer.
 const ASKED = key('The author is asked before this file changes.')
 const ONLY_ADD = 'can only be added to: every line that is there has to stay as it is. Put new text before, between or after them.'
+/** The draft is still the one before the section that was cut off. */
+const NOT_YET = `Not done yet: what you had written when the author's message cut in is not in ${DRAFT}, which still holds the draft before it. To use it, call write_draft with "more" set to true and the rest in "text", or an empty "text" to keep it as it stands. If the author wants the draft from before, make this call again.`
 const AT_END = 'is changed only while the author completes a session, which they start themselves. Leave it as it is for now.'
 const SHOWN = 'is changed through propose_changes, so the author sees it with the rest of the session.'
 const short = (s: string): string => `"${s.replace(/\s+/g, ' ').slice(0, 200)}${s.length > 200 ? '…' : ''}"`
@@ -423,7 +430,7 @@ const changes = new Map<string, Promise<unknown>>()
 /** One call at a time for a session: two edits to a file can't cross, and only one thing asks you at once. */
 export function runStoryTool(host: StoryHost, call: { id: string; name: string; input: Record<string, unknown> }): Promise<Result> {
   // One that waited its turn while you pressed Stop isn't begun any more.
-  const next = (changes.get(host.id) ?? Promise.resolve()).then(() => (host.stopped?.() ? { content: 'Stopped by the author before this ran.', error: true } : run(host, call)))
+  const next = (changes.get(host.id) ?? Promise.resolve()).then(() => (host.stopped?.() ? { content: NOT_RUN, error: true } : run(host, call)))
   changes.set(host.id, next)
   void next.finally(() => {
     if (changes.get(host.id) === next) changes.delete(host.id)
@@ -444,6 +451,8 @@ async function run(host: StoryHost, call: { id: string; name: string; input: Rec
     host.push()
     return { content, ...(status === 'error' ? { error: true } : {}) }
   }
+  /** Whether it is to be told first that what was kept isn't in the draft, which is said once. */
+  const notYet = (): boolean => !!host.cut && !host.cutTold && (host.cutTold = true)
   /** Asks when it has to; says what to tell the model when the answer is no. */
   const approve = async (must: boolean, request: Omit<CodePending, 'id'>): Promise<string | null> => {
     if (!must && !host.askSaves) return null
@@ -655,11 +664,16 @@ ${got.content}`)
       case 'write_draft': {
         const body = str(i.text).trim()
         const scene = host.scene(call.id)
-        if (!body) {
+        if (!body && !(i.more === true && host.cut)) {
           host.entries.splice(host.entries.indexOf(scene), 1)
           throw new Error('The draft was empty. Send the section in "text".')
         }
-        scene.text = stripHidden(body)
+        const kept = i.more === true ? host.cut : undefined
+        if (i.more === true && !kept) {
+          scene.status = 'stopped'
+          throw new Error('Nothing is kept of this section to go on from, so the rest alone wasn\'t written. Send the whole section, without "more".')
+        }
+        scene.text = stripHidden(kept ? goOnFrom(kept, str(i.text)) : body)
         scene.status = 'draft'
         host.push()
         // One written for another message is another section, or this one anew: it gets a review of its own.
@@ -685,6 +699,7 @@ ${got.content}`)
           await ws.writeWhole(host.folder, DRAFT, content)
           host.snapshots.push({ n, label: 'the draft', undone: false, after: { [DRAFT]: hash(content) } })
           scene.snapshot = n
+          host.cut = undefined
           drafts.set(key, { session: host.id, hash: hash(content) })
         })
         host.push()
@@ -704,6 +719,7 @@ ${got.content}`)
         const level: StoryLevel = area === 'draft' || area === 'chapters' || sealed ? 'open' : levelOf(rel, permissionsOf(storySettings(host.folder)))
         if (level === 'locked') return end(closed(rel), 'error')
         if (level === 'end') return end(`${rel} ${host.completing ? SHOWN : AT_END}`, 'error')
+        if (area === 'draft' && notYet()) return end(NOT_YET, 'error')
         const before = await now(full, rel)
         if (before === null && !whole) throw new Error(`There is no ${rel} yet. Use write_file to start it.`)
         const after = whole ? str(i.content) : ws.applyEdit(before!.replace(/\r\n/g, '\n'), str(i.old_text).replace(/\r\n/g, '\n'), str(i.new_text), false)
@@ -845,6 +861,7 @@ ${got.content}`)
         if (storyArea(rel) !== 'chapters') throw new Error('Give the chapter a plain name, like "Chapter 01".')
         const held = await read(at(host.folder, DRAFT).full, DRAFT).catch(() => '')
         const draft = held.replace(/\r\n/g, '\n').trim()
+        if (notYet()) return end(NOT_YET, 'error')
         if (!draft) throw new Error('There is no draft to save. Write one with write_draft first.')
         const last = drafts.get(key)
         if (last && last.session !== host.id && last.hash === hash(held)) throw new Error('The draft was written by another session on this story since, so it is not yours to save. Send your section again with write_draft, then save it.')
@@ -932,6 +949,7 @@ ${got.content}`)
         const noted = remarks && host.entries.find((e) => e.kind === 'tool' && e.id === remarks.entry)
         if (remarks && noted?.kind === 'tool') noted.title = `Reviewed: ${count(remarks.n, 'remark')}, ${hash(draft) === remarks.draft ? 'the writer left the section as it was' : 'the section was corrected'}`
         host.section = {}
+        host.cut = undefined
         host.cast.deeds.length = 0
         entry.title = `${before ? 'Added to' : 'Started'} ${name}`
         const open = openOf(host.folder).length
@@ -963,6 +981,7 @@ ${got.content}`)
         if (reviewOf(storySettings(host.folder)).when === 'off') return end('The author has the reviewer turned off, so read the section over yourself and save it.', 'error')
         const held = await read(at(host.folder, DRAFT).full, DRAFT).catch(() => '')
         const draft = lf(held).trim()
+        if (notYet()) return end(NOT_YET, 'error')
         if (!draft) throw new Error('There is no draft to review. Write one with write_draft first.')
         const last = drafts.get(key)
         if (last && last.session !== host.id && last.hash === hash(held)) throw new Error('The draft was written by another session on this story since, so it is not yours to have reviewed. Send your section again with write_draft.')

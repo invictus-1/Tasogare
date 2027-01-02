@@ -62,6 +62,10 @@ export interface EngineState {
 /** What the Code tab lends a session while it works. */
 export interface SessionHost {
   push(): void
+  /** The model thinks or writes now, so the step can be cut off without leaving anything half done; or no longer does. */
+  thinks(on: boolean): void
+  /** The reply was cut off for a message that can't wait, and you didn't press Stop. */
+  cut(): boolean
   emit(event: CodeEvent): void
   ask(request: Omit<CodePending, 'id'>, withdraw?: AbortSignal): Promise<CodeResponse>
 }
@@ -370,8 +374,17 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
       media: fileMedia(s.id, job.files),
       resume,
       tools: job.tools,
-      call: job.call,
-      coding: job.coding,
+      call: (name, input, id) => {
+        host.thinks(false)
+        return job.call(name, input, id)
+      },
+      coding: job.coding && {
+        ...job.coding,
+        gate: (call) => {
+          host.thinks(false)
+          return job.coding!.gate(call)
+        }
+      },
       priorUsage: from ? st.billedTokens?.[from] : undefined,
       ...(job.summarizeAt ? { summarizeAt: job.summarizeAt } : {}),
       signal,
@@ -404,7 +417,10 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
           if (runner === 'opencode' && !st.copies?.includes(session)) st.copies = [...(st.copies ?? []), session]
           st.fork = false
         },
-        step: () => job.step?.(),
+        step: () => {
+          job.step?.()
+          host.thinks(true)
+        },
         request: (u) => {
           const total = u.input + u.cacheRead + u.cacheWrite
           // The first request of a message says whether what came before was still in the cache.
@@ -438,6 +454,7 @@ export async function runEngine(s: Stored, st: EngineState, job: EngineJob): Pro
             throw err
           })
         : await runTurn({ ...turn, model: st.model, effort: st.effort, billing: st.billing, apiKey: st.billing === 'api' ? getApiKey(CLAUDE) : undefined, account, accountFolder: folder })
+    host.thinks(false)
     if (runner === 'opencode') st.cost += cost
     else {
       // Claude Code gives what its conversation has cost so far, a resumed one included, so only what is new is added.

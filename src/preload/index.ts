@@ -173,6 +173,7 @@ const methods: Exclude<keyof TwilightApi, 'words' | 'onStream' | 'onUpdate' | 'o
   'sendCode',
   'unsayCode',
   'sendWaitingCode',
+  'sendCodeAtOnce',
   'addCodeFolder',
   'removeCodeFolder',
   'codeFiles',

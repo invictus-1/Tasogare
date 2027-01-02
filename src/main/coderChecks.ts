@@ -240,6 +240,17 @@ export async function coderChecks({ check, js, shot, widen, outDir, node }: Stor
       await code.undo(id, false)
       check(`${what}: Undo puts the file back`, (await at('lamp.txt')) === LAMP && view().undoable.length === 0)
 
+      // ——— A message that can't wait ———
+      if (standIn) {
+        start('Look and look.', [['PowerShell', { command: 'Write-Output one', description: 'Look' }], ['PowerShell', { command: 'Write-Output two', description: 'Look' }]])
+        await asks()
+        code.say(id, 'Which lamp? WHICH-MARK', [], true)
+        answer(true)
+        await until(() => view().entries.some((e) => e.kind === 'user' && e.text.includes('WHICH-MARK')) && !view().running, 'the message to cut in')
+        const seenNow = view()
+        check('coding: a message that can\'t wait lets the command end, cuts the next step off and is answered', seenNow.error === null && tools(seenNow).filter((e) => /Write-Output one/.test(e.title) && e.status === 'done').length === 1 && !tools(seenNow).some((e) => /Write-Output two/.test(e.title) && e.status === 'done') && seenNow.between.length === 0 && seenNow.entries.at(-1)?.kind === 'assistant' && /can't wait/.test(await seen()), tools(seenNow).map((e) => `${e.title}:${e.status}`))
+      }
+
       // ——— The conversation goes on, from the cache ———
       const asBefore = standIn ? (await lines<{ text: string }>('requests.jsonl')).at(-1)!.text : model.asked.at(-1)!
       start('And now?', [['Edit', { file_path: file('lamp.txt'), old_string: 'lamp = on', new_string: 'lamp = off' }]])

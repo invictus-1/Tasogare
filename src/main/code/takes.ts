@@ -41,7 +41,7 @@ interface KeptFile {
   was: string | null
 }
 
-type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices' | 'toldLevels' | 'toldOpen' | 'told' | 'stale'>
+type Kept = Pick<StoryState, 'engine' | 'fork' | 'context' | 'cached' | 'prompt' | 'toldChoices' | 'toldLevels' | 'toldOpen' | 'told' | 'stale' | 'cut'>
 
 export interface Take {
   entries: CodeEntry[]
@@ -100,7 +100,7 @@ type Checkpoint = NonNullable<Extract<CodeEntry, { kind: 'user' }>['checkpoint']
 /** A story's state as it stood just before a message. The engine goes on from there in a copy of its own. */
 export function stateBefore(cp: Checkpoint, st: StoryState): Partial<StoryState> {
   const engine = cp.engine ?? null
-  return { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, toldOpen: cp.story?.open, told: cp.story?.news, stale: !!cp.story?.stale, completing: undefined, section: undefined, unsent: null, unsentFiles: [] }
+  return { engine, fork: !!engine, context: engine ? (cp.story?.context ?? st.context) : 0, cached: null, toldChoices: cp.story?.told ?? false, toldLevels: cp.story?.levels, toldOpen: cp.story?.open, told: cp.story?.news, stale: !!cp.story?.stale, cut: cp.story?.cut, going: undefined, completing: undefined, section: undefined, unsent: null, unsentFiles: [] }
 }
 
 /** Adds a version of the message at `at` beside the one on the page, which stays there. Says which it is. */
@@ -152,7 +152,7 @@ export async function setAside(s: Stored, index: number): Promise<void> {
     notes: s.notes,
     error: s.error,
     forks: forks.filter((f) => f.at > index),
-    engine: { engine: st.engine, fork: st.fork, context: st.context, cached: st.cached, prompt: st.prompt, toldChoices: st.toldChoices, toldLevels: st.toldLevels, toldOpen: st.toldOpen, told: st.told, stale: st.stale },
+    engine: { engine: st.engine, fork: st.fork, context: st.context, cached: st.cached, prompt: st.prompt, toldChoices: st.toldChoices, toldLevels: st.toldLevels, toldOpen: st.toldOpen, told: st.told, stale: st.stale, cut: st.cut },
     files
   }
   // Its snapshots keep their numbers, so the next ones have to come after them.
@@ -222,7 +222,7 @@ export async function bringBack(s: Stored, at: number, n: number, save: () => vo
   s.notes = take.notes
   s.error = take.error
   const { prompt, ...engine } = take.engine
-  Object.assign(st, engine, { completing: undefined, section: undefined, unsent: null, unsentFiles: [] })
+  Object.assign(st, { cut: undefined }, engine, { going: undefined, completing: undefined, section: undefined, unsent: null, unsentFiles: [] })
   useEra(st, prompt ?? 0)
   if (yours.length) s.entries.push({ kind: 'note', text: sentences(t('You had changed {names} since.', { names: listed(yours.map((x) => (x === SECRET ? t(SECRET) : x))) }), yours.includes(SECRET) ? t('A copy from just before this is in the backups folder (the secret notes: state/archive).') : t('A copy from just before this is in the backups folder.')) })
   s.takes = s.takes?.filter((x) => x !== id)

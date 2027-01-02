@@ -542,8 +542,9 @@ function registerIpc(): void {
       await code.catchUp(id)
       return code.openSession(id)
     },
-    sendCode: (_e, id: string, text: string, files?: Attachment[]) => code.say(id, text, files),
+    sendCode: (_e, id: string, text: string, files?: Attachment[], now?: boolean) => code.say(id, text, files, now === true),
     unsayCode: (_e, id: string, waiting: string) => code.unsay(id, waiting),
+    sendCodeAtOnce: (_e, id: string, waiting: string) => code.sendAtOnce(id, waiting),
     sendWaitingCode: (_e, id: string) => code.sendWaiting(id),
     addCodeFolder: (e, id: string) => code.addFolder(BrowserWindow.fromWebContents(e.sender), id),
     dropCodeFolder: (e, id: string, path: string) => {

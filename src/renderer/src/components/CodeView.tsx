@@ -518,12 +518,12 @@ function CodingView() {
   }
   // While it works, your words wait for it.
   const canWrite = !!(text.trim() || attached.files.length) && (current.running || !problem)
-  const send = (): void => {
+  const send = (now = false): void => {
     if (!canWrite) return
     const { files } = attached
     setText('')
     attached.set([])
-    void useCode.getState().send(text.trim(), files).then((sent) => {
+    void useCode.getState().send(text.trim(), files, now).then((sent) => {
       if (sent) return
       setText(together(text, draftOf(id)))
       attached.back(files)
@@ -739,7 +739,7 @@ function CodingView() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                send()
+                send(e.ctrlKey || e.metaKey)
               }
             }}
           />
@@ -809,7 +809,7 @@ function CodingView() {
                   ))}
                 </select>
               )}
-              <SendOrStop running={current.running} can={canWrite} onSend={send} />
+              <SendOrStop running={current.running} can={canWrite} onSend={() => send()} />
             </span>
           </div>
         </CodeBox>

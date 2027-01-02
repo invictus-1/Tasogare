@@ -872,10 +872,11 @@ export interface TwilightApi {
   newCodeSession(story?: boolean): Promise<CodeSessionView | null>
   openCodeSession(id: string): Promise<CodeSessionView>
   /** While it works, your words wait for its next step. */
-  sendCode(id: string, text: string, files?: Attachment[]): Promise<CodeSessionView>
+  sendCode(id: string, text: string, files?: Attachment[], now?: boolean): Promise<CodeSessionView>
   /** Takes back something that waits; null when it has been given to it meanwhile. */
   unsayCode(id: string, waiting: string): Promise<{ view: CodeSessionView; text: string; files: CodeFile[] } | null>
   sendWaitingCode(id: string): Promise<CodeSessionView>
+  sendCodeAtOnce(id: string, waiting: string): Promise<CodeSessionView>
   /** Asks for a folder and lets the session work there too; null if cancelled. */
   addCodeFolder(id: string): Promise<CodeSessionView | null>
   /** The same for a folder dropped on the message box. Its path is read from the drop itself, never given by the page. */

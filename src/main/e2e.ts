@@ -3398,10 +3398,10 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
         return out
       })()`)
       check('roadmap shows planned work as cards', roadmapUi.cards >= 1 && roadmapUi.doing >= 1, roadmapUi)
-      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.8.0,3.7.0,3.6.2,3.5.0,3.4.2,3.4.1,3.4.0,3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
+      check('roadmap timeline lists the releases', roadmapUi.releases.join() === '3.9.0,3.8.0,3.7.0,3.6.2,3.5.0,3.4.2,3.4.1,3.4.0,3.3.1,3.3.0,3.2.0,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1.0,3.0.0,2.5.0,2.4.4,2.4.3,2.4.2,2.4.1,2.4.0,2.3.0,2.2.1,2.2.0,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1.0,2.0.3,2.0.2,2.0.1,2.0.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9.0,1.8.2,1.8.1,1.8.0,1.7.0,1.6.2,1.6.1,1.6.0,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5.0,1.4.0,1.3.0,1.2.0,1.1.0,1.0.0,0.9.0,0.8.0,0.7.0,0.6.0,0.5.0,0.4.0,0.3.0,0.2.0,0.1.0', roadmapUi.releases)
       check(
         'a wide window shows the way to 1.0 beside the roadmap, and a step jumps to its release',
-        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.8,3.7,3.6.2,3.5,3.4.2,3.4.1,3.4,3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
+        roadmapUi.wide ? roadmapUi.aside && roadmapUi.steps.join() === '3.9,3.8,3.7,3.6.2,3.5,3.4.2,3.4.1,3.4,3.3.1,3.3,3.2,3.1.11,3.1.10,3.1.9,3.1.8,3.1.7,3.1.6,3.1.5,3.1.4,3.1.3,3.1.2,3.1.1,3.1,3.0,2.5,2.4.4,2.4.3,2.4.2,2.4.1,2.4,2.3,2.2.1,2.2,2.1.9,2.1.8,2.1.7,2.1.6,2.1.5,2.1.4,2.1.3,2.1.2,2.1.1,2.1,2.0.3,2.0.2,2.0.1,2.0,1.9.7,1.9.6,1.9.5,1.9.4,1.9.3,1.9.2,1.9.1,1.9,1.8.2,1.8.1,1.8,1.7,1.6.2,1.6.1,1.6,1.5.5,1.5.4,1.5.3,1.5.2,1.5.1,1.5,1.4,1.3,1.2,1.1,1.0,0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1' && roadmapUi.jumped : !roadmapUi.aside,
         roadmapUi
       )
       check('roadmap filters by area', roadmapUi.writingCards.length > 0 && roadmapUi.writingCards.every((a: string) => a === 'Core'), roadmapUi.writingCards)
@@ -7663,6 +7663,23 @@ export function runE2E(win: BrowserWindow, outDir: string): void {
       w42 = await codeWait('done')
       const went42 = (log as unknown as { messages?: { role: string; content: unknown }[] }[]).flatMap((l) => l.messages ?? []).find((m) => JSON.stringify(m.content ?? '').includes('MARGIN-MARK'))
       check("the Code agent gets what you write while it works, with its next step and as your own words", held42.length === 1 && !held42[0].later && went42?.role === 'user' && w42.v.between.length === 0 && w42.v.entries.slice(between42).filter((e) => e.kind === 'said').length === 1 && w42.v.entries.slice(between42).filter((e) => e.kind === 'user').length === 1, { held42, went42, entries: w42.v.entries.slice(between42) })
+
+      // One that can't wait cuts in while it writes, and is the next message.
+      code.send(cs.id, 'CODESLOW lamp')
+      for (let end = Date.now() + 8000; Date.now() < end && !/tide tide/.test(JSON.stringify(code.openSession(cs.id).entries.at(-1))); ) await new Promise((r) => setTimeout(r, 30))
+      const cut42 = Date.now()
+      code.say(cs.id, 'CODEPLAIN at once. ONCE-MARK', [], true)
+      for (let end = Date.now() + 8000; Date.now() < end && !code.openSession(cs.id).entries.some((e) => e.kind === 'user' && e.text.includes('ONCE-MARK')); ) await new Promise((r) => setTimeout(r, 30))
+      const took42 = Date.now() - cut42
+      w42 = await codeWait('done')
+      const once42 = JSON.stringify(log.at(-1)?.messages.at(-1)?.content ?? '')
+      check("the Code agent is cut off at once for a message that can't wait, answers it, and keeps what it had written", took42 < 3000 && /can't wait/.test(once42) && once42.includes('ONCE-MARK') && !w42.v.error && w42.v.between.length === 0 && w42.v.entries.at(-1)?.kind === 'assistant' && w42.v.entries.some((e) => e.kind === 'assistant' && e.text.startsWith('tide tide')), { took42, once42, last: w42.v.entries.slice(-4) })
+
+      const gone42 = w42.v.entries.findIndex((e) => e.kind === 'user' && e.text.includes('ONCE-MARK'))
+      await code.rewind(cs.id, gone42)
+      code.send(cs.id, 'CODEPLAIN instead')
+      w42 = await codeWait('done')
+      check('going back to a message that cut in takes it out of the conversation', !JSON.stringify(log.at(-1)?.messages ?? []).includes('ONCE-MARK') && JSON.stringify(log.at(-1)?.messages ?? []).includes('CODESLOW lamp'), log.at(-1)?.messages.slice(-2))
 
       await click42('Accept edits', '.code-modes')
       await untilUi(`document.querySelector('.code-modes [aria-checked="true"]')?.textContent === 'Accept edits'`)

@@ -283,6 +283,7 @@
   "Part": "부분",
   "Partial restore · read only": "일부만 복원됨 · 읽기 전용",
   "Paste the complete arc. No model is used.": "아크 전체를 붙여 넣으세요. 모델은 쓰지 않아요.",
+  "Paused for your message": "보내신 메시지 때문에 멈춤",
   "Paused. This agent was only for {arc}. Choose another scope to use it again.": "일시 중지됐어요. 이 에이전트는 {arc}에서만 쓰던 거예요. 다시 쓰려면 다른 범위를 고르세요.",
   "Paused||an agent": "일시 중지됨",
   "Place": "장소",

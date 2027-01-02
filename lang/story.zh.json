@@ -283,6 +283,7 @@
   "Part": "部分",
   "Partial restore · read only": "部分还原 · 只读",
   "Paste the complete arc. No model is used.": "粘贴完整的剧情篇。不使用模型。",
+  "Paused for your message": "已为你的消息暂停",
   "Paused. This agent was only for {arc}. Choose another scope to use it again.": "已暂停。此智能体仅用于“{arc}”。请选择其他范围以再次使用。",
   "Paused||an agent": "已暂停",
   "Place": "地点",

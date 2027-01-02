@@ -59,7 +59,7 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
     return (
       <div className="story-held" role="status">
         <span className="tw-spin" />
-        <span>{writing ? t('Writing the section. You see it when it is finished.') : t('Going over the section. You see it when it is finished.')}</span>
+        <span>{e.cut ? t('Paused for your message') : writing ? t('Writing the section. You see it when it is finished.') : t('Going over the section. You see it when it is finished.')}</span>
         <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => setEarly(true)}>
           {t('Show it now')}
         </button>
@@ -70,7 +70,7 @@ const Scene = memo(function Scene({ e, session, running }: { e: Extract<CodeEntr
       <SessionText text={e.text} live={writing} className="story-scene-body md" />
       <footer className="story-scene-foot">
         {writing && <span className="tw-spin" />}
-        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? t('Saved to {chapter}', { chapter: e.chapter }) : SCENE_STATE[e.status]}
+        <span className="story-scene-state">{e.status === 'saved' && e.chapter ? t('Saved to {chapter}', { chapter: e.chapter }) : e.cut && e.status === 'stopped' ? t('Paused for your message') : SCENE_STATE[e.status]}
           {(e.status === 'saved' || e.status === 'draft') && e.reviewed && ` · ${e.reviewed === 'yes' ? t('reviewed||a section') : t('not reviewed||a section')}`}
         </span>
         {!writing && e.text && <SessionTools session={session} id={e.id} text={e.text} />}
@@ -627,7 +627,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     setText('')
     attached.set([])
   }
-  const send = (): void => {
+  const send = (now = false): void => {
     if (!canWrite) return
     // Preparing is no message: nothing is sent for it.
     if (isPrepare(text)) {
@@ -636,14 +636,14 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
     }
     // Its workflow is read and agreed to first.
     if (isComplete(text)) return void window.twilight.storyMemory(id).then((m) => (m.workflow === 'same' ? sendNow() : show('complete')), () => show('complete'))
-    sendNow()
+    sendNow(now)
   }
-  const sendNow = (): void => {
+  const sendNow = (now = false): void => {
     const { files } = attached
     toEnd()
     setText('')
     attached.set([])
-    void useCode.getState().send(text.trim(), files).then((sent) => {
+    void useCode.getState().send(text.trim(), files, now).then((sent) => {
       if (sent) return
       setText(together(text, draftOf(id)))
       attached.back(files)
@@ -986,7 +986,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                send()
+                send(e.ctrlKey || e.metaKey)
               }
             }}
           />
@@ -1040,7 +1040,7 @@ function Session({ current, story, engine, toggleSidebar }: { current: CodeSessi
               >
                 {t('Choices')}
               </button>
-              <SendOrStop running={current.running} can={canWrite} onSend={send} />
+              <SendOrStop running={current.running} can={canWrite} onSend={() => send()} />
             </span>
           </div>
         </CodeBox>

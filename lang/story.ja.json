@@ -283,6 +283,7 @@
   "Part": "部分",
   "Partial restore · read only": "一部だけ復元 · 読み取り専用",
   "Paste the complete arc. No model is used.": "アーク全体を貼り付けてください。モデルは使いません。",
+  "Paused for your message": "あなたのメッセージのため中断",
   "Paused. This agent was only for {arc}. Choose another scope to use it again.": "一時停止中です。このエージェントは「{arc}」専用でした。もう一度使うには、別の範囲を選んでください。",
   "Paused||an agent": "一時停止中",
   "Place": "場所",

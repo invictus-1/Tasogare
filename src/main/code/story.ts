@@ -3,7 +3,7 @@ import { isComplete, isContinue, permissionsOf, reviewOf, SceneStream, SUMMARIZE
 import type { CodeEntry, CodeFile } from '@shared/code'
 import { kvDelete, kvGet, kvSet } from '../db'
 import type { Stored } from './agent'
-import { caughtUp, handOver, unseen, withWords } from './between'
+import { caughtUp, goOnFrom, handOver, NOT_RUN, unseen, wholeSentences, withWords } from './between'
 import { askAside, atOnce, beginEngine, choicesOf, codeContext, engineView, forgetEngine, recap, runEngine, setEngine, type EngineChoices, type EngineState, type SessionHost } from './engine'
 import { ARC_OVER, arcFilesNote, arcIdentity, arcNote, arcOn, arcView, recordMarks, type ToldFiles } from './storyArcs'
 import { agentBook, agentTurn, proposal } from './storyAgents'
@@ -58,6 +58,10 @@ export interface StoryState extends EngineState {
   told?: Told
   /** You are completing a session: the changes you left out on the way, and whether it is done. */
   completing?: { held: { path: string; sections: number[] }[]; done?: boolean }
+  /** What is kept of a section you cut off in the middle with a message, until the rest is there. */
+  cut?: string
+  /** A message of yours cut the last reply off, and the next goes on with its work: what the characters did for it. */
+  going?: StoryHost['cast']['deeds']
   /** The section that isn't saved yet: whether characters acted for it, and whether it was reviewed. */
   section?: StorySection
 }
@@ -205,6 +209,7 @@ export function restartStory(s: Stored): void {
   renewStory(s)
   s.story.engine = null
   s.story.fork = false
+  s.story.cut = s.story.going = undefined
 }
 
 /** How the engine calls an account that isn't named. */
@@ -272,8 +277,15 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
   const wants = reviewOf(storySettings(s.folder))
   const held = wants.when !== 'off' && wants.hold
   const scenes = new Map<string, SceneStream>()
+  // A message that cut in is a part of the work it cut into, which began with the one before.
+  const { going, cut: keptBefore } = st
+  st.going = undefined
+  const began = going ? before.findLastIndex((e) => e.kind === 'user' && !e.cut) : -1
+  const first = before[began]
+  const asks = first?.kind === 'user' ? first : { text, files }
+  const from = first ? began : before.length
   // Whether it was reviewed stays with the section; that it was for this message doesn't.
-  st.section = { ...st.section, here: undefined }
+  if (!going) st.section = { ...st.section, here: undefined }
   const scene = (id: string): Extract<CodeEntry, { kind: 'scene' }> => {
     const found = s.entries.find((e) => e.kind === 'scene' && e.id === id)
     if (found?.kind === 'scene') return found
@@ -306,6 +318,12 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     push: host.push,
     ask: host.ask,
     unseen: () => unseen(s),
+    get cut() {
+      return st.cut
+    },
+    set cut(text) {
+      st.cut = text
+    },
     stopped: () => signal.aborted,
     scene,
     keptOpen: (items) => {
@@ -323,15 +341,15 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
     cast: {
       signal,
       acted: { count: 0 },
-      deeds: [],
+      deeds: going ?? [],
       atOnce: atOnce(st),
       aside: (job) => askAside(s, st, job),
-      said: `${text}${files.length ? `\n(With files you can't see here: ${files.map((f) => f.name).join(', ')})` : ''}`,
+      said: `${asks.text}${asks.files?.length ? `\n(With files you can't see here: ${asks.files.map((f) => f.name).join(', ')})` : ''}`,
       // What you have written since changes what was asked for.
       get since() {
-        return s.entries.slice(before.length).flatMap((e) => (e.kind === 'said' ? [e.text] : []))
+        return s.entries.slice(from + 1).flatMap((e) => (e.kind === 'said' || e.kind === 'user' ? [e.text] : []))
       },
-      earlier: before.flatMap((e) => ((e.kind === 'user' || e.kind === 'said') && e.text.trim() ? [e.text] : [])).slice(-3),
+      earlier: before.slice(0, from).flatMap((e) => ((e.kind === 'user' || e.kind === 'said') && e.text.trim() ? [e.text] : [])).slice(-3),
       open: openOf(s.folder),
       guide: /<writing_guide file="[^"]*">\n([\s\S]*?)\n<\/writing_guide>/.exec(system)?.[1] ?? ''
     }
@@ -357,7 +375,7 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       tools: STORY_TOOLS,
       step: () => caughtUp(s),
       call: async (name, input, id) => {
-        if (signal.aborted) return { content: 'Stopped by the author before this ran.', error: true }
+        if (signal.aborted) return { content: NOT_RUN, error: true }
         const out = await runStoryTool(tools, { id, name, input })
         const words = signal.aborted ? [] : handOver(s)
         if (words.length) host.push()
@@ -385,9 +403,11 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       }
     })
     if (sent) {
-      if (!s.error && !signal.aborted) await agents?.finish()
-      if (suggest && !s.error && !signal.aborted && started === arcIdentity(arcOn(s.folder))) st.suggestedEnd = started
-      if (proposed && !s.error && !signal.aborted) st.proposedAgent = proposed
+      // What the tools did stands when a message of yours cut the reply off; after Stop it doesn't.
+      const ended = !s.error && (!signal.aborted || host.cut())
+      if (ended) await agents?.finish(host.cut())
+      if (suggest && ended && started === arcIdentity(arcOn(s.folder))) st.suggestedEnd = started
+      if (proposed && ended) st.proposedAgent = proposed
       st.toldChoices = told
       st.toldLevels = mark
       st.toldOpen = known
@@ -397,18 +417,30 @@ export async function runStory(s: Stored, text: string, files: CodeFile[], notes
       st.told = knows.files ? { ...knows, files: { ...rules, ...recordMarks(s.folder) } } : knows
       st.stale = stale
     }
-    if (sent && st.completing?.done) {
+    // One that is kept and not taken up in the reply after either is given up.
+    if (sent && !going && !host.cut() && st.cut === keptBefore) st.cut = undefined
+    if (sent && st.completing?.done && !host.cut()) {
       st.completing = undefined
       const next = chapterDone(s.folder)
       s.entries.push({ kind: 'note', text: sentences(t('The session is complete. What is kept for that is closed again.'), next && t('The next section begins {chapter}.', { chapter: next.next })) })
     }
     return sent
   } finally {
+    if (host.cut()) st.going = tools.cast.deeds
     // Nothing went, so nothing was begun.
     if (!sent) st.completing = completing
     for (const e of s.entries) {
       if (e.kind !== 'scene') continue
-      if (e.status === 'writing') e.status = 'stopped'
+      if (e.status === 'writing') {
+        e.status = 'stopped'
+        // Cut off by a message of yours: what there is of it stays, for the writer to go on from.
+        if (host.cut() && wholeSentences(e.text)) {
+          e.text = wholeSentences(e.text)
+          st.cut = st.cut && scenes.get(e.id)?.more ? goOnFrom(st.cut, e.text) : e.text
+          e.cut = true
+          continue
+        }
+      }
       // Whatever came of it, what was written is yours to see.
       delete e.held
     }

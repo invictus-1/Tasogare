@@ -56,10 +56,13 @@ interface CodeState {
   create(): Promise<void>
   /** Says whether the message was taken. */
   /** While it works, your words wait for its next step. */
-  send(text: string, files?: Attachment[]): Promise<boolean>
+  /** With "now", it is read at once when something is being worked on. */
+  send(text: string, files?: Attachment[], now?: boolean): Promise<boolean>
   /** Takes back something that waits; null when it was given to it meanwhile. */
   unsay(waiting: string): Promise<{ text: string; files: CodeFile[] } | null>
   sendWaiting(): Promise<void>
+  /** Has one that waits read at once. */
+  sendAtOnce(waiting: string): Promise<void>
   /** Lets a coding session work in another folder too: one you choose, or one you dropped. */
   addFolder(dropped?: File): Promise<void>
   removeFolder(folder: string): Promise<void>
@@ -320,12 +323,19 @@ export const useCode = create<CodeState>((set, get) => ({
       if (view && get().current?.id === view.id) set({ current: view })
     }),
 
-  async send(text, files) {
+  sendAtOnce: (waiting) =>
+    guard(async () => {
+      const id = get().current?.id
+      const view = id ? await api.sendCodeAtOnce(id, waiting) : null
+      if (view && get().current?.id === view.id) set({ current: view })
+    }),
+
+  async send(text, files, now) {
     let sent = false
     await guard(async () => {
       const current = get().current
       if (!current) return
-      set({ current: await api.sendCode(current.id, text, files) })
+      set({ current: await api.sendCode(current.id, text, files, now) })
       sent = true
     })
     return sent

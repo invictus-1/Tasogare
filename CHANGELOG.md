@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on the releases page (`npm run release`), and Tasogare shows them in Settings > Updates.
 
+## 3.9.0
+
+**Send now, while the model works**
+
+- A message that can't wait goes in right away: press "Send now" on one that waits, or Ctrl + Enter in the message box. The model stops at a safe spot, answers you, and goes on with what it was doing.
+- While it thinks or writes, it is interrupted there. A section it was writing stays up to its last whole sentence, and it goes on from that.
+- A tool that is running, such as a save, an edit or a review, is never cut off. It ends first, then your message goes in. If you are being asked about something, your answer comes first.
+- It works in Story mode and in Code mode, with Claude Code, OpenCode and Tasogare's own agent, and with files attached.
+
 ## 3.8.0
 
 **Write to the model while it works**

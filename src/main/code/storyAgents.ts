@@ -118,12 +118,13 @@ export const proposedAgent = (p: ProposedAgent): StoryAgent =>
 
 // Only the current visible exchange. No file names, notes, tools, private context, attachments or drafts.
 function exchange(entries: CodeEntry[]): { request: string; reply: string } {
-  const start = entries.map(e => e.kind).lastIndexOf('user')
+  // From the message that began the work: one that cut into it is a part of it.
+  const start = entries.findLastIndex(e => e.kind === 'user' && !e.cut)
   const user = entries[start]
   const reply = start < 0 ? '' : entries.slice(start + 1).flatMap(e =>
     e.kind === 'assistant' || (e.kind === 'scene' && e.status === 'saved' && !e.held) ? [e.text] : []).join('\n')
   // What the author wrote while it was worked on was asked for as well.
-  const said = start < 0 ? [] : entries.slice(start + 1).flatMap(e => e.kind === 'said' ? [e.text] : [])
+  const said = start < 0 ? [] : entries.slice(start + 1).flatMap(e => e.kind === 'said' || e.kind === 'user' ? [e.text] : [])
   return { request: user?.kind === 'user' ? [user.text, ...said].join('\n\n').slice(-6000) : '', reply: reply.slice(-16000) }
 }
 /**
@@ -250,13 +251,14 @@ export function agentTurn(folder: string, entries: CodeEntry[], ask: Ask, signal
         ].join('\n')
       } catch (e) { throw new Error(`"${a.name}" could not finish: ${reason(e)}. Keep writing without it.`) }
     },
-    async finish(): Promise<void> {
+    /** When a message of yours cut the reply off, only what the agents already gave is kept; the rest comes with the next. */
+    async finish(cut = false): Promise<void> {
       for (const a of active) {
-        if (signal.aborted) return
+        if (signal.aborted && !cut) return
         try {
-          if (a.when === 'every') await run(a)
+          if (a.when === 'every' && !cut) await run(a)
           const tracker = staged.get(a.id)
-          if (signal.aborted || tracker === undefined || tracker === a.tracker) continue
+          if ((signal.aborted && !cut) || tracker === undefined || tracker === a.tracker) continue
           write(revision(folder, book, a), replace(a, tracker))
           entries.push({ kind: 'note', text: t('{name} updated its tracker. See the change or undo it in Custom agents.', { name: a.name }) })
         } catch (e) {

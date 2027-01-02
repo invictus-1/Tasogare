@@ -36,7 +36,12 @@ export function Between({ current, canSend, onBack }: { current: CodeSessionView
               {w.text}
             </div>
             <span className="between-state">
-              {!running || w.held ? t('Not sent') : w.later ? t('Waiting: it goes out when this reply is done') : current.pending ? t('Waiting: it is delivered once you have answered above') : t('Waiting: it is delivered at the next step')}
+              {!running || w.held ? t('Not sent') : w.now && !current.pending ? t('Going in at the next safe spot') : w.later && !w.now ? t('Waiting: it goes out when this reply is done') : current.pending ? t('Waiting: it is delivered once you have answered above') : t('Waiting: it is delivered at the next step')}
+              {running && !w.now && (
+                <button className="tw-btn tw-btn-ghost tw-btn-sm" title={t('It is read right away and answered, then the work goes on. Nothing that is done is lost.')} onClick={() => void useCode.getState().sendAtOnce(w.id)}>
+                  {t('Send now')}
+                </button>
+              )}
               <button className="tw-btn tw-btn-ghost tw-btn-sm" onClick={() => void takeBack(w.id)}>
                 {t('Take it back')}
               </button>
@@ -58,7 +63,7 @@ export function SendOrStop({ running, can, onSend }: { running: boolean; can: bo
   return (
     <>
       {(!running || can) && (
-        <button className="tw-send" aria-label={t('Send (Enter)')} title={running ? t('Send it while it works') : undefined} disabled={!can} onClick={onSend}>
+        <button className="tw-send" aria-label={t('Send (Enter)')} title={running ? t('Send it while it works. Ctrl + Enter: it is read right away') : undefined} disabled={!can} onClick={onSend}>
           <SendIcon />
         </button>
       )}

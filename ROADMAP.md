@@ -4,6 +4,9 @@ What's shipped, what's next, and ideas not yet committed to. Tasogare shows this
 
 ## Shipped
 
+### 3.9.0 · January 2027
+- [x] **Send now, while it works** · Core — a message that can't wait interrupts the model at a safe spot, is answered, and the work goes on from there
+
 ### 3.8.0 · January 2027
 - [x] **Write while it works** · Core — a message sent during a reply reaches the model at its next step, and no section is saved before it was read
 - [x] **Copies on request** · Story — the model can put dated copies in the backups folder, and nothing else there

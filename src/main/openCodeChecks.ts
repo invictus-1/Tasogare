@@ -769,6 +769,18 @@ export async function openCodeChecks({ check, js, shot, reload, widen, outDir, n
     const heard = model.asked.map((a) => a.text)
     check('opencode: what you write while it works goes with the next step, and nothing is saved over it', !heard[0].includes('DIM-MARK') && heard[1].includes('<author_message>\\nDimmer. DIM-MARK') && heard[2].includes('OUT-MARK') && heard[2].includes('Not saved yet') && unsaved && (await kept()).includes(SCENE) && view().between.length === 0, { heard: heard.map((x) => x.slice(-500)), unsaved })
     code.setStoryOptions(id, { askSaves: false })
+    // One that can't wait cuts a section off, which goes on from there.
+    const LONG = 'The lamp went round. Nobody spoke. ' + 'The water rose past the third step. '.repeat(6) + 'A boat came.'
+    const scene = (): Extract<CodeEntry, { kind: 'scene' }> | undefined => view().entries.filter((e): e is Extract<CodeEntry, { kind: 'scene' }> => e.kind === 'scene').at(-1)
+    model.mode.slow = true
+    code.send(id, calls('Write it long.', [['write_draft', { text: LONG }]]))
+    await until(() => (scene()?.status === 'writing' && /Nobody spoke\. The/.test(scene()!.text)) || !view().running, 'half a section')
+    code.say(id, calls('Who came? WHO-MARK', [['write_draft', { more: true, text: 'Ama came.' }]]), [], true)
+    await until(() => view().entries.some((e) => e.kind === 'user' && e.text.includes('WHO-MARK')) || !view().running, 'it to cut in')
+    model.mode.slow = false
+    const half = scene()!
+    await until(() => !view().running, 'the reply')
+    check("opencode: a message that can't wait cuts a section off, and it goes on from there", half.cut === true && half.text !== LONG && LONG.startsWith(half.text) && scene()!.text === `${half.text} Ama came.` && model.asked.some((a) => a.text.includes('WHO-MARK') && a.text.includes('cut off')) && !view().error && view().between.length === 0, { half: half.text, whole: scene(), error: view().error })
     await begin('Lamp behind the door')
     code.setStoryOptions(id, { runner: 'opencode', open: { provider: 'lamp', model: 'lamp-1', effort: '' } })
     model.asked.length = 0
